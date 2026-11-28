@@ -1,6 +1,6 @@
 @page "/app/reports/financial-statements"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "ReportsRead")]
 @inject AccountingService Accounting
 @inject TenantSettingsService TenantSettings
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock

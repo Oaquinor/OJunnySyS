@@ -1,6 +1,6 @@
 @page "/app/customers/{CustomerId:guid}"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Salesperson")]
+@attribute [Authorize(Policy = "CustomerManage")]
 @inject StoreService Store
 @inject CrmService CrmManager
 @inject CustomerTagService CustomerTags
@@ -24,8 +24,8 @@ else {
         <section class="panel customer-tags-card">
             <div class="panel-heading"><div><span class="eyebrow">CRM · SEGMENTACIÓN</span><h2>Etiquetas</h2><p>Organiza a este cliente con etiquetas de la empresa.</p></div></div>
             @if (_customerTags.Count == 0) { <div class="customer-tags-empty">Este cliente aún no tiene etiquetas.</div> }
-            else { <div class="customer-tag-list">@foreach (var tag in _customerTags) { <span class="customer-tag-pill @TagCss(tag.Color)">@tag.Name<AuthorizeView Roles="Administrator,Manager"><button type="button" title="Quitar etiqueta" aria-label="Quitar etiqueta @tag.Name" @onclick="() => RemoveTagAsync(tag.Id)">×</button></AuthorizeView></span> }</div> }
-            <AuthorizeView Roles="Administrator,Manager"><Authorized><div class="customer-tag-editor"><InputText @bind-Value="_tagName" maxlength="40" placeholder="Nombre de etiqueta" /><InputSelect @bind-Value="_tagColor">@foreach (var color in Enum.GetValues<CustomerTagColor>()) { <option value="@color">@TagColorLabel(color)</option> }</InputSelect><button type="button" class="button button-secondary button-small" @onclick="AddTagAsync" disabled="@_tagSaving">＋ Asignar</button></div>@if (!string.IsNullOrWhiteSpace(_tagError)) { <div class="inline-error">@_tagError</div> }</Authorized></AuthorizeView>
+            else { <div class="customer-tag-list">@foreach (var tag in _customerTags) { <span class="customer-tag-pill @TagCss(tag.Color)">@tag.Name<AuthorizeView Policy="CrmWrite"><button type="button" title="Quitar etiqueta" aria-label="Quitar etiqueta @tag.Name" @onclick="() => RemoveTagAsync(tag.Id)">×</button></AuthorizeView></span> }</div> }
+            <AuthorizeView Policy="CrmWrite"><Authorized><div class="customer-tag-editor"><InputText @bind-Value="_tagName" maxlength="40" placeholder="Nombre de etiqueta" /><InputSelect @bind-Value="_tagColor">@foreach (var color in Enum.GetValues<CustomerTagColor>()) { <option value="@color">@TagColorLabel(color)</option> }</InputSelect><button type="button" class="button button-secondary button-small" @onclick="AddTagAsync" disabled="@_tagSaving">＋ Asignar</button></div>@if (!string.IsNullOrWhiteSpace(_tagError)) { <div class="inline-error">@_tagError</div> }</Authorized></AuthorizeView>
         </section>
         <section class="customer-profile-metrics"><article class="panel"><span>VALOR HISTÓRICO</span><strong>@DisplayFormat.Money(_customer.LifetimeValue)</strong><small>Ventas asociadas a este cliente</small></article><article class="panel"><span>OPORTUNIDADES</span><strong>@_opportunities.Count</strong><small>@DisplayFormat.Money(_opportunities.Where(x => x.Stage is not (OpportunityStage.Won or OpportunityStage.Lost)).Sum(x => x.ExpectedValue)) abiertas</small></article><article class="panel"><span>ACTIVIDADES</span><strong>@_activities.Count</strong><small>@_activities.Count(x => x.Kind == CrmActivityKind.Task && !x.IsCompleted) tareas pendientes</small></article></section>
     </div>

@@ -1,6 +1,6 @@
 @page "/app/settings/payments"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator")]
+@attribute [Authorize(Policy = "PaymentMethodsManage")]
 @inject PosPaymentMethodService Payments
 @inject AccountingService Accounting
 @inject ILogger<PaymentMethods> Logger

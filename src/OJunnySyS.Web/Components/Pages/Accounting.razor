@@ -1,6 +1,6 @@
 @page "/app/accounting"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "AccountingManage")]
 @inject AccountingService AccountingApp
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject AuthenticationStateProvider AuthenticationStateProvider

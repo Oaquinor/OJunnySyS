@@ -1,6 +1,6 @@
 @page "/app/receipts/{SaleId:guid}"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Cashier")]
+@attribute [Authorize(Policy = "SalesRead")]
 @inject StoreService Store
 @inject TenantSettingsService TenantConfig
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock

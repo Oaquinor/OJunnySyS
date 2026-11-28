@@ -502,10 +502,13 @@ public sealed class EfStoreRepository(IDbContextFactory<StoreDbContext> contextF
         }
         if (request.Lines.Any(x => x.DiscountPercent > 0m))
         {
-            var discountRoles = new[] { AppRoles.Administrator, AppRoles.Manager };
+            var customRolePrefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
             var canDiscount = await (from userRole in db.UserRoles
                                      join role in db.Roles on userRole.RoleId equals role.Id
-                                     where userRole.UserId == cashierUserId && role.Name != null && discountRoles.Contains(role.Name)
+                                     where userRole.UserId == cashierUserId && role.Name != null &&
+                                           (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager || role.Name.StartsWith(customRolePrefix)) &&
+                                           db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
+                                           (!role.Name.StartsWith(customRolePrefix) || !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false"))
                                      select role.Id).AnyAsync(cancellationToken);
             if (!canDiscount) throw new DomainException("Solo un administrador o gerente puede autorizar descuentos.");
         }
@@ -671,10 +674,14 @@ public sealed class EfStoreRepository(IDbContextFactory<StoreDbContext> contextF
         if (sellerUserId is null) return null;
         var seller = await db.Users.FromSqlInterpolated($"SELECT * FROM AspNetUsers WHERE Id = {sellerUserId} AND TenantId = {tenantId} AND (LockoutEnd IS NULL OR LockoutEnd <= UTC_TIMESTAMP()) FOR UPDATE")
             .SingleOrDefaultAsync(ct) ?? throw new DomainException("El vendedor seleccionado no está activo en esta empresa.");
-        var allowedRoles = new[] { AppRoles.Administrator, AppRoles.Manager, AppRoles.Salesperson };
+        var customRolePrefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
+        var sellerPermissions = new[] { TenantPermissions.SalesQuotesManage, TenantPermissions.PosUse };
         var hasSellerRole = await (from userRole in db.UserRoles
                                    join role in db.Roles on userRole.RoleId equals role.Id
-                                   where userRole.UserId == seller.Id && role.Name != null && allowedRoles.Contains(role.Name)
+                                   where userRole.UserId == seller.Id && role.Name != null &&
+                                         (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager || role.Name == AppRoles.Salesperson || role.Name.StartsWith(customRolePrefix)) &&
+                                         db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && sellerPermissions.Contains(claim.ClaimValue!)) &&
+                                         (!role.Name.StartsWith(customRolePrefix) || !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false"))
                                    select role.Id).AnyAsync(ct);
         if (!hasSellerRole) throw new DomainException("La cuenta seleccionada no puede asignarse como vendedor.");
         return seller.DisplayName;

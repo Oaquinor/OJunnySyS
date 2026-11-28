@@ -93,7 +93,9 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Events.OnValidatePrincipal = async context =>
     {
         if (validatePrincipal is not null) await validatePrincipal(context);
-        if (context.Principal?.Identity?.IsAuthenticated != true || context.Principal.HasClaim(claim => claim.Type == "tenant_id")) return;
+        if (context.Principal?.Identity?.IsAuthenticated != true) return;
+        if (context.Principal.HasClaim(claim => claim.Type == "tenant_id") &&
+            context.Principal.HasClaim(claim => claim.Type == TenantPermissions.ClaimType)) return;
         var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.GetUserAsync(context.Principal);
         if (user?.TenantId is null) return;
@@ -104,20 +106,29 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("CatalogWrite", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager));
-    options.AddPolicy("CrmWrite", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Salesperson));
-    options.AddPolicy("ReportsRead", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager));
-    options.AddPolicy("SalesRead", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Cashier));
-    options.AddPolicy("SalesQuoteManage", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Salesperson));
-    options.AddPolicy("ReceivablesRead", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Cashier));
-    options.AddPolicy("CustomerStatementRead", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Cashier, AppRoles.Salesperson));
-    options.AddPolicy("Checkout", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Cashier));
-    options.AddPolicy("SalesReturn", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Cashier));
-    options.AddPolicy("PurchasingWrite", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.PurchasingAgent));
-    options.AddPolicy("SupplierPayments", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager));
-    options.AddPolicy("CashManagement", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager, AppRoles.Cashier));
+    options.AddPolicy("CatalogWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage));
+    options.AddPolicy("CrmWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CustomersManage, TenantPermissions.CrmManage));
+    options.AddPolicy("ReportsRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead));
+    options.AddPolicy("SalesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead));
+    options.AddPolicy("SalesQuoteManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
+    options.AddPolicy("ReceivablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage));
+    options.AddPolicy("CustomerStatementRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage, TenantPermissions.CustomersManage));
+    options.AddPolicy("Checkout", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
+    options.AddPolicy("SalesReturn", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn));
+    options.AddPolicy("PurchasingWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage));
+    options.AddPolicy("SupplierPayments", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesPay));
+    options.AddPolicy("CashManagement", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
     options.AddPolicy("TenantUserManagement", policy => policy.RequireRole(AppRoles.Administrator));
-    options.AddPolicy("CrmManage", policy => policy.RequireRole(AppRoles.Administrator, AppRoles.Manager));
+    options.AddPolicy("CrmManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CrmSegmentsManage));
+    options.AddPolicy("CustomerManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CustomersManage));
+    options.AddPolicy("InventoryManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.InventoryManage));
+    options.AddPolicy("PosAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
+    options.AddPolicy("PosConfigure", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosConfigure));
+    options.AddPolicy("SalesQuoteAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
+    options.AddPolicy("AccountingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AccountingManage));
+    options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
+    options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
+    options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
 });
 builder.Services.AddProblemDetails();
 
@@ -134,6 +145,7 @@ builder.Services.AddScoped<PlatformManagementService>();
 builder.Services.AddScoped<TenantSettingsService>();
 builder.Services.AddScoped<TenantWorkspaceService>();
 builder.Services.AddScoped<TenantUserService>();
+builder.Services.AddScoped<TenantRoleService>();
 builder.Services.AddScoped<CustomerTagService>();
 builder.Services.AddScoped<CustomerSegmentService>();
 builder.Services.AddScoped<PosRegisterService>();
@@ -248,6 +260,33 @@ posClientApi.MapGet("/warehouses/{warehouseId:guid}/products", async (Guid wareh
     Results.Ok(await service.SearchProductsInWarehouseAsync(search, warehouseId, ct)));
 var tenantUsers = api.MapGroup("/users").RequireAuthorization("TenantUserManagement");
 tenantUsers.MapGet("", async (TenantUserService service, CancellationToken ct) => Results.Ok(await service.GetUsersAsync(ct)));
+tenantUsers.MapGet("/roles", async (TenantRoleService service, CancellationToken ct) => Results.Ok(await service.GetRolesAsync(ct)));
+tenantUsers.MapGet("/permissions", (TenantRoleService service) => Results.Ok(service.GetPermissionCatalog()));
+tenantUsers.MapPost("/roles", async (CreateTenantRoleRequest request, TenantRoleService service, CancellationToken ct) =>
+{
+    try { var role = await service.CreateAsync(request, ct); return Results.Created($"/api/v1/users/roles/{role.Id}", role); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+tenantUsers.MapPut("/roles/{id:guid}", async (Guid id, UpdateTenantRoleRequest request, TenantRoleService service, CancellationToken ct) =>
+{
+    try { return Results.Ok(await service.UpdateAsync(id, request, ct)); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+    catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+tenantUsers.MapPatch("/roles/{id:guid}/activation", async (Guid id, SetTenantRoleActiveRequest request, TenantRoleService service, CancellationToken ct) =>
+{
+    try { return Results.Ok(await service.SetActiveAsync(id, request, ct)); }
+    catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+tenantUsers.MapDelete("/roles/{id:guid}", async (Guid id, TenantRoleService service, CancellationToken ct) =>
+{
+    try { await service.DeleteAsync(id, ct); return Results.NoContent(); }
+    catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
 tenantUsers.MapPost("", async (CreateTenantUserRequest request, HttpRequest httpRequest, TenantUserService service, CancellationToken ct) =>
 {
     try { return Results.Created("/api/v1/users", await service.InviteAsync(request, $"{httpRequest.Scheme}://{httpRequest.Host}", allowLocalLink: false, ct: ct)); }
@@ -258,6 +297,13 @@ tenantUsers.MapPost("/{id:guid}/activation", async (Guid id, SetTenantUserActive
 {
     if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)) return Results.Unauthorized();
     try { return Results.Ok(await service.SetActiveAsync(id, actorId, request.IsActive, ct)); }
+    catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+tenantUsers.MapPut("/{id:guid}/roles", async (Guid id, SetTenantUserRolesRequest request, TenantUserService service, CancellationToken ct) =>
+{
+    try { return Results.Ok(await service.SetRolesAsync(id, request.RoleIds, ct)); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
     catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });

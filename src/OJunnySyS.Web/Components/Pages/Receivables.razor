@@ -1,6 +1,6 @@
 @page "/app/receivables"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Cashier")]
+@attribute [Authorize(Policy = "ReceivablesRead")]
 @inject StoreService Store
 @inject PosPaymentMethodService PaymentMethods
 @inject AuthenticationStateProvider AuthenticationState

@@ -1,0 +1,64 @@
+namespace OJunnySyS.Application.Contracts;
+
+public sealed record TenantPermission(string Code, string Name, string Description, string Group);
+
+public static class TenantPermissions
+{
+    public const string ClaimType = "ojunnysy:permission";
+    public const string RoleDisplayNameClaimType = "ojunnysy:role-name";
+
+    public const string CustomersManage = "customers.manage";
+    public const string ProductsManage = "products.manage";
+    public const string CrmManage = "crm.manage";
+    public const string CrmSegmentsManage = "crm.segments.manage";
+    public const string InventoryManage = "inventory.manage";
+    public const string PosUse = "pos.use";
+    public const string PosConfigure = "pos.configure";
+    public const string SalesRead = "sales.read";
+    public const string SalesReturn = "sales.return";
+    public const string SalesQuotesManage = "sales-quotes.manage";
+    public const string ReceivablesManage = "receivables.manage";
+    public const string PurchasesManage = "purchases.manage";
+    public const string PurchasesPay = "purchases.pay";
+    public const string AccountingManage = "accounting.manage";
+    public const string ReportsRead = "reports.read";
+    public const string BankingManage = "banking.manage";
+    public const string CompanyManage = "company.manage";
+    public const string PaymentMethodsManage = "payment-methods.manage";
+    public const string DiscountsApply = "sales.discounts.apply";
+
+    public static readonly IReadOnlyList<TenantPermission> All =
+    [
+        new(CustomersManage, "Clientes", "Consultar, crear y actualizar clientes y su actividad.", "CRM"),
+        new(CrmManage, "Oportunidades y tareas", "Gestionar oportunidades, seguimientos y tareas.", "CRM"),
+        new(CrmSegmentsManage, "Segmentos CRM", "Crear segmentos y consultar sus integrantes.", "CRM"),
+        new(ProductsManage, "Productos e impuestos", "Administrar productos, precios, categorías e impuestos.", "Inventario"),
+        new(InventoryManage, "Almacenes e inventario", "Administrar almacenes, existencias y ajustes.", "Inventario"),
+        new(PosUse, "Punto de venta y caja", "Abrir turnos, cobrar ventas y gestionar cajas.", "Ventas"),
+        new(PosConfigure, "Terminales POS", "Crear terminales y asignarles almacenes.", "Ventas"),
+        new(SalesRead, "Historial de ventas", "Consultar ventas, comprobantes y reportes comerciales.", "Ventas"),
+        new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),
+        new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
+        new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
+        new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),
+        new(PurchasesPay, "Pagos a proveedores", "Registrar abonos de cuentas por pagar.", "Compras"),
+        new(AccountingManage, "Contabilidad", "Administrar catálogo de cuentas y asientos contables.", "Finanzas"),
+        new(ReportsRead, "Reportes", "Consultar y exportar reportes de la empresa.", "Análisis"),
+        new(BankingManage, "Bancos y conciliaciones", "Administrar cuentas y conciliar extractos.", "Finanzas"),
+        new(CompanyManage, "Empresa e impuestos", "Cambiar datos, impuestos y configuración del negocio.", "Empresa"),
+        new(PaymentMethodsManage, "Medios de pago", "Configurar medios de pago y sus cuentas contables.", "Empresa"),
+        new(DiscountsApply, "Descuentos", "Autorizar descuentos en ventas POS.", "Ventas")
+    ];
+
+    public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch
+    {
+        "Administrator" => All.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Manager" => All.Where(x => x.Code is not PaymentMethodsManage).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Salesperson" => new HashSet<string>([CustomersManage, CrmManage, SalesQuotesManage, ReceivablesManage], StringComparer.Ordinal),
+        "Cashier" => new HashSet<string>([CustomersManage, PosUse, SalesRead, SalesReturn, ReceivablesManage], StringComparer.Ordinal),
+        "PurchasingAgent" => new HashSet<string>([PurchasesManage], StringComparer.Ordinal),
+        _ => new HashSet<string>(StringComparer.Ordinal)
+    };
+
+    public static bool IsValid(string? code) => All.Any(x => x.Code.Equals(code, StringComparison.Ordinal));
+}

@@ -1,6 +1,6 @@
 @page "/app/banking/reconciliations/{Id:guid}"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "BankingManage")]
 @inject BankingService Banking
 @inject NavigationManager Navigation
 

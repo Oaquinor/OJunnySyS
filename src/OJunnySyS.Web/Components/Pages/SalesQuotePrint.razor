@@ -1,6 +1,6 @@
 @page "/app/sales/quotes/{QuoteId:guid}/print"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Salesperson")]
+@attribute [Authorize(Policy = "SalesQuoteAccess")]
 @inject SalesQuoteService Quotes
 @inject TenantSettingsService Settings
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock

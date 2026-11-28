@@ -2,101 +2,90 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "TenantUserManagement")]
 @inject TenantUserService UserManagement
+@inject TenantRoleService RoleManagement
 @inject ILogger<Users> Logger
 @inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
 @inject IWebHostEnvironment Environment
 
-<PageTitle>Usuarios y accesos · OjunnySyS</PageTitle>
-<PageHeader Eyebrow="EMPRESA / SEGURIDAD" Title="Usuarios y accesos" Description="Invita a tu equipo y asigna permisos individuales para cada área.">
-    <Actions><button class="button button-primary" @onclick="OpenForm">＋ Agregar usuario</button></Actions>
+<PageTitle>Usuarios y accesos · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="EMPRESA / SEGURIDAD" Title="Usuarios y accesos" Description="Administra miembros, roles y permisos individuales para cada área.">
+    <Actions><button class="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800" @onclick="OpenInvite">＋ Agregar usuario</button> <button class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" @onclick="OpenNewRole">＋ Crear rol</button></Actions>
 </PageHeader>
 
-<div class="users-summary">
-    <div><span>CUENTAS DE LA EMPRESA</span><strong>@_users.Count</strong></div>
-    <div><span>CUENTAS ACTIVAS</span><strong>@_users.Count(x => x.IsActive)</strong></div>
-    <div><span>CAMBIO DE CONTRASEÑA PENDIENTE</span><strong>@_users.Count(x => x.MustChangePassword)</strong></div>
-</div>
-<div class="panel list-panel">
-    <div class="panel-heading"><div><h2>Equipo de trabajo</h2><p>Las cuentas pertenecen exclusivamente a la empresa que inició sesión.</p></div></div>
-    @if (_loading) { <div class="loading-panel">Cargando cuentas…</div> }
-    else if (_users.Count == 0) { <div class="empty-state"><strong>Aún no hay cuentas adicionales</strong><p>Agrega miembros para habilitar accesos individuales al sistema.</p></div> }
-    else { <div class="table-wrap"><table><thead><tr><th>PERSONA</th><th>ROL</th><th>ESTADO</th><th>ACCESO</th><th></th></tr></thead><tbody>
-        @foreach (var user in _users)
-        {
-            <tr>
-                <td><div class="user-cell"><span class="mini-avatar">@Initials(user.DisplayName)</span><span><strong>@user.DisplayName</strong><small>@user.Email</small></span></div></td>
-                <td><span class="category-pill">@RoleLabel(user.Role)</span></td>
-                <td><span class="status-pill @(!user.EmailConfirmed || !user.IsActive ? "status-warning" : "")"><i></i>@(!user.EmailConfirmed ? "Invitación pendiente" : user.IsActive ? "Activo" : "Desactivado")</span></td>
-                <td>@(!user.EmailConfirmed ? "Debe confirmar su correo" : user.MustChangePassword ? "Cambio pendiente" : "Configurado")</td>
-                <td class="align-right"><div class="product-row-actions">
-                    @if (!user.EmailConfirmed) { <button class="button button-secondary button-small" disabled="@_saving" @onclick="() => ResendInvitationAsync(user)">Reenviar invitación</button> }
-                    else { <button class="button button-secondary button-small" disabled="@_saving" @onclick="() => SetActiveAsync(user)">@(user.IsActive ? "Desactivar" : "Reactivar")</button> }
-                </div></td>
-            </tr>
-        }
-    </tbody></table></div> }
-</div>
+<section class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <MetricCard Label="Cuentas de la empresa" Value="@_users.Count.ToString()" />
+    <MetricCard Label="Cuentas activas" Value="@_users.Count(x => x.IsActive).ToString()" />
+    <MetricCard Label="Roles disponibles" Value="@_roles.Count.ToString()" />
+</section>
 
-@if (_showForm) { <div class="modal-backdrop" @onclick="CloseForm"><section class="modal-card" @onclick:stopPropagation="true"><div class="modal-heading"><div><span class="eyebrow">EMPRESA · NUEVA CUENTA</span><h2>Agregar usuario</h2><p>Se generará una contraseña temporal de un solo uso.</p></div><button class="icon-button" @onclick="CloseForm">×</button></div>
-    <EditForm Model="_form" OnValidSubmit="InviteAsync"><DataAnnotationsValidator /><div class="form-grid">
-        <label>Nombre completo<InputText @bind-Value="_form.DisplayName" maxlength="160" autocomplete="name" /></label>
-        <label>Correo electrónico<InputText @bind-Value="_form.Email" type="email" maxlength="254" autocomplete="email" /></label>
-        <label class="full-span">Rol de acceso<InputSelect @bind-Value="_form.Role"><option value="Salesperson">Vendedor</option><option value="Manager">Gerente</option><option value="Cashier">Cajero</option><option value="PurchasingAgent">Compras</option><option value="Administrator">Administrador</option></InputSelect></label>
-    </div><ValidationSummary />@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
-    <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="CloseForm">Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving">@(_saving ? "Enviando…" : "Enviar invitación")</button></div></EditForm>
-</section></div> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@_notice</div> }
 
-@if (_invitation is not null) { <div class="modal-backdrop"><section class="modal-card"><div class="modal-heading"><div><span class="eyebrow">INVITACIÓN DE EMPRESA</span><h2>@(_invitation.EmailSent ? "Invitación enviada" : "La invitación está pendiente")</h2><p>@_invitation.User.DisplayName · @_invitation.User.Email</p></div></div>
-    @if (_invitation.EmailSent) { <p class="muted-foot">Enviamos un enlace para confirmar el correo y crear una contraseña personal. El enlace es de un solo uso.</p> }
-    else if (_invitation.LocalInvitationUrl is not null) { <p class="muted-foot">El correo no está configurado en desarrollo. Puedes compartir este enlace de un solo uso:</p><a class="mt-2 block break-all rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900 underline" href="@_invitation.LocalInvitationUrl">@_invitation.LocalInvitationUrl</a> }
-    else { <div class="inline-error">No se pudo entregar el correo. La cuenta quedó pendiente; puedes volver a enviar la invitación desde la lista.</div> }
-    <div class="modal-actions"><button class="button button-primary" @onclick="DismissInvitation">Entendido</button></div></section></div> }
-@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="toast">✓ @_notice</div> }
+<section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-200 px-5 py-4"><h2 class="text-lg font-semibold text-slate-900">Equipo de trabajo</h2><p class="mt-1 text-sm text-slate-500">Una persona puede tener varios roles. Cada permiso se aplica al volver a iniciar sesión.</p></div>
+        @if (_loading) { <div class="p-8 text-center text-sm text-slate-500">Cargando cuentas…</div> }
+        else if (_users.Count == 0) { <div class="p-8 text-center"><strong class="text-slate-800">Aún no hay cuentas adicionales</strong><p class="mt-2 text-sm text-slate-500">Agrega miembros para configurar accesos individuales.</p></div> }
+        else { <div class="overflow-x-auto"><table class="w-full min-w-[42rem] text-left text-sm"><thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Persona</th><th class="px-4 py-3">Roles</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Acciones</th></tr></thead><tbody class="divide-y divide-slate-100">
+            @foreach (var user in _users)
+            {
+                <tr><td class="px-4 py-3"><strong class="block text-slate-800">@user.DisplayName</strong><span class="text-xs text-slate-500">@user.Email</span></td>
+                    <td class="px-4 py-3"><div class="flex max-w-64 flex-wrap gap-1">@if (user.Roles.Count == 0) { <span class="text-slate-400">Sin roles</span> } else { @foreach (var role in user.Roles) { <span class="rounded-full bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">@role</span> } }</div></td>
+                    <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-medium @(user.IsActive ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")">@(!user.EmailConfirmed ? "Invitación pendiente" : user.IsActive ? "Activo" : "Desactivado")</span></td>
+                    <td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" disabled="@_saving" @onclick="() => OpenAssignment(user)">Asignar roles</button>@if (!user.EmailConfirmed) { <button class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" disabled="@_saving" @onclick="() => ResendInvitationAsync(user)">Reenviar</button> } else { <button class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" disabled="@_saving" @onclick="() => SetActiveAsync(user)">@(user.IsActive ? "Desactivar" : "Reactivar")</button> }</div></td>
+                </tr>
+            }
+        </tbody></table></div> }
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-200 px-5 py-4"><h2 class="text-lg font-semibold text-slate-900">Roles y permisos</h2><p class="mt-1 text-sm text-slate-500">Los roles del sistema son plantillas. Crea roles propios con el acceso mínimo necesario.</p></div>
+        @if (_roles.Count == 0) { <p class="p-5 text-sm text-slate-500">No hay roles disponibles.</p> }
+        else { <ul class="divide-y divide-slate-100">@foreach (var role in _roles) { <li class="flex items-start justify-between gap-3 p-4"><div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><strong class="text-sm text-slate-800">@role.Name</strong><span class="rounded-full px-2 py-0.5 text-xs @(role.IsActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")">@(role.IsSystem ? "Sistema" : role.IsActive ? "Activo" : "Desactivado")</span></div><p class="mt-1 text-xs text-slate-500">@role.MemberCount usuarios · @role.Permissions.Count permisos</p></div>@if (!role.IsSystem) { <div class="flex shrink-0 gap-2"><button class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-700" @onclick="() => OpenEditRole(role)">Editar</button><button class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-700" @onclick="() => ToggleRoleAsync(role)">@(role.IsActive ? "Desactivar" : "Activar")</button>@if (role.MemberCount == 0) { <button class="rounded-lg border border-rose-200 px-2 py-1.5 text-xs font-semibold text-rose-700" @onclick="() => DeleteRoleAsync(role)">Eliminar</button> }</div> }</li> }</ul> }
+    </div>
+</section>
+
+@if (_showInvite || _showAssignment) { <div class="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/40 p-4" @onclick="CloseModals"><section class="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl" @onclick:stopPropagation="true"><div class="mb-5"><h2 class="text-xl font-semibold text-slate-900">@(_showInvite ? "Invitar usuario" : $"Roles de {_targetUser?.DisplayName}")</h2><p class="mt-1 text-sm text-slate-500">@(_showInvite ? "Asigna uno o varios roles para definir las áreas disponibles." : "Selecciona todos los roles que correspondan a las funciones de esta persona.")</p></div>
+    @if (_showInvite) { <EditForm Model="_form" OnValidSubmit="InviteAsync"><DataAnnotationsValidator /><div class="grid grid-cols-1 gap-4 sm:grid-cols-2"><label class="text-sm font-medium text-slate-700">Nombre completo<InputText class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" @bind-Value="_form.DisplayName" maxlength="160" /></label><label class="text-sm font-medium text-slate-700">Correo electrónico<InputText class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" @bind-Value="_form.Email" type="email" maxlength="254" /></label></div><ValidationSummary /><div class="mt-5 space-y-2"><h3 class="text-sm font-semibold text-slate-800">Roles</h3>@foreach (var role in _roles.Where(x => x.IsActive)) { <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3"><input class="mt-1 accent-emerald-700" type="checkbox" checked="@_selectedRoleIds.Contains(role.Id)" @onchange="e => SetRoleSelected(role.Id, e)" /><span><strong class="block text-sm text-slate-800">@role.Name</strong><small class="text-slate-500">@role.Permissions.Count permisos disponibles</small></span></label> }</div><div class="mt-6 flex justify-end gap-2"><button type="button" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold" @onclick="CloseModals">Cancelar</button><button type="submit" class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" disabled="@_saving">@(_saving ? "Procesando…" : "Enviar invitación")</button></div></EditForm> }
+    else { <div class="space-y-2">@foreach (var role in _roles.Where(x => x.IsActive)) { <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3"><input class="mt-1 accent-emerald-700" type="checkbox" checked="@_selectedRoleIds.Contains(role.Id)" @onchange="e => SetRoleSelected(role.Id, e)" /><span><strong class="block text-sm text-slate-800">@role.Name</strong><small class="text-slate-500">@role.Permissions.Count permisos</small></span></label> }</div><div class="mt-6 flex justify-end gap-2"><button class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold" @onclick="CloseModals">Cancelar</button><button class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" disabled="@_saving" @onclick="SaveAssignmentAsync">Guardar roles</button></div> }</section></div> }
+
+@if (_showRoleEditor) { <div class="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/40 p-4" @onclick="CloseModals"><section class="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" @onclick:stopPropagation="true"><h2 class="text-xl font-semibold text-slate-900">@(_editingRole is null ? "Crear rol" : "Editar rol")</h2><p class="mt-1 text-sm text-slate-500">Otorga únicamente los permisos necesarios para las tareas del usuario.</p><EditForm Model="_roleForm" OnValidSubmit="SaveRoleAsync"><DataAnnotationsValidator /><label class="mt-4 block text-sm font-medium text-slate-700">Nombre del rol<InputText class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" @bind-Value="_roleForm.Name" maxlength="80" /></label><div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">@foreach (var group in _permissionCatalog.GroupBy(x => x.Group)) { <fieldset class="rounded-xl border border-slate-200 p-4"><legend class="px-1 text-sm font-semibold text-slate-800">@group.Key</legend><div class="mt-2 space-y-3">@foreach (var permission in group) { <label class="flex items-start gap-2"><input class="mt-1 accent-emerald-700" type="checkbox" checked="@_selectedPermissions.Contains(permission.Code)" @onchange="e => SetPermissionSelected(permission.Code, e)" /><span><strong class="block text-sm text-slate-700">@permission.Name</strong><small class="text-xs text-slate-500">@permission.Description</small></span></label> }</div></fieldset> }</div><div class="mt-6 flex justify-end gap-2"><button type="button" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold" @onclick="CloseModals">Cancelar</button><button type="submit" class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" disabled="@_saving">Guardar rol</button></div></EditForm></section></div> }
+
+@if (_invitation is not null) { <div class="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4"><section class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><h2 class="text-xl font-semibold text-slate-900">@(_invitation.EmailSent ? "Invitación enviada" : "La invitación está pendiente")</h2><p class="mt-1 text-sm text-slate-600">@_invitation.User.DisplayName · @_invitation.User.Email</p>@if (_invitation.LocalInvitationUrl is not null) { <p class="mt-4 text-sm text-slate-600">Comparte este enlace de un solo uso:</p><a class="mt-2 block break-all rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 underline" href="@_invitation.LocalInvitationUrl">@_invitation.LocalInvitationUrl</a> }<div class="mt-6 flex justify-end"><button class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" @onclick="DismissInvitation">Entendido</button></div></section></div> }
 
 @code {
     private List<TenantUserDto> _users = [];
-    private bool _loading = true, _showForm, _saving;
+    private List<TenantRoleDto> _roles = [];
+    private IReadOnlyList<TenantPermission> _permissionCatalog = [];
+    private readonly HashSet<Guid> _selectedRoleIds = [];
+    private readonly HashSet<string> _selectedPermissions = new(StringComparer.Ordinal);
+    private bool _loading = true, _showInvite, _showAssignment, _showRoleEditor, _saving;
     private string? _error, _notice;
     private TenantUserForm _form = new();
+    private RoleForm _roleForm = new();
+    private TenantUserDto? _targetUser;
+    private TenantRoleDto? _editingRole;
     private TenantInvitationResult? _invitation;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
-    private async Task LoadAsync() { _loading = true; try { _users = (await UserManagement.GetUsersAsync()).ToList(); } finally { _loading = false; } }
-    private void OpenForm() { _form = new(); _error = null; _showForm = true; }
-    private void CloseForm() => _showForm = false;
-    private async Task InviteAsync()
-    {
-        _saving = true; _error = null;
-        try { _invitation = await UserManagement.InviteAsync(new CreateTenantUserRequest(_form.DisplayName, _form.Email, _form.Role), Navigation.BaseUri, Environment.IsDevelopment()); _showForm = false; await LoadAsync(); }
-        catch (ArgumentException ex) { _error = ex.Message; }
-        catch (InvalidOperationException ex) { _error = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo crear la invitación de empresa."); _error = "No se pudo crear la invitación. Verifica los datos e inténtalo de nuevo."; }
-        finally { _saving = false; }
-    }
-    private async Task ResendInvitationAsync(TenantUserDto user)
-    {
-        _saving = true; _error = null;
-        try { _invitation = await UserManagement.ResendInvitationAsync(user.Id, Navigation.BaseUri, Environment.IsDevelopment()); }
-        catch (InvalidOperationException ex) { _error = ex.Message; _notice = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo reenviar la invitación de {UserId}.", user.Id); _error = "No se pudo reenviar la invitación."; }
-        finally { _saving = false; }
-    }
-    private async Task SetActiveAsync(TenantUserDto user)
-    {
-        _saving = true; _error = null;
-        try
-        {
-            var state = await Authentication.GetAuthenticationStateAsync();
-            var actorId = Guid.TryParse(state.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed) ? parsed : Guid.Empty;
-            await UserManagement.SetActiveAsync(user.Id, actorId, !user.IsActive); _notice = user.IsActive ? "Acceso desactivado" : "Acceso reactivado"; await LoadAsync();
-        }
-        catch (InvalidOperationException ex) { _error = ex.Message; _notice = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado de la cuenta {UserId}.", user.Id); _notice = "No se pudo actualizar el acceso."; }
-        finally { _saving = false; }
-    }
+    protected override async Task OnInitializedAsync() { _permissionCatalog = RoleManagement.GetPermissionCatalog(); await LoadAsync(); }
+    private async Task LoadAsync() { _loading = true; try { _users = (await UserManagement.GetUsersAsync()).ToList(); _roles = (await RoleManagement.GetRolesAsync()).ToList(); } finally { _loading = false; } }
+    private void OpenInvite() { _form = new(); _selectedRoleIds.Clear(); var defaultRole = _roles.FirstOrDefault(x => x.IsActive && x.Name == "Gerente"); if (defaultRole is not null) _selectedRoleIds.Add(defaultRole.Id); _error = null; _showInvite = true; }
+    private void OpenAssignment(TenantUserDto user) { _targetUser = user; _selectedRoleIds.Clear(); foreach (var role in _roles.Where(x => user.Roles.Contains(x.Name, StringComparer.Ordinal))) _selectedRoleIds.Add(role.Id); _error = null; _showAssignment = true; }
+    private void OpenNewRole() { _editingRole = null; _roleForm = new(); _selectedPermissions.Clear(); _error = null; _showRoleEditor = true; }
+    private void OpenEditRole(TenantRoleDto role) { _editingRole = role; _roleForm = new() { Name = role.Name, ExpectedRevision = role.Revision }; _selectedPermissions.Clear(); foreach (var permission in role.Permissions) _selectedPermissions.Add(permission); _error = null; _showRoleEditor = true; }
+    private void CloseModals() { _showInvite = _showAssignment = _showRoleEditor = false; _targetUser = null; }
+    private void SetRoleSelected(Guid id, ChangeEventArgs e) { if (e.Value is bool selected && selected) _selectedRoleIds.Add(id); else _selectedRoleIds.Remove(id); }
+    private void SetPermissionSelected(string code, ChangeEventArgs e) { if (e.Value is bool selected && selected) _selectedPermissions.Add(code); else _selectedPermissions.Remove(code); }
+    private async Task InviteAsync() { await RunAsync(async () => { _invitation = await UserManagement.InviteAsync(new CreateTenantUserRequest(_form.DisplayName, _form.Email, _selectedRoleIds.ToArray()), Navigation.BaseUri, Environment.IsDevelopment()); _showInvite = false; await LoadAsync(); }); }
+    private async Task SaveAssignmentAsync() { if (_targetUser is null) return; await RunAsync(async () => { await UserManagement.SetRolesAsync(_targetUser.Id, _selectedRoleIds.ToArray()); _notice = "Roles actualizados. Los nuevos permisos se aplicarán en el próximo inicio de sesión."; CloseModals(); await LoadAsync(); }); }
+    private async Task SaveRoleAsync() { await RunAsync(async () => { var permissionCodes = _selectedPermissions.ToArray(); if (_editingRole is null) await RoleManagement.CreateAsync(new CreateTenantRoleRequest(_roleForm.Name, permissionCodes)); else await RoleManagement.UpdateAsync(_editingRole.Id, new UpdateTenantRoleRequest(_roleForm.Name, permissionCodes, _roleForm.ExpectedRevision)); _notice = "Rol guardado."; CloseModals(); await LoadAsync(); }); }
+    private async Task ToggleRoleAsync(TenantRoleDto role) { await RunAsync(async () => { await RoleManagement.SetActiveAsync(role.Id, new SetTenantRoleActiveRequest(!role.IsActive, role.Revision)); _notice = "Estado del rol actualizado."; await LoadAsync(); }); }
+    private async Task DeleteRoleAsync(TenantRoleDto role) { await RunAsync(async () => { await RoleManagement.DeleteAsync(role.Id); _notice = "Rol eliminado."; await LoadAsync(); }); }
+    private async Task ResendInvitationAsync(TenantUserDto user) { await RunAsync(async () => _invitation = await UserManagement.ResendInvitationAsync(user.Id, Navigation.BaseUri, Environment.IsDevelopment())); }
+    private async Task SetActiveAsync(TenantUserDto user) { await RunAsync(async () => { var state = await Authentication.GetAuthenticationStateAsync(); var actorId = Guid.TryParse(state.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed) ? parsed : Guid.Empty; await UserManagement.SetActiveAsync(user.Id, actorId, !user.IsActive); _notice = user.IsActive ? "Acceso desactivado." : "Acceso reactivado."; await LoadAsync(); }); }
+    private async Task RunAsync(Func<Task> operation) { _saving = true; _error = _notice = null; try { await operation(); } catch (ArgumentException ex) { _error = ex.Message; } catch (InvalidOperationException ex) { _error = ex.Message; } catch (KeyNotFoundException ex) { _error = ex.Message; } catch (Exception ex) { Logger.LogError(ex, "Falló una operación de administración de usuarios o roles."); _error = "No se pudo completar la operación. Actualiza la pantalla e inténtalo de nuevo."; } finally { _saving = false; } }
     private void DismissInvitation() => _invitation = null;
-    private static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])));
-    private static string RoleLabel(string role) => role switch { "Administrator" => "Administrador", "Manager" => "Gerente", "Salesperson" => "Vendedor", "Cashier" => "Cajero", "PurchasingAgent" => "Compras", _ => role };
-    private sealed class TenantUserForm { [Required, StringLength(160, MinimumLength = 2)] public string DisplayName { get; set; } = ""; [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = ""; [Required] public string Role { get; set; } = "Manager"; }
+    private sealed class TenantUserForm { [Required, StringLength(160, MinimumLength = 2)] public string DisplayName { get; set; } = ""; [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = ""; }
+    private sealed class RoleForm { [Required, StringLength(80, MinimumLength = 2)] public string Name { get; set; } = ""; public long ExpectedRevision { get; set; } }
 }

@@ -1,6 +1,6 @@
 @page "/app/settings/taxes"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "CatalogWrite")]
 @inject TaxProfileService TaxProfileCatalog
 @inject ILogger<TaxProfiles> Logger
 

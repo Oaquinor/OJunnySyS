@@ -7,6 +7,8 @@ using OJunnySyS.Infrastructure.Persistence;
 using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Inventory;
+using OJunnySyS.Application.Contracts;
+using System.Security.Claims;
 
 namespace OJunnySyS.Infrastructure.Identity;
 
@@ -50,6 +52,23 @@ public static class IdentityInitializer
             {
                 var result = await roleManager.CreateAsync(new IdentityRole<Guid>(role));
                 if (!result.Succeeded) throw new InvalidOperationException($"No se pudo crear el rol {role}: {string.Join("; ", result.Errors.Select(x => x.Description))}");
+            }
+        }
+
+        foreach (var roleName in AppRoles.All.Where(x => x != AppRoles.PlatformAdministrator))
+        {
+            var role = await roleManager.FindByNameAsync(roleName)
+                ?? throw new InvalidOperationException($"El rol {roleName} no está inicializado.");
+            var currentClaims = await roleManager.GetClaimsAsync(role);
+            foreach (var staleClaim in currentClaims.Where(x => x.Type == TenantPermissions.ClaimType))
+            {
+                var remove = await roleManager.RemoveClaimAsync(role, staleClaim);
+                if (!remove.Succeeded) throw new InvalidOperationException($"No se pudieron actualizar los permisos del rol {roleName}.");
+            }
+            foreach (var permission in TenantPermissions.ForBuiltInRole(roleName))
+            {
+                var add = await roleManager.AddClaimAsync(role, new Claim(TenantPermissions.ClaimType, permission));
+                if (!add.Succeeded) throw new InvalidOperationException($"No se pudieron actualizar los permisos del rol {roleName}.");
             }
         }
 

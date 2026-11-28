@@ -1,6 +1,6 @@
 @page "/app/sales"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Cashier")]
+@attribute [Authorize(Policy = "SalesRead")]
 @inject StoreService Store
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 

@@ -1,6 +1,6 @@
 @page "/app/reports"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "ReportsRead")]
 @inject StoreService Store
 @inject TenantSettingsService TenantSettings
 @inject WarehouseService Warehouses

@@ -1,6 +1,6 @@
 @page "/app/banking"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "BankingManage")]
 @inject BankingService BankingApp
 @inject AccountingService Accounting
 @inject TenantSettingsService TenantSettings

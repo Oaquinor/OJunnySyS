@@ -1,6 +1,6 @@
 @page "/app/reports/customer-statement"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Cashier,Salesperson")]
+@attribute [Authorize(Policy = "CustomerStatementRead")]
 @inject StoreService Store
 @inject IBusinessClock Clock
 @inject ILogger<CustomerStatement> Logger

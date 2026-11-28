@@ -1,6 +1,6 @@
 @page "/app/products"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "CatalogWrite")]
 @inject StoreService Store
 @inject TenantSettingsService TenantSettings
 @inject TaxProfileService TaxProfiles

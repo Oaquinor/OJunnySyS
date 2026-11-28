@@ -6,48 +6,38 @@
 <nav class="grid max-h-[36dvh] grid-cols-2 gap-1 overflow-y-auto md:flex md:max-h-none md:flex-col md:overflow-visible" aria-label="Navegación principal">
     <span class="hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:block md:pt-0">GENERAL</span>
     <NavItem Href="/app" Icon="⌂" Match="NavLinkMatch.All">Resumen</NavItem>
-    <AuthorizeView Roles="Administrator,Manager">
-        <NavItem Href="/app/customers" Icon="♧">Clientes <span class="ml-auto rounded bg-brand-100 px-1.5 py-0.5 text-xs font-bold text-brand-500">CRM</span></NavItem>
-        <NavItem Href="/app/products" Icon="▦">Productos</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager,Salesperson">
+    <AuthorizeView Policy="CustomerManage"><NavItem Href="/app/customers" Icon="♧">Clientes <span class="ml-auto rounded bg-brand-100 px-1.5 py-0.5 text-xs font-bold text-brand-500">CRM</span></NavItem></AuthorizeView>
+    <AuthorizeView Policy="CatalogWrite"><NavItem Href="/app/products" Icon="▦">Productos</NavItem></AuthorizeView>
+    <AuthorizeView Policy="CrmWrite">
         <NavItem Href="/app/crm" Icon="↗">Oportunidades y tareas</NavItem>
     </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager">
-        <NavItem Href="/app/crm/segments" Icon="◉">Segmentos CRM</NavItem>
-        <NavItem Href="/app/accounting" Icon="▤">Contabilidad</NavItem>
-        <NavItem Href="/app/reports/financial-statements" Icon="▥">Estados financieros</NavItem>
-        <NavItem Href="/app/banking" Icon="⌂">Bancos y conciliaciones</NavItem>
-    </AuthorizeView>
+    <AuthorizeView Policy="CrmManage"><NavItem Href="/app/crm/segments" Icon="◉">Segmentos CRM</NavItem></AuthorizeView>
+    <AuthorizeView Policy="AccountingManage"><NavItem Href="/app/accounting" Icon="▤">Contabilidad</NavItem></AuthorizeView>
+    <AuthorizeView Policy="ReportsRead"><NavItem Href="/app/reports/financial-statements" Icon="▥">Estados financieros</NavItem></AuthorizeView>
+    <AuthorizeView Policy="BankingManage"><NavItem Href="/app/banking" Icon="⌂">Bancos y conciliaciones</NavItem></AuthorizeView>
     <AuthorizeView Roles="Administrator">
         <NavItem Href="/app/workspace" Icon="◫">Mi empresa</NavItem>
         <NavItem Href="/app/users" Icon="♙">Usuarios y accesos</NavItem>
-        <NavItem Href="/app/settings" Icon="⚙">Empresa e impuestos</NavItem>
-        <NavItem Href="/app/inventory/warehouses" Icon="▤">Almacenes</NavItem>
-        <NavItem Href="/app/pos/registers" Icon="▣">Terminales POS</NavItem>
-        <NavItem Href="/app/settings/payments" Icon="＄">Medios de pago</NavItem>
     </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager">
-        <NavItem Href="/app/inventory/adjustments" Icon="↕">Ajustes de inventario</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager,PurchasingAgent">
+    <AuthorizeView Policy="CompanyManage"><NavItem Href="/app/settings" Icon="⚙">Empresa e impuestos</NavItem></AuthorizeView>
+    <AuthorizeView Policy="PosConfigure"><NavItem Href="/app/pos/registers" Icon="▣">Terminales POS</NavItem></AuthorizeView>
+    <AuthorizeView Policy="PaymentMethodsManage"><NavItem Href="/app/settings/payments" Icon="＄">Medios de pago</NavItem></AuthorizeView>
+    <AuthorizeView Policy="InventoryManage"><NavItem Href="/app/inventory/adjustments" Icon="↕">Ajustes de inventario</NavItem><NavItem Href="/app/inventory/warehouses" Icon="▤">Almacenes</NavItem></AuthorizeView>
+    <AuthorizeView Policy="PurchasingWrite">
         <NavItem Href="/app/purchases" Icon="↗">Compras y proveedores</NavItem>
     </AuthorizeView>
     <span class="col-span-2 mt-3 hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">VENTAS</span>
-    <AuthorizeView Roles="Administrator,Manager,Salesperson">
+    <AuthorizeView Policy="SalesQuoteAccess">
         <NavItem Href="/app/sales/quotes" Icon="◇">Cotizaciones</NavItem>
     </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager,Cashier">
-        <NavItem Href="/app/cash" Icon="＄">Caja y arqueo</NavItem>
-        <NavItem Href="/app/pos" Icon="▣">Punto de venta <span class="ml-auto text-xs text-emerald-500">●</span></NavItem>
-        <NavItem Href="/app/sales" Icon="▤">Historial de ventas</NavItem>
-        <NavItem Href="/app/receivables" Icon="＄">Cuentas por cobrar</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager">
+    <AuthorizeView Policy="CashManagement"><NavItem Href="/app/cash" Icon="＄">Caja y arqueo</NavItem><NavItem Href="/app/pos" Icon="▣">Punto de venta <span class="ml-auto text-xs text-emerald-500">●</span></NavItem></AuthorizeView>
+    <AuthorizeView Policy="SalesRead"><NavItem Href="/app/sales" Icon="▤">Historial de ventas</NavItem></AuthorizeView>
+    <AuthorizeView Policy="ReceivablesRead"><NavItem Href="/app/receivables" Icon="＄">Cuentas por cobrar</NavItem></AuthorizeView>
+    <AuthorizeView Policy="ReportsRead">
         <span class="col-span-2 mt-3 hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">ANÁLISIS</span>
         <NavItem Href="/app/reports" Icon="▥">Reportes</NavItem>
     </AuthorizeView>
-    <AuthorizeView Roles="Administrator,Manager,Cashier,Salesperson">
+    <AuthorizeView Policy="CustomerStatementRead">
         <NavItem Href="/app/reports/customer-statement" Icon="▤">Estado de cuenta</NavItem>
     </AuthorizeView>
 </nav>

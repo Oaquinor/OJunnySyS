@@ -1,6 +1,6 @@
 @page "/app/crm/segments"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "CrmManage")]
 @inject CustomerSegmentService SegmentManager
 @inject CustomerTagService TagManager
 @inject ILogger<CustomerSegments> Logger

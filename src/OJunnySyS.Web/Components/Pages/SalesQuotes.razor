@@ -1,6 +1,6 @@
 @page "/app/sales/quotes"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Salesperson")]
+@attribute [Authorize(Policy = "SalesQuoteAccess")]
 @inject SalesQuoteService Quotes
 @inject StoreService Store
 @inject PosRegisterService Registers

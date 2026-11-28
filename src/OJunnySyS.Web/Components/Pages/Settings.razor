@@ -1,6 +1,6 @@
 @page "/app/settings"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator")]
+@attribute [Authorize(Policy = "CompanyManage")]
 @inject TenantSettingsService TenantConfig
 @inject ILogger<Settings> Logger
 

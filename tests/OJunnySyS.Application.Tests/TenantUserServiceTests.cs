@@ -69,19 +69,20 @@ public sealed class TenantUserServiceTests
     }
 
     [TestMethod]
-    public async Task Invite_WhenRoleIsNotAssignable_DoesNotCreateUser()
+    public async Task Invite_WhenNoRoleIsSelected_DoesNotCreateUser()
     {
         var repository = new FakeTenantUserRepository();
         var email = new FakeAccountEmailSender { IsConfigured = true };
         var service = new TenantUserService(repository, email);
 
         await ExpectAsync<ArgumentException>(() => service.InviteAsync(
-            ValidRequest with { Role = "PlatformAdministrator" }, "https://tenant.example", allowLocalLink: false));
+            ValidRequest with { RoleIds = [] }, "https://tenant.example", allowLocalLink: false));
 
         Assert.AreEqual(0, repository.CreateCalls);
     }
 
-    private static readonly CreateTenantUserRequest ValidRequest = new(" Persona ", "oliver@example.com", TenantUserRoles.Cashier);
+    private static readonly Guid CashierRoleId = Guid.NewGuid();
+    private static readonly CreateTenantUserRequest ValidRequest = new(" Persona ", "oliver@example.com", [CashierRoleId]);
 
     private static async Task<TException> ExpectAsync<TException>(Func<Task> action) where TException : Exception
     {
@@ -95,7 +96,7 @@ public sealed class TenantUserServiceTests
     {
         public int CreateCalls { get; private set; }
         public CreateTenantUserRequest? LastRequest { get; private set; }
-        private static readonly TenantUserDto User = new(Guid.NewGuid(), "Persona", "oliver@example.com", TenantUserRoles.Cashier,
+        private static readonly TenantUserDto User = new(Guid.NewGuid(), "Persona", "oliver@example.com", ["Cajero"],
             IsActive: false, MustChangePassword: false, EmailConfirmed: false, LockoutEnd: null);
 
         public Task<IReadOnlyList<TenantUserDto>> GetUsersAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<TenantUserDto>>([]);
@@ -110,6 +111,7 @@ public sealed class TenantUserServiceTests
         public Task<TenantInvitationTokenDto> GetInvitationTokenAsync(Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new TenantInvitationTokenDto(User, "a+b/c=="));
         public Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken cancellationToken = default) => Task.FromResult(User);
+        public Task<TenantUserDto> SetRolesAsync(Guid userId, IReadOnlyList<Guid> roleIds, CancellationToken cancellationToken = default) => Task.FromResult(User);
     }
 
     private sealed class FakeAccountEmailSender : IAccountEmailSender

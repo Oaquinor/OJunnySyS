@@ -1,6 +1,6 @@
 @page "/app/crm"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager,Salesperson")]
+@attribute [Authorize(Policy = "CrmWrite")]
 @inject CrmService CrmManager
 @inject TenantUserService TenantUsers
 @inject StoreService Store

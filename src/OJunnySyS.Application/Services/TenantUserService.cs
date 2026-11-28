@@ -14,13 +14,14 @@ public sealed class TenantUserService(ITenantUserRepository repository, IAccount
             throw new ArgumentException("El nombre es obligatorio y admite hasta 160 caracteres.");
         if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Trim().Length > 254 || !request.Email.Contains('@'))
             throw new ArgumentException("Escribe un correo electrónico válido.");
-        if (!TenantUserRoles.Assignable.Contains(request.Role, StringComparer.Ordinal))
-            throw new ArgumentException("El rol seleccionado no se puede asignar.");
+        var roleIds = request.RoleIds?.Where(x => x != Guid.Empty).Distinct().ToArray() ?? [];
+        if (roleIds.Length is < 1 or > 8)
+            throw new ArgumentException("Selecciona entre 1 y 8 roles activos para el usuario.");
         if (!emailSender.IsConfigured && !allowLocalLink)
             throw new InvalidOperationException("Configura el correo transaccional antes de invitar a usuarios.");
 
         var invitation = await repository.CreateInvitationAsync(
-            request with { DisplayName = request.DisplayName.Trim(), Email = request.Email.Trim(), Role = request.Role.Trim() }, ct);
+            request with { DisplayName = request.DisplayName.Trim(), Email = request.Email.Trim(), RoleIds = roleIds }, ct);
         return await DeliverInvitationAsync(invitation, baseUri, allowLocalLink, ct);
     }
 
@@ -57,4 +58,11 @@ public sealed class TenantUserService(ITenantUserRepository repository, IAccount
     }
 
     public Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken ct = default) => repository.SetActiveAsync(userId, actorId, isActive, ct);
+
+    public Task<TenantUserDto> SetRolesAsync(Guid userId, IReadOnlyList<Guid> roleIds, CancellationToken ct = default)
+    {
+        var values = roleIds?.Where(x => x != Guid.Empty).Distinct().ToArray() ?? [];
+        if (values.Length is < 1 or > 8) throw new ArgumentException("Selecciona entre 1 y 8 roles activos para el usuario.");
+        return repository.SetRolesAsync(userId, values, ct);
+    }
 }

@@ -1,6 +1,6 @@
 @page "/app/inventory/warehouses"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator")]
+@attribute [Authorize(Policy = "InventoryManage")]
 @inject WarehouseService WarehouseManager
 @inject StoreService Store
 @inject ILogger<Warehouses> Logger

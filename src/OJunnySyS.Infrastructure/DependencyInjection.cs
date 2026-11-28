@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantSettingsRepository, EfTenantSettingsRepository>();
         services.AddScoped<ITenantWorkspaceRepository, EfTenantWorkspaceRepository>();
         services.AddScoped<ITenantUserRepository, EfTenantUserRepository>();
+        services.AddScoped<ITenantRoleRepository, EfTenantRoleRepository>();
         services.AddScoped<ICustomerTagRepository, EfCustomerTagRepository>();
         services.AddScoped<ICustomerSegmentRepository, EfCustomerSegmentRepository>();
         services.AddScoped<IPosRegisterRepository, EfPosRegisterRepository>();

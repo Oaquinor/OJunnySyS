@@ -1,6 +1,6 @@
 @page "/app/customers"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "CustomerManage")]
 @inject StoreService Store
 @inject ILogger<Customers> Logger
 

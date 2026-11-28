@@ -1,6 +1,6 @@
 @page "/app/inventory/adjustments"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator,Manager")]
+@attribute [Authorize(Policy = "InventoryManage")]
 @inject StoreService Store
 @inject WarehouseService Warehouses
 @inject AccountingService Accounting

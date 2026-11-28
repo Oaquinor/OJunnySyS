@@ -1,6 +1,6 @@
 @page "/app/pos/registers"
 @rendermode InteractiveServer
-@attribute [Authorize(Roles = "Administrator")]
+@attribute [Authorize(Policy = "PosConfigure")]
 @inject PosRegisterService Registers
 @inject WarehouseService WarehouseService
 @inject ILogger<PosRegisters> Logger
