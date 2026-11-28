@@ -86,7 +86,7 @@ public sealed class EfAccountingRepository(
         if (from is { } start) query = query.Where(x => x.EntryDate >= start);
         if (to is { } end) query = query.Where(x => x.EntryDate <= end);
         var entries = await query.OrderByDescending(x => x.EntryDate).ThenByDescending(x => x.CreatedAtUtc)
-            .Take(Math.Clamp(take, 1, 500)).ToListAsync(cancellationToken);
+            .Take(Math.Clamp(take, 1, 501)).ToListAsync(cancellationToken);
         return entries.Select(ToJournalDto).ToList();
     }
 
