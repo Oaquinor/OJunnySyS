@@ -140,6 +140,7 @@ public sealed class AccountController(
     [AllowAnonymous]
     [HttpPost("login")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("authentication")]
     public async Task<IActionResult> Login(LoginInput input, CancellationToken ct)
     {
         input.ReturnUrl = SafeReturnUrl(input.ReturnUrl);
