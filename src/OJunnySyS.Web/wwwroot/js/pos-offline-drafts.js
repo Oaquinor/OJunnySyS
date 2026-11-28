@@ -129,12 +129,37 @@ export async function clearDeviceIdentity() {
 
 export async function saveDraft(draft) {
     if (!draft?.lines?.length) return clearDraft();
-    await write("drafts", currentScope, await encrypt(draft));
+    const drafts = await loadDrafts();
+    const draftId = draft.draftId || crypto.randomUUID();
+    const nextDraft = { ...draft, draftId };
+    await write("drafts", currentScope, await encrypt([...drafts.filter(item => item.draftId !== draftId), nextDraft]));
+    return draftId;
 }
 
 export async function loadDraft() {
-    try { return await decrypt(await read("drafts", currentScope)); }
-    catch { await remove("drafts", currentScope); return null; }
+    const drafts = await loadDrafts();
+    return drafts.sort((left, right) => Date.parse(right.savedAtUtc) - Date.parse(left.savedAtUtc))[0] ?? null;
+}
+
+export async function loadDrafts() {
+    try {
+        const stored = await decrypt(await read("drafts", currentScope));
+        if (!stored) return [];
+        const drafts = (Array.isArray(stored) ? stored : [stored])
+            .filter(draft => draft?.lines?.length)
+            .map(draft => ({ ...draft, draftId: draft.draftId || crypto.randomUUID() }));
+        if (!Array.isArray(stored) || drafts.some((draft, index) => draft.draftId !== stored[index]?.draftId))
+            await write("drafts", currentScope, await encrypt(drafts));
+        return drafts;
+    }
+    catch { await remove("drafts", currentScope); return []; }
+}
+
+export async function deleteDraft(draftId) {
+    if (!currentScope || !draftId) return;
+    const drafts = (await loadDrafts()).filter(draft => draft.draftId !== draftId);
+    if (drafts.length) await write("drafts", currentScope, await encrypt(drafts));
+    else await clearDraft();
 }
 
 export async function clearDraft() {

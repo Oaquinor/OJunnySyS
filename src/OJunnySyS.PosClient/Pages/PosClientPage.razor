@@ -27,6 +27,7 @@
         </section>
     }
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>@(_online ? "Conectado" : "Sin conexión")</strong> · Las ventas solo se registran cuando el servidor confirma la transacción.@if (_cart.Count > 0 && _offlineDraftSaved) { <span class="font-semibold"> Borrador cifrado guardado en este dispositivo; pendiente de revisión y confirmación.</span> }</span><a class="font-semibold underline" href="/app/pos">Abrir POS actual</a></div>
+    @if (_offlineDrafts.Count > 0) { <section class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div><h2 class="font-display text-lg font-bold text-ink">Borradores locales</h2><p class="text-xs text-slate-600">Órdenes cifradas en este dispositivo. Al retomarlas, valida catálogo, precios, caja e inventario con el servidor.</p></div>@foreach (var draft in _offlineDrafts.OrderByDescending(x => x.SavedAtUtc)) { <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Lines.Sum(x => x.Quantity) artículos · terminal @draft.RegisterCode</strong><small class="text-xs text-slate-500">Guardado @draft.SavedAtUtc.ToLocalTime().ToString("g")@(draft.PendingCheckout is not null ? " · cobro pendiente" : string.Empty)</small></div><div class="flex gap-2"><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50" @onclick="() => RestoreLocalDraftAsync(draft)" disabled="@(_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null)">Retomar</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => DeleteLocalDraftAsync(draft)" disabled="@(_busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0))">Eliminar</button></div></article> }</section> }
     @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Reintentar enviará exactamente la misma orden y clave; el servidor devolverá la venta existente o la registrará una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
     @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Sus artículos y descuentos están protegidos hasta cobrar o cancelar esta espera.</div> }
@@ -89,23 +90,23 @@
                         }
                     </div>
                 }
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cliente<select id="customer" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_customerId" @bind:after="ResetOrderKeys" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Consumidor final</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label>
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vendedor<select id="seller" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_sellerId" @bind:after="ResetOrderKeys" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cliente<select id="customer" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_customerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Consumidor final</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vendedor<select id="seller" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_sellerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Forma de venta<select id="sale-mode" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_isCredit" @bind:after="OnSaleModeChanged" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="false">Cobro inmediato</option><option value="true">A crédito</option></select></label>
                 @if (_isCredit)
                 {
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento<InputDate class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_dueDate" @bind-Value:after="ResetCheckoutKey" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento<InputDate class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_dueDate" @bind-Value:after="PersistCheckoutContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label>
                 }
                 else
                 {
                     <div class="grid gap-2 sm:col-span-2">
-                        <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50" @onclick="AddTender" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)">＋ Dividir pago</button></div>
+                        <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50" @onclick="AddTenderAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)">＋ Dividir pago</button></div>
                         @foreach (var tender in _tenders)
                         {
                             <div class="grid grid-cols-[minmax(0,1fr)_minmax(6rem,.55fr)_auto] items-center gap-2">
-                                <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="ResetCheckoutKey" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
-                                <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind:after="ResetCheckoutKey" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
-                                @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTender(tender)" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
+                                <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
+                                <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
+                                @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTenderAsync(tender)" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
                             </div>
                         }
                         <small class="text-xs font-semibold @(TenderBalance == 0 ? "text-emerald-700" : "text-amber-800")">@(TenderBalance == 0 ? "Pago completo" : TenderBalance > 0 ? $"Falta {Money(TenderBalance)}" : $"Exceso {Money(-TenderBalance)}")</small>
@@ -114,7 +115,7 @@
                 <div class="grid gap-2 border-t border-slate-200 pt-4 text-sm"><div class="flex items-center justify-between text-slate-600"><span>Subtotal</span><span>@Money(GrossSubtotal)</span></div>@if (DiscountTotal > 0m) { <div class="flex items-center justify-between text-rose-700"><span>Descuento</span><span>−@Money(DiscountTotal)</span></div> }<div class="flex items-center justify-between text-slate-600"><span>Base imponible</span><span>@Money(NetSubtotal)</span></div><div class="flex items-center justify-between text-slate-600"><span>Impuestos</span><span>@Money(TaxTotal)</span></div><div class="flex items-center justify-between border-t border-slate-100 pt-2 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div></div>
                 <small class="text-xs leading-5 text-slate-500">El borrador de la orden se conserva cifrado por empresa y usuario. Sin conexión no se confirma venta ni recibo; al volver, revisa el catálogo actualizado y confirma para que el servidor valide precios, caja, impuestos e inventario. El crédito requiere cliente y vencimiento.</small>
                 <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500" aria-label="Atajos de teclado"><span class="font-semibold">Atajos:</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F2</kbd> Buscar</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F3</kbd> Cliente</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F4</kbd> Vendedor</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F6</kbd> Pago</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F9</kbd> Cobrar</span></div>
-                <div class="flex flex-wrap gap-2"><button id="pos-checkout" type="button" class="min-h-11 flex-1 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" @onclick="CheckoutAsync" disabled="@(!CanCheckout)">@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : "Completar venta")</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)">En espera</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)">Vaciar</button></div>
+                <div class="flex flex-wrap gap-2"><button id="pos-checkout" type="button" class="min-h-11 flex-1 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" @onclick="CheckoutAsync" disabled="@(!CanCheckout)">@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : "Completar venta")</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)">En espera</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">Guardar y nueva orden</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)">Vaciar</button></div>
             </aside>
         </div>
     }
@@ -146,6 +147,8 @@
     private IJSObjectReference? _shortcutsModule;
     private IJSObjectReference? _offlineModule;
     private OfflineDraft? _offlineDraft;
+    private List<OfflineDraft> _offlineDrafts = [];
+    private Guid _activeDraftId = Guid.NewGuid();
     private CheckoutRequest? _pendingCheckoutRequest;
     private IReadOnlyList<PosOfflineDeviceDto> _offlineDevices = [];
     private PosOfflineDeviceDto? _offlineDevice;
@@ -200,12 +203,13 @@
                     await _offlineModule.InvokeVoidAsync("initialize", userId, tenantId);
                     var localIdentity = await _offlineModule.InvokeAsync<LocalDeviceIdentity?>("getDeviceIdentity");
                     _localDeviceId = localIdentity?.DeviceId;
-                    _offlineDraft = await _offlineModule.InvokeAsync<OfflineDraft?>("loadDraft");
-                    if (_offlineDraft is not null && _offlineDraft.PendingCheckout is null && _offlineDraft.SavedAtUtc < DateTimeOffset.UtcNow.AddDays(-7))
+                    _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
+                    foreach (var expired in _offlineDrafts.Where(x => x.PendingCheckout is null && x.SavedAtUtc < DateTimeOffset.UtcNow.AddDays(-7)).ToArray())
                     {
-                        await _offlineModule.InvokeVoidAsync("clearDraft");
-                        _offlineDraft = null;
+                        await _offlineModule.InvokeVoidAsync("deleteDraft", expired.DraftId.ToString());
+                        _offlineDrafts.Remove(expired);
                     }
+                    _offlineDraft = _offlineDrafts.OrderByDescending(x => x.SavedAtUtc).FirstOrDefault();
                     var cachedCatalog = await _offlineModule.InvokeAsync<OfflineCatalog?>("loadCatalog");
                     if (cachedCatalog is not null)
                     {
@@ -524,28 +528,43 @@
     private IEnumerable<TenantPaymentMethodDto> AvailableMethods(TenderForm tender) =>
         _paymentOptions.Where(method => method.Id == tender.PaymentMethodId || _tenders.All(item => item == tender || item.PaymentMethodId != method.Id));
 
-    private void AddTender()
+    private async Task AddTenderAsync()
     {
         if (_pendingCheckoutRequest is not null || _busy) return;
         var method = _paymentOptions.FirstOrDefault(candidate => _tenders.All(item => item.PaymentMethodId != candidate.Id));
         if (method is null || _tenders.Count >= 10) return;
         _tenders.Add(new TenderForm(method.Id, 0m));
         ResetCheckoutKey();
+        await PersistOfflineDraftAsync();
     }
 
-    private void RemoveTender(TenderForm tender)
+    private async Task RemoveTenderAsync(TenderForm tender)
     {
         if (_pendingCheckoutRequest is not null || _busy) return;
         _tenders.Remove(tender);
         ResetCheckoutKey();
+        await PersistOfflineDraftAsync();
     }
 
-    private void OnSaleModeChanged()
+    private async Task OnSaleModeChanged()
     {
         if (_pendingCheckoutRequest is not null || _busy) return;
         if (!_isCredit && _tenders.Count == 0 && _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cash)
             _tenders.Add(new TenderForm(cash.Id, 0m));
         ResetCheckoutKey();
+        await PersistOfflineDraftAsync();
+    }
+
+    private async Task PersistOrderContextAsync()
+    {
+        ResetOrderKeys();
+        await PersistOfflineDraftAsync();
+    }
+
+    private async Task PersistCheckoutContextAsync()
+    {
+        ResetCheckoutKey();
+        await PersistOfflineDraftAsync();
     }
 
     private void ResetCheckoutKey() => ResetCheckoutKey(rebalanceTenders: true);
@@ -658,6 +677,7 @@
     {
         if (draft is null || draft.Lines.Count == 0 || (draft.PendingCheckout is null && draft.SavedAtUtc < DateTimeOffset.UtcNow.AddDays(-7))) return;
         if (!string.IsNullOrWhiteSpace(_registerCode) && !string.Equals(draft.RegisterCode, _registerCode, StringComparison.OrdinalIgnoreCase)) return;
+        _activeDraftId = draft.DraftId == Guid.Empty ? Guid.NewGuid() : draft.DraftId;
         _registerCode = draft.RegisterCode;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear();
         foreach (var line in draft.Lines.Where(x => x.Product.Id != Guid.Empty && x.Quantity is > 0 and <= 10000).Take(200))
@@ -680,7 +700,19 @@
             foreach (var payment in pending.Payments ?? []) _tenders.Add(new TenderForm(payment.PaymentMethodId, payment.Amount));
             _notice = "Orden de cobro pendiente recuperada · se conservaron el importe, el terminal y la clave originales.";
         }
-        else if (_offlineDraftSaved) _notice = "Borrador local recuperado · verifica precios, caja e inventario antes de confirmar.";
+        else if (_offlineDraftSaved)
+        {
+            _customerId = draft.CustomerId is { } customerId && _customers.Any(x => x.Id == customerId) ? customerId : null;
+            _sellerId = draft.SellerId is { } sellerId && _sellers.Any(x => x.Id == sellerId) ? sellerId : null;
+            _isCredit = draft.IsCredit;
+            _dueDate = draft.DueDate ?? DateOnly.FromDateTime(DateTime.Today).AddDays(30);
+            _tenders.Clear();
+            foreach (var tender in draft.Tenders ?? [])
+                if (_paymentOptions.Any(x => x.Id == tender.PaymentMethodId)) _tenders.Add(new TenderForm(tender.PaymentMethodId, tender.Amount));
+            if (!_isCredit && _tenders.Count == 0 && _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cash)
+                _tenders.Add(new TenderForm(cash.Id, 0m));
+            _notice = "Borrador local recuperado · verifica precios, caja e inventario antes de confirmar.";
+        }
     }
 
     private async Task PersistOfflineDraftAsync()
@@ -690,8 +722,11 @@
         try
         {
             var lines = _cart.Select(item => new OfflineDraftLine(_cartProducts[item.Key], item.Value, DiscountPercent(item.Key))).ToArray();
-            await _offlineModule.InvokeVoidAsync("saveDraft", new OfflineDraft(_registerCode, lines, DateTimeOffset.UtcNow, _pendingCheckoutRequest));
+            var draft = new OfflineDraft(_registerCode, lines, DateTimeOffset.UtcNow, _pendingCheckoutRequest, _activeDraftId,
+                _customerId, _sellerId, _isCredit, _dueDate, _tenders.Select(x => new OfflineTender(x.PaymentMethodId, x.Amount)).ToArray());
+            await _offlineModule.InvokeVoidAsync("saveDraft", draft);
             _offlineDraftSaved = true; _offlineStorageError = null;
+            _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
         }
         catch (JSException) { _offlineDraftSaved = false; _offlineStorageError = "No se pudo cifrar este borrador; mantenlo abierto hasta recuperar conexión."; }
     }
@@ -700,13 +735,56 @@
     {
         if (_offlineModule is not null)
         {
-            try { await _offlineModule.InvokeVoidAsync("clearDraft"); }
+            try
+            {
+                await _offlineModule.InvokeVoidAsync("deleteDraft", _activeDraftId.ToString());
+                _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
+            }
             catch (JSException) { _offlineStorageError = "No se pudo eliminar el borrador local cifrado."; }
         }
-        _offlineDraft = null; _offlineDraftSaved = false; _pendingCheckoutRequest = null;
+        _offlineDraft = null; _offlineDraftSaved = false; _pendingCheckoutRequest = null; _activeDraftId = Guid.NewGuid();
     }
 
-    private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc, CheckoutRequest? PendingCheckout = null);
+    private async Task SaveAndStartNewOrderAsync()
+    {
+        if (_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null) return;
+        await PersistOfflineDraftAsync();
+        if (!_offlineDraftSaved) return;
+        ResetCartState();
+        _activeDraftId = Guid.NewGuid();
+        _offlineDraftSaved = false;
+        _notice = "Orden guardada en este dispositivo. Ya puedes iniciar otra venta.";
+    }
+
+    private async Task RestoreLocalDraftAsync(OfflineDraft draft)
+    {
+        if (_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null || draft.Lines.Count == 0) return;
+        if (!_registers.Any(x => string.Equals(x.Code, draft.RegisterCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            _error = $"La terminal {draft.RegisterCode} ya no está disponible en esta sesión. No se cambió la orden.";
+            return;
+        }
+        _registerCode = draft.RegisterCode;
+        if (_online) await LoadRegisterAsync();
+        RestoreDraft(draft);
+        if (_online)
+            foreach (var entry in _cart.ToArray())
+                if (_products.FirstOrDefault(x => x.Id == entry.Key) is { } currentProduct) _cartProducts[entry.Key] = currentProduct;
+        _notice = "Borrador retomado. Revisa la información y valida el stock y los precios antes de cobrar.";
+    }
+
+    private async Task DeleteLocalDraftAsync(OfflineDraft draft)
+    {
+        if (_offlineModule is null || _busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0)) return;
+        await _offlineModule.InvokeVoidAsync("deleteDraft", draft.DraftId.ToString());
+        _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
+        if (_activeDraftId == draft.DraftId && _cart.Count == 0) _activeDraftId = Guid.NewGuid();
+    }
+
+    private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
+        CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? CustomerId = null, Guid? SellerId = null,
+        bool IsCredit = false, DateOnly? DueDate = null, IReadOnlyList<OfflineTender>? Tenders = null);
+    private sealed record OfflineTender(Guid PaymentMethodId, decimal Amount);
     private sealed record OfflineDraftLine(ProductDto Product, int Quantity, decimal DiscountPercent);
     private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate);
     private sealed record LocalDeviceIdentity(Guid DeviceId, string PublicKey);
