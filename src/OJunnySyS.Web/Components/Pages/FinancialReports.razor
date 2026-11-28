@@ -25,12 +25,12 @@
 {
     <section class="panel mb-5 scroll-mt-5 p-4 sm:p-6" id="resultados">
         <div class="mb-4"><span class="eyebrow">@_profit.From.ToString("dd/MM/yyyy") — @_profit.To.ToString("dd/MM/yyyy")</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Estado de resultados</h2><p class="mt-1 text-sm text-muted">Ingresos y gastos netos contabilizados dentro del período.</p></div>
-        <div class="stats-grid report-stats">
+        <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <MetricCard Label="INGRESOS" Value="@Money(_profit.TotalRevenue)" Icon="↗" Tone="green" />
             <MetricCard Label="GASTOS" Value="@Money(_profit.TotalExpenses)" Icon="↘" Tone="amber" />
             <MetricCard Label="UTILIDAD / PÉRDIDA" Value="@Money(_profit.NetIncome)" Icon="◈" Tone="blue" />
         </div>
-        <div class="report-grid">
+        <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
             <StatementTable Title="Ingresos" Lines="_profit.Revenue" Total="_profit.TotalRevenue" BaseAmount="_profit.TotalRevenue" CurrencyCode="_currencyCode" />
             <StatementTable Title="Gastos" Lines="_profit.Expenses" Total="_profit.TotalExpenses" BaseAmount="_profit.TotalRevenue" CurrencyCode="_currencyCode" />
         </div>
@@ -55,13 +55,13 @@
     </section>
     <section class="panel mb-5 scroll-mt-5 p-4 sm:p-6" id="situacion">
         <div class="mb-4"><span class="eyebrow">AL @(_position.AsOfDate.ToString("dd/MM/yyyy"))</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Estado de situación financiera</h2><p class="mt-1 text-sm text-muted">Activos = pasivos + patrimonio, incluido el resultado acumulado de las cuentas de ingreso y gasto.</p></div>
-        <div class="report-grid">
+        <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3">
             <StatementTable Title="Activos" Lines="_position.Assets" Total="_position.TotalAssets" BaseAmount="_position.TotalAssets" CurrencyCode="_currencyCode" />
             <StatementTable Title="Pasivos" Lines="_position.Liabilities" Total="_position.TotalLiabilities" BaseAmount="_position.TotalAssets" CurrencyCode="_currencyCode" />
             <StatementTable Title="Patrimonio" Lines="_position.Equity" Total="_position.TotalEquity" BaseAmount="_position.TotalAssets" CurrencyCode="_currencyCode" />
         </div>
-        <div class="report-row"><div><strong>Resultado acumulado</strong><small>Ingresos menos gastos contabilizados al corte</small></div><strong>@Money(_position.CurrentAndAccumulatedResult)</strong></div>
-        <div class="report-row"><div><strong>Pasivos + patrimonio</strong><small>Debe cuadrar con el total de activos</small></div><strong>@Money(_position.TotalLiabilities + _position.TotalEquity)</strong></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3.5 text-sm"><div class="grid gap-1"><strong class="text-ink">Resultado acumulado</strong><small class="text-xs text-muted">Ingresos menos gastos contabilizados al corte</small></div><strong class="tabular-nums text-ink">@Money(_position.CurrentAndAccumulatedResult)</strong></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3.5 text-sm"><div class="grid gap-1"><strong class="text-ink">Pasivos + patrimonio</strong><small class="text-xs text-muted">Debe cuadrar con el total de activos</small></div><strong class="tabular-nums text-ink">@Money(_position.TotalLiabilities + _position.TotalEquity)</strong></div>
         <div class="mt-4"><span class="font-bold @(_position.TotalAssets == _position.TotalLiabilities + _position.TotalEquity ? "text-emerald-700" : "text-rose-700")">@(_position.TotalAssets == _position.TotalLiabilities + _position.TotalEquity ? "Estado cuadrado" : "El estado presenta una diferencia; revisa el libro y las cuentas")</span></div>
         @if (_comparisonPosition is not null)
         {
