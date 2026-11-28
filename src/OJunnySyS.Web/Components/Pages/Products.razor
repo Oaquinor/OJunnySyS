@@ -14,19 +14,23 @@
     <Actions><button class="button button-primary" @onclick="OpenCreate"><span>＋</span> Nuevo producto</button></Actions>
 </PageHeader>
 <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
-    <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">PRODUCTOS ACTIVOS</span><strong class="text-xl font-bold text-ink">@_products.Count(x => x.IsActive)</strong></article>
-    <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">UNIDADES DISPONIBLES</span><strong class="text-xl font-bold text-ink">@_products.Where(x => x.IsActive).Sum(x => x.StockOnHand)</strong></article>
-    <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">INVENTARIO BAJO</span><strong class="text-xl font-bold @(LowStock > 0 ? "text-amber-700" : "text-ink")">@LowStock</strong></article>
+    <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">PRODUCTOS ACTIVOS</span><strong class="text-xl font-bold text-ink">@_summary.ActiveProducts</strong></article>
+    <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">UNIDADES DISPONIBLES</span><strong class="text-xl font-bold text-ink">@_summary.AvailableUnits</strong></article>
+    <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">INVENTARIO BAJO</span><strong class="text-xl font-bold @(_summary.LowStockProducts > 0 ? "text-amber-700" : "text-ink")">@_summary.LowStockProducts</strong></article>
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">INVENTARIO A COSTO</span><strong class="break-words text-lg font-bold text-ink">@Money(_valuation.CostedInventoryValue)</strong></article>
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">UNIDADES SIN COSTO</span><strong class="text-xl font-bold @(_valuation.UncostedUnits > 0 ? "text-amber-700" : "text-ink")">@_valuation.UncostedUnits</strong></article>
 </div>
 <div class="panel min-w-0 overflow-hidden rounded-2xl">
-    <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]"><SearchField @bind-Value="_search" @bind-Value:after="LoadAsync" Placeholder="Buscar producto, SKU o código de barras…" /><label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><InputCheckbox @bind-Value="_includeInactive" @bind-Value:after="LoadAsync" /> Mostrar inactivos</label><span class="text-xs text-muted">@_products.Count productos</span></div>
+    <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]"><SearchField @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Buscar producto, SKU o código de barras…" /><label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><InputCheckbox @bind-Value="_includeInactive" @bind-Value:after="SearchAsync" /> Mostrar inactivos</label><span class="text-xs text-muted">@_totalProducts productos</span></div>
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4">@_error</div> }
     <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th>SKU</th><th>GRUPO / SUBGRUPO</th><th>IMPUESTO</th><th class="align-right">PRECIO</th><th class="align-right">UNIDADES</th><th>ESTADO</th><th class="align-right">ACCIONES</th></tr></thead><tbody>
-        @foreach (var product in _products) { <tr class="@(!product.IsActive ? "opacity-70" : "")"><td><span class="flex min-w-40 items-center gap-3"><span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-50 text-lg text-brand-700">@if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <img class="size-full object-contain" src="@product.ImageUrl" alt="" loading="lazy" /> } else { @ProductIcon(product.Category) }</span><strong class="font-semibold text-ink">@product.Name</strong></span></td><td class="mono">@product.Sku</td><td><span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">@ProductGroup(product.Category)</span>@if (ProductSubgroup(product.Category) is { Length: > 0 } subgroup) { <small class="ml-2 text-xs text-muted">/ @subgroup</small> }</td><td>@TaxLabel(product)</td><td class="align-right amount">@Money(product.UnitPrice)</td><td class="align-right"><strong class="@(product.IsActive && product.StockOnHand <= 5 ? "text-amber-700" : "")">@product.StockOnHand</strong></td><td><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @(product.IsActive ? product.StockOnHand <= 5 ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")"><span class="size-1.5 rounded-full @(product.IsActive ? product.StockOnHand <= 5 ? "bg-amber-500" : "bg-emerald-500" : "bg-slate-400")"></span>@(product.IsActive ? product.StockOnHand <= 5 ? "Reponer" : "Disponible" : "Inactivo")</span></td><td class="align-right"><div class="inline-flex flex-wrap justify-end gap-1.5"><button class="button button-secondary button-small" @onclick="() => OpenEdit(product)">Editar</button><button class="button button-small border border-transparent bg-transparent @(product.IsActive ? "text-rose-700 hover:border-rose-200 hover:bg-rose-50" : "text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50")" @onclick="() => _pendingStatus = product">@(product.IsActive ? "Desactivar" : "Activar")</button></div></td></tr> }
+        @foreach (var product in _products) { <tr class="@(!product.IsActive ? "opacity-70" : "")"><td><span class="flex min-w-40 items-center gap-3"><span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-50 text-lg text-brand-700">@if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <img class="size-full object-contain" src="@product.ImageUrl" alt="" loading="lazy" /> } else { @ProductIcon(product.Category) }</span><strong class="font-semibold text-ink">@product.Name</strong></span></td><td class="mono">@product.Sku</td><td><span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">@ProductGroup(product.Category)</span>@if (ProductSubgroup(product.Category) is { Length: > 0 } subgroup) { <small class="ml-2 text-xs text-muted">/ @subgroup</small> }</td><td>@TaxLabel(product)</td><td class="align-right amount">@Money(product.UnitPrice)</td><td class="align-right"><strong class="@(product.IsActive && product.StockOnHand <= LowStockThreshold ? "text-amber-700" : "")">@product.StockOnHand</strong></td><td><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")"><span class="size-1.5 rounded-full @(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "bg-amber-500" : "bg-emerald-500" : "bg-slate-400")"></span>@(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "Reponer" : "Disponible" : "Inactivo")</span></td><td class="align-right"><div class="inline-flex flex-wrap justify-end gap-1.5"><button class="button button-secondary button-small" @onclick="() => OpenEdit(product)">Editar</button><button class="button button-small border border-transparent bg-transparent @(product.IsActive ? "text-rose-700 hover:border-rose-200 hover:bg-rose-50" : "text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50")" @onclick="() => _pendingStatus = product">@(product.IsActive ? "Desactivar" : "Activar")</button></div></td></tr> }
     </tbody></table></div>
     @if (_products.Count == 0) { <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay productos que coincidan</strong><p class="m-0 max-w-prose text-sm text-muted">Prueba otra búsqueda o crea el primer artículo de tu catálogo.</p></div> }
+    <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de productos">
+        <span class="text-sm text-muted">@(_totalProducts == 0 ? 0 : ((_page - 1) * _pageSize) + 1)–@Math.Min(_page * _pageSize, _totalProducts) de @_totalProducts</span>
+        <div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_page <= 1)" @onclick="PreviousPageAsync">Anterior</button><span class="min-w-24 text-center text-sm font-semibold text-ink">Página @_page de @TotalPages</span><button class="button button-secondary button-small" disabled="@(_page >= TotalPages)" @onclick="NextPageAsync">Siguiente</button></div>
+    </nav>
 </div>
     @if (_showForm)
     {
@@ -108,16 +112,27 @@
     private string? _error, _formError, _notice;
     private ProductForm _form = new();
     private string? _originalImageUrl, _stagedImageUrl;
-    private int LowStock => _products.Count(x => x.IsActive && x.StockOnHand <= 5);
+    private const int PageSize = 25;
+    private const int LowStockThreshold = ProductCatalogPolicy.LowStockThreshold;
+    private int _page = 1, _totalProducts;
+    private const int _pageSize = PageSize;
+    private ProductCatalogSummaryDto _summary = new(0, 0, 0);
     private decimal _defaultTaxRate = 0.18m;
     protected override async Task OnInitializedAsync() { _defaultTaxRate = (await TenantSettings.GetAsync()).DefaultTaxRate; _taxProfiles = await TaxProfiles.GetAsync(); _warehouses = await Warehouses.GetAsync(includeInactive: false); await LoadAsync(); }
     private InventoryValuationDto _valuation = new(0m, 0);
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalProducts / (double)_pageSize));
+    private Task SearchAsync() { _page = 1; return LoadAsync(); }
+    private async Task PreviousPageAsync() { if (_page > 1) { _page--; await LoadAsync(); } }
+    private async Task NextPageAsync() { if (_page < TotalPages) { _page++; await LoadAsync(); } }
     private async Task LoadAsync()
     {
-        _products = (await Store.SearchProductsAsync(_search, _includeInactive)).ToList();
-        _categoryPaths = (await Store.SearchProductsAsync(null, includeInactive: true)).Select(x => x.Category).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+        var productPage = await Store.GetProductsPageAsync(_search, _includeInactive, _page, _pageSize);
+        _products = productPage.Items.ToList();
+        _page = productPage.Page;
+        _totalProducts = productPage.TotalCount;
+        _summary = await Store.GetProductCatalogSummaryAsync();
         _productCategories = await CategoryService.GetAsync();
-        _categoryPaths = _categoryPaths.Concat(_productCategories.Select(x => x.DisplayPath)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        _categoryPaths = _productCategories.Select(x => x.DisplayPath).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         _valuation = await Store.GetInventoryValuationAsync();
     }
     private void OpenCreate() { _form = new() { TaxRatePercent = _defaultTaxRate * 100m, InitialWarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id }; _originalImageUrl = _stagedImageUrl = null; _formError = null; _showForm = true; }

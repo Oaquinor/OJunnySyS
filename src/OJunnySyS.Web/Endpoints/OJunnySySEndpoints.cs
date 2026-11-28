@@ -36,6 +36,11 @@ api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrin
     var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);
     return Results.Ok(await store.SearchProductsAsync(search, includeInactive == true && canSeeInactive, ct));
 }).RequireAuthorization("CatalogWrite");
+api.MapGet("/products/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, ClaimsPrincipal principal, StoreService store, CancellationToken ct) =>
+{
+    var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);
+    return Results.Ok(await store.GetProductsPageAsync(search, includeInactive == true && canSeeInactive, page ?? 1, pageSize ?? 25, ct));
+}).RequireAuthorization("CatalogWrite");
 app.MapCrmEndpoints();
 app.MapPosSalesEndpoints();
 api.MapGet("/sales", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentSalesAsync(limit ?? 50, ct))).RequireAuthorization("SalesRead");

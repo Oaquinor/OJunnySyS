@@ -10,6 +10,9 @@ namespace OJunnySyS.Application.Abstractions;
 public interface IStoreRepository
 {
     Task<IReadOnlyList<Product>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Product>> GetProductsPageAsync(string? query, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<int> CountProductsAsync(string? query, bool includeInactive, CancellationToken cancellationToken = default);
+    Task<ProductCatalogSummaryDto> GetProductCatalogSummaryAsync(int lowStockThreshold, CancellationToken cancellationToken = default);
     Task<InventoryValuationDto> GetInventoryValuationAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Customer>> SearchCustomersAsync(string? query, CancellationToken cancellationToken = default);

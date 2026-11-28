@@ -13,6 +13,20 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
     public async Task<IReadOnlyList<ProductDto>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken ct = default) =>
         (await repository.SearchProductsAsync(query, includeInactive, ct)).Select(Map).ToArray();
 
+    public async Task<PagedResult<ProductDto>> GetProductsPageAsync(string? query, bool includeInactive, int page, int pageSize = 25, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var total = await repository.CountProductsAsync(query, includeInactive, ct);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        page = Math.Min(page, totalPages);
+        var products = await repository.GetProductsPageAsync(query, includeInactive, page, pageSize, ct);
+        return new PagedResult<ProductDto>(products.Select(Map).ToArray(), page, pageSize, total);
+    }
+
+    public Task<ProductCatalogSummaryDto> GetProductCatalogSummaryAsync(CancellationToken ct = default) =>
+        repository.GetProductCatalogSummaryAsync(ProductCatalogPolicy.LowStockThreshold, ct);
+
     public Task<InventoryValuationDto> GetInventoryValuationAsync(CancellationToken ct = default) => repository.GetInventoryValuationAsync(ct);
     public Task<IReadOnlyList<InventoryAdjustmentDto>> GetInventoryAdjustmentsAsync(int count = 100, CancellationToken ct = default) => repository.GetInventoryAdjustmentsAsync(count, ct);
     public Task<InventoryAdjustmentDto> AdjustInventoryAsync(InventoryAdjustmentRequest request, Guid actorUserId, CancellationToken ct = default) => repository.AdjustInventoryAsync(request, actorUserId, ct);
