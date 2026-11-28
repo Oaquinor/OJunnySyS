@@ -187,7 +187,7 @@
         try
         {
             var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
-            _canApplyDiscount = principal.IsInRole("Administrator") || principal.IsInRole("Manager");
+            _canApplyDiscount = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.DiscountsApply);
             _currencyCode = principal.FindFirst("currency_code")?.Value ?? "DOP";
             if (decimal.TryParse(principal.FindFirst("default_tax_rate")?.Value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var tenantTaxRate))
                 _defaultTaxRate = tenantTaxRate;

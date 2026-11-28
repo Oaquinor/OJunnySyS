@@ -195,7 +195,7 @@ else
         try
         {
             var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
-            _canApplyDiscount = principal.IsInRole("Administrator") || principal.IsInRole("Manager");
+            _canApplyDiscount = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.DiscountsApply);
             if (!Guid.TryParse(principal.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out _cashierUserId))
                 throw new InvalidOperationException("No se pudo identificar al cajero.");
 

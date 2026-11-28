@@ -1,0 +1,44 @@
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Services;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Web.Identity;
+
+namespace OJunnySyS.Web.Endpoints;
+
+public static class PosClientEndpoints
+{
+    public static void MapPosClientEndpoints(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1").RequireAuthorization();
+        var posClientApi = api.MapGroup("/pos/client").RequireAuthorization("Checkout");
+posClientApi.MapGet("/terminals", async (PosRegisterService service, CancellationToken ct) =>
+    Results.Ok(await service.GetRegistersAsync(includeInactive: false, ct)));
+posClientApi.MapGet("/payment-options", async (PosPaymentMethodService service, CancellationToken ct) =>
+    Results.Ok(await service.GetAsync(includeInactive: false, ct)));
+posClientApi.MapGet("/sellers", async (TenantUserService service, CancellationToken ct) =>
+    Results.Ok(await service.GetActiveSalespeopleAsync(ct)));
+posClientApi.MapGet("/business-settings", async (TenantSettingsService service, CancellationToken ct) =>
+    Results.Ok(await service.GetAsync(ct)));
+posClientApi.MapGet("/devices", async (PosOfflineDeviceService service, CancellationToken ct) =>
+    Results.Ok(await service.GetMineAsync(ct)));
+posClientApi.MapPost("/devices", async (RegisterPosOfflineDeviceRequest request, PosOfflineDeviceService service, CancellationToken ct) =>
+{
+    try { var device = await service.RegisterAsync(request, ct); return Results.Created($"/api/v1/pos/client/devices/{device.DeviceId:D}", device); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["device"] = [ex.Message] }); }
+}).RequireRateLimiting("pos-device-registration");
+posClientApi.MapPost("/devices/{deviceId:guid}/revoke", async (Guid deviceId, RevokePosOfflineDeviceRequest request, PosOfflineDeviceService service, CancellationToken ct) =>
+{
+    try { await service.RevokeAsync(deviceId, request, ct); return Results.NoContent(); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["device"] = [ex.Message] }); }
+});
+posClientApi.MapPost("/offline-checkout", async (OfflineCheckoutRequest request, PosOfflineDeviceService service, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await service.CheckoutAsync(request, store, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["checkout"] = [ex.Message] }); }
+});
+posClientApi.MapGet("/warehouses/{warehouseId:guid}/products", async (Guid warehouseId, string? search, StoreService service, CancellationToken ct) =>
+    Results.Ok(await service.SearchProductsInWarehouseAsync(search, warehouseId, ct)));
+
+    }
+}

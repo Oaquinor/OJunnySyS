@@ -1,0 +1,171 @@
+using Microsoft.AspNetCore.Identity;
+using System.Security.Claims;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Services;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Persistence;
+using OJunnySyS.Web.Components;
+using OJunnySyS.Web.Identity;
+using OJunnySyS.Web.Presentation;
+
+namespace OJunnySyS.Web.Endpoints;
+
+public static class OJunnySySEndpointExtensions
+{
+    public static void MapOJunnySySEndpoints(this WebApplication app)
+    {
+        app.MapGet("/account/denied", () => Results.Content("<h1>Acceso denegado</h1><p>Tu cuenta no tiene permiso para esta sección.</p><a href='/'>Volver</a>", "text/html"));
+app.MapGet("/media/products/{fileName}", (string fileName, ProductImageStorage storage, HttpContext context) =>
+{
+    if (!storage.TryResolve(fileName, out var path, out var contentType)) return Results.NotFound();
+    context.Response.Headers.CacheControl = "private, no-store";
+    return Results.File(path, contentType, enableRangeProcessing: false);
+})
+    .RequireAuthorization("SalesRead");
+app.MapControllers();
+
+app.MapCatalogConfigurationEndpoints();
+var api = app.MapGroup("/api/v1").RequireAuthorization();
+app.MapPosClientEndpoints();
+app.MapTenantAdministrationEndpoints();
+app.MapInventoryEndpoints();
+api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrincipal principal, StoreService store, CancellationToken ct) =>
+{
+    var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);
+    return Results.Ok(await store.SearchProductsAsync(search, includeInactive == true && canSeeInactive, ct));
+}).RequireAuthorization("CatalogWrite");
+app.MapCrmEndpoints();
+app.MapPosSalesEndpoints();
+api.MapGet("/sales", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentSalesAsync(limit ?? 50, ct))).RequireAuthorization("SalesRead");
+api.MapGet("/dashboard", async (StoreService store, CancellationToken ct) => Results.Ok(await store.GetDashboardAsync(ct)))
+    .RequireAuthorization("DashboardRead");
+app.MapReportEndpoints();
+api.MapPost("/sales/{id:guid}/receipts", async (Guid id, CustomerReceiptRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.RecordCustomerReceiptAsync(id, CurrentActorId(user), request, ct)); }
+    catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization("ReceivablesRead");
+api.MapPost("/sales/{id:guid}/returns", async (Guid id, CreateSaleReturnRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.ReturnSaleAsync(id, CurrentActorId(user), request, ct)); }
+    catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization("SalesReturn");
+api.MapPost("/customers", async (CreateCustomerRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Created("/api/v1/customers", await store.CreateCustomerAsync(request.FirstName, request.LastName, request.Email, request.Phone, request.Company, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
+}).RequireAuthorization("CustomerManage");
+api.MapPut("/customers/{id:guid}", async (Guid id, UpdateCustomerRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.UpdateCustomerAsync(id, request, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
+}).RequireAuthorization("CustomerManage");
+api.MapDelete("/customers/{id:guid}", async (Guid id, long expectedRevision, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.DeactivateCustomerAsync(id, expectedRevision, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
+}).RequireAuthorization("CustomerManage");
+api.MapGet("/product-categories", async (bool? includeInactive, ProductCategoryService service, CancellationToken ct) => Results.Ok(await service.GetAsync(includeInactive ?? false, ct))).RequireAuthorization("CatalogWrite");
+api.MapPost("/product-categories", async (CreateProductCategoryRequest request, ProductCategoryService service, CancellationToken ct) =>
+{
+    try { return Results.Created("/api/v1/product-categories", await service.CreateAsync(request, ct)); }
+    catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization("CatalogWrite");
+
+api.MapPost("/products", async (CreateProductRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { var product = await store.CreateProductAsync(request.Sku, request.Name, request.Category, request.UnitPrice, request.StockOnHand, request.Barcode, request.TaxRateOverride, request.InitialUnitCost, request.TaxProfileId, request.ImageUrl, request.InitialWarehouseId, request.ProductCategoryId, ct); return Results.Created($"/api/v1/products/{product.Id}", product); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["product"] = [ex.Message] }); }
+}).RequireAuthorization("CatalogWrite");
+api.MapPut("/products/{id:guid}", async (Guid id, UpdateProductRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.UpdateProductAsync(id, request, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["product"] = [ex.Message] }); }
+}).RequireAuthorization("CatalogWrite");
+api.MapPatch("/products/{id:guid}/activation", async (Guid id, SetProductActiveRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.SetProductActiveAsync(id, request, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["product"] = [ex.Message] }); }
+}).RequireAuthorization("CatalogWrite");
+api.MapPost("/pos/checkout", async (CheckoutRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    if (request.OfflineDeviceId is not null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["offlineDeviceId"] = ["Este campo solo se admite en el endpoint de checkout con firma del dispositivo."] });
+    try { return Results.Ok(await store.CheckoutAsync(request, CurrentActorId(user), ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["checkout"] = [ex.Message] }); }
+}).RequireAuthorization("Checkout");
+api.MapGet("/suppliers", async (string? search, StoreService store, CancellationToken ct) => Results.Ok(await store.SearchSuppliersAsync(search, ct))).RequireAuthorization("PurchasingWrite");
+api.MapPost("/suppliers", async (CreateSupplierRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { var supplier = await store.CreateSupplierAsync(request, ct); return Results.Created($"/api/v1/suppliers/{supplier.Id}", supplier); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+api.MapPut("/suppliers/{id:guid}", async (Guid id, UpdateSupplierRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.UpdateSupplierAsync(id, request, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+api.MapDelete("/suppliers/{id:guid}", async (Guid id, long expectedRevision, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.DeactivateSupplierAsync(id, expectedRevision, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+api.MapGet("/purchases", async (StoreService store, CancellationToken ct) => Results.Ok(await store.GetPurchaseOrdersAsync(ct))).RequireAuthorization("PurchasingWrite");
+api.MapPost("/purchases", async (CreatePurchaseOrderRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { var purchase = await store.CreatePurchaseOrderAsync(request, ct); return Results.Created($"/api/v1/purchases/{purchase.Id}", purchase); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["purchase"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+api.MapPost("/purchases/{id:guid}/receive", async (Guid id, ReceivePurchaseOrderRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.ReceivePurchaseOrderAsync(id, CurrentActorId(user), request, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["receipt"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+api.MapPost("/purchases/{id:guid}/payments", async (Guid id, CreateSupplierPaymentRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { var order = await store.RecordSupplierPaymentAsync(id, CurrentActorId(user), request, ct); return Results.Ok(order); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["payment"] = [ex.Message] }); }
+}).RequireAuthorization("SupplierPayments");
+api.MapPost("/purchases/{id:guid}/cancel", async (Guid id, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.CancelPurchaseOrderAsync(id, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["purchase"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+
+api.MapGet("/cash/session", async (string? registerCode, StoreService store, CancellationToken ct) => Results.Ok(await store.GetCurrentCashSessionAsync(registerCode ?? "MAIN", ct)))
+    .RequireAuthorization("CashManagement");
+api.MapGet("/cash/sessions", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentCashSessionsAsync(limit ?? 10, ct)))
+    .RequireAuthorization("CashManagement");
+api.MapPost("/cash/sessions", async (OpenCashSessionRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.OpenCashSessionAsync(CurrentActorId(user), request, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cashSession"] = [ex.Message] }); }
+}).RequireAuthorization("CashManagement");
+api.MapPost("/cash/sessions/{id:guid}/movements", async (Guid id, CashMovementRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.RecordCashMovementAsync(id, CurrentActorId(user), request, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["movement"] = [ex.Message] }); }
+}).RequireAuthorization("CashManagement");
+api.MapPost("/cash/sessions/{id:guid}/close", async (Guid id, CloseCashSessionRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.CloseCashSessionAsync(id, CurrentActorId(user), request, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cashSession"] = [ex.Message] }); }
+}).RequireAuthorization("CashManagement");
+api.MapGet("/sales/{id:guid}/receipt", async (Guid id, StoreService store, CancellationToken ct) =>
+{
+    var receipt = await store.GetSaleReceiptAsync(id, ct);
+    return receipt is null ? Results.NotFound() : Results.Ok(receipt);
+}).RequireAuthorization("SalesRead");
+
+Guid CurrentActorId(ClaimsPrincipal principal) => Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : Guid.Empty;
+
+
+    }
+}
