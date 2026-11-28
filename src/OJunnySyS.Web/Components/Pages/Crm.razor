@@ -13,25 +13,25 @@
     <Actions><button class="button button-primary" @onclick="() => _showOpportunity = true">＋ Nueva oportunidad</button></Actions>
 </PageHeader>
 
-<section class="crm-summary-grid">
-    <article class="metric-card"><span>OPORTUNIDADES ABIERTAS</span><strong>@OpenOpportunities.Count()</strong><small>En el embudo comercial</small></article>
-    <article class="metric-card"><span>VALOR DEL EMBUDO</span><strong>@DisplayFormat.Money(OpenOpportunities.Sum(x => x.ExpectedValue))</strong><small>Sin incluir oportunidades cerradas</small></article>
-    <article class="metric-card"><span>TAREAS PENDIENTES</span><strong>@_activities.Count(x => x.Kind == CrmActivityKind.Task && !x.IsCompleted)</strong><small>Seguimientos por completar</small></article>
+<section class="mb-4 grid gap-3 md:grid-cols-3">
+    <article class="grid content-start gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-4"><span class="text-xs font-bold tracking-wider text-slate-500">OPORTUNIDADES ABIERTAS</span><strong class="font-display text-xl font-bold text-ink">@OpenOpportunities.Count()</strong><small class="text-xs text-slate-500">En el embudo comercial</small></article>
+    <article class="grid content-start gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-4"><span class="text-xs font-bold tracking-wider text-slate-500">VALOR DEL EMBUDO</span><strong class="font-display text-xl font-bold text-ink">@DisplayFormat.Money(OpenOpportunities.Sum(x => x.ExpectedValue))</strong><small class="text-xs text-slate-500">Sin incluir oportunidades cerradas</small></article>
+    <article class="grid content-start gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-4"><span class="text-xs font-bold tracking-wider text-slate-500">TAREAS PENDIENTES</span><strong class="font-display text-xl font-bold text-ink">@_activities.Count(x => x.Kind == CrmActivityKind.Task && !x.IsCompleted)</strong><small class="text-xs text-slate-500">Seguimientos por completar</small></article>
 </section>
 
-<div class="crm-columns">
-    <section class="panel crm-panel">
+<div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.12fr)_minmax(20rem,.88fr)]">
+    <section class="panel min-h-72">
         <div class="panel-heading"><div><span class="eyebrow">VENTAS</span><h2>Oportunidades</h2></div><span class="result-count">@_opportunities.Count</span></div>
         @if (_opportunities.Count == 0) { <EmptyState Icon="↗" Title="Tu embudo empieza aquí" Description="Crea una oportunidad y registra su avance con el cliente." /> }
         else {
-            <div class="crm-opportunity-list">
+            <div class="grid gap-2.5 px-3.5 pb-3.5">
                 @foreach (var item in _opportunities) {
-                    <article class="crm-opportunity-card">
-                        <div class="crm-opportunity-top"><div><strong>@item.Title</strong><a href="/app/customers/@item.CustomerId">@item.CustomerName</a></div><b>@DisplayFormat.Money(item.ExpectedValue)</b></div>
-                        @if (!string.IsNullOrWhiteSpace(item.Description)) { <p>@item.Description</p> }
-                        <div class="crm-assignee">Responsable: <strong>@(item.AssignedToName ?? "Sin asignar")</strong></div>
-                        <div class="crm-opportunity-bottom"><span>@(item.ExpectedCloseDate is null ? "Sin fecha estimada" : $"Cierre: {item.ExpectedCloseDate:dd/MM/yyyy}")</span>
-                            <select aria-label="Etapa de oportunidad" value="@item.Stage" @onchange="e => ChangeStageAsync(item.Id, e.Value?.ToString())" disabled="@(item.Stage is OpportunityStage.Won or OpportunityStage.Lost)">
+                    <article class="grid gap-2 rounded-xl border border-slate-200 p-3">
+                        <div class="flex items-center justify-between gap-2.5"><div class="grid min-w-0 gap-1"><strong class="text-sm font-semibold text-slate-800">@item.Title</strong><a class="text-sm text-brand-700" href="/app/customers/@item.CustomerId">@item.CustomerName</a></div><b class="whitespace-nowrap text-sm font-bold text-emerald-700">@DisplayFormat.Money(item.ExpectedValue)</b></div>
+                        @if (!string.IsNullOrWhiteSpace(item.Description)) { <p class="my-2 text-sm leading-6 text-slate-600">@item.Description</p> }
+                        <div class="mt-1 text-xs text-slate-500">Responsable: <strong class="font-semibold text-emerald-800">@(item.AssignedToName ?? "Sin asignar")</strong></div>
+                        <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2"><span class="text-xs text-slate-500">@(item.ExpectedCloseDate is null ? "Sin fecha estimada" : $"Cierre: {item.ExpectedCloseDate:dd/MM/yyyy}")</span>
+                            <select class="min-h-10 w-full max-w-36 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-brand-500 sm:w-auto" aria-label="Etapa de oportunidad" value="@item.Stage" @onchange="e => ChangeStageAsync(item.Id, e.Value?.ToString())" disabled="@(item.Stage is OpportunityStage.Won or OpportunityStage.Lost)">
                                 @foreach (var stage in Enum.GetValues<OpportunityStage>()) { <option value="@stage">@StageLabel(stage)</option> }
                             </select>
                         </div>
@@ -41,23 +41,23 @@
         }
     </section>
 
-    <section class="panel crm-panel">
+    <section class="panel min-h-72">
         <div class="panel-heading"><div><span class="eyebrow">ACTIVIDAD</span><h2>Seguimiento</h2></div><button class="button button-secondary button-small" @onclick="OpenActivity">＋ Registrar</button></div>
-        <div class="crm-activity-tools"><label class="check-filter">Cliente<select value="@_activityCustomerId" @onchange="FilterActivitiesAsync"><option value="">Todos</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label><label class="check-filter"><input type="checkbox" @bind="_openTasksOnly" @bind:after="LoadAsync" /> Solo tareas pendientes</label></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-4 pb-3"><label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600">Cliente<select class="min-h-10 max-w-48 rounded-xl border border-slate-200 bg-white px-3 text-sm" value="@_activityCustomerId" @onchange="FilterActivitiesAsync"><option value="">Todos</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label><label class="flex items-center gap-2 text-xs text-slate-600"><input class="accent-emerald-700" type="checkbox" @bind="_openTasksOnly" @bind:after="LoadAsync" /> Solo tareas pendientes</label></div>
         @if (_activities.Count == 0) { <EmptyState Icon="✓" Title="Sin seguimientos pendientes" Description="Registra una llamada, nota, correo, reunión o tarea para mantener la relación al día." /> }
         else {
-            <div class="crm-activity-list">
+            <div class="grid gap-0 px-3.5 pb-3.5">
                 @foreach (var activity in _activities) {
-                    <article class="crm-activity-item">
-                        <span class="crm-activity-icon">@ActivityIcon(activity.Kind)</span>
-                        <div class="crm-activity-content"><div class="crm-activity-title"><strong>@activity.Subject</strong><span class="activity-kind">@KindLabel(activity.Kind)</span></div>
-                            <a class="activity-customer" href="/app/customers/@activity.CustomerId">@activity.CustomerName</a>
-                            @if (activity.AssignedToUserId is not null) { <span class="crm-assignee">Asignada a <strong>@activity.AssignedToName</strong></span> }
-                            @if (!string.IsNullOrWhiteSpace(activity.Details)) { <p>@activity.Details</p> }
-                            <small>@(activity.Kind == CrmActivityKind.Task ? (activity.DueAtUtc is null ? "Sin vencimiento" : $"Vence {Clock.ToBusinessTime(activity.DueAtUtc.Value).ToString("dd/MM/yyyy")}") : Clock.ToBusinessTime(activity.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm"))</small>
+                    <article class="flex items-start gap-2 border-b border-slate-100 py-2 last:border-b-0">
+                        <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-emerald-50 text-sm text-emerald-700">@ActivityIcon(activity.Kind)</span>
+                        <div class="grid min-w-0 flex-1 gap-1"><div class="flex flex-wrap items-center gap-1.5"><strong class="text-sm font-semibold text-slate-800">@activity.Subject</strong><span class="rounded-md bg-slate-100 px-1.5 py-1 text-xs text-slate-600">@KindLabel(activity.Kind)</span></div>
+                            <a class="text-xs text-emerald-800" href="/app/customers/@activity.CustomerId">@activity.CustomerName</a>
+                            @if (activity.AssignedToUserId is not null) { <span class="text-xs text-slate-500">Asignada a <strong class="font-semibold text-emerald-800">@activity.AssignedToName</strong></span> }
+                            @if (!string.IsNullOrWhiteSpace(activity.Details)) { <p class="my-0.5 text-xs leading-5 text-slate-600">@activity.Details</p> }
+                            <small class="text-xs text-slate-500">@(activity.Kind == CrmActivityKind.Task ? (activity.DueAtUtc is null ? "Sin vencimiento" : $"Vence {Clock.ToBusinessTime(activity.DueAtUtc.Value).ToString("dd/MM/yyyy")}") : Clock.ToBusinessTime(activity.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm"))</small>
                         </div>
                         @if (activity.Kind == CrmActivityKind.Task && !activity.IsCompleted) { <button class="button button-secondary button-small" @onclick="() => CompleteTaskAsync(activity.Id)">Completar</button> }
-                        else if (activity.IsCompleted) { <span class="completed-mark">✓</span> }
+                        else if (activity.IsCompleted) { <span class="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-50 text-sm text-emerald-700">✓</span> }
                     </article>
                 }
             </div>
