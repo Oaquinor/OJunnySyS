@@ -3,6 +3,8 @@
     <input id="@InputId" class="@InputClass" value="@Value" placeholder="@Placeholder" @oninput="HandleInputAsync" />
 </div>
 
+@implements IAsyncDisposable
+
 @code {
     [Parameter] public string Value { get; set; } = "";
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
@@ -10,6 +12,39 @@
     [Parameter] public string? InputId { get; set; }
     [Parameter] public string CssClass { get; set; } = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-500";
     [Parameter] public string InputClass { get; set; } = "min-w-0 border-0 bg-transparent px-0 py-2 text-sm text-ink outline-none";
+    [Parameter] public int DebounceMilliseconds { get; set; } = 250;
 
-    private Task HandleInputAsync(ChangeEventArgs args) => ValueChanged.InvokeAsync(args.Value?.ToString() ?? "");
+    private CancellationTokenSource? _pendingInput;
+
+    private async Task HandleInputAsync(ChangeEventArgs args)
+    {
+        var currentInput = new CancellationTokenSource();
+        var previousInput = Interlocked.Exchange(ref _pendingInput, currentInput);
+        CancelSafely(previousInput);
+
+        try
+        {
+            await Task.Delay(Math.Clamp(DebounceMilliseconds, 0, 2000), currentInput.Token);
+            await ValueChanged.InvokeAsync(args.Value?.ToString() ?? "");
+        }
+        catch (OperationCanceledException) when (currentInput.IsCancellationRequested) { }
+        finally
+        {
+            Interlocked.CompareExchange(ref _pendingInput, null, currentInput);
+            currentInput.Dispose();
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        var pendingInput = Interlocked.Exchange(ref _pendingInput, null);
+        CancelSafely(pendingInput);
+        return ValueTask.CompletedTask;
+    }
+
+    private static void CancelSafely(CancellationTokenSource? cancellation)
+    {
+        try { cancellation?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
 }

@@ -105,6 +105,10 @@ api.MapPost("/pos/checkout", async (CheckoutRequest request, ClaimsPrincipal use
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["checkout"] = [ex.Message] }); }
 }).RequireAuthorization("Checkout");
 api.MapGet("/suppliers", async (string? search, StoreService store, CancellationToken ct) => Results.Ok(await store.SearchSuppliersAsync(search, ct))).RequireAuthorization("PurchasingWrite");
+api.MapGet("/suppliers/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
+    Results.Ok(await store.GetSuppliersPageAsync(search, includeInactive == true, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("PurchasingWrite");
+api.MapGet("/suppliers/summary", async (StoreService store, CancellationToken ct) =>
+    Results.Ok(await store.GetSupplierCatalogSummaryAsync(ct))).RequireAuthorization("PurchasingWrite");
 api.MapPost("/suppliers", async (CreateSupplierRequest request, StoreService store, CancellationToken ct) =>
 {
     try { var supplier = await store.CreateSupplierAsync(request, ct); return Results.Created($"/api/v1/suppliers/{supplier.Id}", supplier); }
@@ -113,6 +117,12 @@ api.MapPost("/suppliers", async (CreateSupplierRequest request, StoreService sto
 api.MapPut("/suppliers/{id:guid}", async (Guid id, UpdateSupplierRequest request, StoreService store, CancellationToken ct) =>
 {
     try { return Results.Ok(await store.UpdateSupplierAsync(id, request, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
+}).RequireAuthorization("PurchasingWrite");
+api.MapPut("/suppliers/{id:guid}/status", async (Guid id, SetSupplierActiveRequest request, StoreService store, CancellationToken ct) =>
+{
+    try { return Results.Ok(await store.SetSupplierActiveAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
 }).RequireAuthorization("PurchasingWrite");

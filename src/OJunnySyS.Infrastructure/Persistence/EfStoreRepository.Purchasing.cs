@@ -28,6 +28,40 @@ public sealed partial class EfStoreRepository
         return await suppliers.OrderBy(x => x.Name).Take(100).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Supplier>> GetSuppliersPageAsync(string? query, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var suppliers = FilterSuppliers(db.Suppliers.AsNoTracking(), query, includeInactive);
+        var size = Math.Clamp(pageSize, 1, 100);
+        return await suppliers.OrderBy(x => x.Name).ThenBy(x => x.Id).Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
+    }
+
+    public async Task<int> CountSuppliersAsync(string? query, bool includeInactive, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        return await FilterSuppliers(db.Suppliers.AsNoTracking(), query, includeInactive).CountAsync(cancellationToken);
+    }
+
+    public async Task<SupplierCatalogSummaryDto> GetSupplierCatalogSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var suppliers = db.Suppliers.AsNoTracking();
+        var active = await suppliers.CountAsync(x => x.IsActive, cancellationToken);
+        var inactive = await suppliers.CountAsync(x => !x.IsActive, cancellationToken);
+        return new SupplierCatalogSummaryDto(active, inactive);
+    }
+
+    private static IQueryable<Supplier> FilterSuppliers(IQueryable<Supplier> suppliers, string? query, bool includeInactive)
+    {
+        if (!includeInactive) suppliers = suppliers.Where(x => x.IsActive);
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            suppliers = suppliers.Where(x => x.Name.Contains(term) || x.Email.Contains(term) || (x.TaxIdentifier != null && x.TaxIdentifier.Contains(term)) || x.Phone.Contains(term));
+        }
+        return suppliers;
+    }
+
     public async Task<Supplier> CreateSupplierAsync(CreateSupplierRequest request, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
@@ -63,6 +97,19 @@ public sealed partial class EfStoreRepository
         if (supplier.Revision != expectedRevision)
             throw new ConcurrencyConflictException("El proveedor fue modificado por otra persona. Recarga la lista e inténtalo de nuevo.");
         supplier.Deactivate();
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El proveedor fue modificado por otra persona. Recarga la lista e inténtalo de nuevo."); }
+        return supplier;
+    }
+
+    public async Task<Supplier> SetSupplierActiveAsync(Guid supplierId, SetSupplierActiveRequest request, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var supplier = await db.Suppliers.SingleOrDefaultAsync(x => x.Id == supplierId, cancellationToken)
+            ?? throw new DomainException("El proveedor no existe en la empresa activa.");
+        if (supplier.Revision != request.ExpectedRevision)
+            throw new ConcurrencyConflictException("El proveedor fue modificado por otra persona. Recarga la lista e inténtalo de nuevo.");
+        if (request.IsActive) supplier.Activate(); else supplier.Deactivate();
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El proveedor fue modificado por otra persona. Recarga la lista e inténtalo de nuevo."); }
         return supplier;

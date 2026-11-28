@@ -37,5 +37,6 @@ public sealed class Supplier : TenantEntity
         MarkUpdated();
     }
 
+    public void Activate() { if (IsActive) return; IsActive = true; Revision++; MarkUpdated(); }
     public void Deactivate() { if (!IsActive) return; IsActive = false; Revision++; MarkUpdated(); }
 }

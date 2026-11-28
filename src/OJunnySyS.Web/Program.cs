@@ -69,6 +69,7 @@ builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, TenantC
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<OJunnySyS.Application.Abstractions.ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TenantContextCircuitHandler>();
 builder.Services.ConfigureApplicationCookie(options =>
 {
     var validatePrincipal = options.Events.OnValidatePrincipal;
