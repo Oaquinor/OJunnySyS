@@ -23,13 +23,13 @@
 }
 else if (!string.IsNullOrWhiteSpace(_loadError))
 {
-    <div class="inline-error cash-error" role="alert">@_loadError <button type="button" class="button button-secondary button-small" @onclick="InitializeAsync">Reintentar</button></div>
+    <div class="inline-error my-3" role="alert">@_loadError <button type="button" class="button button-secondary button-small" @onclick="InitializeAsync">Reintentar</button></div>
 }
 else
 {
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner">✓ @_notice @if (_lastSaleId is { } saleId) { <a class="receipt-quick-link" href="/app/receipts/@saleId">Ver recibo</a> }<button @onclick="() => _notice = null">×</button></div> }
 @if (!CashOpen && !string.IsNullOrEmpty(_registerCode)) { <div class="cash-opening-prompt"><span class="cash-prompt-icon">◷</span><div><strong>El turno se abrirá al cobrar</strong><p>Indica el efectivo inicial de @_registers.FirstOrDefault(x => x.Code == _registerCode)?.Name. Tu orden se conservará.</p></div><button type="button" class="button button-secondary button-small" @onclick="() => _showOpeningPrompt = true">Abrir turno</button></div> }
-@if (_registers.Count == 0) { <div class="inline-error cash-error">No hay terminales POS activos. Pide al administrador que configure uno en <a href="/app/pos/registers">Terminales POS</a>.</div> }
+@if (_registers.Count == 0) { <div class="inline-error my-3">No hay terminales POS activos. Pide al administrador que configure uno en <a href="/app/pos/registers">Terminales POS</a>.</div> }
 <AuthorizeView Roles="Administrator,Manager"><Authorized><details class="pos-configuration"><summary><span><strong>Configuración del punto de venta</strong><small>Productos, almacenes, terminales, pagos y recibos</small></span><span class="pos-configuration-toggle">Abrir <b>⌄</b></span></summary><nav aria-label="Configuración del punto de venta"><a href="/app/products"><strong>Productos</strong><small>Catálogo, precios e impuestos</small></a><a href="/app/inventory/warehouses"><strong>Almacenes</strong><small>Existencias y traslados</small></a><a href="/app/pos/registers"><strong>Terminales y cajas</strong><small>Asignar cada caja a un almacén</small></a><a href="/app/payment-methods"><strong>Medios de pago</strong><small>Efectivo, tarjetas y transferencias</small></a><a href="/app/settings"><strong>Empresa e impresión</strong><small>Datos fiscales y formato del recibo</small></a></nav></details></Authorized></AuthorizeView>
 <div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(21rem,.8fr)]">
     <section class="grid min-w-0 content-start gap-4">

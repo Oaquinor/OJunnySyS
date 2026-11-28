@@ -42,26 +42,26 @@ else
     </article>
     @if (_receipt.Status == SaleStatus.Completed)
     {
-        <section class="panel return-panel no-print">
-            <div><span class="eyebrow">POSTVENTA</span><h2>Devolución / nota de crédito</h2><p>Saldo por cobrar: <strong>@Money(_receipt.BalanceDue)</strong>. La devolución reintegra los artículos al almacén original.</p></div>
+        <section class="panel mt-5 grid min-w-0 gap-4 overflow-hidden rounded-2xl p-4 sm:p-6 print:hidden">
+            <div class="grid gap-1"><span class="eyebrow">POSTVENTA</span><h2 class="m-0 font-display text-lg font-bold text-ink">Devolución / nota de crédito</h2><p class="m-0 text-sm leading-6 text-muted">Saldo por cobrar: <strong>@Money(_receipt.BalanceDue)</strong>. La devolución reintegra los artículos al almacén original.</p></div>
             @if (!string.IsNullOrWhiteSpace(_returnError)) { <div class="inline-error">@_returnError</div> }
             @if (!string.IsNullOrWhiteSpace(_returnNotice)) { <div class="success-banner">✓ @_returnNotice</div> }
-            <div class="table-wrap"><table><thead><tr><th>ARTÍCULO</th><th>VENDIDO</th><th>DEVUELTO</th><th>DISPONIBLE</th><th>CANTIDAD A DEVOLVER</th></tr></thead><tbody>
+            <div class="overflow-x-auto"><table class="min-w-[42rem]"><thead><tr><th>ARTÍCULO</th><th>VENDIDO</th><th>DEVUELTO</th><th>DISPONIBLE</th><th>CANTIDAD A DEVOLVER</th></tr></thead><tbody>
                 @foreach (var line in _receipt.Lines)
                 {
                     var returned = Returned(line.SaleLineId);
                     var remaining = line.Quantity - returned;
-                    <tr><td>@line.ProductName <small class="mono">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input type="number" min="0" max="@remaining" step="1" @bind="_returnQuantities[line.SaleLineId]" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" /></td></tr>
+                    <tr><td>@line.ProductName <small class="mono">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input class="min-h-10 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining" step="1" @bind="_returnQuantities[line.SaleLineId]" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" /></td></tr>
                 }
             </tbody></table></div>
-            <div class="return-actions">
-                <label>Medio de reembolso (solo si el valor ya fue pagado)<select @bind="_refundPaymentMethodId" @bind:after="ResetReturnKey"><option value="">Aplicar al saldo de la cuenta</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
-                <span>Crédito estimado: <strong>@Money(ReturnEstimate)</strong></span>
-                <button class="button button-primary" @onclick="SubmitReturnAsync" disabled="_returning || !HasReturnLines">@(_returning ? "Procesando…" : "Registrar devolución")</button>
+            <div class="flex flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
+                <label class="grid w-full gap-1.5 text-xs font-semibold text-slate-600 sm:max-w-72">Medio de reembolso (solo si el valor ya fue pagado)<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_refundPaymentMethodId" @bind:after="ResetReturnKey"><option value="">Aplicar al saldo de la cuenta</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
+                <span class="text-sm text-muted">Crédito estimado: <strong class="text-ink">@Money(ReturnEstimate)</strong></span>
+                <button type="button" class="button button-primary" @onclick="SubmitReturnAsync" disabled="@(_returning || !HasReturnLines)">@(_returning ? "Procesando…" : "Registrar devolución")</button>
             </div>
             @if (_receipt.Returns is { Count: > 0 })
             {
-                <div class="return-history"><h3>Notas de crédito registradas</h3>@foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc)) { <p><strong class="mono">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.RefundAmount > 0) { <small>(reembolsado @Money(item.RefundAmount))</small> } else { <small>(aplicado a cartera)</small> }</p> }</div>
+                <div class="grid gap-2 border-t border-slate-100 pt-4"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>@foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc)) { <p class="m-0 border-b border-slate-100 py-2 text-sm text-slate-600"><strong class="mono text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> }</p> }</div>
             }
         </section>
     }

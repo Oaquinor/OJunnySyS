@@ -19,7 +19,7 @@ else if (_quote is null || _settings is null)
 }
 else
 {
-    <div class="quote-print-toolbar no-print">
+    <div class="quote-print-toolbar print:hidden">
         <a class="button button-secondary" href="/app/sales/quotes">← Volver a cotizaciones</a>
         <span>Vista para cliente · puedes imprimir o guardar como PDF desde el navegador.</span>
         <button type="button" class="button button-primary" @onclick="PrintAsync">Imprimir / guardar PDF</button>

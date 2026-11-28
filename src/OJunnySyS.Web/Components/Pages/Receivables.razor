@@ -13,10 +13,10 @@
 
 @if (_report is not null)
 {
-    <section class="cash-summary-grid receivable-summary">
-        <article><span>FACTURAS ABIERTAS</span><strong>@_report.OpenInvoices</strong></article>
-        <article class="cash-expected"><span>SALDO POR COBRAR</span><strong>@Money(_report.TotalBalance)</strong></article>
-        @foreach (var band in _report.Bands) { <article><span>@band.Bucket.ToUpperInvariant()</span><strong>@Money(band.Balance)</strong><small>@band.Count cuenta(s)</small></article> }
+    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-6">
+        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">FACTURAS ABIERTAS</span><strong class="break-words font-display text-lg font-bold text-ink">@_report.OpenInvoices</strong></article>
+        <article class="grid min-w-0 gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-xs font-bold tracking-wider text-emerald-800">SALDO POR COBRAR</span><strong class="break-words font-display text-lg font-bold text-emerald-950">@Money(_report.TotalBalance)</strong></article>
+        @foreach (var band in _report.Bands) { <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">@band.Bucket.ToUpperInvariant()</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(band.Balance)</strong><small class="text-xs text-muted">@band.Count cuenta(s)</small></article> }
     </section>
     @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="toast">✓ @_notice</div> }
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
