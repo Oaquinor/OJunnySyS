@@ -13,11 +13,12 @@
     <a class="button button-secondary" href="#situacion">Estado de situación financiera</a>
     <a class="button button-secondary" href="/app/accounting#balance">Balance de comprobación</a>
 </div>
-<section class="panel report-filter">
-    <label>Desde<InputDate @bind-Value="_from" /></label>
-    <label>Hasta / corte<InputDate @bind-Value="_to" /></label>
-    <button class="button button-primary" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Generando…" : "Actualizar estados")</button>
-    <small class="report-filter-note">Solo se incluyen asientos publicados del libro contable de esta empresa.</small>
+<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto_auto] sm:p-5">
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta / corte<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
+    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Generando…" : "Actualizar estados")</button>
+    <a class="button button-secondary" href="@ExportCsvUrl">Descargar CSV</a>
+    <small class="text-xs leading-5 text-muted sm:col-span-4">Solo se incluyen asientos publicados del libro contable de esta empresa.</small>
 </section>
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
 @if (_profit is not null && _position is not null)
@@ -92,6 +93,7 @@
     private FinancialPositionDto? _position;
     private ProfitAndLossDto? _comparisonProfit;
     private FinancialPositionDto? _comparisonPosition;
+    private string ExportCsvUrl => $"/api/v1/reports/financial-statements.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
 
     protected override async Task OnInitializedAsync()
     {

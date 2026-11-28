@@ -436,6 +436,23 @@ parkedSales.MapPost("/{id:guid}/cancel", async (Guid id, CancelParkedSaleRequest
 });
 api.MapGet("/sales", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentSalesAsync(limit ?? 50, ct))).RequireAuthorization("SalesRead");
 api.MapGet("/dashboard", async (StoreService store, CancellationToken ct) => Results.Ok(await store.GetDashboardAsync(ct)));
+api.MapGet("/reports/financial-statements.csv", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+{
+    try
+    {
+        var profit = await accounting.GetProfitAndLossAsync(from, to, ct);
+        var position = await accounting.GetFinancialPositionAsync(to, ct);
+        var periodDays = to.DayNumber - from.DayNumber + 1;
+        var previousTo = from.AddDays(-1);
+        var previousFrom = previousTo.AddDays(-(periodDays - 1));
+        var comparisonProfit = await accounting.GetProfitAndLossAsync(previousFrom, previousTo, ct);
+        var comparisonPosition = await accounting.GetFinancialPositionAsync(to.AddYears(-1), ct);
+        var fileName = $"ojunny-estados-financieros-{from:yyyyMMdd}-{to:yyyyMMdd}.csv";
+        return Results.File(FinancialStatementsCsvWriter.Write(profit, position, comparisonProfit, comparisonPosition),
+            "text/csv; charset=utf-8", fileName);
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
+}).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, CancellationToken ct) =>
 {
     try { return Results.Ok(await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct)); }
