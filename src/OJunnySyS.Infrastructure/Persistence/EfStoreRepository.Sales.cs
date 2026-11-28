@@ -1,0 +1,295 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Catalog;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Customers;
+using OJunnySyS.Domain.Sales;
+using OJunnySyS.Domain.Purchasing;
+using OJunnySyS.Domain.Cash;
+using OJunnySyS.Domain.Pos;
+using OJunnySyS.Domain.Inventory;
+using OJunnySyS.Domain.Accounting;
+using OJunnySyS.Infrastructure.Identity;
+
+namespace OJunnySyS.Infrastructure.Persistence;
+
+public sealed partial class EfStoreRepository
+{
+    public async Task<Sale> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken cancellationToken = default)
+    {
+        if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
+        if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
+        if (request.Lines.Any(x => x.DiscountPercent is < 0 or > 100)) throw new DomainException("Cada descuento debe estar entre 0 y 100 por ciento.");
+        if (request.IdempotencyKey == Guid.Empty) throw new DomainException("La clave de idempotencia del cobro es obligatoria.");
+        var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
+        if (request.Payments is null && request.PaymentMethod == PaymentMethod.Credit) throw new DomainException("Las ventas a crédito aún no están habilitadas.");
+        if (cashierUserId == Guid.Empty) throw new DomainException("No se pudo identificar al cajero.");
+        if (request.SalesQuoteId is not null && request.ParkedSaleId is not null)
+            throw new DomainException("Una venta no puede convertir una cotización y una venta en espera al mismo tiempo.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (request.OfflineDeviceId is { } offlineDeviceId)
+        {
+            var offlineDevice = await db.PosOfflineDevices.FromSqlInterpolated($"SELECT * FROM PosOfflineDevices WHERE TenantId = {tenantId} AND UserId = {cashierUserId} AND DeviceId = {offlineDeviceId} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El dispositivo POS offline no existe o fue revocado.");
+            offlineDevice.RecordUse(DateTimeOffset.UtcNow);
+        }
+        SalesQuote? salesQuote = null;
+        if (request.SalesQuoteId is { } quoteId)
+        {
+            if (request.PaymentMethod != PaymentMethod.Credit || request.Payments is { Count: > 0 } || request.CustomerId is null || request.DueDate is null)
+                throw new DomainException("Una cotización se convierte en una venta a crédito con cliente y vencimiento.");
+            if (request.Lines.Any(x => x.DiscountPercent != 0m)) throw new DomainException("La conversión debe conservar exactamente los precios aceptados en la cotización.");
+            salesQuote = await db.SalesQuotes.FromSqlInterpolated($"SELECT * FROM SalesQuotes WHERE Id = {quoteId} AND TenantId = {tenantId} FOR UPDATE")
+                .AsSplitQuery().Include(x => x.Lines).SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("La cotización no existe en esta empresa.");
+            if (salesQuote.Status == SalesQuoteStatus.Converted && salesQuote.ConvertedSaleId is { } convertedSaleId)
+            {
+                var convertedSale = await db.Sales.AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns)
+                    .SingleAsync(x => x.Id == convertedSaleId, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return convertedSale;
+            }
+            if (salesQuote.Status != SalesQuoteStatus.Accepted || request.SalesQuoteRevision != salesQuote.Revision)
+                throw new DomainException("La cotización no está aceptada o cambió. Recarga su estado antes de convertirla.");
+            var quotedLines = salesQuote.Lines.OrderBy(x => x.ProductId).Select(x => (x.ProductId, x.Quantity)).ToArray();
+            var requestedLines = request.Lines.GroupBy(x => x.ProductId).Select(x => (ProductId: x.Key, Quantity: SumQuantities(x.Select(y => y.Quantity)))).OrderBy(x => x.ProductId).ToArray();
+            if (salesQuote.CustomerId != request.CustomerId || !quotedLines.SequenceEqual(requestedLines))
+                throw new DomainException("El cliente y las cantidades deben coincidir con la cotización aceptada.");
+        }
+        var priorSale = await db.Sales.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns)
+            .SingleOrDefaultAsync(x => x.IdempotencyKey == request.IdempotencyKey, cancellationToken);
+        if (priorSale is not null)
+        {
+            EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
+            await transaction.CommitAsync(cancellationToken);
+            return priorSale;
+        }
+        ParkedSale? parkedSale = null;
+        if (request.ParkedSaleId is { } parkedSaleId)
+        {
+            parkedSale = await db.ParkedSales.FromSqlInterpolated($"SELECT * FROM ParkedSales WHERE TenantId = {tenantId} AND Id = {parkedSaleId} FOR UPDATE")
+                .Include(x => x.Lines).SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("La venta en espera no existe en esta empresa.");
+            var requestedLines = request.Lines.OrderBy(x => x.ProductId)
+                .Select(x => (x.ProductId, x.Quantity, x.DiscountPercent)).ToArray();
+            var parkedLines = parkedSale.Lines.OrderBy(x => x.ProductId)
+                .Select(x => (x.ProductId, x.Quantity, x.DiscountPercent)).ToArray();
+            if (parkedSale.Status != ParkedSaleStatus.Parked || parkedSale.RegisterCode != registerCode ||
+                parkedSale.CustomerId != request.CustomerId || parkedSale.SellerUserId != request.SellerUserId ||
+                !requestedLines.SequenceEqual(parkedLines))
+                throw new DomainException("La venta en espera cambió, ya se cobró o pertenece a otro terminal. Actualiza el POS.");
+        }
+        if (request.Lines.Any(x => x.DiscountPercent > 0m))
+        {
+            var customRolePrefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
+            var canDiscount = await (from userRole in db.UserRoles
+                                     join role in db.Roles on userRole.RoleId equals role.Id
+                                     where userRole.UserId == cashierUserId && role.Name != null &&
+                                           (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager || role.Name.StartsWith(customRolePrefix)) &&
+                                           db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
+                                           (!role.Name.StartsWith(customRolePrefix) || !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false"))
+                                     select role.Id).AnyAsync(cancellationToken);
+            if (!canDiscount) throw new DomainException("Solo un administrador o gerente puede autorizar descuentos.");
+        }
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        var warehouseId = register.WarehouseId;
+        if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
+            throw new DomainException("El almacén asignado al terminal no existe o está inactivo.");
+        CashSession? cashSession = null;
+        if (request.PaymentMethod != PaymentMethod.Credit)
+            cashSession = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE TenantId = {tenantId} AND RegisterCode = {registerCode} AND Status = {(int)CashSessionStatus.Open} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("Abre el turno del terminal seleccionado antes de registrar ventas.");
+        priorSale = await LoadSaleByCheckoutKeyAsync(db, tenantId, request.IdempotencyKey, cancellationToken);
+        if (priorSale is not null)
+        {
+            EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
+            await transaction.CommitAsync(cancellationToken);
+            return priorSale;
+        }
+        var customer = request.CustomerId is { } id
+            ? await db.Customers.FromSqlInterpolated($"SELECT * FROM Customers WHERE Id = {id} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+            : null;
+        if (request.CustomerId is not null && customer is null) throw new DomainException("El cliente seleccionado no existe o está inactivo.");
+        var sellerName = await ResolveSellerNameAsync(db, tenantId, request.SellerUserId, cancellationToken);
+
+        var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
+            ?? throw new DomainException("No se encontró la empresa activa.");
+        var lines = new List<SaleLine>();
+        var stockMovements = new List<(Product Product, int Quantity, int WarehouseBalance)>();
+        var taxProfilesById = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, cancellationToken);
+        foreach (var groupedLine in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
+        {
+            var quantity = SumQuantities(groupedLine.Select(x => x.Quantity));
+            if (quantity <= 0) throw new DomainException("La cantidad debe ser mayor que cero.");
+            var discounts = groupedLine.Select(x => x.DiscountPercent).Distinct().ToArray();
+            if (discounts.Length != 1) throw new DomainException("Un mismo producto no puede tener descuentos distintos dentro de una sola venta.");
+            var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {groupedLine.Key} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("Uno de los productos ya no está disponible.");
+            var warehouseStock = await db.WarehouseStocks.FromSqlInterpolated($"SELECT * FROM WarehouseStocks WHERE TenantId = {tenantId} AND WarehouseId = {warehouseId} AND ProductId = {product.Id} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("No hay un saldo inicializado para este producto en el almacén del terminal.");
+            warehouseStock.Adjust(-quantity);
+            var costSnapshot = product.ConsumeInventory(quantity);
+            stockMovements.Add((product, quantity, warehouseStock.Quantity));
+            var quoteLine = salesQuote?.Lines.SingleOrDefault(x => x.ProductId == product.Id);
+            var taxRate = quoteLine?.TaxRate ?? (product.TaxProfileId is not null
+                ? taxProfilesById.GetValueOrDefault(product.TaxProfileId.Value)?.Rate ?? throw new DomainException("El perfil de impuesto del producto no está disponible.")
+                : product.TaxRateOverride ?? tenant.DefaultTaxRate);
+            var unitPrice = quoteLine?.UnitPrice ?? product.UnitPrice;
+            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.Name, unitPrice, quantity,
+                taxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0]));
+        }
+
+        if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
+        var sale = new Sale(tenantId, $"V-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}", customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id);
+        sale.AssignSeller(request.SellerUserId, sellerName);
+        sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, request, sale.Total, cancellationToken));
+        salesQuote?.MarkConverted(sale.Id);
+        parkedSale?.Complete(sale.Id);
+        foreach (var movement in stockMovements)
+            db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
+        customer?.RecordPurchase(sale.Total);
+        db.Sales.Add(sale);
+        await PostSaleJournalEntryAsync(db, tenantId, sale, cashierUserId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return sale;
+    }
+
+    private static async Task PostSaleJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, Guid actorId, CancellationToken ct)
+    {
+        if (sale.Total <= 0) return;
+
+        var paymentAccountIds = sale.Payments.Select(x => x.LedgerAccountId).Distinct().ToArray();
+        var codes = sale.PaymentMethod == PaymentMethod.Credit
+            ? sale.TaxAmount > 0 ? new[] { "1200", "1100", "2100", "4000", "5000" } : new[] { "1200", "1100", "4000", "5000" }
+            : sale.TaxAmount > 0 ? new[] { "1200", "2100", "4000", "5000" } : new[] { "1200", "4000", "5000" };
+        var accounts = await db.ChartAccounts.Where(x => (codes.Contains(x.Code) || paymentAccountIds.Contains(x.Id)) && x.IsActive)
+            .ToListAsync(ct);
+        var accountsByCode = accounts.ToDictionary(x => x.Code);
+        var accountsById = accounts.ToDictionary(x => x.Id);
+        if (codes.Any(code => !accountsByCode.ContainsKey(code)) || paymentAccountIds.Any(id => !accountsById.ContainsKey(id)))
+            throw new DomainException("Faltan las cuentas contables base para registrar la venta. Revisa el catálogo contable.");
+        if (paymentAccountIds.Any(id => !accountsById[id].CanReceivePayments))
+            throw new DomainException("Los medios de pago deben usar cuentas de caja, banco o saldo de pago.");
+
+        var lines = sale.PaymentMethod == PaymentMethod.Credit
+            ? new List<JournalEntryLine> { new(tenantId, accountsByCode["1100"].Id, accountsByCode["1100"].Code,
+                accountsByCode["1100"].Name, sale.Total, 0, $"Cuenta por cobrar · {sale.CustomerName}") }
+            : sale.Payments.GroupBy(x => x.LedgerAccountId).Select(group =>
+        {
+            var account = accountsById[group.Key];
+            return new JournalEntryLine(tenantId, account.Id, account.Code, account.Name,
+                group.Sum(x => x.Amount), 0, $"Cobro de venta {sale.Number} · {string.Join(", ", group.Select(x => x.MethodName).Distinct())}");
+        }).ToList();
+        if (sale.Subtotal > 0)
+            lines.Add(new JournalEntryLine(tenantId, accountsByCode["4000"].Id, accountsByCode["4000"].Code,
+                accountsByCode["4000"].Name, 0, sale.Subtotal, $"Venta {sale.Number}"));
+        if (sale.TaxAmount > 0)
+            lines.Add(new JournalEntryLine(tenantId, accountsByCode["2100"].Id, accountsByCode["2100"].Code,
+                accountsByCode["2100"].Name, 0, sale.TaxAmount, $"Impuesto de venta {sale.Number}"));
+        var costOfGoods = sale.Lines.Sum(x => x.CostTotal);
+        if (costOfGoods > 0)
+        {
+            lines.Add(new JournalEntryLine(tenantId, accountsByCode["5000"].Id, accountsByCode["5000"].Code,
+                accountsByCode["5000"].Name, costOfGoods, 0, $"Costo de productos vendidos {sale.Number}"));
+            lines.Add(new JournalEntryLine(tenantId, accountsByCode["1200"].Id, accountsByCode["1200"].Code,
+                accountsByCode["1200"].Name, 0, costOfGoods, $"Salida de inventario {sale.Number}"));
+        }
+
+        var entryDate = DateOnly.FromDateTime(sale.CreatedAtUtc.UtcDateTime);
+        var number = $"AUTO-{entryDate:yyyyMMdd}-{sale.Id:N}"[..36];
+        var entry = new JournalEntry(tenantId, number, entryDate,
+            $"Venta POS {sale.Number}", actorId, lines, "SALE", sale.Id);
+        db.JournalEntries.Add(entry);
+    }
+
+    private static async Task<Sale?> LoadSaleByCheckoutKeyAsync(StoreDbContext db, Guid tenantId, Guid idempotencyKey, CancellationToken ct) =>
+        await db.Sales.FromSqlInterpolated($"SELECT * FROM Sales WHERE TenantId = {tenantId} AND IdempotencyKey = {idempotencyKey} FOR UPDATE")
+            .AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns).SingleOrDefaultAsync(ct);
+
+    private static async Task<IReadOnlyList<PaymentAllocation>> ResolvePaymentAllocationsAsync(StoreDbContext db, Guid tenantId,
+        CheckoutRequest request, decimal total, CancellationToken ct)
+    {
+        if (request.Payments is null)
+        {
+            var kind = request.PaymentMethod switch
+            {
+                PaymentMethod.Cash => PaymentMethodType.Cash,
+                PaymentMethod.Card => PaymentMethodType.Card,
+                PaymentMethod.Transfer => PaymentMethodType.Transfer,
+                PaymentMethod.Other => PaymentMethodType.Other,
+                _ => throw new DomainException("El método de pago no es válido.")
+            };
+            var defaultCode = kind switch { PaymentMethodType.Cash => "cash", PaymentMethodType.Card => "card", PaymentMethodType.Transfer => "transfer", _ => "other" };
+            var method = await db.TenantPaymentMethods.AsNoTracking().Where(x => x.IsActive && x.Type == kind)
+                .OrderBy(x => x.Code == defaultCode ? 0 : 1).ThenBy(x => x.Name).FirstOrDefaultAsync(ct)
+                ?? throw new DomainException("Ese medio de pago no está activo. Actualiza el POS y elige otra forma de pago.");
+            if (method.LedgerAccountId is not { } ledgerAccountId) throw new DomainException("Configura una cuenta contable activa para este medio de pago.");
+            return [new PaymentAllocation(method.Id, method.Name, method.Type, total, ledgerAccountId)];
+        }
+
+        if (request.Payments.Count is < 1 or > 10) throw new DomainException("Selecciona entre uno y diez medios de pago.");
+        if (request.Payments.Any(x => x.PaymentMethodId == Guid.Empty) || request.Payments.Select(x => x.PaymentMethodId).Distinct().Count() != request.Payments.Count)
+            throw new DomainException("Cada medio de pago puede aparecer una sola vez.");
+        var methods = new Dictionary<Guid, TenantPaymentMethod>();
+        foreach (var payment in request.Payments.OrderBy(x => x.PaymentMethodId))
+        {
+            var method = await db.TenantPaymentMethods.AsNoTracking().SingleOrDefaultAsync(x => x.Id == payment.PaymentMethodId && x.IsActive, ct)
+                ?? throw new DomainException("Uno de los medios de pago ya no está disponible. Actualiza el POS.");
+            if (method.LedgerAccountId is not { } ledgerAccountId || !await db.ChartAccounts.AnyAsync(x => x.Id == ledgerAccountId && x.IsActive && x.Type == AccountType.Asset && x.Code.StartsWith("10"), ct))
+                throw new DomainException("Configura una cuenta activa de caja, banco o saldo de pago para cada medio antes de cobrar.");
+            methods.Add(method.Id, method);
+        }
+        return request.Payments.Select(payment =>
+        {
+            var method = methods[payment.PaymentMethodId];
+            return new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, method.LedgerAccountId!.Value, payment.Reference);
+        }).ToArray();
+    }
+
+    private static async Task<string?> ResolveSellerNameAsync(StoreDbContext db, Guid tenantId, Guid? sellerUserId, CancellationToken ct)
+    {
+        if (sellerUserId is null) return null;
+        var seller = await db.Users.FromSqlInterpolated($"SELECT * FROM AspNetUsers WHERE Id = {sellerUserId} AND TenantId = {tenantId} AND (LockoutEnd IS NULL OR LockoutEnd <= UTC_TIMESTAMP()) FOR UPDATE")
+            .SingleOrDefaultAsync(ct) ?? throw new DomainException("El vendedor seleccionado no está activo en esta empresa.");
+        var customRolePrefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
+        var sellerPermissions = new[] { TenantPermissions.SalesQuotesManage, TenantPermissions.PosUse };
+        var hasSellerRole = await (from userRole in db.UserRoles
+                                   join role in db.Roles on userRole.RoleId equals role.Id
+                                   where userRole.UserId == seller.Id && role.Name != null &&
+                                         (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager || role.Name == AppRoles.Salesperson || role.Name.StartsWith(customRolePrefix)) &&
+                                         db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && sellerPermissions.Contains(claim.ClaimValue!)) &&
+                                         (!role.Name.StartsWith(customRolePrefix) || !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false"))
+                                   select role.Id).AnyAsync(ct);
+        if (!hasSellerRole) throw new DomainException("La cuenta seleccionada no puede asignarse como vendedor.");
+        return seller.DisplayName;
+    }
+
+    private static void EnsureSameCheckout(Sale sale, CheckoutRequest request, Guid cashierUserId, string registerCode)
+    {
+        var requestedLines = request.Lines.GroupBy(x => x.ProductId).ToDictionary(x => x.Key,
+            x => (Quantity: SumQuantities(x.Select(line => line.Quantity)), DiscountPercent: x.Select(line => line.DiscountPercent).Distinct().Single()));
+        var storedLines = sale.Lines.ToDictionary(x => x.ProductId, x => (x.Quantity, x.DiscountPercent));
+        if (sale.CashierUserId != cashierUserId || sale.CustomerId != request.CustomerId || sale.SellerUserId != request.SellerUserId || sale.ParkedSaleId != request.ParkedSaleId || sale.PaymentMethod != request.PaymentMethod
+            || (request.PaymentMethod == PaymentMethod.Credit && sale.DueDate != request.DueDate) || sale.RegisterCode != registerCode
+            || requestedLines.Count != storedLines.Count || requestedLines.Any(x => !storedLines.TryGetValue(x.Key, out var stored) || stored != x.Value))
+            throw new DomainException("La clave de idempotencia ya se utilizó con otros datos de cobro.");
+        if (request.Payments is not null)
+        {
+            var expected = request.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, Reference: x.Reference?.Trim()));
+            var actual = sale.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, x.Reference));
+            if (expected.Count != actual.Count || expected.Any(x => !actual.TryGetValue(x.Key, out var value) || value != x.Value))
+                throw new DomainException("La clave de idempotencia ya se utilizó con otra distribución de pagos.");
+        }
+    }
+
+
+}
