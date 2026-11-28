@@ -27,6 +27,7 @@
         <NavItem Href="/app/suppliers" Icon="♧">Proveedores</NavItem>
         <NavItem Href="/app/purchases" Icon="↗">Órdenes de compra</NavItem>
     </AuthorizeView>
+    <AuthorizeView Policy="SupplierPayments"><NavItem Href="/app/payables" Icon="＄">Cuentas por pagar</NavItem></AuthorizeView>
     <span class="col-span-2 mt-3 hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">VENTAS</span>
     <AuthorizeView Policy="SalesQuoteAccess">
         <NavItem Href="/app/sales/quotes" Icon="◇">Cotizaciones</NavItem>

@@ -20,7 +20,7 @@
             <small class="report-filter-note">Define nombres y tasas según la configuración validada para tu negocio. Este catálogo no emite comprobantes fiscales ni determina por sí solo el tratamiento legal de un producto.</small>
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error">@_error</div> }
-            <div class="supplier-form-actions">
+            <div class="flex flex-wrap gap-3">
                 <button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : _editingId is null ? "Crear perfil" : "Guardar cambios")</button>
                 @if (_editingId is not null) { <button class="button button-secondary" type="button" @onclick="ResetForm" disabled="@_saving">Cancelar edición</button> }
             </div>

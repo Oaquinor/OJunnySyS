@@ -145,10 +145,6 @@
     @apply leading-6;
   }
 
-  .tax-profile-form .supplier-form-actions {
-    @apply m-0 flex flex-wrap gap-3;
-  }
-
   .tax-profile-layout {
     @apply grid items-start gap-6 lg:grid-cols-[minmax(18rem,.8fr)_minmax(0,1.2fr)];
   }

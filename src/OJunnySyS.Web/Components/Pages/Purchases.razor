@@ -5,17 +5,16 @@
 @inject StoreService Store
 @inject ILogger<Purchases> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
-@inject PosRegisterService PosRegisters
 @inject WarehouseService WarehouseService
 @inject TenantSettingsService TenantSettings
 
 <PageTitle>Órdenes de compra · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ABASTECIMIENTO" Title="Órdenes de compra" Description="Solicita artículos, registra recepciones parciales y consulta el saldo pendiente de cada orden.">
-    <Actions><a class="button button-secondary" href="/app/suppliers">Administrar proveedores</a></Actions>
+<PageHeader Eyebrow="ABASTECIMIENTO" Title="Órdenes de compra" Description="Prepara pedidos a proveedores y controla la recepción parcial de mercancía.">
+    <Actions><a class="button button-secondary" href="/app/suppliers">Administrar proveedores</a><AuthorizeView Policy="SupplierPayments"><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a></AuthorizeView></Actions>
 </PageHeader>
-@if (_error is not null && _paymentOrder is null && _cancelOrder is null) { <div class="inline-error mb-3">@_error</div> }
+@if (_error is not null && _cancelOrder is null) { <div class="inline-error mb-3">@_error</div> }
 
-<div class="inventory-summary"><div><span>PROVEEDORES ACTIVOS</span><strong>@_supplierSummary.ActiveSuppliers</strong></div><div><span>ÓRDENES ABIERTAS</span><strong>@_orders.Count(x => x.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived)</strong></div><div><span>POR RECIBIR</span><strong>@_orders.Sum(x => x.Lines.Sum(line => line.Quantity - line.ReceivedQuantity))</strong></div><div><span>SALDO POR PAGAR</span><strong>@Money(_orders.Sum(x => x.BalanceDue))</strong></div></div>
+<div class="inventory-summary"><div><span>PROVEEDORES ACTIVOS</span><strong>@_supplierSummary.ActiveSuppliers</strong></div><div><span>ÓRDENES ABIERTAS · ÚLTIMAS 100</span><strong>@_orders.Count(x => x.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived)</strong></div><div><span>POR RECIBIR · ÚLTIMAS 100</span><strong>@_orders.Sum(x => x.Lines.Sum(line => line.Quantity - line.ReceivedQuantity))</strong></div><div><span>SALDO · ÚLTIMAS 100</span><strong>@Money(_orders.Sum(x => x.BalanceDue))</strong></div></div>
 
 <div class="mb-4 grid min-w-0 grid-cols-1 gap-4">
     <section class="panel min-w-0 rounded-2xl pb-4">
@@ -44,21 +43,13 @@
     </section>
 </div>
 
-<section class="panel list-panel payable-aging-panel"><div class="modal-heading"><div><span class="eyebrow">CONTROL FINANCIERO · AL @(_agingReport.AsOfDate.ToString("dd/MM/yyyy"))</span><h2>Antigüedad de cuentas por pagar</h2><p>@_agingReport.OpenItems saldos abiertos · Total @Money(_agingReport.TotalBalance)</p></div></div>
-    <div class="aging-band-grid">@foreach (var band in _agingReport.Bands) { <article class="aging-band"><span>@AgingLabel(band.Bucket)</span><strong>@Money(band.Balance)</strong><small>@band.Count orden(es)</small></article> }</div>
-    @if (_agingReport.Items.Count > 0) { <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="align-right">SALDO</th></tr></thead><tbody>@foreach (var item in _agingReport.Items) { <tr><td><strong class="mono">@item.Number</strong><br /><small>@(item.Reference ?? "Sin referencia")</small></td><td>@item.SupplierName</td><td>@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td><td><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td><td class="align-right amount">@Money(item.BalanceDue)</td></tr> }</tbody></table></div> }
-    else { <div class="aging-empty">No hay saldos pendientes de pago en este momento.</div> }
-</section>
-
 <section class="panel list-panel mt-4 min-w-0"><div class="modal-heading"><div><span class="eyebrow">REGISTRO Y RECEPCIÓN</span><h2>Órdenes recientes</h2><p>Las recepciones actualizan el stock y quedan registradas como movimientos de inventario.</p></div></div>
     @if (_orders.Count == 0) { <EmptyState Icon="↗" Title="Aún no hay órdenes de compra" Description="Crea una orden para iniciar el abastecimiento de tu negocio." /> }
-    else { <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>ESTADO</th><th class="align-right">TOTAL CON IMPUESTO</th><th>PAGADO / SALDO</th><th>PRODUCTOS / RECEPCIÓN</th></tr></thead><tbody>@foreach (var order in _orders) { <tr><td class="whitespace-normal align-middle"><strong class="mono">@order.Number</strong><br /><small>@order.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") · Vence @(order.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small>@if (order.Status == PurchaseStatus.Draft && order.Payments.Count == 0) { <button class="button button-secondary button-small cancel-order-button" @onclick="() => _cancelOrder = order">Cancelar orden</button> }</td><td class="whitespace-normal align-middle">@order.SupplierName<br /><small>@(order.Reference ?? "Sin referencia") · @WarehouseName(order.WarehouseId)</small></td><td class="whitespace-normal align-middle"><span class="status-pill @(order.Status == PurchaseStatus.Received ? "" : "status-warning")"><i></i>@StatusLabel(order.Status)</span></td><td class="align-right amount whitespace-nowrap align-middle">@Money(order.Total)<small class="mt-1 block text-xs font-medium text-slate-400">Subt. @Money(order.Subtotal) · Imp. @Money(order.TaxAmount)</small></td><td class="payable-cell whitespace-normal align-middle"><strong>Saldo: @Money(order.BalanceDue)</strong><small>Abonado: @Money(order.AmountPaid)</small>@if (order.Payments.Count > 0) { <details><summary>@order.Payments.Count pago(s)</summary>@foreach (var payment in order.Payments) { <span>@Money(payment.Amount) · @PaymentMethodLabel(payment.Method) · @payment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yy HH:mm")</span> }</details> }<AuthorizeView Policy="SupplierPayments"><Authorized><button class="button button-secondary button-small" @onclick="() => OpenPayment(order)" disabled="@(order.BalanceDue <= 0 || _saving)">Registrar abono</button></Authorized></AuthorizeView></td><td class="whitespace-normal align-middle"><div class="grid min-w-[12.5rem] gap-2">@foreach (var line in order.Lines) { <div class="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-b-0"><span class="grid gap-0.5 text-xs text-slate-700">@line.ProductName <small class="text-slate-400">(@line.ReceivedQuantity/@line.Quantity) · Impuesto @($"{line.TaxRate * 100m:0.##}%") · @Money(line.TaxAmount)</small></span>@if (order.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived) { <div class="flex shrink-0 items-center gap-1"><input class="h-8 w-[3.25rem] rounded-lg border border-slate-200 px-1 text-xs" type="number" @bind="_receiveQuantities[line.Id]" @bind:event="oninput" min="1" max="@(line.Quantity - line.ReceivedQuantity)" /><button class="button button-secondary h-[1.875rem] min-h-[1.875rem] px-2" @onclick="() => ReceiveAsync(order.Id, line.Id)" disabled="@(_saving || line.ReceivedQuantity >= line.Quantity)">Recibir</button></div> }</div> }</div></td></tr> }</tbody></table></div> }
+    else { <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>ESTADO</th><th class="align-right">TOTAL CON IMPUESTO</th><th>PAGADO / SALDO</th><th>PRODUCTOS / RECEPCIÓN</th></tr></thead><tbody>@foreach (var order in _orders) { <tr><td class="whitespace-normal align-middle"><strong class="mono">@order.Number</strong><br /><small>@order.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") · Vence @(order.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small>@if (order.Status == PurchaseStatus.Draft && order.Payments.Count == 0) { <button class="button button-secondary button-small mt-2 block" @onclick="() => _cancelOrder = order">Cancelar orden</button> }</td><td class="whitespace-normal align-middle">@order.SupplierName<br /><small>@(order.Reference ?? "Sin referencia") · @WarehouseName(order.WarehouseId)</small></td><td class="whitespace-normal align-middle"><span class="status-pill @(order.Status == PurchaseStatus.Received ? "" : "status-warning")"><i></i>@StatusLabel(order.Status)</span></td><td class="align-right amount whitespace-nowrap align-middle">@Money(order.Total)<small class="mt-1 block text-xs font-medium text-slate-400">Subt. @Money(order.Subtotal) · Imp. @Money(order.TaxAmount)</small></td><td class="grid min-w-[9.5rem] content-start gap-1 whitespace-normal align-middle"><strong class="text-sm text-amber-700">Saldo: @Money(order.BalanceDue)</strong><small class="text-xs text-slate-400">Abonado: @Money(order.AmountPaid)</small>@if (order.Payments.Count > 0) { <details class="text-xs text-slate-500"><summary class="my-1 cursor-pointer">@order.Payments.Count pago(s)</summary>@foreach (var payment in order.Payments) { <span class="block py-1">@Money(payment.Amount) · @PaymentMethodLabel(payment.Method) · @payment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yy HH:mm")</span> }</details> }<a class="mt-1 text-xs font-semibold text-brand-600 underline" href="/app/payables">Gestionar pagos</a></td><td class="whitespace-normal align-middle"><div class="grid min-w-[12.5rem] gap-2">@foreach (var line in order.Lines) { <div class="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-b-0"><span class="grid gap-0.5 text-xs text-slate-700">@line.ProductName <small class="text-slate-400">(@line.ReceivedQuantity/@line.Quantity) · Impuesto @($"{line.TaxRate * 100m:0.##}%") · @Money(line.TaxAmount)</small></span>@if (order.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived) { <div class="flex shrink-0 items-center gap-1"><input class="h-8 w-[3.25rem] rounded-lg border border-slate-200 px-1 text-xs" type="number" @bind="_receiveQuantities[line.Id]" @bind:event="oninput" min="1" max="@(line.Quantity - line.ReceivedQuantity)" /><button class="button button-secondary h-[1.875rem] min-h-[1.875rem] px-2" @onclick="() => ReceiveAsync(order.Id, line.Id)" disabled="@(_saving || line.ReceivedQuantity >= line.Quantity)">Recibir</button></div> }</div> }</div></td></tr> }</tbody></table></div> }
 </section>
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="toast">✓ @_notice</div> }
 
 @if (_cancelOrder is not null) { <div class="modal-backdrop" @onclick="() => _cancelOrder = null"><section class="modal-card confirm-card" @onclick:stopPropagation="true"><div class="modal-heading"><div><span class="eyebrow">ORDEN DE COMPRA</span><h2>Cancelar orden</h2><p>Se cancelará @_cancelOrder.Number. No se ha recibido ni pagado, por lo que no se modificará inventario ni caja.</p></div><button class="icon-button" @onclick="() => _cancelOrder = null">×</button></div>@if (_error is not null) { <div class="inline-error">@_error</div> }<div class="modal-actions"><button class="button button-secondary" @onclick="() => _cancelOrder = null">Volver</button><button class="button button-primary" @onclick="CancelPurchaseAsync" disabled="@_saving">Confirmar cancelación</button></div></section></div> }
-
-@if (_paymentOrder is not null) { <div class="modal-backdrop" @onclick="ClosePayment"><section class="modal-card" @onclick:stopPropagation="true"><div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2>Abonar a proveedor</h2><p>@_paymentOrder.SupplierName · Orden @_paymentOrder.Number · Saldo @Money(_paymentOrder.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment">×</button></div><EditForm Model="_paymentForm" OnValidSubmit="SavePaymentAsync"><DataAnnotationsValidator /><div class="form-grid"><label>Importe<NumericInput @bind-Value="_paymentForm.Amount" min="0.01" step="0.01" max="@_paymentOrder.BalanceDue" /></label><label>Método<select @bind="_paymentForm.Method">@foreach (var method in Enum.GetValues<SupplierPaymentMethod>()) { <option value="@method">@PaymentMethodLabel(method)</option> }</select></label>@if (_paymentForm.Method == SupplierPaymentMethod.Cash) { <label class="full-span">Terminal de caja<select @bind="_paymentForm.RegisterCode">@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label> }<label class="full-span">Referencia <span class="optional">Opcional</span><InputText @bind-Value="_paymentForm.Reference" maxlength="100" placeholder="Transferencia, cheque o comprobante" /></label></div><ValidationSummary />@if (_error is not null) { <div class="inline-error">@_error</div> }<div class="modal-actions"><button type="button" class="button button-secondary" @onclick="ClosePayment">Cancelar</button><button class="button button-primary" disabled="@_saving">@(_saving ? "Registrando…" : "Registrar pago")</button></div></EditForm></section></div> }
 
 @code {
     private List<SupplierDto> _suppliers = [];
@@ -72,9 +63,7 @@
     private SupplierCatalogSummaryDto _supplierSummary = new(0, 0);
     private List<ProductDto> _products = [];
     private List<PurchaseOrderDto> _orders = [];
-    private List<PosRegisterDto> _registers = [];
     private List<WarehouseDto> _warehouses = [];
-    private PayablesAgingReport _agingReport = new(DateOnly.FromDateTime(DateTime.Today), 0, 0, [], []);
     private readonly List<PurchaseDraftLine> _draftLines = [];
     private readonly Dictionary<Guid, int> _receiveQuantities = [];
     private readonly Dictionary<Guid, Guid> _receiveKeys = [];
@@ -88,8 +77,6 @@
     private decimal DraftTax => _draftLines.Sum(DraftLineTax);
     private decimal DraftTotal => DraftSubtotal + DraftTax;
     private bool _saving;
-    private PurchaseOrderDto? _paymentOrder;
-    private SupplierPaymentForm _paymentForm = new();
     private PurchaseOrderDto? _cancelOrder;
     private string? _error, _notice;
 
@@ -99,7 +86,6 @@
         _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2);
         _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList();
         _purchaseForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
-        _registers = (await PosRegisters.GetRegistersAsync(includeInactive: false)).ToList();
         await LoadAsync();
     }
 
@@ -109,7 +95,6 @@
         _supplierSummary = await Store.GetSupplierCatalogSummaryAsync();
         _products = (await Store.SearchProductsAsync(null)).ToList();
         _orders = (await Store.GetPurchaseOrdersAsync()).ToList();
-        _agingReport = await Store.GetPayablesAgingAsync();
         _receiveQuantities.Clear();
         foreach (var line in _orders.SelectMany(x => x.Lines))
         {
@@ -186,25 +171,6 @@
         finally { _saving = false; }
     }
 
-    private void OpenPayment(PurchaseOrderDto order) { _paymentOrder = order; _paymentForm = new SupplierPaymentForm { Amount = order.BalanceDue, IdempotencyKey = Guid.NewGuid(), RegisterCode = _registers.FirstOrDefault(x => x.Code == "MAIN")?.Code ?? _registers.FirstOrDefault()?.Code ?? "MAIN" }; _error = null; }
-    private void ClosePayment() { if (!_saving) _paymentOrder = null; }
-
-    private async Task SavePaymentAsync()
-    {
-        if (_paymentOrder is not { } order) return;
-        _saving = true; _error = null;
-        try
-        {
-            var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-            var actorId = Guid.Parse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
-            await Store.RecordSupplierPaymentAsync(order.Id, actorId, new CreateSupplierPaymentRequest(_paymentForm.IdempotencyKey, _paymentForm.Amount, _paymentForm.Method, _paymentForm.Reference, _paymentForm.RegisterCode));
-            _paymentOrder = null; _notice = "Pago guardado; el saldo del proveedor fue actualizado."; await LoadAsync();
-        }
-        catch (DomainException ex) { _error = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar el pago al proveedor."); _error = "No se pudo registrar el pago. Puedes reintentar sin duplicarlo."; }
-        finally { _saving = false; }
-    }
-
     private void AddLine()
     {
         _error = null;
@@ -257,13 +223,11 @@
 
     private static string StatusLabel(PurchaseStatus status) => status switch { PurchaseStatus.Draft => "Pendiente", PurchaseStatus.PartiallyReceived => "Parcial", PurchaseStatus.Received => "Recibida", _ => "Cancelada" };
     private static string PaymentMethodLabel(SupplierPaymentMethod method) => method switch { SupplierPaymentMethod.Cash => "Efectivo", SupplierPaymentMethod.BankTransfer => "Transferencia", SupplierPaymentMethod.Card => "Tarjeta", SupplierPaymentMethod.Check => "Cheque", _ => "Otro" };
-    private static string AgingLabel(PayableAgingBucket bucket) => bucket switch { PayableAgingBucket.NoDueDate => "Sin vencimiento", PayableAgingBucket.Current => "Vigente", PayableAgingBucket.Days1To30 => "1–30 días", PayableAgingBucket.Days31To60 => "31–60 días", PayableAgingBucket.Days61To90 => "61–90 días", _ => "Más de 90 días" };
     private static string Money(decimal value) => DisplayFormat.Money(value);
 
     private sealed record PurchaseDraftLine(Guid ProductId, string ProductName, int Quantity, decimal UnitCost, decimal TaxRate) { public decimal LineTotal => decimal.Round(UnitCost * Quantity, 2, MidpointRounding.AwayFromZero); }
     private string WarehouseName(Guid id) => _warehouses.FirstOrDefault(x => x.Id == id)?.Name ?? "almacén seleccionado";
     private sealed class PurchaseForm { public Guid SupplierId { get; set; } public Guid WarehouseId { get; set; } [System.ComponentModel.DataAnnotations.StringLength(100)] public string? Reference { get; set; } public DateOnly? DueDate { get; set; } }
-    private sealed class SupplierPaymentForm { public Guid IdempotencyKey { get; set; } [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0.01", "999999999999.99", ErrorMessage = "El importe debe ser mayor que cero.")] public decimal Amount { get; set; } public SupplierPaymentMethod Method { get; set; } = SupplierPaymentMethod.BankTransfer; public string RegisterCode { get; set; } = "MAIN"; [System.ComponentModel.DataAnnotations.StringLength(100)] public string? Reference { get; set; } }
 
     public ValueTask DisposeAsync()
     {

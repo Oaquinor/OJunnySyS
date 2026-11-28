@@ -1,0 +1,193 @@
+@page "/app/payables"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "SupplierPayments")]
+@inject StoreService Store
+@inject PosRegisterService PosRegisters
+@inject AuthenticationStateProvider AuthenticationState
+@inject ILogger<Payables> Logger
+
+<PageTitle>Cuentas por pagar · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="ABASTECIMIENTO / CARTERA" Title="Cuentas por pagar" Description="Revisa los vencimientos y registra pagos a proveedores con su efecto en caja, bancos y contabilidad.">
+    <Actions><AuthorizeView Policy="PurchasingWrite"><a class="button button-secondary" href="/app/purchases">Órdenes de compra</a><a class="button button-secondary" href="/app/suppliers">Proveedores</a></AuthorizeView></Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">@_notice</div> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
+
+@if (_report is null && _loading)
+{
+    <div class="panel p-6 text-sm text-muted" role="status">Cargando cuentas por pagar…</div>
+}
+else if (_report is not null)
+{
+    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Resumen de vencimientos">
+        @foreach (var band in _report.Bands)
+        {
+            <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4">
+                <span class="text-xs font-bold tracking-wider text-slate-500">@AgingLabel(band.Bucket)</span>
+                <strong class="break-words font-display text-lg font-bold @(band.Bucket is PayableAgingBucket.Days1To30 or PayableAgingBucket.Days31To60 or PayableAgingBucket.Days61To90 or PayableAgingBucket.Over90Days ? "text-amber-700" : "text-ink")">@Money(band.Balance)</strong>
+                <small class="text-xs text-muted">@band.Count orden(es)</small>
+            </article>
+        }
+    </section>
+
+    <section class="panel list-panel min-w-0">
+        <div class="modal-heading flex flex-wrap items-center justify-between gap-3">
+            <div><span class="eyebrow">CONTROL FINANCIERO · AL @_report.AsOfDate.ToString("dd/MM/yyyy")</span><h2>Vencimientos de proveedores</h2><p>@_report.OpenItems cuentas abiertas · Total @Money(_report.TotalBalance)</p></div>
+            <button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Actualizando…" : "Actualizar")</button>
+        </div>
+        @if (_report.OpenItems > _report.Items.Count)
+        {
+            <div class="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">Mostrando @_report.Items.Count de @_report.OpenItems cuentas abiertas.</div>
+        }
+        @if (_report.Items.Count == 0)
+        {
+            <EmptyState Icon="✓" Title="Cartera al día" Description="Las órdenes de compra con saldo pendiente aparecerán aquí." />
+        }
+        else
+        {
+            <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="align-right">SALDO PENDIENTE</th><th>ACCIÓN</th></tr></thead><tbody>
+                @foreach (var item in _report.Items)
+                {
+                    <tr>
+                        <td class="whitespace-normal"><strong class="mono">@item.Number</strong><br /><small>@(item.Reference ?? "Sin referencia")</small></td>
+                        <td class="whitespace-normal">@item.SupplierName</td>
+                        <td class="whitespace-nowrap">@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td>
+                        <td><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td>
+                        <td class="align-right amount whitespace-nowrap">@Money(item.BalanceDue)</td>
+                        <td><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@_saving">Registrar pago</button></td>
+                    </tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+}
+
+@if (_paymentItem is not null)
+{
+    <div class="modal-backdrop" @onclick="ClosePayment">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-payment-title" @onclick:stopPropagation="true">
+            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · Orden @_paymentItem.Number · Saldo @Money(_paymentItem.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment" aria-label="Cerrar">×</button></div>
+            <EditForm Model="_form" OnValidSubmit="SavePaymentAsync">
+                <DataAnnotationsValidator />
+                <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+                    <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Importe<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Amount" min="0.01" step="0.01" max="@_paymentItem.BalanceDue" /></label>
+                    <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Método<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.Method">@foreach (var method in Enum.GetValues<SupplierPaymentMethod>()) { <option value="@method">@PaymentMethodLabel(method)</option> }</select></label>
+                    @if (_form.Method == SupplierPaymentMethod.Cash)
+                    {
+                        <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Terminal de caja<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.RegisterCode">@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
+                        @if (_registers.Count == 0) { <p class="text-sm text-amber-800 sm:col-span-2">Configura un terminal de caja activo antes de registrar pagos en efectivo.</p> }
+                    }
+                    <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Reference" maxlength="100" placeholder="Transferencia, cheque o comprobante" /></label>
+                </div>
+                <ValidationSummary />
+                @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mx-5" role="alert">@_error</div> }
+                <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="ClosePayment" disabled="@_saving">Cancelar</button><button type="submit" class="button button-primary" disabled="@(_saving || (_form.Method == SupplierPaymentMethod.Cash && _registers.Count == 0))">@(_saving ? "Registrando…" : "Confirmar pago")</button></div>
+            </EditForm>
+        </section>
+    </div>
+}
+
+@code {
+    private PayablesAgingReport? _report;
+    private IReadOnlyList<PosRegisterDto> _registers = [];
+    private PayableAgingLineDto? _paymentItem;
+    private SupplierPaymentForm _form = new();
+    private bool _loading;
+    private bool _saving;
+    private string? _notice;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _registers = await PosRegisters.GetRegistersAsync(includeInactive: false);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try { _report = await Store.GetPayablesAgingAsync(); }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo cargar la cartera de proveedores.");
+            _error = "No se pudieron cargar las cuentas por pagar. Intenta actualizar la pantalla.";
+        }
+        finally { _loading = false; }
+    }
+
+    private void OpenPayment(PayableAgingLineDto item)
+    {
+        _paymentItem = item;
+        _form = new SupplierPaymentForm
+        {
+            IdempotencyKey = Guid.NewGuid(),
+            Amount = item.BalanceDue,
+            RegisterCode = _registers.FirstOrDefault(x => x.Code == "MAIN")?.Code ?? _registers.FirstOrDefault()?.Code ?? "MAIN"
+        };
+        _error = null;
+    }
+
+    private void ClosePayment()
+    {
+        if (!_saving) _paymentItem = null;
+    }
+
+    private async Task SavePaymentAsync()
+    {
+        if (_paymentItem is not { } item) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+            if (!Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var actorId))
+                throw new InvalidOperationException("No se pudo identificar al usuario que registra el pago.");
+            await Store.RecordSupplierPaymentAsync(item.PurchaseOrderId, actorId,
+                new CreateSupplierPaymentRequest(_form.IdempotencyKey, _form.Amount, _form.Method, _form.Reference, _form.RegisterCode));
+            _paymentItem = null;
+            _notice = $"Pago registrado para la orden {item.Number}.";
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo registrar el pago de la orden {PurchaseOrderId}.", item.PurchaseOrderId);
+            _error = "No se pudo registrar el pago. Puedes reintentar sin duplicarlo.";
+        }
+        finally { _saving = false; }
+    }
+
+    private static string AgingLabel(PayableAgingBucket bucket) => bucket switch
+    {
+        PayableAgingBucket.NoDueDate => "Sin vencimiento",
+        PayableAgingBucket.Current => "Vigente",
+        PayableAgingBucket.Days1To30 => "1–30 días",
+        PayableAgingBucket.Days31To60 => "31–60 días",
+        PayableAgingBucket.Days61To90 => "61–90 días",
+        _ => "Más de 90 días"
+    };
+
+    private static string PaymentMethodLabel(SupplierPaymentMethod method) => method switch
+    {
+        SupplierPaymentMethod.Cash => "Efectivo",
+        SupplierPaymentMethod.BankTransfer => "Transferencia",
+        SupplierPaymentMethod.Card => "Tarjeta",
+        SupplierPaymentMethod.Check => "Cheque",
+        _ => "Otro"
+    };
+
+    private static string Money(decimal value) => DisplayFormat.Money(value);
+
+    private sealed class SupplierPaymentForm
+    {
+        public Guid IdempotencyKey { get; set; }
+        [Range(typeof(decimal), "0.01", "999999999999.99", ErrorMessage = "El importe debe ser mayor que cero.")]
+        public decimal Amount { get; set; }
+        public SupplierPaymentMethod Method { get; set; } = SupplierPaymentMethod.BankTransfer;
+        public string RegisterCode { get; set; } = "MAIN";
+        [StringLength(100)]
+        public string? Reference { get; set; }
+    }
+}
