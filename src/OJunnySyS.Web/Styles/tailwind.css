@@ -67,6 +67,27 @@
 }
 
 @layer components {
+  .button-small {
+    @apply h-7 whitespace-nowrap px-2 text-xs;
+  }
+
+  .form-grid select,
+  .form-grid textarea {
+    @apply rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm text-slate-600 outline-brand-500;
+  }
+
+  .form-grid textarea {
+    @apply min-h-20 resize-y;
+  }
+
+  .status-warning {
+    @apply bg-amber-50 text-amber-800;
+  }
+
+  .status-warning i {
+    @apply bg-amber-500;
+  }
+
   .cash-opening-prompt {
     @apply my-4 flex flex-wrap items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950;
   }
