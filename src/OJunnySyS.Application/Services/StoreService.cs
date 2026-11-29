@@ -63,33 +63,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
 
     public async Task<PurchaseOrderDto> CancelPurchaseOrderAsync(Guid id, CancellationToken ct = default) => Map(await repository.CancelPurchaseOrderAsync(id, ct));
 
-    public Task<PayablesAgingReport> GetPayablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default) =>
-        GetPayablesAgingPageAsync(asOfDate, page: 1, pageSize: 100, ct);
-
-    public async Task<PayablesAgingReport> GetPayablesAgingPageAsync(DateOnly? asOfDate, int page, int pageSize = 25, CancellationToken ct = default)
-    {
-        var asOf = asOfDate ?? DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        var pageData = await repository.GetOpenPayablesPageAsync(asOf, page, pageSize, ct);
-        var summary = pageData.Summary;
-        page = pageData.Page;
-        var items = pageData.Items.Select(item =>
-        {
-            var daysPastDue = item.DueDate is { } due ? Math.Max(0, asOf.DayNumber - due.DayNumber) : 0;
-            var bucket = item.DueDate is null ? PayableAgingBucket.NoDueDate
-                : daysPastDue == 0 ? PayableAgingBucket.Current
-                : daysPastDue <= 30 ? PayableAgingBucket.Days1To30
-                : daysPastDue <= 60 ? PayableAgingBucket.Days31To60
-                : daysPastDue <= 90 ? PayableAgingBucket.Days61To90
-                : PayableAgingBucket.Over90Days;
-            return new PayableAgingLineDto(item.PurchaseOrderId, item.Number, item.SupplierName, item.Reference, item.DueDate,
-                item.Total, item.AmountPaid, item.BalanceDue, daysPastDue, bucket, item.SupplierInvoiceId, item.InvoiceNumber,
-                item.CreditAmount);
-        }).ToArray();
-        return new PayablesAgingReport(asOf, summary.OpenItems, summary.TotalBalance, summary.Bands, items, page,
-            pageData.PageSize, summary.GoodsReceivedNotInvoicedItems, summary.GoodsReceivedNotInvoicedBalance);
-    }
-
     public async Task<SaleDto> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken ct = default) =>
         SaleDtoMapper.ToDto(await repository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
 

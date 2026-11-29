@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "SupplierPayments")]
 @inject StoreService Store
+@inject PayablesService PayablesData
 @inject PosRegisterService PosRegisters
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<Payables> Logger
@@ -126,7 +127,7 @@ else if (_report is not null)
         _error = null;
         try
         {
-            _report = await Store.GetPayablesAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize);
+            _report = await PayablesData.GetAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize);
             _page = _report.Page;
         }
         catch (Exception ex)

@@ -1,26 +1,27 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using System.Data;
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
-using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Common;
-using OJunnySyS.Domain.Customers;
-using OJunnySyS.Domain.Sales;
 using OJunnySyS.Domain.Purchasing;
-using OJunnySyS.Domain.Cash;
-using OJunnySyS.Domain.Pos;
-using OJunnySyS.Domain.Inventory;
-using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed partial class EfStoreRepository
+public sealed class EfPayablesRepository(
+    IDbContextFactory<StoreDbContext> contextFactory,
+    ITenantContext tenantContext,
+    ITenantAccessGuard tenantAccess) : IPayablesRepository
 {
+    private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        return db;
+    }
     public async Task<PayablesAgingPageData> GetOpenPayablesPageAsync(DateOnly asOfDate, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);

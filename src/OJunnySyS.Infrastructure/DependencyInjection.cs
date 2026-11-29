@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<IProductCatalogRepository, EfProductCatalogRepository>();
         services.AddScoped<IInventoryOperationsRepository, EfInventoryOperationsRepository>();
         services.AddScoped<IReceivablesRepository, EfReceivablesRepository>();
+        services.AddScoped<IPayablesRepository, EfPayablesRepository>();
         services.AddScoped<ICustomerRepository, EfCustomerRepository>();
         services.AddScoped<ISupplierRepository, EfSupplierRepository>();
         services.AddScoped<IAuditLogRepository, EfAuditLogRepository>();

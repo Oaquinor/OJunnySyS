@@ -423,6 +423,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var factory = new PurchaseTestContextFactory(options);
         var repository = new EfStoreRepository(factory, context, new TenantAccessGuard(factory, clock), clock,
             NullLogger<EfStoreRepository>.Instance);
+        var payablesRepository = new EfPayablesRepository(factory, context, new TenantAccessGuard(factory, clock));
         var order = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-001",
             [new CreatePurchaseLineRequest(product.Id, 10, 50m, 0.18m)], date.AddDays(30), warehouse.Id));
         Assert.AreEqual(590m, order.Total);
@@ -437,7 +438,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(1, searchedOrders.TotalItems);
         Assert.AreEqual(overdueOrder.Id, searchedOrders.Items.Single().Id);
         Assert.AreEqual(1, searchedOrders.OpenOrders);
-        var emptyPayables = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
+        var emptyPayables = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
         Assert.AreEqual(0, emptyPayables.Summary.OpenItems, "Las órdenes no recibidas no deben aparecer como pasivos.");
         Assert.AreEqual(0m, emptyPayables.Summary.GoodsReceivedNotInvoicedBalance);
 
@@ -464,8 +465,8 @@ public sealed class PurchaseAccountingIntegrationTests
             new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(overdueOrder.Lines.Single().Id, 1)]));
         futureOrder = await repository.ReceivePurchaseOrderAsync(futureOrder.Id, user.Id,
             new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(futureOrder.Lines.Single().Id, 1)]));
-        var firstPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
-        var secondPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
+        var firstPayablesPage = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
+        var secondPayablesPage = await payablesRepository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
         Assert.AreEqual(0, firstPayablesPage.Summary.OpenItems, "Las recepciones sin factura no son cuentas por pagar.");
         Assert.AreEqual(0m, firstPayablesPage.Summary.TotalBalance);
         Assert.AreEqual(3, firstPayablesPage.Summary.GoodsReceivedNotInvoicedItems);
@@ -497,9 +498,9 @@ public sealed class PurchaseAccountingIntegrationTests
             date.AddDays(-60), date.AddDays(-35), "Comprobante vencido", [new SupplierInvoiceLineRequest(overdueOrder.Lines.Single().Id, 1)]), user.Id, date);
         var futureInvoice = await invoiceRepository.RegisterAsync(new CreateSupplierInvoiceRequest(futureOrder.Id, "SUP-INV-004",
             date, date.AddDays(20), "Factura para aplicar saldo a favor", [new SupplierInvoiceLineRequest(futureOrder.Lines.Single().Id, 1)]), user.Id, date);
-        var invoiceAging = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
-        var invoiceAgingSecondPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
-        var allInvoiceAging = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
+        var invoiceAging = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
+        var invoiceAgingSecondPage = await payablesRepository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
+        var allInvoiceAging = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
         Assert.AreEqual(657.2m, invoiceAging.Summary.TotalBalance);
         Assert.AreEqual(4, invoiceAging.Summary.OpenItems);
         Assert.AreEqual(0m, invoiceAging.Summary.GoodsReceivedNotInvoicedBalance);
@@ -550,7 +551,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.IsTrue(invoiceOverpaymentRejected, "No se permite pagar por encima del saldo individual de la factura.");
         order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, order.BalanceDue);
-        var agingSummary = (await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
+        var agingSummary = (await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
         Assert.AreEqual(557.2m, agingSummary.TotalBalance, "El resumen descuenta pagos confirmados y conserva las otras facturas pendientes.");
         var replay = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, replay.BalanceDue);
@@ -573,7 +574,7 @@ public sealed class PurchaseAccountingIntegrationTests
         overdueOrder = await repository.RecordSupplierPaymentAsync(overdueOrder.Id, user.Id,
             new CreateSupplierPaymentRequest(Guid.NewGuid(), 20m, SupplierPaymentMethod.BankTransfer, "TR-IT-004",
                 SupplierInvoiceId: overdueInvoice.Id));
-        agingSummary = (await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
+        agingSummary = (await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
         Assert.AreEqual(2, agingSummary.OpenItems);
         Assert.AreEqual(47.2m, agingSummary.TotalBalance);
         Assert.AreEqual(0m, agingSummary.GoodsReceivedNotInvoicedBalance);
@@ -597,7 +598,7 @@ public sealed class PurchaseAccountingIntegrationTests
         }
         catch (DomainException) { changedCreditNoteRejected = true; }
         Assert.IsTrue(changedCreditNoteRejected, "La misma clave no puede representar una nota distinta.");
-        var payablesAfterCredit = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
+        var payablesAfterCredit = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
         Assert.AreEqual(27.2m, creditNote.AppliedToInvoiceAmount);
         Assert.AreEqual(20m, creditNote.UnappliedAmount);
         Assert.AreEqual(1, payablesAfterCredit.Summary.OpenItems, "La nota reduce la factura original y conserva el excedente como crédito a favor.");
@@ -634,7 +635,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var remainingCreditBalance = await creditNoteRepository.GetAvailableCreditsAsync(null);
         Assert.AreEqual(1, remainingCreditBalance.Count, "El saldo sobrante de la nota permanece disponible después de aplicar solo una parte.");
         Assert.AreEqual(10m, remainingCreditBalance.Single().RemainingAmount);
-        payablesAfterCredit = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
+        payablesAfterCredit = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
         Assert.AreEqual(0, payablesAfterCredit.Summary.OpenItems);
         Assert.AreEqual(0m, payablesAfterCredit.Summary.TotalBalance);
 

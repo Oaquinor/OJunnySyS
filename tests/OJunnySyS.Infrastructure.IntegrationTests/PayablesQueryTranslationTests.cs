@@ -14,8 +14,8 @@ public sealed class PayablesQueryTranslationTests
             .Options;
         using var db = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };
 
-        var payableSql = EfStoreRepository.QueryOpenPayables(db).ToQueryString();
-        var grniSql = EfStoreRepository.QueryOpenGrni(db).ToQueryString();
+        var payableSql = EfPayablesRepository.QueryOpenPayables(db).ToQueryString();
+        var grniSql = EfPayablesRepository.QueryOpenGrni(db).ToQueryString();
 
         StringAssert.Contains(payableSql, "SupplierInvoiceId");
         StringAssert.Contains(payableSql, "SupplierCreditNotes");
