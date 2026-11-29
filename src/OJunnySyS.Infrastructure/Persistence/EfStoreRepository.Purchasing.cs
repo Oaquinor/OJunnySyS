@@ -172,34 +172,67 @@ public sealed partial class EfStoreRepository
         var thirtyDaysAgo = asOfDate.AddDays(-30);
         var sixtyDaysAgo = asOfDate.AddDays(-60);
         var ninetyDaysAgo = asOfDate.AddDays(-90);
-        var groupedBands = await QueryOpenPayables(db)
-            .Select(item => new
-            {
-                Bucket = item.DueDate == null ? PayableAgingBucket.NoDueDate
-                    : item.DueDate >= asOfDate ? PayableAgingBucket.Current
-                    : item.DueDate >= thirtyDaysAgo ? PayableAgingBucket.Days1To30
-                    : item.DueDate >= sixtyDaysAgo ? PayableAgingBucket.Days31To60
-                    : item.DueDate >= ninetyDaysAgo ? PayableAgingBucket.Days61To90
-                    : PayableAgingBucket.Over90Days,
-                item.BalanceDue
-            })
-            .GroupBy(item => item.Bucket)
+        var invoiceBalances = db.SupplierInvoices.AsNoTracking().Select(invoice => new
+        {
+            Invoice = invoice,
+            AmountPaid = db.SupplierPayments.AsNoTracking()
+                .Where(payment => payment.SupplierInvoiceId == invoice.Id)
+                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m
+        });
+        var groupedBands = await invoiceBalances
+            .Where(item => item.Invoice.Total - item.AmountPaid > 0)
+            .Select(item => new { item.Invoice.DueDate, BalanceDue = item.Invoice.Total - item.AmountPaid })
+            .GroupBy(item => item.DueDate == null ? PayableAgingBucket.NoDueDate
+                : item.DueDate >= asOfDate ? PayableAgingBucket.Current
+                : item.DueDate >= thirtyDaysAgo ? PayableAgingBucket.Days1To30
+                : item.DueDate >= sixtyDaysAgo ? PayableAgingBucket.Days31To60
+                : item.DueDate >= ninetyDaysAgo ? PayableAgingBucket.Days61To90
+                : PayableAgingBucket.Over90Days)
             .Select(group => new { Bucket = group.Key, Count = group.Count(), Balance = group.Sum(item => item.BalanceDue) })
             .ToListAsync(cancellationToken);
+        var grniAmounts = db.PurchaseOrders.AsNoTracking()
+            .Where(order => order.Status != PurchaseStatus.Cancelled)
+            .Select(order => new
+            {
+                ReceivedAmount = db.PurchaseOrderLines.AsNoTracking()
+                    .Where(line => line.PurchaseOrderId == order.Id)
+                    .Select(line => (decimal?)(Math.Round(line.UnitCost * line.ReceivedQuantity, 2)
+                        + Math.Round(Math.Round(line.UnitCost * line.ReceivedQuantity, 2) * line.TaxRate, 2)))
+                    .Sum() ?? 0m,
+                Invoiced = db.SupplierInvoices.AsNoTracking()
+                    .Where(invoice => invoice.PurchaseOrderId == order.Id)
+                    .Select(invoice => (decimal?)invoice.Total).Sum() ?? 0m
+            })
+            .Select(item => item.ReceivedAmount - item.Invoiced)
+            .Where(balance => balance > 0);
+        var grniCount = await grniAmounts.CountAsync(cancellationToken);
+        var grniBalance = await grniAmounts.Select(balance => (decimal?)balance).SumAsync(cancellationToken) ?? 0m;
         var byBucket = groupedBands.ToDictionary(x => x.Bucket, x => new PayableAgingBand(x.Bucket, x.Count, x.Balance));
         var completeBands = Enum.GetValues<PayableAgingBucket>()
             .Select(bucket => byBucket.GetValueOrDefault(bucket) ?? new PayableAgingBand(bucket, 0, 0m))
             .ToArray();
-        var summary = new PayablesAgingSummary(completeBands.Sum(x => x.Count), completeBands.Sum(x => x.Balance), completeBands);
+        var summary = new PayablesAgingSummary(completeBands.Sum(x => x.Count), completeBands.Sum(x => x.Balance), completeBands,
+            grniCount, grniBalance);
         var size = Math.Clamp(pageSize, 1, 100);
         var totalPages = Math.Max(1, (int)Math.Ceiling(summary.OpenItems / (double)size));
         var resolvedPage = Math.Clamp(page, 1, totalPages);
-        var items = await QueryOpenPayables(db)
-            .OrderBy(x => x.DueDate)
-            .ThenBy(x => x.PurchaseOrderId)
-            .ThenBy(x => x.SupplierInvoiceId)
+        var items = await db.SupplierInvoices.AsNoTracking()
+            .Select(invoice => new
+            {
+                Invoice = invoice,
+                AmountPaid = db.SupplierPayments.AsNoTracking()
+                    .Where(payment => payment.SupplierInvoiceId == invoice.Id)
+                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m
+            })
+            .Where(item => item.Invoice.Total - item.AmountPaid > 0)
+            .OrderBy(item => item.Invoice.DueDate)
+            .ThenBy(item => item.Invoice.PurchaseOrderId)
+            .ThenBy(item => item.Invoice.Id)
             .Skip((resolvedPage - 1) * size)
             .Take(size)
+            .Select(item => new PayableBalanceDto(item.Invoice.PurchaseOrderId, item.Invoice.PurchaseOrderNumber,
+                item.Invoice.SupplierName, item.Invoice.Reference, item.Invoice.DueDate, item.Invoice.Total,
+                item.AmountPaid, item.Invoice.Total - item.AmountPaid, item.Invoice.Id, item.Invoice.InvoiceNumber))
             .ToListAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new PayablesAgingPageData(summary, items, resolvedPage, size);
@@ -227,7 +260,14 @@ public sealed partial class EfStoreRepository
                 InvoiceNumber = (string?)item.Invoice.InvoiceNumber
             });
 
-        var orderRemainders = db.PurchaseOrders.AsNoTracking()
+        return invoices.Select(item => new PayableBalanceDto(item.PurchaseOrderId, item.Number,
+            item.SupplierName, item.Reference, item.DueDate, item.Total, item.AmountPaid, item.BalanceDue,
+            item.SupplierInvoiceId, item.InvoiceNumber));
+    }
+
+    internal static IQueryable<GoodsReceivedNotInvoicedDto> QueryOpenGrni(StoreDbContext db)
+    {
+        return db.PurchaseOrders.AsNoTracking()
             .Where(order => order.Status != PurchaseStatus.Cancelled)
             .Select(order => new
             {
@@ -240,29 +280,10 @@ public sealed partial class EfStoreRepository
                 Invoiced = db.SupplierInvoices.AsNoTracking()
                     .Where(invoice => invoice.PurchaseOrderId == order.Id)
                     .Select(invoice => (decimal?)invoice.Total).Sum() ?? 0m,
-                AmountPaid = db.SupplierPayments.AsNoTracking()
-                    .Where(payment => payment.PurchaseOrderId == order.Id && payment.SupplierInvoiceId == null)
-                    .Select(payment => (decimal?)payment.Amount)
-                    .Sum() ?? 0m
             })
-            .Where(item => item.Order.Total - item.Invoiced - item.AmountPaid > 0)
-            .Select(item => new
-            {
-                PurchaseOrderId = item.Order.Id,
-                Number = item.Order.Number,
-                item.Order.SupplierName,
-                item.Order.Reference,
-                item.Order.DueDate,
-                Total = item.ReceivedAmount - item.Invoiced,
-                item.AmountPaid,
-                BalanceDue = item.ReceivedAmount - item.Invoiced - item.AmountPaid,
-                SupplierInvoiceId = (Guid?)null,
-                InvoiceNumber = (string?)null
-            });
-
-        return invoices.Concat(orderRemainders).Select(item => new PayableBalanceDto(item.PurchaseOrderId, item.Number,
-            item.SupplierName, item.Reference, item.DueDate, item.Total, item.AmountPaid, item.BalanceDue,
-            item.SupplierInvoiceId, item.InvoiceNumber));
+            .Where(item => item.ReceivedAmount - item.Invoiced > 0)
+            .Select(item => new GoodsReceivedNotInvoicedDto(item.Order.Id, item.Order.Number, item.Order.SupplierName,
+                item.ReceivedAmount - item.Invoiced));
     }
 
     public async Task<Sale> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken cancellationToken = default)
@@ -550,16 +571,17 @@ public sealed partial class EfStoreRepository
         var tax = receivedLines.Sum(x => x.Tax);
         var total = subtotal + tax;
         if (total <= 0) return;
-        var codes = tax > 0 ? new[] { "1200", "1300", "2000" } : new[] { "1200", "2000" };
+        var codes = tax > 0 ? new[] { "1200", "1300", "2200" } : new[] { "1200", "2200" };
         var accounts = await db.ChartAccounts.Where(x => codes.Contains(x.Code) && x.IsActive).ToDictionaryAsync(x => x.Code, ct);
         if (codes.Any(code => !accounts.ContainsKey(code)))
-            throw new DomainException("Faltan las cuentas de inventario, impuesto acreditable o cuentas por pagar para contabilizar la recepción.");
+            throw new DomainException("Faltan las cuentas de inventario, impuesto acreditable o mercancía recibida pendiente de facturar.");
         var lines = new List<JournalEntryLine>
         {
             new(tenantId, accounts["1200"].Id, accounts["1200"].Code, accounts["1200"].Name, subtotal, 0, $"Inventario recibido · {order.Number}")
         };
         if (tax > 0) lines.Add(new JournalEntryLine(tenantId, accounts["1300"].Id, accounts["1300"].Code, accounts["1300"].Name, tax, 0, $"Impuesto acreditable · {order.Number}"));
-        lines.Add(new JournalEntryLine(tenantId, accounts["2000"].Id, accounts["2000"].Code, accounts["2000"].Name, 0, total, $"Cuenta por pagar · {order.SupplierName}"));
+        lines.Add(new JournalEntryLine(tenantId, accounts["2200"].Id, accounts["2200"].Code, accounts["2200"].Name, 0, total,
+            $"Mercancía recibida pendiente de factura · {order.SupplierName}"));
         var entry = new JournalEntry(tenantId, $"REC-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..40],
             DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime), $"Recepción de compra {order.Number}", actorId, lines, "PURCHASERECEIPT", batchId);
         db.JournalEntries.Add(entry);
@@ -584,6 +606,8 @@ public sealed partial class EfStoreRepository
     {
         if (request.IdempotencyKey == Guid.Empty) throw new DomainException("La clave del pago es obligatoria.");
         if (paidByUserId == Guid.Empty) throw new DomainException("No se pudo identificar al usuario que registra el pago.");
+        if (request.SupplierInvoiceId is null || request.SupplierInvoiceId == Guid.Empty)
+            throw new DomainException("Selecciona una factura abierta. Los anticipos a proveedores se registran desde su módulo de anticipos.");
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -607,31 +631,18 @@ public sealed partial class EfStoreRepository
             throw new DomainException("La clave de idempotencia ya corresponde a otro pago.");
         }
 
-        if (request.SupplierInvoiceId is { } supplierInvoiceId)
-        {
-            var invoice = await db.SupplierInvoices
-                .FromSqlInterpolated($"SELECT * FROM SupplierInvoices WHERE TenantId = {tenantId} AND Id = {supplierInvoiceId} FOR UPDATE")
-                .SingleOrDefaultAsync(cancellationToken)
-                ?? throw new DomainException("La factura del proveedor no existe en esta empresa.");
-            if (invoice.PurchaseOrderId != order.Id)
-                throw new DomainException("La factura seleccionada no pertenece a la orden de compra.");
-            var allocated = await db.SupplierPayments.AsNoTracking()
-                .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                .Select(payment => (decimal?)payment.Amount).SumAsync(cancellationToken) ?? 0m;
-            if (request.Amount > invoice.Total - allocated)
-                throw new DomainException("El pago supera el saldo pendiente de la factura del proveedor.");
-        }
-        else
-        {
-            var invoicedAmount = await db.SupplierInvoices.AsNoTracking()
-                .Where(invoice => invoice.PurchaseOrderId == order.Id)
-                .Select(invoice => (decimal?)invoice.Total).SumAsync(cancellationToken) ?? 0m;
-            var unallocatedPayments = await db.SupplierPayments.AsNoTracking()
-                .Where(payment => payment.PurchaseOrderId == order.Id && payment.SupplierInvoiceId == null)
-                .Select(payment => (decimal?)payment.Amount).SumAsync(cancellationToken) ?? 0m;
-            if (request.Amount > order.ReceivedTotal - invoicedAmount - unallocatedPayments)
-                throw new DomainException("El pago supera el pasivo reconocido por recepciones; selecciona una factura o reduce el importe.");
-        }
+        var supplierInvoiceId = request.SupplierInvoiceId.Value;
+        var invoice = await db.SupplierInvoices
+            .FromSqlInterpolated($"SELECT * FROM SupplierInvoices WHERE TenantId = {tenantId} AND Id = {supplierInvoiceId} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("La factura del proveedor no existe en esta empresa.");
+        if (invoice.PurchaseOrderId != order.Id)
+            throw new DomainException("La factura seleccionada no pertenece a la orden de compra.");
+        var allocated = await db.SupplierPayments.AsNoTracking()
+            .Where(payment => payment.SupplierInvoiceId == invoice.Id)
+            .Select(payment => (decimal?)payment.Amount).SumAsync(cancellationToken) ?? 0m;
+        if (request.Amount > invoice.Total - allocated)
+            throw new DomainException("El pago supera el saldo pendiente de la factura del proveedor.");
 
         CashSession? cashSession = null;
         if (request.Method == SupplierPaymentMethod.Cash)

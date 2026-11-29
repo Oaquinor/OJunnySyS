@@ -116,9 +116,13 @@ public sealed record PayableAgingLineDto(Guid PurchaseOrderId, string Number, st
     decimal Total, decimal AmountPaid, decimal BalanceDue, int DaysPastDue, PayableAgingBucket Bucket,
     Guid? SupplierInvoiceId = null, string? InvoiceNumber = null);
 public sealed record PayableAgingBand(PayableAgingBucket Bucket, int Count, decimal Balance);
-public sealed record PayablesAgingSummary(int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands);
+public sealed record GoodsReceivedNotInvoicedDto(Guid PurchaseOrderId, string PurchaseOrderNumber, string SupplierName, decimal Balance);
+public sealed record PayablesAgingSummary(int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands,
+    int GoodsReceivedNotInvoicedItems = 0, decimal GoodsReceivedNotInvoicedBalance = 0m);
 public sealed record PayablesAgingPageData(PayablesAgingSummary Summary, IReadOnlyList<PayableBalanceDto> Items, int Page, int PageSize);
-public sealed record PayablesAgingReport(DateOnly AsOfDate, int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands, IReadOnlyList<PayableAgingLineDto> Items, int Page = 1, int PageSize = 50)
+public sealed record PayablesAgingReport(DateOnly AsOfDate, int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands,
+    IReadOnlyList<PayableAgingLineDto> Items, int Page = 1, int PageSize = 50,
+    int GoodsReceivedNotInvoicedItems = 0, decimal GoodsReceivedNotInvoicedBalance = 0m)
 {
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(OpenItems / (double)PageSize));
 }

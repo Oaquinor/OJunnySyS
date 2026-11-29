@@ -7,18 +7,21 @@ namespace OJunnySyS.Infrastructure.IntegrationTests;
 public sealed class PayablesQueryTranslationTests
 {
     [TestMethod]
-    public void OpenPayablesQuery_TranslatesInvoiceAndOrderRemaindersToServerSql()
+    public void PayablesAndGrniQueries_TranslateToServerSql()
     {
         var options = new DbContextOptionsBuilder<StoreDbContext>()
             .UseMySQL("Server=localhost;Database=ojunnysys_translation_only;User=root;")
             .Options;
         using var db = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };
 
-        var sql = EfStoreRepository.QueryOpenPayables(db).ToQueryString();
+        var payableSql = EfStoreRepository.QueryOpenPayables(db).ToQueryString();
+        var grniSql = EfStoreRepository.QueryOpenGrni(db).ToQueryString();
 
-        StringAssert.Contains(sql, "UNION ALL");
-        StringAssert.Contains(sql, "SupplierInvoiceId");
-        StringAssert.Contains(sql, "InvoiceNumber");
-        StringAssert.Contains(sql, "DueDate");
+        StringAssert.Contains(payableSql, "SupplierInvoiceId");
+        StringAssert.Contains(payableSql, "InvoiceNumber");
+        StringAssert.Contains(payableSql, "DueDate");
+        StringAssert.Contains(grniSql, "PurchaseOrderLines");
+        StringAssert.Contains(grniSql, "SupplierInvoices");
+        StringAssert.Contains(grniSql, "TenantId");
     }
 }

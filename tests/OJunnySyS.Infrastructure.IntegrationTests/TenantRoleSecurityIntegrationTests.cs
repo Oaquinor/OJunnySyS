@@ -6,6 +6,7 @@ using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Infrastructure.Persistence;
+using OJunnySyS.Domain.Tenancy;
 
 namespace OJunnySyS.Infrastructure.IntegrationTests;
 
@@ -31,11 +32,14 @@ public sealed class TenantRoleSecurityIntegrationTests
         var db = scope.ServiceProvider.GetRequiredService<StoreDbContext>();
         await db.Database.MigrateAsync();
 
-        var tenantId = Guid.NewGuid();
+        var tenant = new Tenant("Empresa prueba de roles", $"role-security-{Guid.NewGuid():N}", $"role-security-{Guid.NewGuid():N}@example.test", "America/Santo_Domingo");
+        var tenantId = tenant.Id;
         var userId = Guid.NewGuid();
         var roleId = Guid.NewGuid();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync();
         var user = new ApplicationUser
         {
             Id = userId,

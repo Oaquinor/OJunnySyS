@@ -16,6 +16,7 @@ public static class ChartAccountDefaults
         ("1200", "Inventario", AccountType.Asset),
         ("1300", "Impuestos acreditables", AccountType.Asset),
         ("2000", "Cuentas por pagar", AccountType.Liability),
+        ("2200", "Mercancía recibida pendiente de factura", AccountType.Liability),
         ("2100", "Impuestos por pagar", AccountType.Liability),
         ("3000", "Capital", AccountType.Equity),
         ("4000", "Ingresos por ventas", AccountType.Revenue),

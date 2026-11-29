@@ -19,4 +19,22 @@ Esta entrega separa el directorio de proveedores de las órdenes de compra y eli
 
 ## Pendiente en el alcance general
 
-Este cambio no cierra las brechas del mandato integral: facturas de proveedor y notas, CxP basada en facturas, adelantos, controles transversales de auditoría y autorización, cobertura de MySQL aislado, POS offline, módulos contables/fiscales pendientes y revisión visual del resto del ERP siguen necesitando trabajo y evidencia propios.
+El seguimiento de abajo completa el flujo probado de facturas y CxP basado en facturas, pero no cierra las brechas del mandato integral: notas de crédito de proveedor, adelantos, controles transversales de auditoría y autorización, POS offline, módulos contables/fiscales pendientes y revisión visual del resto del ERP siguen necesitando trabajo y evidencia propios.
+
+## Seguimiento: recepción, factura de proveedor y CxP
+
+| Hallazgo | Causa raíz | Corrección | Validación y estado |
+| --- | --- | --- | --- |
+| La recepción de mercancía reconocía deuda del proveedor antes de existir una factura. | La recepción contabilizaba directamente en cuentas por pagar y el listado mezclaba órdenes recibidas no facturadas con facturas pagaderas. | Las recepciones ahora contabilizan inventario/impuesto contra mercancía recibida pendiente de factura (2200). El registro de factura reclasifica el importe facturado desde 2200 a CxP (2000). El reporte de facturas por pagar excluye órdenes sin factura y presenta por separado el saldo GRNI; los pagos se aplican únicamente a facturas de proveedor. | La prueba MySQL `PartialReceiptsAndSupplierPayments_PostBalancedEntriesAndUpdateInventoryAndPayables` valida recepción parcial, reclassificación, inventario, pagos y asientos balanceados. Aprobada. |
+| Las consultas de antigüedad de CxP y CxC no se traducían correctamente a SQL MySQL. | EF Core intentaba agrupar u ordenar proyecciones de records DTO construidos antes de completar la consulta. | Se hacen agrupación, orden y paginación sobre proyecciones escalares traducibles; los DTO se materializan después de paginar. | Consultas de CxP/GRNI y prueba de cotización aceptada con cartera ejecutadas por la suite de integración MySQL. Aprobadas. |
+| La prueba de aislamiento de clientes escribía datos cross-tenant en un mismo contexto sin tenant activo. | El fixture omitía el tenant actual requerido por la protección de escritura del contexto. | Se crean los datos de cada empresa en contextos con su tenant correspondiente. | `CustomerCatalog_PaginatesSearchesAndDoesNotReturnAnotherTenant`, suite MySQL. Aprobada. |
+| La prueba de actualización de roles usaba un TenantId aleatorio que no correspondía al Tenant persistido. | El fixture generaba la clave de empresa y luego insertaba otra entidad con una identidad distinta. | La prueba toma el identificador directamente de la instancia de Tenant almacenada antes de crear el usuario. | `EditingCustomRole_UpdatesClaimsAndInvalidatesMemberSessions`, suite MySQL. Aprobada. |
+| El gerente integrado no podía aplicar descuentos desde POS. | La consulta exigía un claim personalizado de descuento incluso a roles integrados de administrador/gerente. | Administrador y gerente integrados quedan autorizados por rol; roles personalizados requieren el permiso `DiscountsApply` y estar activos. | `ProductTaxProfile_IsAppliedByPosAndHistoricalSaleKeepsRateSnapshot` comprueba gerente autorizado y cajero rechazado. Aprobada en MySQL. |
+
+## Verificación de seguimiento
+
+- `dotnet build OJunnySyS.slnx --no-restore -p:NuGetAudit=false`: correcto, 0 advertencias y 0 errores.
+- Pruebas unitarias: 42 de dominio y 11 de aplicación aprobadas.
+- Pruebas de infraestructura contra un esquema MySQL temporal de Laragon: 10 aprobadas, 0 fallidas, 0 omitidas; el esquema se eliminó al terminar.
+- `git diff --check`: sin errores de whitespace.
+- Esto verifica estos flujos concretos; no certifica el ERP completo ni sustituye la revisión visual, pruebas end-to-end o la validación fiscal/producción descritas en el mandato.

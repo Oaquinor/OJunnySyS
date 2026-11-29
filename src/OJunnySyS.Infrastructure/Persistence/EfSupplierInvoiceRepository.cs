@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Purchasing;
 
@@ -109,19 +110,33 @@ public sealed class EfSupplierInvoiceRepository(
                 var taxBefore = decimal.Round(orderLine.UnitCost * invoicedQuantity * orderLine.TaxRate, 2, MidpointRounding.AwayFromZero);
                 var taxAfter = decimal.Round(orderLine.UnitCost * (invoicedQuantity + item.Quantity) * orderLine.TaxRate, 2, MidpointRounding.AwayFromZero);
 
-                // Receipts already post inventory, recoverable tax and the payable accrual. The invoice matches that accrual;
-                // posting another payable here would duplicate the liability and the payment balance.
+                // The cumulative tax delta keeps partial invoices aligned with the tax already accrued on each receipt.
                 invoiceLines.Add(new SupplierInvoiceLine(tenantId, orderLine.Id, orderLine.ProductId, orderLine.Sku,
                     orderLine.ProductName, item.Quantity, orderLine.UnitCost, orderLine.TaxRate, taxAfter - taxBefore));
             }
 
             var invoice = new SupplierInvoice(tenantId, order.Id, order.Number, supplier.Id, supplier.Name, invoiceNumber,
                 request.IssuedOn, request.DueDate, actorId, request.Reference, invoiceLines);
+            var payableAccounts = await db.ChartAccounts.Where(x => (x.Code == "2000" || x.Code == "2200") && x.IsActive)
+                .ToDictionaryAsync(x => x.Code, cancellationToken);
+            if (!payableAccounts.TryGetValue("2000", out var accountsPayable)
+                || !payableAccounts.TryGetValue("2200", out var goodsReceivedNotInvoiced))
+                throw new DomainException("Activa las cuentas de cuentas por pagar y mercancía recibida pendiente de factura antes de registrar facturas de proveedor.");
+
             db.SupplierInvoices.Add(invoice);
+            var reclassification = new JournalEntry(tenantId,
+                $"FPR-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..40], today,
+                $"Factura de proveedor {invoice.InvoiceNumber} · Orden {order.Number}", actorId,
+                [new JournalEntryLine(tenantId, goodsReceivedNotInvoiced.Id, goodsReceivedNotInvoiced.Code,
+                        goodsReceivedNotInvoiced.Name, invoice.Total, 0, $"Aplicación GRNI · {invoice.InvoiceNumber}"),
+                 new JournalEntryLine(tenantId, accountsPayable.Id, accountsPayable.Code,
+                        accountsPayable.Name, 0, invoice.Total, $"Obligación proveedor · {invoice.InvoiceNumber}")],
+                "SUPPLIERINVOICE", invoice.Id);
+            db.JournalEntries.Add(reclassification);
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException)
             {
-                throw new DomainException("No se pudo registrar la factura. Verifica si el número del proveedor ya fue utilizado.");
+                throw new DomainException("No se pudo registrar la factura y su reclasificación contable; verifica la numeración y las cuentas configuradas.");
             }
             await transaction.CommitAsync(cancellationToken);
             return invoice;

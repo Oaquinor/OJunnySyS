@@ -35,10 +35,16 @@ public sealed class CustomerCatalogIntegrationTests
             await db.Database.MigrateAsync();
             db.Tenants.AddRange(tenant, otherTenant);
             db.Users.Add(user);
+            db.CurrentTenantId = tenant.Id;
             db.Customers.AddRange(Enumerable.Range(1, 31).Select(number => new Customer(tenant.Id, $"Cliente {number:00}", "Prueba",
                 $"customer-{number:00}-{suffix}@example.test", $"809555{number:04}")));
-            db.Customers.Add(new Customer(otherTenant.Id, "Cliente privado", "Ajeno", "private-" + suffix + "@example.test", "8095559999"));
             await db.SaveChangesAsync();
+        }
+        await using (var otherDb = new StoreDbContext(options))
+        {
+            otherDb.CurrentTenantId = otherTenant.Id;
+            otherDb.Customers.Add(new Customer(otherTenant.Id, "Cliente privado", "Ajeno", "private-" + suffix + "@example.test", "8095559999"));
+            await otherDb.SaveChangesAsync();
         }
 
         var clock = new CustomerCatalogTestClock();

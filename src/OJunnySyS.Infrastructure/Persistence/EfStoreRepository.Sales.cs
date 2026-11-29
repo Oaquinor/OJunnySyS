@@ -28,7 +28,32 @@ public sealed partial class EfStoreRepository
         var thirtyDaysAgo = asOfDate.AddDays(-30);
         var sixtyDaysAgo = asOfDate.AddDays(-60);
         var ninetyDaysAgo = asOfDate.AddDays(-90);
-        var groupedBands = await QueryOpenReceivables(db).Select(item => new
+        var receivables = db.Sales.AsNoTracking()
+            .Where(sale => sale.PaymentMethod == PaymentMethod.Credit && sale.Status == SaleStatus.Completed && sale.CustomerId != null)
+            .Select(sale => new
+            {
+                Sale = sale,
+                AmountPaid = (db.SalePayments.AsNoTracking().Where(payment => payment.SaleId == sale.Id)
+                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m)
+                    + (db.CustomerReceipts.AsNoTracking().Where(receipt => receipt.SaleId == sale.Id)
+                        .Select(receipt => (decimal?)receipt.Amount).Sum() ?? 0m),
+                ReturnedTotal = db.SaleReturns.AsNoTracking().Where(returned => returned.SaleId == sale.Id)
+                    .Select(returned => (decimal?)returned.Total).Sum() ?? 0m
+            })
+            .Where(item => item.Sale.Total - item.AmountPaid - item.ReturnedTotal > 0m)
+            .Select(item => new
+            {
+                SaleId = item.Sale.Id,
+                Number = item.Sale.Number,
+                CustomerId = item.Sale.CustomerId!.Value,
+                CustomerName = item.Sale.CustomerName,
+                DueDate = item.Sale.DueDate,
+                IssuedAtUtc = item.Sale.CreatedAtUtc,
+                Total = item.Sale.Total,
+                item.AmountPaid,
+                BalanceDue = item.Sale.Total - item.AmountPaid - item.ReturnedTotal
+            });
+        var groupedBands = await receivables.Select(item => new
         {
             Bucket = item.DueDate == null || item.DueDate >= asOfDate ? 0
                 : item.DueDate >= thirtyDaysAgo ? 1
@@ -47,28 +72,15 @@ public sealed partial class EfStoreRepository
         var size = Math.Clamp(pageSize, 1, 100);
         var totalPages = Math.Max(1, (int)Math.Ceiling(summary.OpenInvoices / (double)size));
         var resolvedPage = Math.Clamp(page, 1, totalPages);
-        var items = await QueryOpenReceivables(db).OrderBy(x => x.DueDate).ThenByDescending(x => x.BalanceDue).ThenBy(x => x.SaleId)
-            .Skip((resolvedPage - 1) * size).Take(size).ToListAsync(cancellationToken);
+        var pageItems = await receivables.OrderBy(x => x.DueDate).ThenByDescending(x => x.BalanceDue).ThenBy(x => x.SaleId)
+            .Skip((resolvedPage - 1) * size).Take(size)
+            .Select(x => new { x.SaleId, x.Number, x.CustomerId, x.CustomerName, x.DueDate, x.IssuedAtUtc, x.Total, x.AmountPaid, x.BalanceDue })
+            .ToListAsync(cancellationToken);
+        var items = pageItems.Select(x => new ReceivableDto(x.SaleId, x.Number, x.CustomerId, x.CustomerName,
+            x.DueDate, x.IssuedAtUtc, x.Total, x.AmountPaid, x.BalanceDue)).ToArray();
         await transaction.CommitAsync(cancellationToken);
         return new ReceivablesAgingPageData(summary, items, resolvedPage, size);
     }
-
-    private static IQueryable<ReceivableDto> QueryOpenReceivables(StoreDbContext db) => db.Sales.AsNoTracking()
-        .Where(sale => sale.PaymentMethod == PaymentMethod.Credit && sale.Status == SaleStatus.Completed && sale.CustomerId != null)
-        .Select(sale => new
-        {
-            Sale = sale,
-            AmountPaid = (db.SalePayments.AsNoTracking().Where(payment => payment.SaleId == sale.Id)
-                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m)
-                + (db.CustomerReceipts.AsNoTracking().Where(receipt => receipt.SaleId == sale.Id)
-                    .Select(receipt => (decimal?)receipt.Amount).Sum() ?? 0m),
-            ReturnedTotal = db.SaleReturns.AsNoTracking().Where(returned => returned.SaleId == sale.Id)
-                .Select(returned => (decimal?)returned.Total).Sum() ?? 0m
-        })
-        .Where(item => item.Sale.Total - item.AmountPaid - item.ReturnedTotal > 0m)
-        .Select(item => new ReceivableDto(item.Sale.Id, item.Sale.Number, item.Sale.CustomerId!.Value, item.Sale.CustomerName,
-            item.Sale.DueDate, item.Sale.CreatedAtUtc, item.Sale.Total, item.AmountPaid,
-            item.Sale.Total - item.AmountPaid - item.ReturnedTotal));
 
     public async Task<Sale> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken cancellationToken = default)
     {
@@ -142,9 +154,10 @@ public sealed partial class EfStoreRepository
             var canDiscount = await (from userRole in db.UserRoles
                                      join role in db.Roles on userRole.RoleId equals role.Id
                                      where userRole.UserId == cashierUserId && role.Name != null &&
-                                           (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager || role.Name.StartsWith(customRolePrefix)) &&
-                                           db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
-                                           (!role.Name.StartsWith(customRolePrefix) || !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false"))
+                                           ((role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager) ||
+                                            (role.Name.StartsWith(customRolePrefix) &&
+                                             db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
+                                             !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false")))
                                      select role.Id).AnyAsync(cancellationToken);
             if (!canDiscount) throw new DomainException("Solo un administrador o gerente puede autorizar descuentos.");
         }
