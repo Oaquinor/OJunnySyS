@@ -56,10 +56,10 @@ public sealed class PurchaseAccountingIntegrationTests
         var clock = new FixedClock(date);
         var context = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, context, new TenantAccessGuard(factory, clock), clock, NullLogger<EfStoreRepository>.Instance);
+        var inventoryRepository = new EfInventoryOperationsRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
         var increase = new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id, 3, 30m, gain.Id, "Conteo físico: tres unidades sobrantes");
-        var first = await repository.AdjustInventoryAsync(increase, user.Id);
-        var replay = await repository.AdjustInventoryAsync(increase, user.Id);
+        var first = await inventoryRepository.AdjustInventoryAsync(increase, user.Id);
+        var replay = await inventoryRepository.AdjustInventoryAsync(increase, user.Id);
         Assert.AreEqual(first.Id, replay.Id, "Repetir la operación devuelve el mismo ajuste.");
         Assert.AreEqual(90m, first.ValuationAmount);
         Assert.AreEqual(13, first.BalanceAfter);
@@ -68,12 +68,12 @@ public sealed class PurchaseAccountingIntegrationTests
         var changedReplayRejected = false;
         try
         {
-            await repository.AdjustInventoryAsync(increase with { QuantityDelta = 4 }, user.Id);
+            await inventoryRepository.AdjustInventoryAsync(increase with { QuantityDelta = 4 }, user.Id);
         }
         catch (DomainException) { changedReplayRejected = true; }
         Assert.IsTrue(changedReplayRejected, "Una clave existente no puede representar una cantidad distinta.");
 
-        var decrease = await repository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
+        var decrease = await inventoryRepository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
             -2, null, loss.Id, "Merma verificada en revisión de inventario"), user.Id);
         Assert.AreEqual(11, decrease.BalanceAfter);
         Assert.AreEqual(52.31m, decrease.ValuationAmount);
@@ -81,7 +81,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var insufficientRejected = false;
         try
         {
-            await repository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
+            await inventoryRepository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
                 -99, null, loss.Id, "Corrección de una cantidad imposible"), user.Id);
         }
         catch (DomainException) { insufficientRejected = true; }
@@ -90,8 +90,8 @@ public sealed class PurchaseAccountingIntegrationTests
         var countKey = Guid.NewGuid();
         var physicalCount = new InventoryAdjustmentRequest(countKey, product.Id, warehouse.Id, 0, null, loss.Id,
             "Conteo físico: ocho unidades verificadas", CountedQuantity: 8);
-        var counted = await repository.AdjustInventoryAsync(physicalCount, user.Id);
-        var countReplay = await repository.AdjustInventoryAsync(physicalCount, user.Id);
+        var counted = await inventoryRepository.AdjustInventoryAsync(physicalCount, user.Id);
+        var countReplay = await inventoryRepository.AdjustInventoryAsync(physicalCount, user.Id);
         Assert.AreEqual(8, counted.BalanceAfter);
         Assert.AreEqual(8, counted.CountedQuantity);
         Assert.AreEqual(-3, counted.QuantityDelta, "El servidor calcula la diferencia contra el saldo bloqueado.");
@@ -99,16 +99,16 @@ public sealed class PurchaseAccountingIntegrationTests
         var changedCountReplayRejected = false;
         try
         {
-            await repository.AdjustInventoryAsync(physicalCount with { CountedQuantity = 9 }, user.Id);
+            await inventoryRepository.AdjustInventoryAsync(physicalCount with { CountedQuantity = 9 }, user.Id);
         }
         catch (DomainException) { changedCountReplayRejected = true; }
         Assert.IsTrue(changedCountReplayRejected, "Una misma clave no puede representar otro conteo físico.");
 
-        var matchingCount = await repository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
+        var matchingCount = await inventoryRepository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
             0, null, loss.Id, "Conteo físico sin diferencia", CountedQuantity: 8), user.Id);
         Assert.AreEqual(0, matchingCount.QuantityDelta);
         Assert.IsNull(matchingCount.JournalEntryNumber, "Un conteo sin diferencia no publica asiento.");
-        var positiveCount = await repository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
+        var positiveCount = await inventoryRepository.AdjustInventoryAsync(new InventoryAdjustmentRequest(Guid.NewGuid(), product.Id, warehouse.Id,
             0, null, gain.Id, "Conteo físico: diez unidades encontradas", CountedQuantity: 10), user.Id);
         Assert.AreEqual(2, positiveCount.QuantityDelta);
         Assert.AreEqual(26.1538m, positiveCount.UnitCost, "El conteo positivo usa el costo promedio vigente.");

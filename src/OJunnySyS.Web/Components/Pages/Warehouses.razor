@@ -2,7 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "InventoryManage")]
 @inject WarehouseService WarehouseManager
-@inject StoreService Store
+@inject InventoryOperationsService InventoryOperations
 @inject ProductCatalogService ProductCatalog
 @inject ILogger<Warehouses> Logger
 
@@ -91,7 +91,7 @@ else
         _saving = true; _error = null; _notice = null;
         try
         {
-            var result = await Store.TransferInventoryAsync(new InventoryTransferRequest(_transfer.ProductId, _transfer.SourceWarehouseId, _transfer.DestinationWarehouseId, _transfer.Quantity, _transfer.Reference));
+            var result = await InventoryOperations.TransferAsync(new InventoryTransferRequest(_transfer.ProductId, _transfer.SourceWarehouseId, _transfer.DestinationWarehouseId, _transfer.Quantity, _transfer.Reference));
             _notice = $"Traslado {result.Reference}: origen {result.SourceBalance}, destino {result.DestinationBalance} unidades.";
             _transfer.ProductId = Guid.Empty; _transfer.Quantity = 1; _transfer.Reference = null;
             await LoadSourceProductsAsync();

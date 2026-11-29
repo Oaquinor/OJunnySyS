@@ -9,9 +9,6 @@ namespace OJunnySyS.Application.Services;
 
 public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
-    public Task<IReadOnlyList<InventoryAdjustmentDto>> GetInventoryAdjustmentsAsync(int count = 100, CancellationToken ct = default) => repository.GetInventoryAdjustmentsAsync(count, ct);
-    public Task<InventoryAdjustmentDto> AdjustInventoryAsync(InventoryAdjustmentRequest request, Guid actorUserId, CancellationToken ct = default) => repository.AdjustInventoryAsync(request, actorUserId, ct);
-
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
         (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
 
@@ -24,9 +21,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
         var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
         return SalesReportBuilder.Build(from, to, startUtc, endUtc, sales, clock);
     }
-
-    public Task<InventoryTransferResult> TransferInventoryAsync(InventoryTransferRequest request, CancellationToken ct = default) =>
-        repository.TransferInventoryAsync(request, ct);
 
     public async Task<SaleDto> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken ct = default)
     {

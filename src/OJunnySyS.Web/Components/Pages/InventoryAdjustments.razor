@@ -1,7 +1,7 @@
 @page "/app/inventory/adjustments"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "InventoryManage")]
-@inject StoreService Store
+@inject InventoryOperationsService InventoryOperations
 @inject ProductCatalogService ProductCatalog
 @inject WarehouseService Warehouses
 @inject AccountingService Accounting
@@ -113,7 +113,7 @@ else
             if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión no contiene un usuario válido.");
             var warehouseTask = Warehouses.GetAsync(includeInactive: false);
             var accountTask = Accounting.GetChartOfAccountsAsync();
-            var historyTask = Store.GetInventoryAdjustmentsAsync(150);
+            var historyTask = InventoryOperations.GetAdjustmentsAsync(150);
             await Task.WhenAll(warehouseTask, accountTask, historyTask);
             _warehouses = await warehouseTask; _accounts = await accountTask; _adjustments = await historyTask;
             _form.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
@@ -143,7 +143,7 @@ else
                 throw new DomainException("Selecciona el producto, el almacén y una cuenta de contrapartida.");
             if (_form.Direction > 0 && _form.UnitCost is null) throw new DomainException("Indica el costo unitario para registrar el sobrante.");
             var isCount = _form.Direction == 0;
-            var result = await Store.AdjustInventoryAsync(new InventoryAdjustmentRequest(_form.IdempotencyKey, _form.ProductId, _form.WarehouseId,
+            var result = await InventoryOperations.AdjustAsync(new InventoryAdjustmentRequest(_form.IdempotencyKey, _form.ProductId, _form.WarehouseId,
                 isCount ? 0 : checked(_form.Quantity * _form.Direction), !isCount && _form.Direction > 0 ? _form.UnitCost : null,
                 _form.CounterAccountId, _form.Reason, isCount ? _form.CountedQuantity : null), _actorId);
             _notice = isCount
@@ -159,7 +159,7 @@ else
         finally { _saving = false; }
     }
 
-    private async Task RefreshHistoryAsync() => _adjustments = await Store.GetInventoryAdjustmentsAsync(150);
+    private async Task RefreshHistoryAsync() => _adjustments = await InventoryOperations.GetAdjustmentsAsync(150);
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
     private string ClockDate(DateTimeOffset value) => Clock.ToBusinessTime(value).ToString("dd/MM/yyyy HH:mm");
 
