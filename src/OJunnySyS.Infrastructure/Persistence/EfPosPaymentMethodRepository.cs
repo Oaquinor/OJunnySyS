@@ -19,6 +19,7 @@ public sealed class EfPosPaymentMethodRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         var query = db.TenantPaymentMethods.AsNoTracking();
         if (!includeInactive) query = query.Where(x => x.IsActive);
         var methods = await query.OrderBy(x => x.Name).ToListAsync(cancellationToken);
@@ -32,6 +33,7 @@ public sealed class EfPosPaymentMethodRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");
@@ -51,6 +53,7 @@ public sealed class EfPosPaymentMethodRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         var method = await db.TenantPaymentMethods.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new DomainException("El medio de pago no existe en esta empresa.");
         var ledgerAccountId = await ResolveLedgerAccountAsync(db, tenantId, method.Type, request.LedgerAccountId, cancellationToken);
@@ -80,6 +83,7 @@ public sealed class EfPosPaymentMethodRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");

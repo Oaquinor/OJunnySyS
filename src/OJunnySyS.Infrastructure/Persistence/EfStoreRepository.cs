@@ -26,6 +26,7 @@ public sealed partial class EfStoreRepository(IDbContextFactory<StoreDbContext> 
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         return db;
     }
 

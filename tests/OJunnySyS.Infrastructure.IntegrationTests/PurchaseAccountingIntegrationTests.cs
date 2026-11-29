@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Accounting;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Cash;
 using OJunnySyS.Domain.Common;
@@ -682,6 +684,18 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.IsTrue(paymentEntries.All(x => x.EntryDate == date), "Los pagos a proveedores usan la fecha contable del negocio.");
         Assert.AreEqual(610m, paymentEntries.Sum(x => x.Lines.Sum(line => line.Debit)));
         Assert.AreEqual(610m, paymentEntries.Sum(x => x.Lines.Sum(line => line.Credit)));
+        var advanceAudit = await verify.TenantAuditEvents.AsNoTracking().SingleAsync(x => x.EntityType == nameof(SupplierAdvance)
+            && x.EntityId == advance.Id && x.Action == AuditAction.Created);
+        Assert.AreEqual(user.Id, advanceAudit.ActorUserId, "El registro de auditoría identifica al usuario autenticado.");
+        var changedFields = JsonSerializer.Deserialize<string[]>(advanceAudit.ChangedFieldsJson!);
+        CollectionAssert.Contains(changedFields!, nameof(SupplierAdvance.Amount));
+        Assert.IsFalse(advanceAudit.ChangedFieldsJson!.Contains("10", StringComparison.Ordinal),
+            "El historial guarda nombres de campos, nunca sus valores financieros.");
+        Assert.AreEqual(1, await verify.TenantAuditEvents.CountAsync(x => x.EntityType == nameof(SupplierAdvanceApplication)
+            && x.EntityId == advanceApplication.Id && x.Action == AuditAction.Created));
+        await using var otherTenantAuditContext = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };
+        Assert.AreEqual(0, await otherTenantAuditContext.TenantAuditEvents.AsNoTracking().CountAsync(),
+            "El historial no expone eventos de otra empresa aunque se consulte la tabla directamente.");
     }
 
     private sealed class PurchaseTestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>

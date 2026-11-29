@@ -102,6 +102,7 @@ public sealed class EfCustomerTagRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         return db;
     }
 

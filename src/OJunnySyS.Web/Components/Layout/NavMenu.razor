@@ -45,6 +45,7 @@
         <span class="col-span-2 mt-3 hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">ANÁLISIS</span>
         <NavItem Href="/app/reports" Icon="▥">Reportes</NavItem>
     </AuthorizeView>
+    <AuthorizeView Policy="AuditRead"><NavItem Href="/app/audit" Icon="◷">Auditoría</NavItem></AuthorizeView>
     <AuthorizeView Policy="CustomerStatementRead">
         <NavItem Href="/app/reports/customer-statement" Icon="▤">Estado de cuenta</NavItem>
     </AuthorizeView>

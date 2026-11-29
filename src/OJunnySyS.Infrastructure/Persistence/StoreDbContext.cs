@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -15,6 +16,7 @@ using OJunnySyS.Domain.Inventory;
 using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Banking;
 using OJunnySyS.Domain.Reporting;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -71,23 +73,103 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
+    public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
     public Guid? CurrentTenantId { get; set; }
+    public Guid? CurrentUserId { get; set; }
 
     public override int SaveChanges()
     {
         EnforceTenantBoundary();
-        return base.SaveChanges();
+        var auditEntries = AppendAuditEvents();
+        try
+        {
+            EnforceTenantBoundary();
+            return base.SaveChanges();
+        }
+        catch
+        {
+            DetachPendingAuditEntries(auditEntries);
+            throw;
+        }
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         EnforceTenantBoundary();
-        return base.SaveChangesAsync(cancellationToken);
+        var auditEntries = AppendAuditEvents();
+        return SaveChangesWithAuditAsync(auditEntries, cancellationToken);
+    }
+
+    private async Task<int> SaveChangesWithAuditAsync(IReadOnlyList<TenantAuditEvent> auditEntries, CancellationToken cancellationToken)
+    {
+        try
+        {
+            EnforceTenantBoundary();
+            return await base.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            DetachPendingAuditEntries(auditEntries);
+            throw;
+        }
+    }
+
+    private IReadOnlyList<TenantAuditEvent> AppendAuditEvents()
+    {
+        if (CurrentUserId is not { } actorUserId || actorUserId == Guid.Empty) return [];
+        var changes = ChangeTracker.Entries<TenantEntity>()
+            .Where(entry => entry.Entity is not TenantAuditEvent
+                && CurrentTenantId == entry.Entity.TenantId
+                && entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(entry => CreateAuditChange(entry, entry.Entity.TenantId, entry.Entity.Id))
+            .Concat(ChangeTracker.Entries<Tenant>().Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(entry => CreateAuditChange(entry, entry.Entity.Id, entry.Entity.Id)))
+            .ToArray();
+        if (changes.Length == 0) return [];
+
+        var occurredAt = DateTimeOffset.UtcNow;
+        var correlationId = System.Diagnostics.Activity.Current?.TraceId.ToString();
+        var auditEntries = new List<TenantAuditEvent>(changes.Length);
+        foreach (var change in changes)
+        {
+            var auditEntry = new TenantAuditEvent(change.TenantId, actorUserId, change.Action, change.Name,
+                change.Id, occurredAt, correlationId, change.ChangedFieldsJson);
+            auditEntries.Add(auditEntry);
+            TenantAuditEvents.Add(auditEntry);
+        }
+        return auditEntries;
+    }
+
+    private static AuditChange CreateAuditChange(EntityEntry entry, Guid tenantId, Guid entityId)
+    {
+        var fields = entry.Properties.Where(property => property.Metadata.Name is not ("Id" or "TenantId" or "CreatedAtUtc" or "UpdatedAtUtc" or "Revision")
+                && (entry.State != EntityState.Modified || property.IsModified))
+            .Select(property => property.Metadata.Name).Distinct(StringComparer.Ordinal).Take(51).ToArray();
+        if (fields.Length > 50) fields = [.. fields.Take(50), "(otros campos)"];
+        var fieldsJson = fields.Length == 0 ? null : System.Text.Json.JsonSerializer.Serialize(fields);
+        var action = entry.State switch
+        {
+            EntityState.Added => AuditAction.Created,
+            EntityState.Deleted => AuditAction.Deleted,
+            _ => AuditAction.Updated
+        };
+        return new AuditChange(tenantId, entityId, entry.Metadata.ClrType.Name, action, fieldsJson);
+    }
+
+    private sealed record AuditChange(Guid TenantId, Guid Id, string Name, AuditAction Action, string? ChangedFieldsJson);
+
+    private void DetachPendingAuditEntries(IReadOnlyList<TenantAuditEvent> auditEntries)
+    {
+        foreach (var auditEntry in auditEntries)
+        {
+            var entry = Entry(auditEntry);
+            if (entry.State == EntityState.Added) entry.State = EntityState.Detached;
+        }
     }
 
     private void EnforceTenantBoundary()
     {
-        foreach (var entry in ChangeTracker.Entries<TenantEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        foreach (var entry in ChangeTracker.Entries<TenantEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
             if (CurrentTenantId is not { } tenantId || entry.Entity.TenantId != tenantId)
                 throw new InvalidOperationException("La operación intenta escribir datos fuera de la empresa activa.");
@@ -148,6 +230,21 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.QrPayload).HasMaxLength(2000);
             entity.Property(x => x.Type).HasConversion<int>();
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
+        });
+
+        modelBuilder.Entity<TenantAuditEvent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAtUtc, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId, x.OccurredAtUtc });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.Action).HasConversion<int>();
+            entity.Property(x => x.EntityType).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.CorrelationId).HasMaxLength(64);
+            entity.Property(x => x.ChangedFieldsJson).HasMaxLength(4000);
+            entity.Property(x => x.OccurredAtUtc).IsRequired();
         });
 
         modelBuilder.Entity<TaxProfile>(entity =>

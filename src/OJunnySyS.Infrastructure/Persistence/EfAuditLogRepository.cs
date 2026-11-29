@@ -1,0 +1,53 @@
+using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+
+namespace OJunnySyS.Infrastructure.Persistence;
+
+public sealed class EfAuditLogRepository(
+    IDbContextFactory<StoreDbContext> contextFactory,
+    ITenantContext tenantContext,
+    ITenantAccessGuard tenantAccess) : IAuditLogRepository
+{
+    public async Task<AuditLogPageDto> GetPageAsync(AuditLogFilter filter, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+
+        var query = db.TenantAuditEvents.AsNoTracking().Where(x => x.TenantId == tenantId);
+        if (!string.IsNullOrWhiteSpace(filter.EntityType)) query = query.Where(x => x.EntityType.Contains(filter.EntityType));
+        if (filter.Action is { } action) query = query.Where(x => x.Action == action);
+        if (filter.ActorUserId is { } actorId) query = query.Where(x => x.ActorUserId == actorId);
+        if (filter.FromUtc is { } from) query = query.Where(x => x.OccurredAtUtc >= from);
+        if (filter.ToUtc is { } to) query = query.Where(x => x.OccurredAtUtc <= to);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var skip = (int)Math.Min(int.MaxValue, (long)(filter.Page - 1) * filter.PageSize);
+        var rows = await query.OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id)
+            .Skip(skip).Take(filter.PageSize)
+            .Select(x => new { x.Id, x.ActorUserId, x.Action, x.EntityType, x.EntityId, x.OccurredAtUtc, x.CorrelationId, x.ChangedFieldsJson })
+            .ToListAsync(cancellationToken);
+
+        var actorIds = rows.Where(x => x.ActorUserId.HasValue).Select(x => x.ActorUserId!.Value).Distinct().ToArray();
+        var actorNames = actorIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Users.AsNoTracking().Where(x => x.TenantId == tenantId && actorIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.DisplayName, cancellationToken);
+        var items = rows.Select(x => new AuditLogEntryDto(x.Id, x.ActorUserId,
+            x.ActorUserId is { } id ? actorNames.GetValueOrDefault(id, "Usuario no disponible") : "Sistema",
+            x.Action, x.EntityType, x.EntityId, x.OccurredAtUtc, x.CorrelationId,
+            DeserializeFields(x.ChangedFieldsJson))).ToArray();
+        return new AuditLogPageDto(items, filter.Page, filter.PageSize, totalCount);
+    }
+
+    private static IReadOnlyList<string> DeserializeFields(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<string[]>(json) ?? []; }
+        catch (JsonException) { return []; }
+    }
+}

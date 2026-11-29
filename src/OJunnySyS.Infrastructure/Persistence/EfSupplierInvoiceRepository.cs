@@ -168,6 +168,7 @@ public sealed class EfSupplierInvoiceRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, ct);
         var db = await contextFactory.CreateDbContextAsync(ct);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         return db;
     }
 }

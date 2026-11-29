@@ -31,18 +31,6 @@ public sealed class TenantOnboardingService(
 
         var slug = await CreateAvailableSlugAsync(companyName, cancellationToken);
         var tenant = new Tenant(companyName, slug, email, request.TimeZoneId, request.CurrencyCode);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        db.Tenants.Add(tenant);
-        await db.SaveChangesAsync(cancellationToken);
-        db.CurrentTenantId = tenant.Id;
-        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
-        db.Warehouses.Add(warehouse);
-        await db.SaveChangesAsync(cancellationToken);
-        db.PosRegisters.Add(new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id));
-        await db.SaveChangesAsync(cancellationToken);
-        await ChartAccountDefaults.EnsureAsync(db, tenant.Id, cancellationToken);
-        await TenantPaymentMethodDefaults.EnsureAsync(db, tenant.Id, cancellationToken);
-
         var user = new ApplicationUser
         {
             UserName = email,
@@ -53,6 +41,19 @@ public sealed class TenantOnboardingService(
             MustChangePassword = false,
             LockoutEnabled = true
         };
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        db.CurrentTenantId = tenant.Id;
+        db.CurrentUserId = user.Id;
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync(cancellationToken);
+        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
+        db.Warehouses.Add(warehouse);
+        await db.SaveChangesAsync(cancellationToken);
+        db.PosRegisters.Add(new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id));
+        await db.SaveChangesAsync(cancellationToken);
+        await ChartAccountDefaults.EnsureAsync(db, tenant.Id, cancellationToken);
+        await TenantPaymentMethodDefaults.EnsureAsync(db, tenant.Id, cancellationToken);
+
         var createResult = await userManager.CreateAsync(user, request.Password);
         if (!createResult.Succeeded)
         {

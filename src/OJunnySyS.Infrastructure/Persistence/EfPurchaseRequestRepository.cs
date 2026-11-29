@@ -181,6 +181,7 @@ public sealed class EfPurchaseRequestRepository(
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, ct);
         var db = await contextFactory.CreateDbContextAsync(ct);
         db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         return db;
     }
 

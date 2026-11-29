@@ -40,6 +40,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 - [x] Solicitud y restablecimiento de contraseña mediante tokens de ASP.NET Identity, respuesta que no revela si el correo existe, límites por IP, confirmación previa del email y entrega SMTP reutilizable; enlace local solo en Development si SMTP no está configurado.
 - [x] Invitaciones por empresa con enlace de aceptación, creación de contraseña personal, confirmación de correo, control por tenant, reenvío de invitación y enlace local Development; los miembros no confirmados no se ofrecen como responsables en CRM.
 - [ ] Verificación extremo a extremo del correo transaccional con SMTP real en el entorno local/producción.
+- [x] Registro de auditoría inicial tenant-scoped y append-only para mutaciones de entidades de negocio, con permiso de lectura, paginación y nombres de campos sin valores sensibles. Sigue pendiente la auditoría completa de autenticación, consultas, antes/después, retención y exportaciones.
 - [ ] Pasarela de suscripciones con checkout y webhooks firmados e idempotentes.
 - [ ] Integración y autorización de comprobantes electrónicos DGII/e-CF.
 - [x] Configuración de cuentas bancarias y conciliación de estados por CSV contra asientos publicados; control de diferencias, partidas pendientes, aislamiento por empresa e historial cerrado. Falta automatizar conciliación de pagos de tarjetas/transferencias y validar formatos de extracto de bancos locales.
@@ -51,7 +52,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 ## Operación y producción
 
 - [ ] Ampliar pruebas MySQL a flujos autenticados completos de venta, devolución y cobro; ya se verifican en MySQL recepciones/pagos parciales de compra, movimientos de caja, idempotencia, cierre con diferencia, conciliación bancaria y aislamiento tenant.
-- [ ] Observabilidad, alertas y auditoría operativa completa; ya hay límites por IP en registro de empresa, confirmación/reenvío de correo, restablecimiento de contraseña, aceptación de invitación, login y alta de dispositivos POS. Falta extender políticas a otros endpoints sensibles y añadir métricas y alertas.
+- [ ] Observabilidad, alertas y auditoría operativa completa; ya hay límites por IP en registro de empresa, confirmación/reenvío de correo, restablecimiento de contraseña, aceptación de invitación, login y alta de dispositivos POS. Falta extender políticas a otros endpoints sensibles, auditar eventos de autenticación/lectura e incorporar métricas y alertas.
 - [ ] Copias de seguridad cifradas con restauración practicada.
 - [ ] CI/CD, migración controlada, rollback y revisión de seguridad.
 - [ ] Términos, privacidad, retención y borrado selectivo de datos por tenant.

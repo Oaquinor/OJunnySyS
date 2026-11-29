@@ -140,6 +140,7 @@ public sealed class EfAccountingRepository(
     {
         var db = await contextFactory.CreateDbContextAsync(ct);
         db.CurrentTenantId = tenantContext.GetRequiredTenantId();
+        db.CurrentUserId = tenantContext.CurrentUserId;
         return db;
     }
 

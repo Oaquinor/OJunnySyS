@@ -11,6 +11,7 @@ namespace OJunnySyS.Infrastructure.Persistence;
 
 public sealed class EfPlatformManagementRepository(
     StoreDbContext db,
+    ITenantContext tenantContext,
     UserManager<ApplicationUser> userManager,
     RoleManager<IdentityRole<Guid>> roleManager) : IPlatformManagementRepository
 {
@@ -24,14 +25,15 @@ public sealed class EfPlatformManagementRepository(
 
     public async Task<Tenant> CreateTenantAsync(Tenant tenant, string administratorName, string administratorEmail, string initialPassword, CancellationToken cancellationToken = default)
     {
+        db.CurrentUserId = tenantContext.CurrentUserId;
         if (await db.Tenants.AnyAsync(x => x.Slug == tenant.Slug, cancellationToken)) throw new DomainException("Ese identificador de empresa ya está ocupado.");
         if (await userManager.FindByEmailAsync(administratorEmail.Trim()) is not null) throw new DomainException("Ese correo ya tiene una cuenta en la plataforma.");
         if (!await roleManager.RoleExistsAsync(AppRoles.Administrator)) throw new InvalidOperationException("El rol de administrador de empresa no está inicializado.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        db.CurrentTenantId = tenant.Id;
         db.Tenants.Add(tenant);
         await db.SaveChangesAsync(cancellationToken);
-        db.CurrentTenantId = tenant.Id;
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         db.Warehouses.Add(warehouse);
         await db.SaveChangesAsync(cancellationToken);
@@ -62,6 +64,8 @@ public sealed class EfPlatformManagementRepository(
     {
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("No se encontró la empresa seleccionada.");
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         if (status == TenantStatus.Suspended) tenant.Suspend();
         else if (status == TenantStatus.Active) tenant.Activate(planCode ?? tenant.PlanCode);
         else throw new DomainException("Solo se puede suspender o activar desde este panel.");

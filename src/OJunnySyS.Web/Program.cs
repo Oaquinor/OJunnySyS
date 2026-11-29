@@ -138,6 +138,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
     options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
     options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
+    options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead));
 });
 builder.Services.AddProblemDetails();
 
@@ -146,6 +147,7 @@ var connectionString = builder.Configuration.GetConnectionString("OjunnySyS")
 var businessTimeZone = builder.Configuration["BusinessTimeZone"] ?? "America/Santo_Domingo";
 builder.Services.AddInfrastructure(connectionString, businessTimeZone);
 builder.Services.AddScoped<StoreService>();
+builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<PosOfflineDeviceService>();
 builder.Services.AddScoped<ParkedSaleService>();
 builder.Services.AddScoped<SalesQuoteService>();

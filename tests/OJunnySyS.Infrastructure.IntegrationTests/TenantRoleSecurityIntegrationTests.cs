@@ -7,6 +7,7 @@ using OJunnySyS.Application.Contracts;
 using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Infrastructure.Persistence;
 using OJunnySyS.Domain.Tenancy;
+using OJunnySyS.Domain.Audit;
 
 namespace OJunnySyS.Infrastructure.IntegrationTests;
 
@@ -38,8 +39,13 @@ public sealed class TenantRoleSecurityIntegrationTests
         var roleId = Guid.NewGuid();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = userId;
         db.Tenants.Add(tenant);
         await db.SaveChangesAsync();
+        var tenantCreationAudit = await db.TenantAuditEvents.AsNoTracking().SingleAsync(x => x.EntityId == tenantId && x.EntityType == nameof(Tenant));
+        Assert.AreEqual(userId, tenantCreationAudit.ActorUserId, "La creación de empresa queda asociada al usuario que inicia el alta.");
+        Assert.AreEqual(AuditAction.Created, tenantCreationAudit.Action);
         var user = new ApplicationUser
         {
             Id = userId,
