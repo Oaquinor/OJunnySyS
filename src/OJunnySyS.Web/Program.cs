@@ -123,6 +123,8 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Checkout", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
     options.AddPolicy("SalesReturn", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn));
     options.AddPolicy("PurchasingWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage));
+    options.AddPolicy("PurchasingApprove", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesApprove));
+    options.AddPolicy("PurchaseRequestsAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage, TenantPermissions.PurchasesApprove));
     options.AddPolicy("SupplierPayments", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesPay));
     options.AddPolicy("CashManagement", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
     options.AddPolicy("TenantUserManagement", policy => policy.RequireRole(AppRoles.Administrator));
@@ -147,6 +149,7 @@ builder.Services.AddScoped<StoreService>();
 builder.Services.AddScoped<PosOfflineDeviceService>();
 builder.Services.AddScoped<ParkedSaleService>();
 builder.Services.AddScoped<SalesQuoteService>();
+builder.Services.AddScoped<PurchaseRequestService>();
 builder.Services.AddScoped<CrmService>();
 builder.Services.AddScoped<PlatformManagementService>();
 builder.Services.AddScoped<TenantSettingsService>();

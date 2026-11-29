@@ -19,6 +19,7 @@ public static class TenantPermissions
     public const string SalesQuotesManage = "sales-quotes.manage";
     public const string ReceivablesManage = "receivables.manage";
     public const string PurchasesManage = "purchases.manage";
+    public const string PurchasesApprove = "purchases.approve";
     public const string PurchasesPay = "purchases.pay";
     public const string AccountingManage = "accounting.manage";
     public const string ReportsRead = "reports.read";
@@ -41,6 +42,7 @@ public static class TenantPermissions
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
         new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
         new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),
+        new(PurchasesApprove, "Aprobar solicitudes de compra", "Aprobar o rechazar solicitudes antes de emitir órdenes.", "Compras"),
         new(PurchasesPay, "Pagos a proveedores", "Registrar abonos de cuentas por pagar.", "Compras"),
         new(AccountingManage, "Contabilidad", "Administrar catálogo de cuentas y asientos contables.", "Finanzas"),
         new(ReportsRead, "Reportes", "Consultar y exportar reportes de la empresa.", "Análisis"),

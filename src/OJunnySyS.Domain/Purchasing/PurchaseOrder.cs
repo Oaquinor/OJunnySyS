@@ -11,7 +11,7 @@ public sealed class PurchaseOrder : TenantEntity
     private readonly List<SupplierPayment> _payments = [];
     private PurchaseOrder() { }
 
-    public PurchaseOrder(Guid tenantId, string number, Supplier supplier, IEnumerable<PurchaseOrderLine> lines, string? reference = null, DateOnly? dueDate = null, Guid warehouseId = default) : base(tenantId)
+    public PurchaseOrder(Guid tenantId, string number, Supplier supplier, IEnumerable<PurchaseOrderLine> lines, string? reference = null, DateOnly? dueDate = null, Guid warehouseId = default, Guid? purchaseRequestId = null) : base(tenantId)
     {
         if (string.IsNullOrWhiteSpace(number)) throw new DomainException("El número de compra es obligatorio.");
         if (number.Length > 64 || (reference?.Trim().Length ?? 0) > 100) throw new DomainException("El número o referencia de compra supera el largo permitido.");
@@ -25,6 +25,7 @@ public sealed class PurchaseOrder : TenantEntity
         Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         DueDate = dueDate;
         WarehouseId = warehouseId;
+        PurchaseRequestId = purchaseRequestId;
         Status = PurchaseStatus.Draft;
         Subtotal = _lines.Sum(x => x.LineTotal);
         TaxAmount = _lines.Sum(x => x.TaxAmount);
@@ -38,6 +39,7 @@ public sealed class PurchaseOrder : TenantEntity
     public string? Reference { get; private set; }
     public DateOnly? DueDate { get; private set; }
     public Guid WarehouseId { get; private set; }
+    public Guid? PurchaseRequestId { get; private set; }
     public PurchaseStatus Status { get; private set; }
     public decimal Subtotal { get; private set; }
     public decimal TaxAmount { get; private set; }
