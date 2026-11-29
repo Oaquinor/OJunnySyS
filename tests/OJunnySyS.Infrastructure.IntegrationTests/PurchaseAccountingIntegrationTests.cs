@@ -150,13 +150,17 @@ public sealed class PurchaseAccountingIntegrationTests
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id);
         var product = new Product(tenant.Id, "QUOTE-ITEM", "Artículo cotizado", "Pruebas", 100m, 10, initialUnitCost: 25m);
+        var transferAccount = new ChartAccount(tenant.Id, "1010", "Banco", AccountType.Asset);
+        var transferMethod = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer,
+            ledgerAccountId: transferAccount.Id);
         var accounts = new[]
         {
             new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
             new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
             new ChartAccount(tenant.Id, "2100", "Impuesto por pagar", AccountType.Liability),
             new ChartAccount(tenant.Id, "4000", "Ventas", AccountType.Revenue),
-            new ChartAccount(tenant.Id, "5000", "Costo de ventas", AccountType.Expense)
+            new ChartAccount(tenant.Id, "5000", "Costo de ventas", AccountType.Expense),
+            transferAccount
         };
         await using (var db = new StoreDbContext(options))
         {
@@ -164,6 +168,7 @@ public sealed class PurchaseAccountingIntegrationTests
             db.CurrentTenantId = tenant.Id;
             db.Tenants.Add(tenant); db.Users.Add(user); db.Customers.Add(customer); db.Warehouses.Add(warehouse);
             db.PosRegisters.Add(register); db.Products.Add(product); db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
+            db.TenantPaymentMethods.Add(transferMethod);
             db.ChartAccounts.AddRange(accounts);
             await db.SaveChangesAsync();
         }
@@ -212,6 +217,15 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(1, receivablesPage.Summary.Bands.Single(x => x.Bucket == "Vigente").Count);
         Assert.AreEqual(sale.Id, receivablesPage.Items.Single().SaleId);
 
+        var receiptRequest = new CustomerReceiptRequest(Guid.NewGuid(), 50m, transferMethod.Id, "TR-REC-IT-001");
+        sale = await receivables.RecordCustomerReceiptAsync(sale.Id, user.Id, receiptRequest);
+        Assert.AreEqual(162.40m, sale.BalanceDue, "El abono reduce el saldo de la factura a crédito.");
+        var receiptReplay = await receivables.RecordCustomerReceiptAsync(sale.Id, user.Id, receiptRequest);
+        Assert.AreEqual(162.40m, receiptReplay.BalanceDue, "Repetir la clave no duplica el abono.");
+        var updatedReceivables = await receivables.GetOpenReceivablesPageAsync(today, page: 1, pageSize: 25);
+        Assert.AreEqual(162.40m, updatedReceivables.Summary.TotalBalance);
+        Assert.AreEqual(1, updatedReceivables.Items.Count);
+
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;
         var persistedQuote = await verify.SalesQuotes.SingleAsync(x => x.Id == quote.Id);
@@ -223,6 +237,10 @@ public sealed class PurchaseAccountingIntegrationTests
         var entry = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == sale.Id);
         Assert.AreEqual(today, entry.EntryDate, "La venta se contabiliza en la fecha local definida para la empresa.");
         Assert.AreEqual(entry.Lines.Sum(x => x.Debit), entry.Lines.Sum(x => x.Credit));
+        var receiptEntry = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "CUSTOMERRECEIPT");
+        Assert.AreEqual(50m, receiptEntry.Lines.Sum(x => x.Debit));
+        Assert.AreEqual(50m, receiptEntry.Lines.Sum(x => x.Credit));
+        Assert.AreEqual(1, await verify.CustomerReceipts.CountAsync(x => x.SaleId == sale.Id), "El reintento conserva un solo recibo persistido.");
     }
 
     [TestMethod]
