@@ -82,6 +82,17 @@ public sealed record PurchaseRequestDto(Guid Id, string Number, Guid RequestedBy
     string? DecisionNote, Guid? PurchaseOrderId, long Revision, DateTimeOffset CreatedAtUtc,
     IReadOnlyList<PurchaseRequestLineDto> Lines);
 public sealed record PurchaseRequestLineDto(Guid Id, Guid ProductId, string Sku, string ProductName, int Quantity, decimal EstimatedUnitCost);
+public sealed record SupplierInvoiceLineRequest(Guid PurchaseOrderLineId, int Quantity);
+public sealed record CreateSupplierInvoiceRequest(Guid PurchaseOrderId, string InvoiceNumber, DateOnly IssuedOn,
+    DateOnly? DueDate, string? Reference, IReadOnlyCollection<SupplierInvoiceLineRequest> Lines);
+public sealed record SupplierInvoiceDto(Guid Id, Guid PurchaseOrderId, string PurchaseOrderNumber, Guid SupplierId,
+    string SupplierName, string InvoiceNumber, DateOnly IssuedOn, DateOnly? DueDate, string? Reference,
+    decimal Subtotal, decimal TaxAmount, decimal Total, Guid MatchedByUserId, DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<SupplierInvoiceLineDto> Lines);
+public sealed record SupplierInvoiceLineDto(Guid Id, Guid PurchaseOrderLineId, Guid ProductId, string Sku,
+    string ProductName, int Quantity, decimal UnitCost, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
+public sealed record PurchaseOrderInvoiceableLineDto(Guid PurchaseOrderLineId, Guid ProductId, string Sku, string ProductName,
+    int ReceivedQuantity, int InvoicedQuantity, int AvailableToInvoice, decimal UnitCost, decimal TaxRate);
 public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes);
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);
 public sealed record CreatePurchaseLineRequest(Guid ProductId, int Quantity, decimal UnitCost, decimal TaxRate = 0m);

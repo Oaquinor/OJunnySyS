@@ -456,6 +456,39 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(PurchaseStatus.Received, order.Status);
         Assert.AreEqual(590m, order.BalanceDue, "La recepción genera la cuenta por pagar; el saldo solo baja con pagos.");
 
+        var invoiceRepository = new EfSupplierInvoiceRepository(factory, context, new TenantAccessGuard(factory, clock));
+        var invoiceable = await invoiceRepository.GetInvoiceableLinesAsync(order.Id);
+        Assert.AreEqual(10, invoiceable.Single().AvailableToInvoice);
+        var firstInvoiceRequest = new CreateSupplierInvoiceRequest(order.Id, "SUP-INV-001", date, date.AddDays(30), "Comprobante fiscal",
+            [new SupplierInvoiceLineRequest(order.Lines.Single().Id, 4)]);
+        var firstInvoice = await invoiceRepository.RegisterAsync(firstInvoiceRequest, user.Id, date);
+        var invoiceReplay = await invoiceRepository.RegisterAsync(firstInvoiceRequest, user.Id, date);
+        Assert.AreEqual(firstInvoice.Id, invoiceReplay.Id, "Repetir el mismo número y documento no duplica la factura.");
+        Assert.AreEqual(236m, firstInvoice.Total);
+        var duplicateInvoiceRejected = false;
+        try
+        {
+            await invoiceRepository.RegisterAsync(
+                firstInvoiceRequest with { Lines = [new SupplierInvoiceLineRequest(order.Lines.Single().Id, 5)] }, user.Id, date);
+        }
+        catch (DomainException) { duplicateInvoiceRejected = true; }
+        Assert.IsTrue(duplicateInvoiceRejected, "Un número de factura existente no se puede reutilizar con otras cantidades.");
+        var secondInvoice = await invoiceRepository.RegisterAsync(new CreateSupplierInvoiceRequest(order.Id, "SUP-INV-002", date,
+            date.AddDays(30), null, [new SupplierInvoiceLineRequest(order.Lines.Single().Id, 6)]), user.Id, date);
+        Assert.AreEqual(354m, secondInvoice.Total);
+        Assert.AreEqual(0, (await invoiceRepository.GetInvoiceableLinesAsync(order.Id)).Single().AvailableToInvoice);
+        await using (var invoiceCheck = new StoreDbContext(options))
+        {
+            invoiceCheck.CurrentTenantId = tenant.Id;
+            Assert.AreEqual(2, await invoiceCheck.SupplierInvoices.CountAsync(x => x.PurchaseOrderId == order.Id));
+            Assert.AreEqual(tenant.Id, (await invoiceCheck.PurchaseOrderLines.SingleAsync(x => x.Id == order.Lines.Single().Id)).TenantId,
+                "La línea de compra conserva el tenant para proteger referencias compuestas.");
+            Assert.IsTrue(await invoiceCheck.SupplierInvoiceLines.Where(x => x.TenantId == tenant.Id)
+                .AllAsync(x => x.PurchaseOrderLineId == order.Lines.Single().Id));
+            Assert.AreEqual(2, await invoiceCheck.JournalEntries.CountAsync(x => x.SourceType == "PURCHASERECEIPT"),
+                "La factura reconcilia el pasivo contabilizado por las recepciones y no lo vuelve a postear.");
+        }
+
         var paymentKey = Guid.NewGuid();
         var paymentRequest = new CreateSupplierPaymentRequest(paymentKey, 100m, SupplierPaymentMethod.BankTransfer, "TR-IT-001");
         order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);

@@ -18,6 +18,7 @@ public sealed class PurchaseOrder : TenantEntity
         if (supplier.TenantId != tenantId || !supplier.IsActive) throw new DomainException("El proveedor no existe o está inactivo.");
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén de recepción es obligatorio.");
         _lines.AddRange(lines);
+        foreach (var line in _lines) line.AssignTenant(tenantId);
         if (_lines.Count == 0) throw new DomainException("La compra debe incluir al menos un producto.");
         if (_lines.Count > 200) throw new DomainException("Una orden no puede incluir más de 200 productos distintos.");
         if (_lines.Select(x => (x.ProductId, x.TaxRate)).Distinct().Count() != _lines.Count) throw new DomainException("Consolida las líneas duplicadas del mismo producto y tasa de impuesto.");
@@ -132,6 +133,7 @@ public sealed class PurchaseOrderLine
     }
 
     public Guid Id { get; private set; } = Guid.NewGuid();
+    public Guid TenantId { get; private set; }
     public Guid PurchaseOrderId { get; private set; }
     public Guid ProductId { get; private set; }
     public string Sku { get; private set; } = "";
@@ -149,6 +151,13 @@ public sealed class PurchaseOrderLine
         if (quantity <= 0) throw new DomainException("La cantidad recibida debe ser mayor que cero.");
         if (quantity > Quantity - ReceivedQuantity) throw new DomainException("La cantidad recibida supera lo ordenado.");
         ReceivedQuantity += quantity;
+    }
+
+    internal void AssignTenant(Guid tenantId)
+    {
+        if (tenantId == Guid.Empty || (TenantId != Guid.Empty && TenantId != tenantId))
+            throw new DomainException("La línea de compra no pertenece a la empresa indicada.");
+        TenantId = tenantId;
     }
 }
 

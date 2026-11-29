@@ -1,0 +1,154 @@
+@page "/app/purchase-invoices"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "PurchasingWrite")]
+@inject SupplierInvoiceService Invoices
+@inject StoreService Store
+@inject AuthenticationStateProvider AuthenticationState
+@inject IBusinessClock Clock
+@inject ILogger<SupplierInvoices> Logger
+
+<PageTitle>Facturas de proveedores · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="COMPRAS / DOCUMENTOS" Title="Facturas de proveedores" Description="Registra los comprobantes del proveedor y concílialos con mercancía efectivamente recibida.">
+    <Actions><a class="button button-secondary" href="/app/purchases">Órdenes y recepciones</a><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a></Actions>
+</PageHeader>
+
+<div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
+    El recibo de mercancía ya reconoce inventario, impuesto y pasivo. Esta factura conserva el documento fiscal y empata unidades recibidas; no vuelve a registrar el mismo pasivo.
+</div>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">✓ @_notice</div> }
+
+<div class="grid items-start gap-4 xl:grid-cols-[minmax(22rem,0.8fr)_minmax(0,1.4fr)]">
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="border-b border-line p-4"><span class="eyebrow">NUEVA FACTURA</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Conciliar comprobante</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Solo factura cantidades recibidas que aún no aparezcan en otra factura.</p></div>
+        <div class="grid gap-4 p-4">
+            <PagedSearchLookup TItem="PurchaseOrderDto" InputId="invoice-order-search" EntityName="órdenes de compra" SelectionLabel="Orden recibida" Placeholder="Número, proveedor o referencia…" LoadPageAsync="LoadOrdersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Number} · {x.SupplierName}")" SelectedItemChanged="OrderSelectedAsync" @bind-SelectedId="_selectedOrderId" PageSize="25" />
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Número de factura del proveedor<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_invoiceNumber" maxlength="100" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha de emisión<InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_issuedOn" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_dueDate" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="160" /></label>
+            </div>
+            @if (_loadingLines) { <div class="rounded-xl bg-slate-50 p-4 text-sm text-muted" role="status">Consultando recibos disponibles…</div> }
+            else if (_selectedOrderId != Guid.Empty)
+            {
+                @if (_invoiceableLines.Count == 0) { <EmptyState Icon="✓" Title="No hay recibos pendientes de factura" Description="Esta orden no tiene unidades recibidas disponibles para conciliar." /> }
+                else
+                {
+                    <div class="grid gap-2"><div><span class="eyebrow">CANTIDADES RECIBIDAS AÚN NO FACTURADAS</span></div>
+                        @foreach (var line in _invoiceableLines)
+                        {
+                            <div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-xl border border-line p-3"><span class="min-w-0 text-sm font-semibold text-ink">@line.ProductName <small class="mt-0.5 block text-xs font-normal text-muted">@line.Sku · recibidas @line.ReceivedQuantity · facturadas @line.InvoicedQuantity · quedan @line.AvailableToInvoice · @Money(line.UnitCost) × @($"{line.TaxRate * 100m:0.##}%")</small></span><label class="grid gap-1 text-xs font-semibold text-slate-600">Facturar<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 px-2 text-sm" @bind-Value="line.QuantityToInvoice" min="0" max="@line.AvailableToInvoice" step="1" /></label></div>
+                        }
+                    </div>
+                    <div class="grid gap-1 rounded-xl bg-slate-50 p-3 text-sm"><div class="flex justify-between text-muted"><span>Subtotal</span><strong class="text-ink">@Money(InvoiceSubtotal)</strong></div><div class="flex justify-between text-muted"><span>Impuestos</span><strong class="text-ink">@Money(InvoiceTax)</strong></div><div class="flex justify-between border-t border-line pt-2 font-bold text-ink"><span>Total conciliado</span><strong>@Money(InvoiceTotal)</strong></div></div>
+                }
+            }
+            @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error" role="alert">@_formError</div> }
+            <button type="button" class="button button-primary w-full" @onclick="RegisterAsync" disabled="@(_saving || _selectedOrderId == Guid.Empty || _invoiceableLines.All(x => x.QuantityToInvoice <= 0) || string.IsNullOrWhiteSpace(_invoiceNumber))">@(_saving ? "Conciliando…" : "Registrar factura")</button>
+        </div>
+    </section>
+
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto]"><SearchField InputId="supplier-invoice-search" @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Factura, orden, proveedor o referencia…" /><span class="self-center text-sm text-muted">@_total facturas</span></div>
+        @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando facturas…</div> }
+        else if (_items.Count == 0) { <EmptyState Icon="▤" Title="No hay facturas de proveedores" Description="Registra una factura para conservar el comprobante y conciliarla con su recepción." /> }
+        else
+        {
+            <div class="overflow-x-auto"><table class="w-full min-w-[50rem]"><thead><tr><th>FACTURA</th><th>PROVEEDOR / ORDEN</th><th>EMISIÓN / VENCIMIENTO</th><th>DETALLE</th><th class="text-right">SUBTOTAL / IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
+                @foreach (var invoice in _items)
+                {
+                    <tr><td><strong class="mono">@invoice.InvoiceNumber</strong><small class="mt-1 block text-xs text-muted">@invoice.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</small></td><td class="whitespace-normal">@invoice.SupplierName<small class="mt-1 block text-xs text-muted">Orden @invoice.PurchaseOrderNumber</small></td><td class="whitespace-nowrap">@invoice.IssuedOn.ToString("dd/MM/yyyy")<small class="mt-1 block text-xs text-muted">Vence @(invoice.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small></td><td>@invoice.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver productos</summary>@foreach (var line in invoice.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }</details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(invoice.Subtotal)<small class="mt-1 block">Imp. @Money(invoice.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(invoice.Total)</td></tr>
+                }
+            </tbody></table></div>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de facturas"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)">Siguiente</button></div></nav>
+        }
+    </section>
+</div>
+
+@code {
+    private const int PageSize = 25;
+    private IReadOnlyList<SupplierInvoiceDto> _items = [];
+    private List<InvoiceableRow> _invoiceableLines = [];
+    private Guid _actorId, _selectedOrderId;
+    private string _search = string.Empty, _invoiceNumber = string.Empty, _reference = string.Empty;
+    private DateOnly? _issuedOn, _dueDate;
+    private int _page = 1, _total;
+    private bool _loading, _loadingLines, _saving;
+    private string? _error, _formError, _notice;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+    private decimal InvoiceSubtotal => decimal.Round(_invoiceableLines.Sum(x => x.QuantityToInvoice * x.UnitCost), 2, MidpointRounding.AwayFromZero);
+    private decimal InvoiceTax => _invoiceableLines.Sum(x => decimal.Round(decimal.Round(x.QuantityToInvoice * x.UnitCost, 2, MidpointRounding.AwayFromZero) * x.TaxRate, 2, MidpointRounding.AwayFromZero));
+    private decimal InvoiceTotal => InvoiceSubtotal + InvoiceTax;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
+        _issuedOn = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try { var page = await Invoices.GetPageAsync(_search, _page, PageSize); _items = page.Items; _page = page.Page; _total = page.TotalCount; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de facturas de proveedor."); _error = "No se pudieron cargar las facturas."; }
+        finally { _loading = false; }
+    }
+
+    private async Task OrderSelectedAsync(PurchaseOrderDto? order)
+    {
+        _invoiceableLines.Clear(); _formError = null;
+        if (order is null) return;
+        _loadingLines = true;
+        try { _invoiceableLines = (await Invoices.GetInvoiceableLinesAsync(order.Id)).Select(x => new InvoiceableRow(x)).ToList(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar la recepción disponible para facturar {PurchaseOrderId}.", order.Id); _formError = ex is DomainException ? ex.Message : "No se pudo consultar la recepción de la orden."; }
+        finally { _loadingLines = false; }
+    }
+
+    private async Task<PagedResult<PurchaseOrderDto>> LoadOrdersAsync(string? search, int page, int size, CancellationToken ct)
+    {
+        var result = await Store.GetPurchaseOrdersPageAsync(search, null, page, size, ct);
+        return new PagedResult<PurchaseOrderDto>(result.Items, result.Page, result.PageSize, result.TotalItems);
+    }
+
+    private async Task RegisterAsync()
+    {
+        _saving = true; _formError = null; _error = null; _notice = null;
+        try
+        {
+            if (_selectedOrderId == Guid.Empty || _issuedOn is null || string.IsNullOrWhiteSpace(_invoiceNumber))
+                throw new DomainException("Selecciona una orden y completa el número y fecha de la factura.");
+            var lines = _invoiceableLines.Where(x => x.QuantityToInvoice > 0)
+                .Select(x => new SupplierInvoiceLineRequest(x.PurchaseOrderLineId, x.QuantityToInvoice)).ToArray();
+            if (lines.Length == 0) throw new DomainException("Indica al menos una cantidad recibida para conciliar.");
+            var invoice = await Invoices.RegisterAsync(new CreateSupplierInvoiceRequest(_selectedOrderId, _invoiceNumber,
+                _issuedOn.Value, _dueDate, _reference, lines), _actorId);
+            _notice = $"Factura {invoice.InvoiceNumber} conciliada por {Money(invoice.Total)}.";
+            _selectedOrderId = Guid.Empty; _invoiceNumber = string.Empty; _reference = string.Empty; _dueDate = null; _invoiceableLines.Clear(); _page = 1;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la factura del proveedor."); _formError = ex is DomainException ? ex.Message : "No se pudo registrar la factura. Recarga e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private Task SearchAsync() { _page = 1; return LoadAsync(); }
+    private Task PreviousPageAsync() { if (_page > 1) _page--; return LoadAsync(); }
+    private Task NextPageAsync() { if (_page < TotalPages) _page++; return LoadAsync(); }
+    private static string Money(decimal value) => $"RD$ {value:N2}";
+
+    private sealed class InvoiceableRow(PurchaseOrderInvoiceableLineDto source)
+    {
+        public Guid PurchaseOrderLineId { get; } = source.PurchaseOrderLineId;
+        public Guid ProductId { get; } = source.ProductId;
+        public string Sku { get; } = source.Sku;
+        public string ProductName { get; } = source.ProductName;
+        public int ReceivedQuantity { get; } = source.ReceivedQuantity;
+        public int InvoicedQuantity { get; } = source.InvoicedQuantity;
+        public int AvailableToInvoice { get; } = source.AvailableToInvoice;
+        public decimal UnitCost { get; } = source.UnitCost;
+        public decimal TaxRate { get; } = source.TaxRate;
+        public int QuantityToInvoice { get; set; } = source.AvailableToInvoice;
+    }
+}

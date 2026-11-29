@@ -45,6 +45,7 @@ api.MapGet("/products/catalog", async (string? search, bool? includeInactive, in
 app.MapCrmEndpoints();
 app.MapPosSalesEndpoints();
 app.MapPurchaseRequestEndpoints();
+app.MapSupplierInvoiceEndpoints();
 api.MapGet("/sales", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentSalesAsync(limit ?? 50, ct))).RequireAuthorization("SalesRead");
 api.MapGet("/dashboard", async (StoreService store, CancellationToken ct) => Results.Ok(await store.GetDashboardAsync(ct)))
     .RequireAuthorization("DashboardRead");
