@@ -10,7 +10,8 @@ public sealed class SupplierCreditNote : TenantEntity
 
     public SupplierCreditNote(Guid tenantId, Guid supplierInvoiceId, Guid purchaseOrderId, string purchaseOrderNumber,
         Guid supplierId, string supplierName, string invoiceNumber, string creditNoteNumber, DateOnly issuedOn,
-        Guid actorUserId, Guid idempotencyKey, string requestFingerprint, string? reference, IEnumerable<SupplierCreditNoteLine> lines) : base(tenantId)
+        Guid actorUserId, Guid idempotencyKey, string requestFingerprint, string? reference, decimal appliedToInvoiceAmount,
+        decimal unappliedAmount, IEnumerable<SupplierCreditNoteLine> lines) : base(tenantId)
     {
         if (supplierInvoiceId == Guid.Empty || purchaseOrderId == Guid.Empty || supplierId == Guid.Empty || actorUserId == Guid.Empty || idempotencyKey == Guid.Empty)
             throw new DomainException("La factura, orden, proveedor, usuario y clave de idempotencia son obligatorios.");
@@ -35,6 +36,11 @@ public sealed class SupplierCreditNote : TenantEntity
         TaxAmount = decimal.Round(detail.Sum(x => x.TaxAmount), 2, MidpointRounding.AwayFromZero);
         Total = Subtotal + TaxAmount;
         if (Total <= 0m || Total > 999999999999.99m) throw new DomainException("El total de la nota debe ser positivo y estar dentro del límite permitido.");
+        if (appliedToInvoiceAmount < 0m || unappliedAmount < 0m
+            || appliedToInvoiceAmount + unappliedAmount != Total)
+            throw new DomainException("La aplicación inicial y el saldo a favor deben coincidir con el total de la nota.");
+        AppliedToInvoiceAmount = appliedToInvoiceAmount;
+        UnappliedAmount = unappliedAmount;
     }
 
     public Guid SupplierInvoiceId { get; private set; }
@@ -52,6 +58,8 @@ public sealed class SupplierCreditNote : TenantEntity
     public decimal Subtotal { get; private set; }
     public decimal TaxAmount { get; private set; }
     public decimal Total { get; private set; }
+    public decimal AppliedToInvoiceAmount { get; private set; }
+    public decimal UnappliedAmount { get; private set; }
     public IReadOnlyCollection<SupplierCreditNoteLine> Lines => _lines;
 }
 

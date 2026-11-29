@@ -50,6 +50,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<SupplierInvoiceLine> SupplierInvoiceLines => Set<SupplierInvoiceLine>();
     public DbSet<SupplierCreditNote> SupplierCreditNotes => Set<SupplierCreditNote>();
     public DbSet<SupplierCreditNoteLine> SupplierCreditNoteLines => Set<SupplierCreditNoteLine>();
+    public DbSet<SupplierCreditApplication> SupplierCreditApplications => Set<SupplierCreditApplication>();
     public DbSet<PurchaseReceiptBatch> PurchaseReceiptBatches => Set<PurchaseReceiptBatch>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<CashSession> CashSessions => Set<CashSession>();
@@ -616,6 +617,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.Subtotal).HasPrecision(14, 2);
             entity.Property(x => x.TaxAmount).HasPrecision(14, 2);
             entity.Property(x => x.Total).HasPrecision(14, 2);
+            entity.Property(x => x.AppliedToInvoiceAmount).HasPrecision(14, 2);
+            entity.Property(x => x.UnappliedAmount).HasPrecision(14, 2);
             entity.HasMany<SupplierCreditNoteLine>(nameof(SupplierCreditNote.Lines)).WithOne()
                 .HasForeignKey(x => new { x.TenantId, x.SupplierCreditNoteId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
                 .OnDelete(DeleteBehavior.Cascade);
@@ -640,6 +643,24 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.LineTotal).HasPrecision(14, 2);
             entity.Property(x => x.TaxRate).HasPrecision(5, 4);
             entity.Property(x => x.TaxAmount).HasPrecision(14, 2);
+        });
+
+        modelBuilder.Entity<SupplierCreditApplication>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SupplierCreditNoteId });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SupplierCreditNote>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierCreditNoteId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SupplierInvoice>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierInvoiceId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Supplier>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.Amount).HasPrecision(14, 2);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(256).IsRequired();
         });
 
         modelBuilder.Entity<PurchaseReceiptBatch>(entity =>

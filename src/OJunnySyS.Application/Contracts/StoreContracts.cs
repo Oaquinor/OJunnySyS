@@ -102,8 +102,19 @@ public sealed record SupplierCreditNoteLineDto(Guid SupplierInvoiceLineId, Guid 
     int Quantity, decimal UnitCost, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
 public sealed record SupplierCreditNoteDto(Guid Id, Guid SupplierInvoiceId, Guid PurchaseOrderId, string PurchaseOrderNumber,
     Guid SupplierId, string SupplierName, string InvoiceNumber, string CreditNoteNumber, DateOnly IssuedOn,
-    string? Reference, decimal Subtotal, decimal TaxAmount, decimal Total, Guid ActorUserId, DateTimeOffset CreatedAtUtc,
+    string? Reference, decimal Subtotal, decimal TaxAmount, decimal Total, decimal AppliedToInvoiceAmount, decimal UnappliedAmount,
+    Guid ActorUserId, DateTimeOffset CreatedAtUtc,
     IReadOnlyList<SupplierCreditNoteLineDto> Lines);
+public sealed record CreateSupplierCreditApplicationRequest(Guid IdempotencyKey, Guid SupplierCreditNoteId,
+    Guid SupplierInvoiceId, decimal Amount);
+public sealed record SupplierCreditApplicationDto(Guid Id, Guid SupplierCreditNoteId, Guid SupplierInvoiceId,
+    Guid SupplierId, decimal Amount, DateOnly AppliedOn, Guid ActorUserId, DateTimeOffset CreatedAtUtc);
+public sealed record SupplierCreditApplicationHistoryDto(Guid Id, string CreditNoteNumber, string SupplierName,
+    string InvoiceNumber, decimal Amount, DateOnly AppliedOn, Guid ActorUserId, DateTimeOffset CreatedAtUtc);
+public sealed record SupplierCreditBalanceDto(Guid SupplierCreditNoteId, string CreditNoteNumber, Guid SupplierId,
+    string SupplierName, string OriginalInvoiceNumber, DateOnly IssuedOn, decimal OriginalAmount, decimal RemainingAmount);
+public sealed record SupplierCreditInvoiceOptionDto(Guid SupplierInvoiceId, string InvoiceNumber, DateOnly? DueDate,
+    decimal Total, decimal BalanceDue);
 public sealed record GoodsReceivedNotInvoicedDto(Guid PurchaseOrderId, string PurchaseOrderNumber, string SupplierName, decimal Balance);
 public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes);
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);

@@ -64,15 +64,78 @@
     </section>
 </div>
 
+<section class="panel mt-5 grid gap-4 p-4 sm:p-5">
+    <div><span class="eyebrow">SALDOS A FAVOR</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Aplicar crédito a otra factura</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Los importes que exceden la factura original permanecen como activo y se pueden aplicar a una obligación futura del mismo proveedor.</p></div>
+    @if (_creditBalances.Count == 0)
+    {
+        <EmptyState Icon="✓" Title="No hay crédito disponible" Description="El saldo restante de cada nota aparecerá aquí para aplicarlo cuando el proveedor emita otra factura." />
+    }
+    else
+    {
+        <div class="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(15rem,1fr)_10rem_auto]">
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nota y proveedor
+                <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@_selectedCreditNoteId" @onchange="CreditSourceChangedAsync">
+                    <option value="">Selecciona un crédito disponible</option>
+                    @foreach (var balance in _creditBalances)
+                    {
+                        <option value="@balance.SupplierCreditNoteId">@balance.CreditNoteNumber · @balance.SupplierName · disponible @Money(balance.RemainingAmount)</option>
+                    }
+                </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Factura abierta
+                <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_selectedTargetInvoiceId" disabled="@(_openCreditInvoices.Count == 0)">
+                    <option value="">@(_loadingOpenInvoices ? "Buscando facturas…" : "Selecciona factura del proveedor")</option>
+                    @foreach (var invoice in _openCreditInvoices)
+                    {
+                        <option value="@invoice.SupplierInvoiceId">@invoice.InvoiceNumber · saldo @Money(invoice.BalanceDue)</option>
+                    }
+                </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto a aplicar
+                <InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_creditAmountToApply" min="0.01" step="0.01" />
+            </label>
+            <button class="button button-primary" @onclick="ApplyCreditAsync" disabled="@(_applyingCredit || _selectedCreditNoteId == Guid.Empty || _selectedTargetInvoiceId == Guid.Empty || _creditAmountToApply <= 0)">@( _applyingCredit ? "Aplicando…" : "Aplicar crédito")</button>
+        </div>
+        @if (_selectedCreditNoteId != Guid.Empty && _openCreditInvoices.Count == 0 && !_loadingOpenInvoices)
+        {
+            <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Este proveedor todavía no tiene facturas abiertas para aplicar el saldo a favor.</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(_applicationMessage)) { <p class="m-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">@_applicationMessage</p> }
+        @if (!string.IsNullOrWhiteSpace(_applicationError)) { <p class="m-0 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">@_applicationError</p> }
+    }
+</section>
+
+<section class="panel mt-5 overflow-hidden">
+    <div class="border-b border-line p-4 sm:p-5"><span class="eyebrow">TRAZABILIDAD</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Aplicaciones recientes</h2><p class="m-0 mt-1 text-sm text-muted">Consulta qué nota se aplicó a cada factura y cuándo quedó contabilizada.</p></div>
+    @if (_recentApplications.Count == 0)
+    {
+        <EmptyState Icon="↗" Title="Sin aplicaciones registradas" Description="Las aplicaciones de créditos a facturas aparecerán en este historial." />
+    }
+    else
+    {
+        <div class="overflow-x-auto"><table class="w-full min-w-[42rem]"><thead><tr><th>FECHA</th><th>NOTA / PROVEEDOR</th><th>FACTURA DESTINO</th><th class="text-right">MONTO</th></tr></thead><tbody>
+            @foreach (var item in _recentApplications)
+            {
+                <tr><td>@item.AppliedOn.ToString("dd/MM/yyyy")</td><td><strong class="mono">@item.CreditNoteNumber</strong><small class="mt-1 block text-xs text-muted">@item.SupplierName</small></td><td>@item.InvoiceNumber</td><td class="text-right font-bold text-ink">@Money(item.Amount)</td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+
 @code {
     private const int PageSize = 25;
     private IReadOnlyList<SupplierCreditNoteDto> _items = [];
+    private IReadOnlyList<SupplierCreditBalanceDto> _creditBalances = [];
+    private IReadOnlyList<SupplierCreditInvoiceOptionDto> _openCreditInvoices = [];
+    private IReadOnlyList<SupplierCreditApplicationHistoryDto> _recentApplications = [];
     private List<ReturnableRow> _returnableLines = [];
     private Guid _actorId, _selectedInvoiceId, _idempotencyKey = Guid.NewGuid();
+    private Guid _selectedCreditNoteId, _selectedTargetInvoiceId, _creditApplicationKey = Guid.NewGuid();
+    private decimal _creditAmountToApply;
     private string _search = string.Empty, _creditNoteNumber = string.Empty, _reference = string.Empty;
     private int _page = 1, _total;
-    private bool _loading, _loadingLines, _saving;
-    private string? _error, _formError, _notice;
+    private bool _loading, _loadingLines, _saving, _loadingOpenInvoices, _applyingCredit;
+    private string? _error, _formError, _notice, _applicationMessage, _applicationError;
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
     private decimal CreditSubtotal => decimal.Round(_returnableLines.Sum(x => x.QuantityToReturn * x.UnitCost), 2, MidpointRounding.AwayFromZero);
     private decimal CreditTax => _returnableLines.Sum(x => x.TaxFor(x.QuantityToReturn));
@@ -83,6 +146,8 @@
         var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
         await LoadAsync();
+        await LoadCreditBalancesAsync();
+        await LoadRecentApplicationsAsync();
     }
 
     private async Task LoadAsync()
@@ -121,12 +186,60 @@
             _selectedInvoiceId = Guid.Empty; _creditNoteNumber = string.Empty; _reference = string.Empty; _returnableLines.Clear();
             _idempotencyKey = Guid.NewGuid(); _page = 1;
             await LoadAsync();
+            await LoadCreditBalancesAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la devolución del proveedor."); _formError = ex is DomainException ? ex.Message : "No se pudo registrar la devolución. Puedes reintentar la misma solicitud de forma segura."; }
         finally { _saving = false; }
     }
 
     private Task SearchAsync() { _page = 1; return LoadAsync(); }
+    private async Task LoadCreditBalancesAsync()
+    {
+        try { _creditBalances = await CreditNotes.GetAvailableCreditsAsync(null); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los saldos a favor de proveedores."); }
+    }
+
+    private async Task LoadRecentApplicationsAsync()
+    {
+        try { _recentApplications = await CreditNotes.GetRecentApplicationsAsync(50); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el historial de aplicaciones de créditos."); }
+    }
+
+    private async Task CreditSourceChangedAsync(ChangeEventArgs args)
+    {
+        _selectedCreditNoteId = Guid.TryParse(args.Value?.ToString(), out var id) ? id : Guid.Empty;
+        _selectedTargetInvoiceId = Guid.Empty;
+        _creditAmountToApply = 0m;
+        _openCreditInvoices = [];
+        _applicationMessage = _applicationError = null;
+        var balance = _creditBalances.SingleOrDefault(x => x.SupplierCreditNoteId == _selectedCreditNoteId);
+        if (balance is null) return;
+        _loadingOpenInvoices = true;
+        try { _openCreditInvoices = await CreditNotes.GetOpenInvoicesForSupplierAsync(balance.SupplierId); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar facturas del proveedor {SupplierId}.", balance.SupplierId); _applicationError = "No se pudieron consultar las facturas abiertas del proveedor."; }
+        finally { _loadingOpenInvoices = false; }
+    }
+
+    private async Task ApplyCreditAsync()
+    {
+        _applyingCredit = true; _applicationError = _applicationMessage = null;
+        try
+        {
+            var result = await CreditNotes.ApplyCreditAsync(new CreateSupplierCreditApplicationRequest(_creditApplicationKey,
+                _selectedCreditNoteId, _selectedTargetInvoiceId, _creditAmountToApply), _actorId);
+            _applicationMessage = $"Se aplicaron {Money(result.Amount)} a la factura seleccionada. Se actualizó CxP y quedó el asiento contable.";
+            _selectedCreditNoteId = _selectedTargetInvoiceId = Guid.Empty;
+            _creditAmountToApply = 0m;
+            _creditApplicationKey = Guid.NewGuid();
+            _openCreditInvoices = [];
+            await LoadCreditBalancesAsync();
+            await LoadRecentApplicationsAsync();
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo aplicar el crédito de proveedor."); _applicationError = ex is DomainException ? ex.Message : "No se pudo aplicar el crédito. Puedes reintentar la misma solicitud de forma segura."; }
+        finally { _applyingCredit = false; }
+    }
+
     private Task PreviousPageAsync() { if (_page > 1) _page--; return LoadAsync(); }
     private Task NextPageAsync() { if (_page < TotalPages) _page++; return LoadAsync(); }
     private static string Money(decimal value) => $"RD$ {value:N2}";

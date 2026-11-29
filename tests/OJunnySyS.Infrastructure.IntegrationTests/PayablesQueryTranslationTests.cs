@@ -19,6 +19,7 @@ public sealed class PayablesQueryTranslationTests
 
         StringAssert.Contains(payableSql, "SupplierInvoiceId");
         StringAssert.Contains(payableSql, "SupplierCreditNotes");
+        StringAssert.Contains(payableSql, "SupplierCreditApplications");
         StringAssert.Contains(payableSql, "InvoiceNumber");
         StringAssert.Contains(payableSql, "DueDate");
         StringAssert.Contains(grniSql, "PurchaseOrderLines");
