@@ -25,7 +25,7 @@ Si no se define la variable, las pruebas que requieren persistencia MySQL se rep
 
 ## Pruebas de interfaz con Playwright
 
-Las pruebas de `tests/e2e` levantan una instancia temporal del sitio en `127.0.0.1:5162`, aplican las migraciones y crean el administrador `e2e-admin@ojunny.test`. La conexión predeterminada apunta exclusivamente a `OJunnySyS_E2ETests` en MySQL local (`127.0.0.1:3307`). Si ese puerto o usuario no coincide con tu Laragon, define `OJUNNYSYS_E2E_CONNECTION` con una base de pruebas dedicada. Nunca uses una base compartida, de desarrollo real o de producción.
+Las pruebas de `tests/e2e` primero reinician exclusivamente una base local con uno de estos nombres exactos: `OJunnySyS_E2ETests` o `OJunnySyS_IntegrationTests`. El servidor temporal se inicia después del reinicio en `127.0.0.1:5162`, aplica migraciones y crea el administrador `e2e-admin@ojunny.test`. La conexión predeterminada es `OJunnySyS_E2ETests` en MySQL local (`127.0.0.1:3307`). Si el puerto o usuario no coincide con Laragon, define `OJUNNYSYS_E2E_CONNECTION` con una de esas bases dedicadas y permisos `CREATE DATABASE`/`DROP DATABASE`. El mecanismo rechaza hosts remotos y cualquier otro nombre de base para impedir borrar accidentalmente datos de desarrollo o producción.
 
 Requisitos: Node.js 22 o superior, .NET 10, MySQL accesible y permisos de migración sobre la base de pruebas.
 
@@ -35,4 +35,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-La suite comprueba la presentación pública y los metadatos SEO principales, el inicio de sesión, y la disponibilidad de navegación POS/Productos en móvil y escritorio. En CI se ejecuta después de las pruebas .NET y utiliza la instancia MySQL efímera del workflow. Playwright guarda trazas, capturas de fallos e informe HTML para diagnóstico.
+La suite comprueba la presentación pública y los metadatos SEO principales, el inicio de sesión, la navegación POS/Productos en móvil y escritorio, y el flujo de cobro en efectivo: apertura de turno, venta con impuesto, recibo, conteo y cierre cuadrado de caja. En CI se ejecuta después de las pruebas .NET y utiliza la instancia MySQL efímera del workflow. Playwright guarda trazas, capturas de fallos e informe HTML para diagnóstico.

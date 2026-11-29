@@ -2,6 +2,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@tailwindcss/cli": "^4.3.5",
+    "mysql2": "^3.25.0",
     "tailwindcss": "^4.3.5"
   },
   "scripts": {

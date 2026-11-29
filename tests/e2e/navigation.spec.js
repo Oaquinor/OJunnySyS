@@ -36,10 +36,45 @@ test('navegación de escritorio permanece disponible sin desplegar el menú', as
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
 });
 
+test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado', async ({ page }) => {
+  await signIn(page);
+
+  await page.getByRole('button', { name: 'Abrir turno', exact: true }).click();
+  const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
+  await expect(openingDialog).toBeVisible();
+  await openingDialog.getByRole('button', { name: 'Volver a la venta' }).click();
+  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  await expect(page.getByRole('heading', { name: /Tu orden 1/ })).toBeVisible();
+  await expect(page.locator('#pos-checkout')).toBeEnabled();
+  await page.locator('#pos-checkout').click();
+
+  await expect(openingDialog).toBeVisible();
+  await openingDialog.getByLabel('Efectivo inicial').fill('1000');
+  await openingDialog.getByRole('button', { name: 'Abrir turno y cobrar' }).click();
+
+  await expect(page.getByRole('status')).toContainText(/Venta .* completada/);
+  const receiptLink = page.getByRole('link', { name: 'Ver recibo' });
+  await expect(receiptLink).toBeVisible();
+  await receiptLink.click();
+  await expect(page.getByRole('heading', { name: 'Comprobante de venta' })).toBeVisible();
+  await expect(page.locator('article.receipt-paper')).toContainText('Café de origen · 250 g');
+  await expect(page.locator('article.receipt-paper')).toContainText('RD$566.40');
+
+  await page.goto('/app/cash');
+  const countedCash = page.getByLabel('Efectivo contado');
+  await expect(countedCash).toHaveValue('1566.40');
+  await page.getByRole('button', { name: 'Cerrar caja y guardar arqueo' }).click();
+  await expect(page.getByText(/Caja cerrada\. Diferencia: RD\$0\.00/)).toBeVisible();
+  await expect(page.locator('table tbody tr').first()).toContainText('Cerrada');
+});
+
 async function signIn(page) {
   await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
   await page.getByLabel('Contraseña').fill('E2e-local-2026!');
+  const blazorConnected = page.waitForEvent('console', message =>
+    message.text().includes('WebSocket connected to ws://127.0.0.1:5162/_blazor'));
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
+  await blazorConnected;
 }

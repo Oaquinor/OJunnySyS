@@ -17,9 +17,9 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'dotnet run --no-build --configuration Release --no-launch-profile --project src/OJunnySyS.Web/OJunnySyS.Web.csproj --urls http://127.0.0.1:5162',
+    command: 'node tests/e2e/start-server.js',
     url: `${baseURL}/account/login`,
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.OJUNNYSYS_E2E_REUSE_SERVER === '1',
     timeout: 180_000,
     env: {
       ASPNETCORE_ENVIRONMENT: 'Development',
@@ -31,6 +31,9 @@ module.exports = defineConfig({
       'BootstrapAdmin__DisplayName': 'E2E Administrator',
       'PublicBaseUrl': baseURL,
       'Logging__LogLevel__Default': 'Warning',
+      'Logging__LogLevel__Microsoft.AspNetCore.Components.Server.Circuits': 'Debug',
+      'Logging__LogLevel__Microsoft.AspNetCore.SignalR': 'Information',
+      'Logging__LogLevel__Microsoft.AspNetCore.Http.Connections': 'Information',
     },
   },
 });
