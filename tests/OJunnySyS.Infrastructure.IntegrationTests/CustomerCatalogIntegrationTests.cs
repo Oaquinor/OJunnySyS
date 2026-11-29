@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Services;
+using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Customers;
 using OJunnySyS.Domain.Tenancy;
@@ -60,6 +62,47 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.AreEqual(31, firstPage.Concat(secondPage).Select(x => x.Id).Distinct().Count());
         Assert.AreEqual(1, await repository.CountCustomersAsync("Cliente 30 Prueba"));
         Assert.AreEqual(0, await repository.CountCustomersAsync("Cliente privado"), "El catálogo no debe revelar datos de otra empresa.");
+    }
+
+    [TestMethod]
+    public async Task DashboardGlobalCounts_DoNotTruncateAtTheProductOrCustomerSearchLimit()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa dashboard " + suffix, "dashboard-catalog-" + suffix, "dashboard-" + suffix + "@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador dashboard",
+            UserName = "dashboard-user-" + suffix + "@example.test", NormalizedUserName = ("dashboard-user-" + suffix + "@example.test").ToUpperInvariant(),
+            Email = "dashboard-user-" + suffix + "@example.test", NormalizedEmail = ("dashboard-user-" + suffix + "@example.test").ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        const int productCount = 125;
+        const int customerCount = 125;
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.Tenants.Add(tenant);
+            db.Users.Add(user);
+            db.CurrentTenantId = tenant.Id;
+            db.CurrentUserId = user.Id;
+            db.Products.AddRange(Enumerable.Range(1, productCount).Select(number => new Product(tenant.Id,
+                $"SKU-{number:000}-{suffix[..6]}", $"Producto {number:000}", "General", 100m, 0)));
+            db.Customers.AddRange(Enumerable.Range(1, customerCount).Select(number => new Customer(tenant.Id,
+                $"Cliente {number:000}", "Prueba", $"dashboard-{number:000}-{suffix}@example.test", $"809{number:07}")));
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new CustomerCatalogTestClock();
+        var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
+        var factory = new CustomerCatalogTestContextFactory(options);
+        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock, NullLogger<EfStoreRepository>.Instance);
+        var dashboard = await new StoreService(repository, clock).GetDashboardAsync();
+
+        Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
+        Assert.AreEqual(productCount, dashboard.LowStockProducts);
     }
 
     private sealed class CustomerCatalogTestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>

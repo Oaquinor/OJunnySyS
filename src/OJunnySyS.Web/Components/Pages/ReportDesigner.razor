@@ -91,7 +91,7 @@ else
                 @if (_showRulers) { <div class="report-studio-ruler" aria-hidden="true">@for (var mark = 0; mark <= 10; mark++) { <span>@(mark * 2)</span> }</div> }
                 <article class="report-designer-page" style="--report-accent:@SafeColor(_document.Accent);--paper-width:@PaperWidth;--paper-min-height:@PaperMinHeight;--page-padding:@PagePadding;--report-zoom:@(_zoom / 100m);">
                     <header class="report-designer-page-heading"><div class="report-designer-brand"><span class="report-designer-mark">O.</span><div><strong>@BusinessName</strong><small>@(_settings?.TaxIdentifier is { Length: > 0 } ? "RNC " + _settings.TaxIdentifier : "GESTIÓN COMERCIAL")</small></div></div><div class="report-designer-document-title"><span>@_reportType.ToUpperInvariant()</span><strong>@(PreviewNumber)</strong><small>@DateTime.Today.ToString("dd MMM yyyy")</small></div></header>
-                    <section class="report-designer-client"><div><small>EMPRESA</small><strong>@BusinessName</strong><span>@(_settings?.BusinessAddress ?? "Dirección comercial")</span></div><div><small>PERÍODO DE DATOS</small><strong>Información actual del sistema</strong><span>@_products.Count productos · @_salesCount ventas en 30 días</span></div></section>
+                    <section class="report-designer-client"><div><small>EMPRESA</small><strong>@BusinessName</strong><span>@(_settings?.BusinessAddress ?? "Dirección comercial")</span></div><div><small>PERÍODO DE DATOS</small><strong>Información actual del sistema</strong><span>@_productSummary.ActiveProducts productos · @_salesCount ventas en 30 días</span></div></section>
                     <div class="report-designer-elements" aria-label="Elementos del diseño">
                         @foreach (var element in _document.Elements)
                         {
@@ -139,7 +139,7 @@ else
                 }
                 else if (_propertyTab == "Datos")
                 {
-                    <strong>Fuentes disponibles</strong><div class="report-designer-data-source"><span>Empresa · @BusinessName</span><span>Catálogo · @_products.Count productos activos</span><span>Ventas · @_salesCount en los últimos 30 días</span><span>Totales · @Money(_salesTotal)</span></div>
+                    <strong>Fuentes disponibles</strong><div class="report-designer-data-source"><span>Empresa · @BusinessName</span><span>Catálogo · @_productSummary.ActiveProducts productos activos</span><span>Ventas · @_salesCount en los últimos 30 días</span><span>Totales · @Money(_salesTotal)</span></div>
                     <p class="report-studio-hint">Los campos agregados se resuelven con datos de la empresa autenticada. Los datos de venta de la vista previa son agregados reales.</p>
                     <button type="button" class="button button-secondary" @onclick='() => _leftTab = "Campos"'>Explorar campos dinámicos</button>
                 }
@@ -173,6 +173,7 @@ else
     private static readonly (string Color, string Label)[] ThemeColors = [("#12695f", "Esmeralda"), ("#224b80", "Azul corporativo"), ("#a34b24", "Terracota"), ("#7054d8", "Violeta")];
     private List<ReportTemplateDto> _templates = [];
     private List<ProductDto> _products = [];
+    private ProductCatalogSummaryDto _productSummary = new(0, 0, 0);
     private List<DailySalesSummary> _dailySales = [];
     private TenantBusinessSettingsDto? _settings;
     private DesignDocument _document = DesignDocument.CreateDefault();
@@ -204,7 +205,8 @@ else
         {
             _templates = (await Templates.GetAsync()).ToList();
             _settings = await TenantSettings.GetAsync();
-            _products = (await Store.SearchProductsAsync(null, includeInactive: false)).Take(500).ToList();
+            _products = (await Store.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 5)).Items.ToList();
+            _productSummary = await Store.GetProductCatalogSummaryAsync();
             var report = await Store.GetSalesReportAsync(DateOnly.FromDateTime(DateTime.Today.AddDays(-29)), DateOnly.FromDateTime(DateTime.Today));
             _salesCount = report.SalesCount; _salesSubtotal = report.Subtotal; _salesTax = report.TaxAmount; _salesTotal = report.Total; _dailySales = report.DailySales.ToList();
         }
@@ -347,7 +349,7 @@ else
         RecordHistory(); var item = _document.Elements[from]; _document.Elements.RemoveAt(from); _document.Elements.Insert(Math.Min(to, _document.Elements.Count), item); _dragId = null; MarkChanged();
     }
     private void RemoveSelected() { if (_selectedElementId is { } id) { RecordHistory(); _document.Elements.RemoveAll(x => x.Id == id); } _selectedElementId = null; MarkChanged(); }
-    private string Resolve(string value) => value.Replace("{{empresa.nombre}}", BusinessName, StringComparison.OrdinalIgnoreCase).Replace("{{empresa.rnc}}", _settings?.TaxIdentifier ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{empresa.direccion}}", _settings?.BusinessAddress ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{reporte.titulo}}", _reportType, StringComparison.OrdinalIgnoreCase).Replace("{{reporte.fecha}}", DateTime.Today.ToString("dd/MM/yyyy"), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{catalogo.cantidad}}", _products.Count.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{ventas.cantidad}}", _salesCount.ToString(), StringComparison.OrdinalIgnoreCase);
+    private string Resolve(string value) => value.Replace("{{empresa.nombre}}", BusinessName, StringComparison.OrdinalIgnoreCase).Replace("{{empresa.rnc}}", _settings?.TaxIdentifier ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{empresa.direccion}}", _settings?.BusinessAddress ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{reporte.titulo}}", _reportType, StringComparison.OrdinalIgnoreCase).Replace("{{reporte.fecha}}", DateTime.Today.ToString("dd/MM/yyyy"), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{catalogo.cantidad}}", _productSummary.ActiveProducts.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{ventas.cantidad}}", _salesCount.ToString(), StringComparison.OrdinalIgnoreCase);
     private decimal ChartHeight(decimal total) => _dailySales.Count == 0 || _dailySales.Max(x => x.Total) == 0 ? 6 : Math.Clamp(decimal.Round(total / _dailySales.Max(x => x.Total) * 100), 6, 100);
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
     private static string Money(decimal value) => DisplayFormat.Money(value);

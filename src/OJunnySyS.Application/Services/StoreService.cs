@@ -228,11 +228,12 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
     {
         var (startUtc, endUtc) = clock.CurrentBusinessDayUtc;
         var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, cancellationToken: ct);
-        var products = await repository.SearchProductsAsync(null, cancellationToken: ct);
-        var customers = await repository.SearchCustomersAsync(null, ct);
+        var productSummary = await repository.GetProductCatalogSummaryAsync(ProductCatalogPolicy.LowStockThreshold, ct);
+        var activeCustomers = await repository.CountCustomersAsync(null, ct);
         var issuedToday = sales.Where(x => x.Status == SaleStatus.Completed && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).ToArray();
         var returnsToday = sales.SelectMany(x => x.Returns).Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).Sum(x => x.Total);
-        return new DashboardSummary(issuedToday.Sum(x => x.Total) - returnsToday, issuedToday.Length, customers.Count, products.Count(x => x.StockOnHand <= 5), (await repository.GetRecentSalesAsync(6, ct)).Select(Map).ToArray());
+        return new DashboardSummary(issuedToday.Sum(x => x.Total) - returnsToday, issuedToday.Length, activeCustomers,
+            productSummary.LowStockProducts, (await repository.GetRecentSalesAsync(6, ct)).Select(Map).ToArray());
     }
 
     private static ProductDto Map(Product product) => new(product.Id, product.Sku, product.Name, product.Category, product.UnitPrice, product.StockOnHand,
