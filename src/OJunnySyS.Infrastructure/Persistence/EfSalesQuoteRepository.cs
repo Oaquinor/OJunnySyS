@@ -20,6 +20,36 @@ public sealed class EfSalesQuoteRepository(
                 .OrderByDescending(x => x.CreatedAtUtc).Take(500).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<SalesQuote>> GetPageAsync(string? search, SalesQuoteStatus? status, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var db = await OpenTenantContextAsync(cancellationToken);
+        await using (db)
+        {
+            var size = Math.Clamp(pageSize, 1, 100);
+            return await FilterQuotes(db.SalesQuotes.AsNoTracking().AsSplitQuery().Include(x => x.Lines), search, status)
+                .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+                .Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
+        }
+    }
+
+    public async Task<int> CountAsync(string? search, SalesQuoteStatus? status, CancellationToken cancellationToken = default)
+    {
+        var db = await OpenTenantContextAsync(cancellationToken);
+        await using (db)
+            return await FilterQuotes(db.SalesQuotes.AsNoTracking(), search, status).CountAsync(cancellationToken);
+    }
+
+    private static IQueryable<SalesQuote> FilterQuotes(IQueryable<SalesQuote> quotes, string? search, SalesQuoteStatus? status)
+    {
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            quotes = quotes.Where(x => x.Number.Contains(term) || x.CustomerName.Contains(term) || (x.Notes != null && x.Notes.Contains(term)));
+        }
+        if (status is not null) quotes = quotes.Where(x => x.Status == status.Value);
+        return quotes;
+    }
+
     public async Task<SalesQuote?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var db = await OpenTenantContextAsync(cancellationToken);

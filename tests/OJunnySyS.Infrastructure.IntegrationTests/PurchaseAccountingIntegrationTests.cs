@@ -174,6 +174,9 @@ public sealed class PurchaseAccountingIntegrationTests
         var quotes = new EfSalesQuoteRepository(factory, context, access, store);
         var quote = await quotes.CreateAsync(new CreateSalesQuoteRequest(customer.Id, today.AddDays(15), "Precio válido por quince días",
             [new SalesQuoteLineRequest(product.Id, 2, 90m)]), today);
+        var quotePage = await quotes.GetPageAsync("Cliente Cotización", SalesQuoteStatus.Draft, page: 1, pageSize: 25);
+        Assert.AreEqual(1, await quotes.CountAsync("Cliente Cotización", SalesQuoteStatus.Draft));
+        Assert.AreEqual(quote.Id, quotePage.Single().Id);
         Assert.AreEqual(quote.Number, (await quotes.GetByIdAsync(quote.Id))?.Number);
         Assert.IsNull(await quotes.GetByIdAsync(Guid.NewGuid()), "La consulta de impresión no debe filtrar documentos inexistentes de otro ámbito.");
         Assert.AreEqual(SalesQuoteStatus.Draft, quote.Status);

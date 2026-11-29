@@ -10,6 +10,7 @@
         @SelectionLabel
         <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@SelectedId" @onchange="SelectionChangedAsync" disabled="@(_loading || _items.Count == 0 || Disabled)">
             <option value="">@(_items.Count == 0 ? $"No hay {EntityName} coincidentes" : $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
+            @if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) { <option value="@SelectedId">@SelectedLabel</option> }
             @foreach (var item in _items) { <option value="@GetId(item)">@GetLabel(item)</option> }
         </select>
     </label>
@@ -32,6 +33,7 @@
     [Parameter, EditorRequired] public Func<TItem, Guid> GetId { get; set; } = default!;
     [Parameter, EditorRequired] public Func<TItem, string> GetLabel { get; set; } = default!;
     [Parameter] public Guid SelectedId { get; set; }
+    [Parameter] public string? SelectedLabel { get; set; }
     [Parameter] public EventCallback<Guid> SelectedIdChanged { get; set; }
     [Parameter] public EventCallback<TItem?> SelectedItemChanged { get; set; }
     [Parameter] public int PageSize { get; set; } = 25;
@@ -83,7 +85,6 @@
             _items = result.Items;
             _page = result.Page;
             _totalItems = result.TotalCount;
-            if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) await ClearSelectionAsync();
         }
         catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
         catch (Exception ex)

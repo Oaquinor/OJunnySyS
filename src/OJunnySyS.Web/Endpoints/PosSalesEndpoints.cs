@@ -2,6 +2,7 @@ using System.Security.Claims;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Sales;
 
 namespace OJunnySyS.Web.Endpoints;
 
@@ -11,6 +12,8 @@ public static class PosSalesEndpoints
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization();var salesQuotes = api.MapGroup("/sales/quotes").RequireAuthorization("SalesQuoteManage");
 salesQuotes.MapGet("/", async (SalesQuoteService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)));
+salesQuotes.MapGet("/catalog", async (string? search, SalesQuoteStatus? status, int? page, int? pageSize, SalesQuoteService service, CancellationToken ct) =>
+    Results.Ok(await service.GetPageAsync(search, status, page ?? 1, pageSize ?? 25, ct)));
 salesQuotes.MapGet("/{id:guid}", async (Guid id, SalesQuoteService service, CancellationToken ct) =>
     await service.GetByIdAsync(id, ct) is { } quote ? Results.Ok(quote) : Results.NotFound());
 salesQuotes.MapPost("/", async (CreateSalesQuoteRequest request, SalesQuoteService service, CancellationToken ct) =>

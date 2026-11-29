@@ -9,6 +9,17 @@ public sealed class SalesQuoteService(ISalesQuoteRepository repository, IBusines
     public async Task<IReadOnlyList<SalesQuoteDto>> GetAsync(CancellationToken ct = default) =>
         (await repository.GetAsync(ct)).Select(Map).ToArray();
 
+    public async Task<PagedResult<SalesQuoteDto>> GetPageAsync(string? search, SalesQuoteStatus? status, int page, int pageSize = 25, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var total = await repository.CountAsync(search, status, ct);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        page = Math.Min(page, totalPages);
+        var quotes = await repository.GetPageAsync(search, status, page, pageSize, ct);
+        return new PagedResult<SalesQuoteDto>(quotes.Select(Map).ToArray(), page, pageSize, total);
+    }
+
     public async Task<SalesQuoteDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
         var quote = await repository.GetByIdAsync(id, ct);

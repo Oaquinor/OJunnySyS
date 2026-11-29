@@ -1,6 +1,7 @@
 @page "/app/sales/quotes"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "SalesQuoteAccess")]
+@implements IAsyncDisposable
 @inject SalesQuoteService Quotes
 @inject StoreService Store
 @inject PosRegisterService Registers
@@ -13,6 +14,7 @@
 <PageHeader Eyebrow="VENTAS / COTIZACIONES" Title="Cotizaciones" Description="Prepara ofertas con precios e impuestos guardados. Convierte las aceptadas en una venta a crédito con trazabilidad.">
     <Actions><a class="button button-secondary" href="/app/sales">Historial de ventas</a><a class="button button-primary" href="/app/pos">Abrir POS</a></Actions>
 </PageHeader>
+@if (_error is not null && _editingId is null && _conversionQuote is null) { <div class="inline-error mb-3" role="alert">@_error</div> }
 
 <div class="quote-workspace">
     <section class="panel quote-editor">
@@ -20,12 +22,12 @@
         <EditForm Model="_form" OnValidSubmit="SaveDraftAsync">
             <DataAnnotationsValidator />
             <div class="quote-form-grid">
-                <label>Cliente<InputSelect @bind-Value="_form.CustomerId"><option value="@Guid.Empty">Selecciona cliente</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</InputSelect></label>
+                <PagedSearchLookup TItem="CustomerDto" InputId="quote-customer-search" EntityName="clientes" SelectionLabel="Cliente" Placeholder="Nombre, correo o teléfono…" LoadPageAsync="LoadCustomerOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" SelectedLabel="_customerLabel" @bind-SelectedId="_form.CustomerId" SelectedItemChanged="CustomerSelected" />
                 <label>Válida hasta<InputDate @bind-Value="_form.ValidUntil" /></label>
                 <label class="quote-notes">Notas para el cliente<InputTextArea @bind-Value="_form.Notes" maxlength="1000" placeholder="Alcance, condiciones o detalles de la oferta" /></label>
             </div>
             <div class="quote-line-builder">
-                <label>Producto<InputSelect @bind-Value="_selectedProductId" @bind:after="OnProductChanged"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _products) { <option value="@product.Id">@product.Name · @product.Sku</option> }</InputSelect></label>
+                <PagedSearchLookup TItem="ProductDto" InputId="quote-product-search" EntityName="productos" SelectionLabel="Producto" Placeholder="Nombre, SKU o código de barras…" LoadPageAsync="LoadProductOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" SelectedItemChanged="ProductSelected" @bind-SelectedId="_selectedProductId" />
                 <label>Cantidad<NumericInput @bind-Value="_lineQuantity" min="1" step="1" /></label>
                 <label>Precio cotizado<NumericInput @bind-Value="_linePrice" min="0" step="0.01" /></label>
                 <button type="button" class="button button-secondary" @onclick="AddLine" disabled="@(_selectedProductId == Guid.Empty)">Agregar línea</button>
@@ -42,17 +44,21 @@
             }
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-            <div class="quote-form-actions"><button class="button button-primary" disabled="@(_saving || _customers.Count == 0 || _form.Lines.Count == 0)">@(_saving ? "Guardando…" : _editingId is null ? "Guardar borrador" : "Actualizar borrador")</button>@if (_editingId is not null) { <button type="button" class="button button-secondary" @onclick="CancelEdit" disabled="@_saving">Cancelar</button> }</div>
+            <div class="quote-form-actions"><button class="button button-primary" disabled="@(_saving || _form.CustomerId == Guid.Empty || _form.Lines.Count == 0)">@(_saving ? "Guardando…" : _editingId is null ? "Guardar borrador" : "Actualizar borrador")</button>@if (_editingId is not null) { <button type="button" class="button button-secondary" @onclick="CancelEdit" disabled="@_saving">Cancelar</button> }</div>
         </EditForm>
-        @if (_customers.Count == 0) { <p class="quote-helper">Primero agrega un cliente en <a href="/app/customers">Clientes</a>.</p> }
+        <p class="quote-helper">Si no encuentras al cliente, agrégalo en <a href="/app/customers">Clientes</a> y vuelve a buscar.</p>
     </section>
 
     <section class="panel quote-list">
-        <div class="panel-heading"><div><span class="eyebrow">SEGUIMIENTO COMERCIAL</span><h2>Cotizaciones recientes</h2><p>@_quotes.Count documento(s) · las opciones dependen del estado y vigencia.</p></div></div>
+        <div class="panel-heading"><div><span class="eyebrow">SEGUIMIENTO COMERCIAL</span><h2>Cotizaciones</h2><p>@_totalQuotes documento(s) · las opciones dependen del estado y vigencia.</p></div></div>
         @if (_notice is not null) { <div class="success-banner quote-notice" role="status">@_notice</div> }
+        <div class="grid gap-3 border-b border-slate-100 px-4 pb-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.5fr)] sm:px-5">
+            <SearchField InputId="quote-search" @bind-Value="_quoteSearch" @bind-Value:after="SearchQuotesAsync" Placeholder="Número, cliente o notas…" />
+            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_quoteStatus" @bind-Value:after="SearchQuotesAsync"><option value="">Todos los estados</option>@foreach (var status in Enum.GetValues<SalesQuoteStatus>()) { <option value="@status">@StatusName(status)</option> }</InputSelect>
+        </div>
         @if (_quotes.Count == 0)
         {
-            <EmptyState Icon="◇" Title="Todavía no hay cotizaciones" Description="Crea una oferta y guarda una versión de precios antes de enviarla al cliente." />
+            <EmptyState Icon="◇" Title="No hay cotizaciones para mostrar" Description="Prueba otros filtros o crea una oferta para guardar precios antes de enviarla al cliente." />
         }
         else
         {
@@ -69,6 +75,7 @@
                 </div></td></tr>
             }
             </tbody></table></div>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cotizaciones"><span class="text-sm text-muted">Mostrando @_quotes.Count de @_totalQuotes · página @_quotePage de @QuoteTotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousQuotePageAsync" disabled="@(_quotePage <= 1 || _quotesLoading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextQuotePageAsync" disabled="@(_quotePage >= QuoteTotalPages || _quotesLoading)">Siguiente</button></div></nav>
         }
     </section>
 </div>
@@ -86,11 +93,18 @@
 
 @code {
     private IReadOnlyList<SalesQuoteDto> _quotes = [];
-    private IReadOnlyList<CustomerDto> _customers = [];
-    private IReadOnlyList<ProductDto> _products = [];
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private QuoteForm _form = new();
     private Guid _userId, _selectedProductId;
+    private ProductDto? _selectedProduct;
+    private string? _customerLabel;
+    private string _quoteSearch = string.Empty;
+    private SalesQuoteStatus? _quoteStatus;
+    private const int QuotePageSize = 25;
+    private int _quotePage = 1, _totalQuotes;
+    private int QuoteTotalPages => Math.Max(1, (int)Math.Ceiling(_totalQuotes / (double)QuotePageSize));
+    private bool _quotesLoading;
+    private CancellationTokenSource? _quoteLoadCancellation;
     private int _lineQuantity = 1;
     private decimal _linePrice;
     private Guid? _editingId;
@@ -111,25 +125,54 @@
         _defaultTaxRate = (await settingsTask).DefaultTaxRate;
     }
 
-    private async Task LoadQuotesAsync() { _quotes = await Quotes.GetAsync(); _selectedQuote = _selectedQuote is null ? null : _quotes.FirstOrDefault(x => x.Id == _selectedQuote.Id); }
-    private async Task LoadCatalogAsync()
+    private async Task LoadQuotesAsync()
     {
-        var customerTask = Store.SearchCustomersAsync(null); var productTask = Store.SearchProductsAsync(null); var registerTask = Registers.GetRegistersAsync(includeInactive: false);
-        await Task.WhenAll(customerTask, productTask, registerTask);
-        _customers = await customerTask; _products = await productTask; _registers = await registerTask;
+        var currentLoad = new CancellationTokenSource();
+        var previousLoad = Interlocked.Exchange(ref _quoteLoadCancellation, currentLoad);
+        CancelSafely(previousLoad);
+        _quotesLoading = true;
+        try
+        {
+            var page = await Quotes.GetPageAsync(_quoteSearch, _quoteStatus, _quotePage, QuotePageSize, currentLoad.Token);
+            _quotes = page.Items;
+            _quotePage = page.Page;
+            _totalQuotes = page.TotalCount;
+            _selectedQuote = _selectedQuote is null ? null : _quotes.FirstOrDefault(x => x.Id == _selectedQuote.Id);
+        }
+        catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de cotizaciones."); _error = "No se pudo cargar el catálogo de cotizaciones."; }
+        finally
+        {
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _quoteLoadCancellation, null, currentLoad), currentLoad)) _quotesLoading = false;
+            currentLoad.Dispose();
+        }
     }
 
-    private void OnProductChanged() => _linePrice = _products.FirstOrDefault(x => x.Id == _selectedProductId)?.UnitPrice ?? 0m;
+    private async Task SearchQuotesAsync() { _quotePage = 1; await LoadQuotesAsync(); }
+    private async Task PreviousQuotePageAsync() { if (_quotePage <= 1 || _quotesLoading) return; _quotePage--; await LoadQuotesAsync(); }
+    private async Task NextQuotePageAsync() { if (_quotePage >= QuoteTotalPages || _quotesLoading) return; _quotePage++; await LoadQuotesAsync(); }
+
+    private async Task LoadCatalogAsync()
+    {
+        _registers = await Registers.GetRegistersAsync(includeInactive: false);
+    }
+
+    private Task<PagedResult<CustomerDto>> LoadCustomerOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
+        Store.GetCustomersPageAsync(search, page, pageSize, cancellationToken);
+    private Task<PagedResult<ProductDto>> LoadProductOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
+        Store.GetProductsPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
+    private void CustomerSelected(CustomerDto? customer) => _customerLabel = customer?.Name;
+    private void ProductSelected(ProductDto? product) { _selectedProduct = product; _linePrice = product?.UnitPrice ?? 0m; }
 
     private void AddLine()
     {
-        var product = _products.FirstOrDefault(x => x.Id == _selectedProductId);
+        var product = _selectedProduct;
         if (product is null || _lineQuantity <= 0 || _linePrice < 0 || _linePrice > product.UnitPrice) { _error = "Revisa el producto, cantidad y precio cotizado."; return; }
         var taxRate = product.TaxProfileId is not null ? product.TaxProfileRate ?? 0m : product.TaxRateOverride ?? _defaultTaxRate;
         var existing = _form.Lines.FindIndex(x => x.ProductId == product.Id);
         if (existing >= 0) _form.Lines[existing] = _form.Lines[existing] with { Quantity = checked(_form.Lines[existing].Quantity + _lineQuantity), UnitPrice = _linePrice };
         else _form.Lines.Add(new QuoteLineDraft(product.Id, product.Sku, product.Name, _lineQuantity, _linePrice, taxRate));
-        _selectedProductId = Guid.Empty; _lineQuantity = 1; _linePrice = 0m; _error = null;
+        _selectedProductId = Guid.Empty; _selectedProduct = null; _lineQuantity = 1; _linePrice = 0m; _error = null;
     }
 
     private void RemoveLine(Guid productId) => _form.Lines.RemoveAll(x => x.ProductId == productId);
@@ -156,12 +199,12 @@
     {
         _editingId = quote.Id; _form = new QuoteForm { CustomerId = quote.CustomerId, ValidUntil = quote.ValidUntil, Notes = quote.Notes, ExpectedRevision = quote.Revision,
             Lines = quote.Lines.Select(x => new QuoteLineDraft(x.ProductId, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate)).ToList() };
-        _error = null; _notice = null;
+        _customerLabel = quote.CustomerName; _selectedProductId = Guid.Empty; _selectedProduct = null; _error = null; _notice = null;
     }
 
     private void SelectQuote(SalesQuoteDto quote) => _selectedQuote = quote;
     private void CancelEdit() { ResetForm(); _error = null; }
-    private void ResetForm() { _editingId = null; _form = new QuoteForm { ValidUntil = Today().AddDays(15) }; }
+    private void ResetForm() { _editingId = null; _form = new QuoteForm { ValidUntil = Today().AddDays(15) }; _customerLabel = null; _selectedProductId = Guid.Empty; _selectedProduct = null; }
 
     private async Task ChangeStatusAsync(SalesQuoteDto quote, string action)
     {
@@ -211,6 +254,9 @@
     { SalesQuoteStatus.Draft => "Borrador", SalesQuoteStatus.Sent => "Enviada", SalesQuoteStatus.Accepted => "Aceptada", SalesQuoteStatus.Rejected => "Rechazada", SalesQuoteStatus.Converted => "Convertida", _ => "Cancelada" };
     private static string StatusClass(SalesQuoteDto quote) => quote.Status switch { SalesQuoteStatus.Accepted => "quote-status-accepted", SalesQuoteStatus.Converted => "quote-status-converted", SalesQuoteStatus.Rejected or SalesQuoteStatus.Cancelled => "status-inactive", _ => "" };
     private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+    private static string StatusName(SalesQuoteStatus status) => status switch { SalesQuoteStatus.Draft => "Borrador", SalesQuoteStatus.Sent => "Enviada", SalesQuoteStatus.Accepted => "Aceptada", SalesQuoteStatus.Rejected => "Rechazada", SalesQuoteStatus.Converted => "Convertida", _ => "Cancelada" };
+    private static void CancelSafely(CancellationTokenSource? cancellation) { try { cancellation?.Cancel(); } catch (ObjectDisposedException) { } }
+    public ValueTask DisposeAsync() { CancelSafely(Interlocked.Exchange(ref _quoteLoadCancellation, null)); return ValueTask.CompletedTask; }
 
     private sealed class QuoteForm
     {
