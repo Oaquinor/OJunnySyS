@@ -110,6 +110,8 @@ public sealed class EfTenantUserRepository(
         user.LockoutEnd = isActive ? null : DateTimeOffset.MaxValue;
         var update = await users.UpdateAsync(user);
         if (!update.Succeeded) throw new InvalidOperationException(string.Join(" ", update.Errors.Select(x => x.Description)));
+        var stampUpdate = await users.UpdateSecurityStampAsync(user);
+        if (!stampUpdate.Succeeded) throw new InvalidOperationException("No se pudo invalidar la sesión de esta cuenta.");
         return await ToDtoAsync(user, tenantId);
     }
 

@@ -11,6 +11,7 @@ namespace OJunnySyS.Infrastructure.Persistence;
 public sealed class EfTenantRoleRepository(
     StoreDbContext db,
     RoleManager<IdentityRole<Guid>> roles,
+    UserManager<ApplicationUser> users,
     ITenantContext tenantContext,
     ITenantAccessGuard tenantAccess) : ITenantRoleRepository
 {
@@ -61,7 +62,10 @@ public sealed class EfTenantRoleRepository(
         var active = TenantRoleIdentity.IsActive(claims);
         var nextRevision = checked(revision + 1);
         if (await NameExistsAsync(tenantId, request.Name, id, cancellationToken)) throw new InvalidOperationException("Ya existe un rol con ese nombre en la empresa.");
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await SetClaimsAsync(role, request.Name.Trim(), request.Permissions, active, nextRevision, cancellationToken);
+        await InvalidateRoleMembersAsync(role.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await ToDtoAsync(role, tenantId, cancellationToken);
     }
 
@@ -74,7 +78,10 @@ public sealed class EfTenantRoleRepository(
         if (revision != request.ExpectedRevision) throw new InvalidOperationException("El rol cambió en otra sesión. Actualiza la lista antes de guardar.");
         var displayName = claims.FirstOrDefault(x => x.Type == TenantPermissions.RoleDisplayNameClaimType)?.Value ?? "";
         var permissions = claims.Where(x => x.Type == TenantPermissions.ClaimType).Select(x => x.Value!).ToArray();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await SetClaimsAsync(role, displayName, permissions, request.IsActive, checked(revision + 1), cancellationToken);
+        await InvalidateRoleMembersAsync(role.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await ToDtoAsync(role, tenantId, cancellationToken);
     }
 
@@ -114,6 +121,18 @@ public sealed class EfTenantRoleRepository(
         return false;
     }
 
+    private async Task InvalidateRoleMembersAsync(Guid roleId, CancellationToken cancellationToken)
+    {
+        var members = await db.Users
+            .Where(user => db.UserRoles.Any(assignment => assignment.RoleId == roleId && assignment.UserId == user.Id))
+            .ToListAsync(cancellationToken);
+        foreach (var member in members)
+        {
+            var result = await users.UpdateSecurityStampAsync(member);
+            if (!result.Succeeded)
+                throw new InvalidOperationException("No se pudieron invalidar las sesiones de todos los miembros del rol.");
+        }
+    }
     private async Task SetClaimsAsync(IdentityRole<Guid> role, string name, IEnumerable<string> permissions, bool isActive, long revision, CancellationToken cancellationToken)
     {
         var existing = await roles.GetClaimsAsync(role);
