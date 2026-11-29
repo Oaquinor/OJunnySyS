@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CustomerStatementRead")]
 @inject StoreService Store
+@inject CustomerService CustomersService
 @inject IBusinessClock Clock
 @inject ILogger<CustomerStatement> Logger
 @inject IJSRuntime JS
@@ -57,7 +58,7 @@
         var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
         _from = new DateOnly(today.Year, today.Month, 1);
         _to = today;
-        _customers = await Store.SearchCustomersAsync(null);
+        _customers = await CustomersService.SearchAsync(null);
         _customerId = CustomerId;
         if (_customerId is not null) await LoadAsync();
     }
@@ -66,7 +67,7 @@
     {
         if (_customerId is not { } id) return;
         _loading = true; _error = null;
-        try { _statement = await Store.GetCustomerStatementAsync(id, _from, _to); }
+        try { _statement = await CustomersService.GetStatementAsync(id, _from, _to); }
         catch (DomainException ex) { _statement = null; _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo generar el estado de cuenta de {CustomerId}.", id); _statement = null; _error = "No se pudo generar el estado de cuenta. Inténtalo de nuevo."; }
         finally { _loading = false; }

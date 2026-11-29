@@ -4,6 +4,7 @@
 @inject CrmService CrmManager
 @inject TenantUserService TenantUsers
 @inject StoreService Store
+@inject CustomerService CustomersService
 @inject IBusinessClock Clock
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ILogger<Crm> Logger
@@ -116,7 +117,7 @@
     private async Task LoadAsync() {
         var opportunitiesTask = CrmManager.GetOpportunitiesAsync();
         var activitiesTask = CrmManager.GetActivitiesAsync(_activityCustomerId, _openTasksOnly);
-        var customersTask = Store.SearchCustomersAsync(null);
+        var customersTask = CustomersService.SearchAsync(null);
         var teamTask = TenantUsers.GetActiveMembersAsync();
         await Task.WhenAll(opportunitiesTask, activitiesTask, customersTask, teamTask);
         _opportunities = (await opportunitiesTask).ToList();

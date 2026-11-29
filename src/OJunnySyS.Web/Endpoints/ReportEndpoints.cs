@@ -47,16 +47,16 @@ api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pag
 api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
     Results.Ok(await store.GetReceivablesAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
     .RequireAuthorization("ReceivablesRead");
-api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, StoreService store, CancellationToken ct) =>
+api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.GetCustomerStatementAsync(id, from, to, ct)); }
+    try { return Results.Ok(await customers.GetStatementAsync(id, from, to, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerStatementRead");
-api.MapGet("/customers/{id:guid}/statement.csv", async (Guid id, DateOnly from, DateOnly to, StoreService store, IBusinessClock clock, CancellationToken ct) =>
+api.MapGet("/customers/{id:guid}/statement.csv", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, IBusinessClock clock, CancellationToken ct) =>
 {
     try
     {
-        var statement = await store.GetCustomerStatementAsync(id, from, to, ct);
+        var statement = await customers.GetStatementAsync(id, from, to, ct);
         return Results.File(CustomerStatementCsvWriter.Write(statement, clock), "text/csv; charset=utf-8", $"ojunny-estado-cuenta-{to:yyyyMMdd}.csv");
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }

@@ -9,11 +9,11 @@ public static class CrmEndpoints
 {
     public static void MapCrmEndpoints(this WebApplication app)
     {
-        var api = app.MapGroup("/api/v1").RequireAuthorization();api.MapGet("/customers", async (string? search, StoreService store, CancellationToken ct) => Results.Ok(await store.SearchCustomersAsync(search, ct)))
+        var api = app.MapGroup("/api/v1").RequireAuthorization();api.MapGet("/customers", async (string? search, CustomerService customers, CancellationToken ct) => Results.Ok(await customers.SearchAsync(search, ct)))
     .RequireAuthorization("CustomerManage");
-api.MapGet("/customers/{id:guid}", async (Guid id, StoreService store, CancellationToken ct) =>
+api.MapGet("/customers/{id:guid}", async (Guid id, CustomerService customers, CancellationToken ct) =>
 {
-    var customer = await store.GetCustomerAsync(id, ct);
+    var customer = await customers.GetAsync(id, ct);
     return customer is null ? Results.NotFound() : Results.Ok(customer);
 }).RequireAuthorization("CustomerManage");
 api.MapGet("/customers/{id:guid}/tags", async (Guid id, CustomerTagService tags, CancellationToken ct) => Results.Ok(await tags.GetCustomerTagsAsync(id, ct))).RequireAuthorization("CrmWrite");

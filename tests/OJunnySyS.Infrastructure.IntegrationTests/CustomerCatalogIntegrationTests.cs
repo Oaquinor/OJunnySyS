@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Common;
@@ -16,7 +17,7 @@ namespace OJunnySyS.Infrastructure.IntegrationTests;
 public sealed class CustomerCatalogIntegrationTests
 {
     [TestMethod]
-    public async Task CustomerCatalog_PaginatesSearchesAndDoesNotReturnAnotherTenant()
+    public async Task CustomerRepository_PaginatesSearchesMaintainsRecordsAndEnforcesTenantIsolation()
     {
         var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
@@ -52,7 +53,7 @@ public sealed class CustomerCatalogIntegrationTests
         var clock = new CustomerCatalogTestClock();
         var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
         var factory = new CustomerCatalogTestContextFactory(options);
-        var repository = new EfCustomerCatalogRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        var repository = new EfCustomerRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
 
         var firstPage = await repository.GetCustomersPageAsync(null, page: 1, pageSize: 25);
         var secondPage = await repository.GetCustomersPageAsync(null, page: 2, pageSize: 25);
@@ -62,6 +63,17 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.AreEqual(31, firstPage.Concat(secondPage).Select(x => x.Id).Distinct().Count());
         Assert.AreEqual(1, await repository.CountCustomersAsync("Cliente 30 Prueba"));
         Assert.AreEqual(0, await repository.CountCustomersAsync("Cliente privado"), "El catálogo no debe revelar datos de otra empresa.");
+        Assert.AreEqual(1, (await repository.SearchCustomersAsync("Cliente 30 Prueba")).Count);
+
+        var created = await repository.CreateCustomerAsync("Nuevo", "Cliente", $"new-{suffix}@example.test", "8095551212", null);
+        var updated = await repository.UpdateCustomerAsync(created.Id,
+            new UpdateCustomerRequest("Nuevo", "Actualizado", created.Email, created.Phone, null, created.Revision));
+        Assert.AreEqual("Nuevo Actualizado", updated.FullName);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => repository.UpdateCustomerAsync(created.Id,
+            new UpdateCustomerRequest("Nuevo", "Obsoleto", created.Email, created.Phone, null, created.Revision)));
+        var deactivated = await repository.DeactivateCustomerAsync(updated.Id, updated.Revision);
+        Assert.IsFalse(deactivated.IsActive);
+        Assert.IsFalse((await repository.GetCustomerAsync(updated.Id))!.IsActive);
     }
 
     [TestMethod]
@@ -113,8 +125,8 @@ public sealed class CustomerCatalogIntegrationTests
         var productPage = await productCatalog.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
         Assert.AreEqual(productCount, await productCatalog.CountProductsAsync(null, includeInactive: false));
         Assert.AreEqual(25, productPage.Count);
-        var customerCatalog = new EfCustomerCatalogRepository(factory, tenantContext, accessGuard);
-        var dashboard = await new StoreService(repository, productCatalog, customerCatalog, clock).GetDashboardAsync();
+        var customerRepository = new EfCustomerRepository(factory, tenantContext, accessGuard);
+        var dashboard = await new StoreService(repository, productCatalog, customerRepository, clock).GetDashboardAsync();
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);

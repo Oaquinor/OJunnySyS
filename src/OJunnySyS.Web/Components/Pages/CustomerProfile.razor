@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CustomerManage")]
 @inject StoreService Store
+@inject CustomerService CustomersService
 @inject CrmService CrmManager
 @inject CustomerTagService CustomerTags
 @inject IBusinessClock Clock
@@ -56,11 +57,11 @@ else {
         _loading = true; _error = null;
         try
         {
-            _customer = await Store.GetCustomerAsync(CustomerId);
+            _customer = await CustomersService.GetAsync(CustomerId);
             if (_customer is null) return;
             var opportunitiesTask = CrmManager.GetOpportunitiesAsync(CustomerId);
             var activitiesTask = CrmManager.GetActivitiesAsync(CustomerId);
-            var salesTask = Store.GetCustomerSalesAsync(CustomerId);
+            var salesTask = CustomersService.GetSalesAsync(CustomerId);
             var tagsTask = CustomerTags.GetCustomerTagsAsync(CustomerId);
             await Task.WhenAll(opportunitiesTask, activitiesTask, salesTask, tagsTask);
             _opportunities = (await opportunitiesTask).ToList();

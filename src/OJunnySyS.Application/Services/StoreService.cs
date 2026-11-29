@@ -1,14 +1,13 @@
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Catalog;
-using OJunnySyS.Domain.Customers;
 using OJunnySyS.Domain.Sales;
 using OJunnySyS.Domain.Purchasing;
 using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Services;
 
-public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, ICustomerCatalogRepository customerCatalogRepository, IBusinessClock clock)
+public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
     public async Task<IReadOnlyList<ProductDto>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken ct = default) =>
         (await repository.SearchProductsAsync(query, includeInactive, ct)).Select(Map).ToArray();
@@ -20,20 +19,8 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
         (await repository.SearchProductsInWarehouseAsync(query, warehouseId, ct))
             .Select(x => Map(x.Product) with { StockOnHand = x.WarehouseStock }).ToArray();
 
-    public async Task<IReadOnlyList<CustomerDto>> SearchCustomersAsync(string? query, CancellationToken ct = default) =>
-        (await repository.SearchCustomersAsync(query, ct)).Select(Map).ToArray();
-
-    public async Task<CustomerDto?> GetCustomerAsync(Guid id, CancellationToken ct = default)
-    {
-        var customer = await repository.GetCustomerAsync(id, ct);
-        return customer is null ? null : Map(customer);
-    }
-
-    public async Task<IReadOnlyList<SaleDto>> GetCustomerSalesAsync(Guid customerId, int count = 100, CancellationToken ct = default) =>
-        (await repository.GetCustomerSalesAsync(customerId, count, ct)).Select(Map).ToArray();
-
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
-        (await repository.GetRecentSalesAsync(count, ct)).Select(Map).ToArray();
+        (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
 
     public async Task<SalesReport> GetSalesReportAsync(DateOnly from, DateOnly to, Guid? warehouseId = null, Guid? sellerUserId = null, string? documentNumber = null, CancellationToken ct = default)
     {
@@ -44,30 +31,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
         var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
         return SalesReportBuilder.Build(from, to, startUtc, endUtc, sales, clock);
     }
-
-    public async Task<CustomerStatementReport> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to, CancellationToken ct = default)
-    {
-        if (customerId == Guid.Empty) throw new OJunnySyS.Domain.Common.DomainException("Selecciona un cliente para generar el estado de cuenta.");
-        if (from > to) throw new OJunnySyS.Domain.Common.DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");
-        if (to.DayNumber - from.DayNumber > 365) throw new OJunnySyS.Domain.Common.DomainException("El período máximo del estado de cuenta es de 366 días.");
-        var customer = await repository.GetCustomerAsync(customerId, ct)
-            ?? throw new OJunnySyS.Domain.Common.DomainException("El cliente no existe en la empresa activa.");
-        var (startUtc, endUtc) = clock.GetUtcRange(from, to);
-        var data = await repository.GetCustomerStatementDataAsync(customerId, startUtc, endUtc, ct);
-        return CustomerStatementBuilder.Build(customerId, customer.FullName, from, to, data);
-    }
-
-    public async Task<CustomerDto> CreateCustomerAsync(string firstName, string lastName, string email, string phone, string? company, CancellationToken ct = default)
-    {
-        var customer = await repository.CreateCustomerAsync(firstName, lastName, email, phone, company, ct);
-        return Map(customer);
-    }
-
-    public async Task<CustomerDto> UpdateCustomerAsync(Guid id, UpdateCustomerRequest request, CancellationToken ct = default) =>
-        Map(await repository.UpdateCustomerAsync(id, request, ct));
-
-    public async Task<CustomerDto> DeactivateCustomerAsync(Guid id, long expectedRevision, CancellationToken ct = default) =>
-        Map(await repository.DeactivateCustomerAsync(id, expectedRevision, ct));
 
     public async Task<ProductDto> CreateProductAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode, decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken ct = default)
     {
@@ -87,7 +50,7 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
     public async Task<SaleDto> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken ct = default)
     {
         var sale = await repository.CheckoutAsync(request, cashierUserId, ct);
-        return Map(sale);
+        return SaleDtoMapper.ToDto(sale);
     }
 
     public Task<CashSessionDto?> GetCurrentCashSessionAsync(string registerCode = "MAIN", CancellationToken ct = default) => repository.GetCurrentCashSessionAsync(registerCode, ct);
@@ -193,29 +156,25 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
     }
 
     public async Task<SaleDto> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken ct = default) =>
-        Map(await repository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
+        SaleDtoMapper.ToDto(await repository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
 
     public async Task<SaleDto> ReturnSaleAsync(Guid saleId, Guid actorId, CreateSaleReturnRequest request, CancellationToken ct = default) =>
-        Map(await repository.ReturnSaleAsync(saleId, actorId, request, ct));
+        SaleDtoMapper.ToDto(await repository.ReturnSaleAsync(saleId, actorId, request, ct));
 
     public async Task<DashboardSummary> GetDashboardAsync(CancellationToken ct = default)
     {
         var (startUtc, endUtc) = clock.CurrentBusinessDayUtc;
         var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, cancellationToken: ct);
         var productSummary = await productCatalogRepository.GetProductCatalogSummaryAsync(ProductCatalogPolicy.LowStockThreshold, ct);
-        var activeCustomers = await customerCatalogRepository.CountCustomersAsync(null, ct);
+        var activeCustomers = await customerRepository.CountCustomersAsync(null, ct);
         var issuedToday = sales.Where(x => x.Status == SaleStatus.Completed && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).ToArray();
         var returnsToday = sales.SelectMany(x => x.Returns).Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).Sum(x => x.Total);
         return new DashboardSummary(issuedToday.Sum(x => x.Total) - returnsToday, issuedToday.Length, activeCustomers,
-            productSummary.LowStockProducts, (await repository.GetRecentSalesAsync(6, ct)).Select(Map).ToArray());
+            productSummary.LowStockProducts, (await repository.GetRecentSalesAsync(6, ct)).Select(SaleDtoMapper.ToDto).ToArray());
     }
 
     private static ProductDto Map(Product product) => new(product.Id, product.Sku, product.Name, product.Category, product.UnitPrice, product.StockOnHand,
         product.Barcode, product.IsActive, product.Revision, product.TaxRateOverride, product.TaxProfileId, product.TaxProfile?.Name, product.TaxProfile?.Rate, product.ImageUrl, product.ProductCategoryId);
-    private static CustomerDto Map(Customer customer) => new(customer.Id, customer.FullName, customer.Email, customer.Phone, customer.Company, customer.LifetimeValue, customer.Revision, customer.FirstName, customer.LastName, customer.CreatedAtUtc);
-    private static SaleDto Map(Sale sale) => new(sale.Id, sale.Number, sale.CustomerName, sale.Subtotal, sale.TaxAmount, sale.Total, sale.PaymentMethod, sale.CreatedAtUtc, sale.Status,
-        sale.Payments.Count == 0 ? (sale.PaymentMethod == PaymentMethod.Credit ? "Crédito" : null) : string.Join(" + ", sale.Payments.Select(x => x.MethodName).Distinct()), sale.SellerName,
-        sale.DueDate, sale.AmountPaid, sale.BalanceDue);
     private static SupplierDto Map(Supplier supplier) => new(supplier.Id, supplier.Name, supplier.TaxIdentifier, supplier.Email, supplier.Phone, supplier.Notes, supplier.Revision, supplier.IsActive);
     private static PurchaseOrderDto Map(PurchaseOrder order) => new(order.Id, order.Number, order.SupplierName, order.Reference, order.DueDate, order.Status, order.Total, order.AmountPaid, order.BalanceDue, order.CreatedAtUtc,
         order.Lines.Select(x => new PurchaseLineDto(x.Id, x.ProductId, x.Sku, x.ProductName, x.Quantity, x.ReceivedQuantity, x.UnitCost, x.LineTotal, x.TaxRate, x.TaxAmount)).ToArray(),

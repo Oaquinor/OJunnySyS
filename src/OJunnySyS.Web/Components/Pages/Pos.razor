@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @attribute [Authorize(Policy = "PosAccess")]
 @inject StoreService Store
+@inject CustomerService CustomersService
 @inject ParkedSaleService ParkedSales
 @inject TenantSettingsService TenantSettings
 @inject PosRegisterService PosRegisters
@@ -211,7 +212,7 @@ else
             _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode);
             await RefreshParkedSalesAsync();
             await LoadProductsAsync();
-            _customers = (await Store.SearchCustomersAsync(null)).ToList();
+            _customers = (await CustomersService.SearchAsync(null)).ToList();
             ResetCheckoutKey();
         }
         catch (Exception ex)

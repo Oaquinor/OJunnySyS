@@ -66,25 +66,25 @@ api.MapPost("/sales/{id:guid}/returns", async (Guid id, CreateSaleReturnRequest 
     try { return Results.Ok(await store.ReturnSaleAsync(id, CurrentActorId(user), request, ct)); }
     catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization("SalesReturn");
-api.MapPost("/customers", async (CreateCustomerRequest request, StoreService store, CancellationToken ct) =>
+api.MapPost("/customers", async (CreateCustomerRequest request, CustomerService customers, CancellationToken ct) =>
 {
-    try { return Results.Created("/api/v1/customers", await store.CreateCustomerAsync(request.FirstName, request.LastName, request.Email, request.Phone, request.Company, ct)); }
+    try { return Results.Created("/api/v1/customers", await customers.CreateAsync(request.FirstName, request.LastName, request.Email, request.Phone, request.Company, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerManage");
-api.MapPut("/customers/{id:guid}", async (Guid id, UpdateCustomerRequest request, StoreService store, CancellationToken ct) =>
+api.MapPut("/customers/{id:guid}", async (Guid id, UpdateCustomerRequest request, CustomerService customers, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.UpdateCustomerAsync(id, request, ct)); }
+    try { return Results.Ok(await customers.UpdateAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerManage");
-api.MapDelete("/customers/{id:guid}", async (Guid id, long expectedRevision, StoreService store, CancellationToken ct) =>
+api.MapDelete("/customers/{id:guid}", async (Guid id, long expectedRevision, CustomerService customers, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.DeactivateCustomerAsync(id, expectedRevision, ct)); }
+    try { return Results.Ok(await customers.DeactivateAsync(id, expectedRevision, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerManage");
-api.MapGet("/customers/catalog", async (string? search, int? page, int? pageSize, CustomerCatalogService catalog, CancellationToken ct) =>
-    Results.Ok(await catalog.GetPageAsync(search, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("CustomerManage");
+api.MapGet("/customers/catalog", async (string? search, int? page, int? pageSize, CustomerService customers, CancellationToken ct) =>
+    Results.Ok(await customers.GetPageAsync(search, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("CustomerManage");
 api.MapGet("/product-categories", async (bool? includeInactive, ProductCategoryService service, CancellationToken ct) => Results.Ok(await service.GetAsync(includeInactive ?? false, ct))).RequireAuthorization("CatalogWrite");
 api.MapPost("/product-categories", async (CreateProductCategoryRequest request, ProductCategoryService service, CancellationToken ct) =>
 {
