@@ -31,7 +31,13 @@
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Almacén de recepción<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.WarehouseId"><option value="">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Referencia del proveedor <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.Reference" placeholder="Factura o referencia" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Vencimiento de factura <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.DueDate" /></label>
-                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Producto<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_selectedProductId"><option value="">Selecciona producto</option>@foreach (var product in _products) { <option value="@product.Id">@product.Name · @product.Sku</option> }</InputSelect></label>
+                <div class="grid content-start gap-2">
+                    <label for="purchase-product-search" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar producto</label>
+                    <SearchField InputId="purchase-product-search" @bind-Value="_productSearch" @bind-Value:after="SearchProductAsync" Placeholder="Nombre, SKU o código de barras…" />
+                    @if (!string.IsNullOrWhiteSpace(_productError)) { <div class="inline-error" role="alert">@_productError</div> }
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Producto<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" disabled="@(_products.Count == 0 || _productLoading)" @bind-Value="_selectedProductId"><option value="">@(_products.Count == 0 ? "No hay coincidencias" : "Selecciona producto")</option>@foreach (var product in _products) { <option value="@product.Id">@product.Name · @product.Sku</option> }</InputSelect></label>
+                    <div class="flex items-center justify-between gap-2 text-xs text-muted"><span role="status">@(_productLoading ? "Buscando…" : $"{_productTotal} productos · página {_productPage} de {ProductTotalPages}")</span><div class="flex gap-1"><button type="button" class="button button-secondary button-small" @onclick="PreviousProductPageAsync" disabled="@(_productPage <= 1 || _productLoading)">Anterior</button><button type="button" class="button button-secondary button-small" @onclick="NextProductPageAsync" disabled="@(_productPage >= ProductTotalPages || _productLoading)">Siguiente</button></div></div>
+                </div>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Cantidad<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_lineQuantity" min="1" step="1" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Costo unitario<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_unitCost" min="0" step="0.01" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Impuesto del comprobante (%)<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_taxRatePercent" min="0" max="100" step="0.01" /></label>
@@ -60,12 +66,18 @@
     private List<SupplierDto> _suppliers = [];
     private const int SupplierPageSize = 25;
     private const int OrderPageSize = 25;
+    private const int ProductPageSize = 25;
     private string _supplierSearch = "";
+    private string _productSearch = "";
     private int _supplierPage = 1, _supplierTotal;
     private int SupplierTotalPages => Math.Max(1, (int)Math.Ceiling(_supplierTotal / (double)SupplierPageSize));
+    private int _productPage = 1, _productTotal;
+    private int ProductTotalPages => Math.Max(1, (int)Math.Ceiling(_productTotal / (double)ProductPageSize));
     private bool _supplierLoading;
-    private string? _supplierError;
+    private bool _productLoading;
+    private string? _supplierError, _productError;
     private CancellationTokenSource? _supplierLoadCancellation;
+    private CancellationTokenSource? _productLoadCancellation;
     private SupplierCatalogSummaryDto _supplierSummary = new(0, 0);
     private List<ProductDto> _products = [];
     private List<PurchaseOrderDto> _orders = [];
@@ -104,7 +116,7 @@
     {
         await LoadSupplierPageAsync();
         _supplierSummary = await Store.GetSupplierCatalogSummaryAsync();
-        _products = (await Store.SearchProductsAsync(null)).ToList();
+        await LoadProductPageAsync();
         var orderPage = await Store.GetPurchaseOrdersPageAsync(_orderSearch, _orderStatus, _orderPage, OrderPageSize);
         _orders = orderPage.Items.ToList();
         _orderPage = orderPage.Page;
@@ -145,6 +157,57 @@
         _supplierPage = 1;
         _purchaseForm.SupplierId = Guid.Empty;
         await LoadSupplierPageAsync();
+    }
+
+    private async Task SearchProductAsync()
+    {
+        _productPage = 1;
+        _selectedProductId = Guid.Empty;
+        await LoadProductPageAsync();
+    }
+
+    private async Task PreviousProductPageAsync()
+    {
+        if (_productPage <= 1 || _productLoading) return;
+        _productPage--;
+        _selectedProductId = Guid.Empty;
+        await LoadProductPageAsync();
+    }
+
+    private async Task NextProductPageAsync()
+    {
+        if (_productPage >= ProductTotalPages || _productLoading) return;
+        _productPage++;
+        _selectedProductId = Guid.Empty;
+        await LoadProductPageAsync();
+    }
+
+    private async Task LoadProductPageAsync()
+    {
+        var currentLoad = new CancellationTokenSource();
+        var previousLoad = Interlocked.Exchange(ref _productLoadCancellation, currentLoad);
+        CancelSafely(previousLoad);
+        _productLoading = true;
+        _productError = null;
+        try
+        {
+            var products = await Store.GetProductsPageAsync(_productSearch, includeInactive: false, page: _productPage, pageSize: ProductPageSize, ct: currentLoad.Token);
+            _products = products.Items.ToList();
+            _productPage = products.Page;
+            _productTotal = products.TotalCount;
+            if (_selectedProductId != Guid.Empty && _products.All(x => x.Id != _selectedProductId)) _selectedProductId = Guid.Empty;
+        }
+        catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo buscar productos para una orden de compra.");
+            _productError = "No se pudo cargar el catálogo de productos.";
+        }
+        finally
+        {
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _productLoadCancellation, null, currentLoad), currentLoad)) _productLoading = false;
+            currentLoad.Dispose();
+        }
     }
 
     private async Task PreviousSupplierPageAsync()
@@ -269,6 +332,7 @@
     public ValueTask DisposeAsync()
     {
         CancelSafely(Interlocked.Exchange(ref _supplierLoadCancellation, null));
+        CancelSafely(Interlocked.Exchange(ref _productLoadCancellation, null));
         return ValueTask.CompletedTask;
     }
 }
