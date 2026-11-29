@@ -1,3 +1,4 @@
+[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^[A-Z][A-Za-z0-9]{1,39}$')]
@@ -25,10 +26,14 @@ $destinations = @(
     (Join-Path $repoRoot "src/OJunnySyS.Application/Features/$FeatureName"),
     (Join-Path $repoRoot "src/OJunnySyS.Web/Components/Features/$FeatureName")
 )
+$notesPath = Join-Path (Join-Path $repoRoot 'docs/modules') "$FeatureName.md"
 foreach ($destination in $destinations) {
     if (Test-Path -LiteralPath $destination) {
         throw "El módulo ya existe: $destination"
     }
+}
+if (Test-Path -LiteralPath $notesPath) {
+    throw "La guía del módulo ya existe: $notesPath"
 }
 
 $replacements = @{
@@ -58,17 +63,25 @@ foreach ($file in $files) {
     foreach ($token in $replacements.Keys) {
         $content = $content.Replace($token, $replacements[$token])
     }
-    New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
-    Set-Content -LiteralPath $outputPath -Value $content -Encoding utf8
+    if ($PSCmdlet.ShouldProcess($outputPath, 'Generar archivo de módulo')) {
+        New-Item -ItemType Directory -Path $destinationRoot -Force | Out-Null
+        Set-Content -LiteralPath $outputPath -Value $content -Encoding utf8
+    }
 }
 
 $notesSource = Join-Path $templateRoot 'README.md.template'
-$notesPath = Join-Path (Join-Path $repoRoot 'docs/modules') "$FeatureName.md"
 $notes = Get-Content -LiteralPath $notesSource -Raw
 foreach ($token in $replacements.Keys) {
     $notes = $notes.Replace($token, $replacements[$token])
 }
-New-Item -ItemType Directory -Path (Split-Path $notesPath) -Force | Out-Null
-Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
+if ($PSCmdlet.ShouldProcess($notesPath, 'Generar guía del módulo')) {
+    New-Item -ItemType Directory -Path (Split-Path $notesPath) -Force | Out-Null
+    Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
+}
 
-Write-Host "Módulo $FeatureLabel creado. Completa persistencia y registro de dependencias antes de compilar."
+if ($WhatIfPreference) {
+    Write-Host "Vista previa de $FeatureLabel completada; no se escribieron archivos."
+}
+else {
+    Write-Host "Módulo $FeatureLabel creado. Completa persistencia y registro de dependencias antes de compilar."
+}
