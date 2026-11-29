@@ -43,6 +43,8 @@ Dependencias permitidas: Web → Application, Infrastructure; Infrastructure →
 
 MySQL 8 es el motor previsto. StoreDbContext configura índices únicos, precisión decimal y relaciones explícitas. Los cambios de esquema se conservan en Infrastructure/Persistence/Migrations. Configura la conexión con ConnectionStrings__OjunnySyS; no guardes credenciales reales en el código.
 
+Las configuraciones de `Product`, `ProductCategory`, `TaxProfile` y `ReportTemplate` usan clases `IEntityTypeConfiguration` descubiertas desde el assembly de Infrastructure. Los filtros globales de empresa para estas entidades continúan definidos por `StoreDbContext`, donde pueden usar el tenant activo por contexto.
+
 Para una venta, el repositorio bloquea los productos y cliente necesarios, valida existencias, crea Sale/SaleLine, ajusta StockOnHand y registra InventoryMovement en la misma transacción. Para recepción, bloquea orden y productos, valida la cantidad pendiente, actualiza el estado por línea y registra stock y movimiento en una sola transacción. Si falla una regla o escritura, nada de la operación se confirma. El cierre de caja y el checkout se serializan bloqueando la fila de sesión, de modo que el arqueo incluye todas las ventas confirmadas antes del cierre.
 
 ## Convenciones

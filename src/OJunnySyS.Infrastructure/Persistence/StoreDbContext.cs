@@ -211,9 +211,17 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         }
     }
 
+    private void ApplyTenantQueryFilter<TEntity>(ModelBuilder modelBuilder) where TEntity : TenantEntity =>
+        modelBuilder.Entity<TEntity>().HasQueryFilter(entity => CurrentTenantId != null && entity.TenantId == CurrentTenantId);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(StoreDbContext).Assembly);
+        ApplyTenantQueryFilter<Product>(modelBuilder);
+        ApplyTenantQueryFilter<ProductCategory>(modelBuilder);
+        ApplyTenantQueryFilter<TaxProfile>(modelBuilder);
+        ApplyTenantQueryFilter<ReportTemplate>(modelBuilder);
         modelBuilder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<ApplicationUser>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
 
@@ -286,75 +294,6 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ChangedFieldsJson).HasMaxLength(4000);
             entity.Property(x => x.ChangedValuesJson).HasMaxLength(8000);
             entity.Property(x => x.OccurredAtUtc).IsRequired();
-        });
-
-        modelBuilder.Entity<TaxProfile>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
-            entity.HasIndex(x => new { x.TenantId, x.IsActive, x.Name });
-            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
-            entity.Property(x => x.Code).HasMaxLength(24).IsRequired();
-            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
-            entity.Property(x => x.Rate).HasPrecision(5, 4);
-            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
-        });
-
-        modelBuilder.Entity<ProductCategory>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.HasIndex(x => new { x.TenantId, x.HierarchyKey }).IsUnique();
-            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(x => x.ParentCategory).WithMany().HasForeignKey(x => new { x.TenantId, x.ParentCategoryId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
-            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
-            entity.Property(x => x.NormalizedName).HasMaxLength(160).IsRequired();
-            entity.Property(x => x.HierarchyKey).HasMaxLength(200).IsRequired();
-            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
-        });
-
-        modelBuilder.Entity<Product>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.Property(x => x.Barcode).HasMaxLength(64);
-            entity.Property(x => x.ImageUrl).HasMaxLength(500);
-            entity.HasIndex(x => new { x.TenantId, x.Sku }).IsUnique();
-            entity.HasIndex(x => new { x.TenantId, x.Barcode }).IsUnique();
-            entity.HasIndex(x => new { x.TenantId, x.IsActive, x.Name });
-            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(x => x.TaxProfile).WithMany().HasForeignKey(x => new { x.TenantId, x.TaxProfileId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(x => x.ProductCategory).WithMany().HasForeignKey(x => new { x.TenantId, x.ProductCategoryId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
-            entity.Property(x => x.Sku).HasMaxLength(40).IsRequired();
-            entity.Property(x => x.Name).HasMaxLength(160).IsRequired();
-            entity.Property(x => x.Category).HasMaxLength(80);
-            entity.Property(x => x.UnitPrice).HasPrecision(12, 2);
-            entity.Property(x => x.UnitCost).HasPrecision(14, 4).HasDefaultValue(0m);
-            entity.Property(x => x.UncostedQuantity).HasDefaultValue(0);
-            entity.Property(x => x.TaxRateOverride).HasPrecision(5, 4);
-            entity.Property(x => x.Revision).IsConcurrencyToken();
-            entity.Property(x => x.Revision).HasDefaultValue(0L);
-        });
-
-        modelBuilder.Entity<ReportTemplate>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
-            entity.Property(x => x.Code).HasMaxLength(60).IsRequired();
-            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
-            entity.Property(x => x.ReportType).HasMaxLength(40).IsRequired();
-            entity.Property(x => x.DefinitionJson).HasColumnType("longtext").IsRequired();
-            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
-            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
         });
 
         modelBuilder.Entity<Customer>(entity =>
