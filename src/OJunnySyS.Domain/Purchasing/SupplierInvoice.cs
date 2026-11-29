@@ -62,7 +62,7 @@ public sealed class SupplierInvoiceLine : TenantEntity
     private SupplierInvoiceLine() { }
 
     public SupplierInvoiceLine(Guid tenantId, Guid purchaseOrderLineId, Guid productId, string sku,
-        string productName, int quantity, decimal unitCost, decimal taxRate) : base(tenantId)
+        string productName, int quantity, decimal unitCost, decimal taxRate, decimal? taxAmountSnapshot = null) : base(tenantId)
     {
         if (purchaseOrderLineId == Guid.Empty || productId == Guid.Empty || string.IsNullOrWhiteSpace(sku) || sku.Trim().Length > 40)
             throw new DomainException("La línea facturada no corresponde a un producto válido de la orden.");
@@ -73,6 +73,9 @@ public sealed class SupplierInvoiceLine : TenantEntity
             throw new DomainException("El costo facturado debe tener hasta dos decimales.");
         if (taxRate is < 0 or > 1 || taxRate != decimal.Round(taxRate, 4, MidpointRounding.AwayFromZero))
             throw new DomainException("La tasa de impuesto facturada no es válida.");
+        if (taxAmountSnapshot is { } taxAmount
+            && (taxAmount < 0 || taxAmount != decimal.Round(taxAmount, 2, MidpointRounding.AwayFromZero)))
+            throw new DomainException("El impuesto facturado debe tener hasta dos decimales y no puede ser negativo.");
         PurchaseOrderLineId = purchaseOrderLineId;
         ProductId = productId;
         Sku = sku.Trim();
@@ -81,7 +84,7 @@ public sealed class SupplierInvoiceLine : TenantEntity
         UnitCost = unitCost;
         TaxRate = taxRate;
         LineTotal = decimal.Round(unitCost * quantity, 2, MidpointRounding.AwayFromZero);
-        TaxAmount = decimal.Round(LineTotal * taxRate, 2, MidpointRounding.AwayFromZero);
+        TaxAmount = taxAmountSnapshot ?? decimal.Round(LineTotal * taxRate, 2, MidpointRounding.AwayFromZero);
     }
 
     public Guid SupplierInvoiceId { get; private set; }

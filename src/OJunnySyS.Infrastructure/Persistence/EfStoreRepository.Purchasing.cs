@@ -135,8 +135,18 @@ public sealed partial class EfStoreRepository
             order.Status,
             PendingUnits = order.Status == PurchaseStatus.Draft || order.Status == PurchaseStatus.PartiallyReceived
                 ? order.Lines.Sum(line => line.Quantity - line.ReceivedQuantity) : 0,
-            Balance = order.Status == PurchaseStatus.Cancelled ? 0m : order.Total - (db.SupplierPayments.Where(payment => payment.PurchaseOrderId == order.Id)
-                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m)
+            ReceivedAmount = db.PurchaseOrderLines.Where(line => line.PurchaseOrderId == order.Id)
+                .Select(line => (decimal?)(Math.Round(line.UnitCost * line.ReceivedQuantity, 2)
+                    + Math.Round(Math.Round(line.UnitCost * line.ReceivedQuantity, 2) * line.TaxRate, 2)))
+                .Sum() ?? 0m,
+            AmountPaid = db.SupplierPayments.Where(payment => payment.PurchaseOrderId == order.Id)
+                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m
+        })
+        .Select(item => new
+        {
+            item.Status,
+            item.PendingUnits,
+            Balance = item.Status == PurchaseStatus.Cancelled ? 0m : item.ReceivedAmount - item.AmountPaid
         }).GroupBy(_ => 1).Select(group => new
         {
             OpenOrders = group.Count(item => item.Status == PurchaseStatus.Draft || item.Status == PurchaseStatus.PartiallyReceived),
@@ -222,6 +232,11 @@ public sealed partial class EfStoreRepository
             .Select(order => new
             {
                 Order = order,
+                ReceivedAmount = db.PurchaseOrderLines.AsNoTracking()
+                    .Where(line => line.PurchaseOrderId == order.Id)
+                    .Select(line => (decimal?)(Math.Round(line.UnitCost * line.ReceivedQuantity, 2)
+                        + Math.Round(Math.Round(line.UnitCost * line.ReceivedQuantity, 2) * line.TaxRate, 2)))
+                    .Sum() ?? 0m,
                 Invoiced = db.SupplierInvoices.AsNoTracking()
                     .Where(invoice => invoice.PurchaseOrderId == order.Id)
                     .Select(invoice => (decimal?)invoice.Total).Sum() ?? 0m,
@@ -238,9 +253,9 @@ public sealed partial class EfStoreRepository
                 item.Order.SupplierName,
                 item.Order.Reference,
                 item.Order.DueDate,
-                Total = item.Order.Total - item.Invoiced,
+                Total = item.ReceivedAmount - item.Invoiced,
                 item.AmountPaid,
-                BalanceDue = item.Order.Total - item.Invoiced - item.AmountPaid,
+                BalanceDue = item.ReceivedAmount - item.Invoiced - item.AmountPaid,
                 SupplierInvoiceId = (Guid?)null,
                 InvoiceNumber = (string?)null
             });
@@ -614,8 +629,8 @@ public sealed partial class EfStoreRepository
             var unallocatedPayments = await db.SupplierPayments.AsNoTracking()
                 .Where(payment => payment.PurchaseOrderId == order.Id && payment.SupplierInvoiceId == null)
                 .Select(payment => (decimal?)payment.Amount).SumAsync(cancellationToken) ?? 0m;
-            if (request.Amount > order.Total - invoicedAmount - unallocatedPayments)
-                throw new DomainException("El saldo de la orden está cubierto por facturas; selecciona la factura a la que aplicar el pago.");
+            if (request.Amount > order.ReceivedTotal - invoicedAmount - unallocatedPayments)
+                throw new DomainException("El pago supera el pasivo reconocido por recepciones; selecciona una factura o reduce el importe.");
         }
 
         CashSession? cashSession = null;

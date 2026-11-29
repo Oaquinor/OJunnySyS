@@ -420,27 +420,23 @@ public sealed class PurchaseAccountingIntegrationTests
         var order = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-001",
             [new CreatePurchaseLineRequest(product.Id, 10, 50m, 0.18m)], date.AddDays(30), warehouse.Id));
         Assert.AreEqual(590m, order.Total);
-        Assert.AreEqual(590m, order.BalanceDue);
+        Assert.AreEqual(0m, order.BalanceDue, "Una orden todavía no recibida no crea una cuenta por pagar.");
 
         var overdueOrder = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-002",
             [new CreatePurchaseLineRequest(product.Id, 1, 40m, 0m)], date.AddDays(-35), warehouse.Id));
+        Assert.AreEqual(0m, overdueOrder.BalanceDue);
         var searchedOrders = await repository.GetPurchaseOrdersPageAsync("PO-IT-002", PurchaseStatus.Draft, page: 1, pageSize: 25);
         Assert.AreEqual(1, searchedOrders.TotalItems);
         Assert.AreEqual(overdueOrder.Id, searchedOrders.Items.Single().Id);
         Assert.AreEqual(1, searchedOrders.OpenOrders);
-        var firstPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
-        var secondPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
-        Assert.AreEqual(2, firstPayablesPage.Summary.OpenItems);
-        Assert.AreEqual(630m, firstPayablesPage.Summary.TotalBalance);
-        Assert.AreEqual(1, firstPayablesPage.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Current).Count);
-        Assert.AreEqual(1, firstPayablesPage.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Days31To60).Count);
-        Assert.AreEqual(overdueOrder.Id, firstPayablesPage.Items.Single().PurchaseOrderId, "La cartera ordena primero el vencimiento más antiguo.");
-        Assert.AreEqual(order.Id, secondPayablesPage.Items.Single().PurchaseOrderId);
+        var emptyPayables = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
+        Assert.AreEqual(0, emptyPayables.Summary.OpenItems, "Las órdenes no recibidas no deben aparecer como pasivos.");
 
         var firstReceipt = new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(order.Lines.Single().Id, 4)]);
         order = await repository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
         Assert.AreEqual(PurchaseStatus.PartiallyReceived, order.Status);
         Assert.AreEqual(4, order.Lines.Single().ReceivedQuantity);
+        Assert.AreEqual(236m, order.BalanceDue, "La cuenta por pagar refleja las unidades recibidas, no todas las ordenadas.");
         order = await repository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
         Assert.AreEqual(4, order.Lines.Single().ReceivedQuantity, "El reintento de la misma recepción no repite el inventario.");
         var rejectedChangedReplay = false;
@@ -455,6 +451,16 @@ public sealed class PurchaseAccountingIntegrationTests
             new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(order.Lines.Single().Id, 6)]));
         Assert.AreEqual(PurchaseStatus.Received, order.Status);
         Assert.AreEqual(590m, order.BalanceDue, "La recepción genera la cuenta por pagar; el saldo solo baja con pagos.");
+        overdueOrder = await repository.ReceivePurchaseOrderAsync(overdueOrder.Id, user.Id,
+            new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(overdueOrder.Lines.Single().Id, 1)]));
+        var firstPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
+        var secondPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
+        Assert.AreEqual(2, firstPayablesPage.Summary.OpenItems);
+        Assert.AreEqual(630m, firstPayablesPage.Summary.TotalBalance);
+        Assert.AreEqual(1, firstPayablesPage.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Current).Count);
+        Assert.AreEqual(1, firstPayablesPage.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Days31To60).Count);
+        Assert.AreEqual(overdueOrder.Id, firstPayablesPage.Items.Single().PurchaseOrderId, "La cartera ordena primero el vencimiento más antiguo.");
+        Assert.AreEqual(order.Id, secondPayablesPage.Items.Single().PurchaseOrderId);
 
         var invoiceRepository = new EfSupplierInvoiceRepository(factory, context, new TenantAccessGuard(factory, clock));
         var invoiceable = await invoiceRepository.GetInvoiceableLinesAsync(order.Id);
@@ -541,16 +547,16 @@ public sealed class PurchaseAccountingIntegrationTests
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;
         var persistedProduct = await verify.Products.SingleAsync(x => x.Id == product.Id);
-        Assert.AreEqual(10, persistedProduct.StockOnHand);
+        Assert.AreEqual(11, persistedProduct.StockOnHand);
         Assert.AreEqual(50m, persistedProduct.UnitCost);
-        Assert.AreEqual(10, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity);
+        Assert.AreEqual(11, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity);
         var receipts = await verify.JournalEntries.Include(x => x.Lines).Where(x => x.SourceType == "PURCHASERECEIPT").ToListAsync();
-        Assert.AreEqual(2, receipts.Count, "Cada recepción parcial tiene su asiento.");
+        Assert.AreEqual(3, receipts.Count, "Cada recepción parcial tiene su asiento.");
         Assert.IsTrue(receipts.All(x => x.EntryDate == date), "Las recepciones usan la fecha del negocio, no el día UTC del servidor.");
         Assert.AreEqual(2, await verify.PurchaseReceiptBatches.CountAsync(x => x.PurchaseOrderId == order.Id));
         Assert.AreEqual(2, await verify.InventoryMovements.CountAsync(x => x.Reference == order.Number));
-        Assert.AreEqual(590m, receipts.Sum(x => x.Lines.Sum(line => line.Debit)));
-        Assert.AreEqual(590m, receipts.Sum(x => x.Lines.Sum(line => line.Credit)));
+        Assert.AreEqual(630m, receipts.Sum(x => x.Lines.Sum(line => line.Debit)));
+        Assert.AreEqual(630m, receipts.Sum(x => x.Lines.Sum(line => line.Credit)));
         Assert.IsTrue(receipts.All(x => x.Lines.Sum(line => line.Debit) == x.Lines.Sum(line => line.Credit)));
         var payments = await verify.SupplierPayments.CountAsync(x => x.PurchaseOrderId == order.Id);
         Assert.AreEqual(3, payments, "El reintento no duplica el abono al proveedor y cada pago queda asignado a su factura.");

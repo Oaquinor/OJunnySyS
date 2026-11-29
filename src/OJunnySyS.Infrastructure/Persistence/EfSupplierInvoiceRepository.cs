@@ -106,10 +106,13 @@ public sealed class EfSupplierInvoiceRepository(
                 if (item.Quantity > available)
                     throw new DomainException($"La factura supera las unidades recibidas pendientes de facturar de {orderLine.ProductName} ({available}).");
 
+                var taxBefore = decimal.Round(orderLine.UnitCost * invoicedQuantity * orderLine.TaxRate, 2, MidpointRounding.AwayFromZero);
+                var taxAfter = decimal.Round(orderLine.UnitCost * (invoicedQuantity + item.Quantity) * orderLine.TaxRate, 2, MidpointRounding.AwayFromZero);
+
                 // Receipts already post inventory, recoverable tax and the payable accrual. The invoice matches that accrual;
                 // posting another payable here would duplicate the liability and the payment balance.
                 invoiceLines.Add(new SupplierInvoiceLine(tenantId, orderLine.Id, orderLine.ProductId, orderLine.Sku,
-                    orderLine.ProductName, item.Quantity, orderLine.UnitCost, orderLine.TaxRate));
+                    orderLine.ProductName, item.Quantity, orderLine.UnitCost, orderLine.TaxRate, taxAfter - taxBefore));
             }
 
             var invoice = new SupplierInvoice(tenantId, order.Id, order.Number, supplier.Id, supplier.Name, invoiceNumber,

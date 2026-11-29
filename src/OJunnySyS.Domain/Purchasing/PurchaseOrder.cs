@@ -48,7 +48,8 @@ public sealed class PurchaseOrder : TenantEntity
     public IReadOnlyCollection<PurchaseOrderLine> Lines => _lines;
     public IReadOnlyCollection<SupplierPayment> Payments => _payments;
     public decimal AmountPaid => decimal.Round(_payments.Sum(x => x.Amount), 2);
-    public decimal BalanceDue => Status == PurchaseStatus.Cancelled ? 0m : decimal.Round(Total - AmountPaid, 2);
+    public decimal ReceivedTotal => decimal.Round(_lines.Sum(x => x.ReceivedTotal), 2, MidpointRounding.AwayFromZero);
+    public decimal BalanceDue => Status == PurchaseStatus.Cancelled ? 0m : decimal.Round(ReceivedTotal - AmountPaid, 2);
 
     public PurchaseOrderLine Receive(Guid lineId, int quantity)
     {
@@ -148,6 +149,9 @@ public sealed class PurchaseOrderLine
     public decimal LineTotal { get; private set; }
     public decimal TaxRate { get; private set; }
     public decimal TaxAmount => decimal.Round(LineTotal * TaxRate, 2, MidpointRounding.AwayFromZero);
+    public decimal ReceivedSubtotal => decimal.Round(UnitCost * ReceivedQuantity, 2, MidpointRounding.AwayFromZero);
+    public decimal ReceivedTaxAmount => decimal.Round(ReceivedSubtotal * TaxRate, 2, MidpointRounding.AwayFromZero);
+    public decimal ReceivedTotal => ReceivedSubtotal + ReceivedTaxAmount;
     public bool IsFullyReceived => ReceivedQuantity == Quantity;
 
     internal void Receive(int quantity)
