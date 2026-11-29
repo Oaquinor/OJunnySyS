@@ -1,7 +1,7 @@
-const CACHE_NAME = "ojunnysy-shell-v2";
+const CACHE_NAME = "ojunnysy-shell-v3";
 const OFFLINE_URL = "/offline.html";
 const STATIC_EXTENSIONS = /\.(?:css|js|mjs|dll|wasm|json|blat|dat|svg|png|webmanifest|woff2?)$/i;
-const PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest", "/icons/ojunnysy-icon.svg", "/features.css"];
+const PRECACHE_URLS = [OFFLINE_URL, "/manifest.webmanifest", "/icons/ojunnysy-icon.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE_URLS)));
