@@ -173,7 +173,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var factory = new PurchaseTestContextFactory(options);
         var access = new TenantAccessGuard(factory, clock);
         var store = new EfStoreRepository(factory, context, access, clock);
-        var receivables = new EfReceivablesRepository(factory, context, access);
+        var receivables = new EfReceivablesRepository(factory, context, access, clock);
         var quotes = new EfSalesQuoteRepository(factory, context, access, store);
         var quote = await quotes.CreateAsync(new CreateSalesQuoteRequest(customer.Id, today.AddDays(15), "Precio válido por quince días",
             [new SalesQuoteLineRequest(product.Id, 2, 90m)]), today);

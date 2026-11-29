@@ -7,7 +7,7 @@ using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Services;
 
-public sealed class StoreService(IStoreRepository repository, ICashSessionRepository cashSessionRepository, IPurchaseOrderRepository purchaseOrderRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
+public sealed class StoreService(IStoreRepository repository, ICashSessionRepository cashSessionRepository, IPurchaseOrderRepository purchaseOrderRepository, IReceivablesRepository receivablesRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
         (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
@@ -64,7 +64,7 @@ public sealed class StoreService(IStoreRepository repository, ICashSessionReposi
     public async Task<PurchaseOrderDto> CancelPurchaseOrderAsync(Guid id, CancellationToken ct = default) => Map(await purchaseOrderRepository.CancelPurchaseOrderAsync(id, ct));
 
     public async Task<SaleDto> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken ct = default) =>
-        SaleDtoMapper.ToDto(await repository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
+        SaleDtoMapper.ToDto(await receivablesRepository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
 
     public async Task<SaleDto> ReturnSaleAsync(Guid saleId, Guid actorId, CreateSaleReturnRequest request, CancellationToken ct = default) =>
         SaleDtoMapper.ToDto(await repository.ReturnSaleAsync(saleId, actorId, request, ct));

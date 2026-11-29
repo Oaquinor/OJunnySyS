@@ -132,7 +132,8 @@ public sealed class CustomerCatalogIntegrationTests
         var customerRepository = new EfCustomerRepository(factory, tenantContext, accessGuard);
         var purchaseOrders = new EfPurchaseOrderRepository(factory, tenantContext, accessGuard, clock, NullLogger<EfPurchaseOrderRepository>.Instance);
         var cashSessions = new EfCashSessionRepository(factory, tenantContext, accessGuard, clock);
-        var dashboard = await new StoreService(repository, cashSessions, purchaseOrders, productCatalog, customerRepository, clock).GetDashboardAsync();
+        var receivables = new EfReceivablesRepository(factory, tenantContext, accessGuard, clock);
+        var dashboard = await new StoreService(repository, cashSessions, purchaseOrders, receivables, productCatalog, customerRepository, clock).GetDashboardAsync();
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);

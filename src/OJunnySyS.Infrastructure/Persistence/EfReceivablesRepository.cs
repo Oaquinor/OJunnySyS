@@ -8,10 +8,11 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed class EfReceivablesRepository(
+public sealed partial class EfReceivablesRepository(
     IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext,
-    ITenantAccessGuard tenantAccess) : IReceivablesRepository
+    ITenantAccessGuard tenantAccess,
+    IBusinessClock businessClock) : IReceivablesRepository
 {
     private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
     {

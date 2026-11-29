@@ -64,3 +64,9 @@ Este registro documenta los bloques implementados y verificados hasta la fecha. 
 | Hallazgo | Causa raíz | Cambio | Validación | Estado |
 |---|---|---|---|---|
 | Consultas y operaciones de turnos de caja vivían junto con checkout en `EfStoreRepository`. | La caja es un dominio propio, aunque sus cierres concilian cobros POS y sus movimientos generan asientos contables. | Se creó `ICashSessionRepository` y `EfCashSessionRepository` para consultas, apertura, movimientos y cierre; `StoreService` mantiene el contrato de aplicación y delega. Se conservó en el repositorio comercial la consulta de recibos de venta. | Suite completa con MySQL: Dominio 44/44, Aplicación 11/11 e Infraestructura 12/12; 67 aprobadas, 0 fallidas. El build de Web previo confirmó 0 advertencias/errores; la suite compiló la solución tras el cambio. | Implementado con integración MySQL aprobada. |
+
+## 2026-11-29 — Recepción de cobros en cuentas por cobrar
+
+| Hallazgo | Causa raíz | Cambio | Validación | Estado |
+|---|---|---|---|---|
+| El registro de abonos de clientes estaba implementado dentro del repositorio comercial junto con ventas y devoluciones. | La operación pertenece a CxC y necesita un contrato explícito para separar cartera del checkout. | `IReceivablesRepository` ahora expone `RecordCustomerReceiptAsync`; la implementación transaccional pasa a `EfReceivablesRepository` y `StoreService` delega allí. Se conserva intacta la integración atómica con saldo, medio de pago, caja y asiento. | Suite completa MySQL: Dominio 44/44, Aplicación 11/11, Infraestructura 12/12. No existe todavía una prueba de integración específica del flujo de abonos; se registra como brecha de cobertura. | Separación implementada; falta prueba dedicada de recibos. |
