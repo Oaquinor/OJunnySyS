@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "InventoryManage")]
 @inject WarehouseService WarehouseManager
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject ILogger<Warehouses> Logger
 
 <PageTitle>Almacenes · OJunnySyS</PageTitle>
@@ -83,7 +84,7 @@ else
     private async Task LoadSourceProductsAsync()
     {
         _transfer.ProductId = Guid.Empty;
-        _sourceProducts = _transfer.SourceWarehouseId == Guid.Empty ? [] : (await Store.SearchProductsInWarehouseAsync(null, _transfer.SourceWarehouseId)).ToList();
+        _sourceProducts = _transfer.SourceWarehouseId == Guid.Empty ? [] : (await ProductCatalog.SearchInWarehouseAsync(null, _transfer.SourceWarehouseId)).ToList();
     }
     private async Task TransferAsync()
     {

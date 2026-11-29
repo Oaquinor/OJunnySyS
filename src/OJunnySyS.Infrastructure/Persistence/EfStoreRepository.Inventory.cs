@@ -20,21 +20,6 @@ namespace OJunnySyS.Infrastructure.Persistence;
 
 public sealed partial class EfStoreRepository
 {
-    public async Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, CancellationToken cancellationToken = default)
-    {
-        await using var db = await CreateDbContextAsync(cancellationToken);
-        if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
-            throw new DomainException("El almacén del terminal no existe o está inactivo.");
-        var products = from stock in db.WarehouseStocks.AsNoTracking()
-                       join product in db.Products.AsNoTracking() on new { stock.TenantId, stock.ProductId } equals new { product.TenantId, ProductId = product.Id }
-                       where stock.WarehouseId == warehouseId && product.IsActive
-                       select new { Product = product, stock.Quantity };
-        if (!string.IsNullOrWhiteSpace(query))
-            products = products.Where(x => x.Product.Name.Contains(query) || x.Product.Sku.Contains(query) || (x.Product.Barcode != null && x.Product.Barcode.Contains(query)));
-        return await products.OrderBy(x => x.Product.Name).Take(100)
-            .Select(x => new ProductStockSnapshot(x.Product, x.Quantity)).ToListAsync(cancellationToken);
-    }
-
     public async Task<InventoryTransferResult> TransferInventoryAsync(InventoryTransferRequest request, CancellationToken cancellationToken = default)
     {
         if (request.ProductId == Guid.Empty || request.SourceWarehouseId == Guid.Empty || request.DestinationWarehouseId == Guid.Empty || request.SourceWarehouseId == request.DestinationWarehouseId)

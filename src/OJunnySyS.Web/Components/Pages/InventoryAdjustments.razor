@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "InventoryManage")]
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject WarehouseService Warehouses
 @inject AccountingService Accounting
 @inject AuthenticationStateProvider AuthenticationState
@@ -125,7 +126,7 @@ else
     private async Task LoadWarehouseProductsAsync()
     {
         _form.ProductId = Guid.Empty;
-        _warehouseProducts = _form.WarehouseId == Guid.Empty ? [] : await Store.SearchProductsInWarehouseAsync(null, _form.WarehouseId);
+        _warehouseProducts = _form.WarehouseId == Guid.Empty ? [] : await ProductCatalog.SearchInWarehouseAsync(null, _form.WarehouseId);
     }
 
     private void OnDirectionChanged()

@@ -9,15 +9,8 @@ namespace OJunnySyS.Application.Services;
 
 public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
-    public async Task<IReadOnlyList<ProductDto>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken ct = default) =>
-        (await repository.SearchProductsAsync(query, includeInactive, ct)).Select(Map).ToArray();
-
     public Task<IReadOnlyList<InventoryAdjustmentDto>> GetInventoryAdjustmentsAsync(int count = 100, CancellationToken ct = default) => repository.GetInventoryAdjustmentsAsync(count, ct);
     public Task<InventoryAdjustmentDto> AdjustInventoryAsync(InventoryAdjustmentRequest request, Guid actorUserId, CancellationToken ct = default) => repository.AdjustInventoryAsync(request, actorUserId, ct);
-
-    public async Task<IReadOnlyList<ProductDto>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, CancellationToken ct = default) =>
-        (await repository.SearchProductsInWarehouseAsync(query, warehouseId, ct))
-            .Select(x => Map(x.Product) with { StockOnHand = x.WarehouseStock }).ToArray();
 
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
         (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
@@ -31,18 +24,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
         var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
         return SalesReportBuilder.Build(from, to, startUtc, endUtc, sales, clock);
     }
-
-    public async Task<ProductDto> CreateProductAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode, decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken ct = default)
-    {
-        var product = await repository.CreateProductAsync(sku, name, category, unitPrice, stock, barcode, taxRateOverride, initialUnitCost, taxProfileId, imageUrl, initialWarehouseId, productCategoryId, ct);
-        return Map(product);
-    }
-
-    public async Task<ProductDto> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default) =>
-        Map(await repository.UpdateProductAsync(id, request, ct));
-
-    public async Task<ProductDto> SetProductActiveAsync(Guid id, SetProductActiveRequest request, CancellationToken ct = default) =>
-        Map(await repository.SetProductActiveAsync(id, request, ct));
 
     public Task<InventoryTransferResult> TransferInventoryAsync(InventoryTransferRequest request, CancellationToken ct = default) =>
         repository.TransferInventoryAsync(request, ct);
@@ -146,8 +127,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
             productSummary.LowStockProducts, (await repository.GetRecentSalesAsync(6, ct)).Select(SaleDtoMapper.ToDto).ToArray());
     }
 
-    private static ProductDto Map(Product product) => new(product.Id, product.Sku, product.Name, product.Category, product.UnitPrice, product.StockOnHand,
-        product.Barcode, product.IsActive, product.Revision, product.TaxRateOverride, product.TaxProfileId, product.TaxProfile?.Name, product.TaxProfile?.Rate, product.ImageUrl, product.ProductCategoryId);
     private static PurchaseOrderDto Map(PurchaseOrder order) => new(order.Id, order.Number, order.SupplierName, order.Reference, order.DueDate, order.Status, order.Total, order.AmountPaid, order.BalanceDue, order.CreatedAtUtc,
         order.Lines.Select(x => new PurchaseLineDto(x.Id, x.ProductId, x.Sku, x.ProductName, x.Quantity, x.ReceivedQuantity, x.UnitCost, x.LineTotal, x.TaxRate, x.TaxAmount)).ToArray(),
         order.Payments.OrderByDescending(x => x.CreatedAtUtc).Select(x => new SupplierPaymentDto(x.Id, x.IdempotencyKey, x.Amount, x.Method, x.Reference, x.PaidByUserId, x.CreatedAtUtc)).ToArray(), order.WarehouseId, order.Subtotal, order.TaxAmount, order.PurchaseRequestId);

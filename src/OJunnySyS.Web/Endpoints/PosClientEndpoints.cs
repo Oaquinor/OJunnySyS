@@ -37,8 +37,8 @@ posClientApi.MapPost("/offline-checkout", async (OfflineCheckoutRequest request,
     try { return Results.Ok(await service.CheckoutAsync(request, store, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["checkout"] = [ex.Message] }); }
 });
-posClientApi.MapGet("/warehouses/{warehouseId:guid}/products", async (Guid warehouseId, string? search, StoreService service, CancellationToken ct) =>
-    Results.Ok(await service.SearchProductsInWarehouseAsync(search, warehouseId, ct)));
+posClientApi.MapGet("/warehouses/{warehouseId:guid}/products", async (Guid warehouseId, string? search, ProductCatalogService products, CancellationToken ct) =>
+    Results.Ok(await products.SearchInWarehouseAsync(search, warehouseId, ct)));
 
     }
 }

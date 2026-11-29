@@ -1,7 +1,6 @@
 @page "/app/products"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CatalogWrite")]
-@inject StoreService Store
 @inject ProductCatalogService ProductCatalog
 @inject TenantSettingsService TenantSettings
 @inject TaxProfileService TaxProfiles
@@ -155,7 +154,7 @@
     private async Task SaveAsync()
     {
         _saving = true; _formError = null;
-        try { var previousImage = _originalImageUrl; var savedImage = _form.ImageUrl; var group = _form.Group.Trim(); if (string.IsNullOrWhiteSpace(group) || group == NewGroupOption) throw new DomainException("Selecciona y guarda un grupo antes de continuar."); var subgroup = _form.Subgroup == NewSubgroupOption ? "" : _form.Subgroup.Trim(); if (_form.Subgroup == NewSubgroupOption) throw new DomainException("Guarda primero el subgrupo nuevo para continuar."); var category = string.IsNullOrWhiteSpace(subgroup) ? group : $"{group} / {subgroup}"; _form.ProductCategoryId = await EnsureCategoryAsync(group, subgroup); decimal? taxOverride = _form.TaxSelection == "custom" ? _form.TaxRatePercent / 100m : null; var taxProfileId = Guid.TryParse(_form.TaxSelection, out var parsedTaxId) ? parsedTaxId : (Guid?)null; if (_form.Id == Guid.Empty) await Store.CreateProductAsync(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Stock, _form.Barcode, taxOverride, _form.InitialUnitCost, taxProfileId, _form.ImageUrl, _form.InitialWarehouseId, _form.ProductCategoryId); else await Store.UpdateProductAsync(_form.Id, new(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Barcode, _form.ExpectedRevision, taxOverride, taxProfileId, _form.ImageUrl, _form.ProductCategoryId)); _showForm = false; if (!string.Equals(previousImage, savedImage, StringComparison.Ordinal)) await ImageStorage.DeleteAsync(previousImage); if (!string.Equals(_stagedImageUrl, savedImage, StringComparison.Ordinal)) await ImageStorage.DeleteAsync(_stagedImageUrl); _originalImageUrl = _stagedImageUrl = null; _notice = _form.Id == Guid.Empty ? "Producto agregado correctamente" : "Producto actualizado correctamente"; _error = null; await LoadAsync(); }
+        try { var previousImage = _originalImageUrl; var savedImage = _form.ImageUrl; var group = _form.Group.Trim(); if (string.IsNullOrWhiteSpace(group) || group == NewGroupOption) throw new DomainException("Selecciona y guarda un grupo antes de continuar."); var subgroup = _form.Subgroup == NewSubgroupOption ? "" : _form.Subgroup.Trim(); if (_form.Subgroup == NewSubgroupOption) throw new DomainException("Guarda primero el subgrupo nuevo para continuar."); var category = string.IsNullOrWhiteSpace(subgroup) ? group : $"{group} / {subgroup}"; _form.ProductCategoryId = await EnsureCategoryAsync(group, subgroup); decimal? taxOverride = _form.TaxSelection == "custom" ? _form.TaxRatePercent / 100m : null; var taxProfileId = Guid.TryParse(_form.TaxSelection, out var parsedTaxId) ? parsedTaxId : (Guid?)null; if (_form.Id == Guid.Empty) await ProductCatalog.CreateAsync(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Stock, _form.Barcode, taxOverride, _form.InitialUnitCost, taxProfileId, _form.ImageUrl, _form.InitialWarehouseId, _form.ProductCategoryId); else await ProductCatalog.UpdateAsync(_form.Id, new(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Barcode, _form.ExpectedRevision, taxOverride, taxProfileId, _form.ImageUrl, _form.ProductCategoryId)); _showForm = false; if (!string.Equals(previousImage, savedImage, StringComparison.Ordinal)) await ImageStorage.DeleteAsync(previousImage); if (!string.Equals(_stagedImageUrl, savedImage, StringComparison.Ordinal)) await ImageStorage.DeleteAsync(_stagedImageUrl); _originalImageUrl = _stagedImageUrl = null; _notice = _form.Id == Guid.Empty ? "Producto agregado correctamente" : "Producto actualizado correctamente"; _error = null; await LoadAsync(); }
         catch (DomainException ex) { _formError = ex.Message; }
         catch (ConcurrencyConflictException ex) { _formError = ex.Message; await LoadAsync(); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar el producto."); _formError = "No se pudo guardar el producto. Inténtalo de nuevo."; }
@@ -165,7 +164,7 @@
     {
         if (_pendingStatus is not { } product) return;
         _saving = true; _error = null;
-        try { await Store.SetProductActiveAsync(product.Id, new(!product.IsActive, product.Revision)); _notice = product.IsActive ? "Producto desactivado; el historial se conservó" : "Producto reactivado"; _pendingStatus = null; await LoadAsync(); }
+        try { await ProductCatalog.SetActiveAsync(product.Id, new(!product.IsActive, product.Revision)); _notice = product.IsActive ? "Producto desactivado; el historial se conservó" : "Producto reactivado"; _pendingStatus = null; await LoadAsync(); }
         catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; await LoadAsync(); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del producto {ProductId}.", product.Id); _error = "No se pudo actualizar el producto."; }
         finally { _saving = false; }

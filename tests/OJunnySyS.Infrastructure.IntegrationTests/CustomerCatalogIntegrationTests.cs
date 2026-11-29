@@ -7,6 +7,7 @@ using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Customers;
+using OJunnySyS.Domain.Inventory;
 using OJunnySyS.Domain.Purchasing;
 using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Infrastructure.Identity;
@@ -78,7 +79,7 @@ public sealed class CustomerCatalogIntegrationTests
     }
 
     [TestMethod]
-    public async Task DashboardGlobalCounts_DoNotTruncateAtTheProductOrCustomerSearchLimit()
+    public async Task ProductCatalogAndDashboard_PaginateMaintainAndCountTenantRecords()
     {
         var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
@@ -95,6 +96,7 @@ public sealed class CustomerCatalogIntegrationTests
         };
         const int productCount = 125;
         const int customerCount = 125;
+        var mainWarehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         await using (var db = new StoreDbContext(options))
         {
             await db.Database.MigrateAsync();
@@ -102,6 +104,7 @@ public sealed class CustomerCatalogIntegrationTests
             db.Users.Add(user);
             db.CurrentTenantId = tenant.Id;
             db.CurrentUserId = user.Id;
+            db.Warehouses.Add(mainWarehouse);
             db.Products.AddRange(Enumerable.Range(1, productCount).Select(number => new Product(tenant.Id,
                 $"SKU-{number:000}-{suffix[..6]}", $"Producto {number:000}", "General", 100m, 0)));
             db.Customers.AddRange(Enumerable.Range(1, customerCount).Select(number => new Customer(tenant.Id,
@@ -122,7 +125,7 @@ public sealed class CustomerCatalogIntegrationTests
         var factory = new CustomerCatalogTestContextFactory(options);
         var accessGuard = new TenantAccessGuard(factory, clock);
         var repository = new EfStoreRepository(factory, tenantContext, accessGuard, clock, NullLogger<EfStoreRepository>.Instance);
-        var productCatalog = new EfProductCatalogRepository(factory, tenantContext, accessGuard);
+        var productCatalog = new EfProductCatalogRepository(factory, tenantContext, accessGuard, NullLogger<EfProductCatalogRepository>.Instance);
         var productPage = await productCatalog.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
         Assert.AreEqual(productCount, await productCatalog.CountProductsAsync(null, includeInactive: false));
         Assert.AreEqual(25, productPage.Count);
@@ -131,6 +134,21 @@ public sealed class CustomerCatalogIntegrationTests
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);
+
+        var createdProduct = await productCatalog.CreateProductAsync($"SKU-NEW-{suffix[..6]}", "Producto de prueba", "General", 125m, 3, null);
+        var warehouseProducts = await productCatalog.SearchProductsInWarehouseAsync(createdProduct.Sku, mainWarehouse.Id);
+        Assert.AreEqual(createdProduct.Id, warehouseProducts.Single().Product.Id);
+        Assert.AreEqual(3, warehouseProducts.Single().WarehouseStock);
+        var updatedProduct = await productCatalog.UpdateProductAsync(createdProduct.Id,
+            new UpdateProductRequest(createdProduct.Sku, "Producto actualizado", "General", 130m, null, createdProduct.Revision));
+        Assert.AreEqual("Producto actualizado", updatedProduct.Name);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => productCatalog.UpdateProductAsync(createdProduct.Id,
+            new UpdateProductRequest(createdProduct.Sku, "Edición obsoleta", "General", 130m, null, createdProduct.Revision)));
+        var deactivatedProduct = await productCatalog.SetProductActiveAsync(updatedProduct.Id,
+            new SetProductActiveRequest(false, updatedProduct.Revision));
+        Assert.IsFalse(deactivatedProduct.IsActive);
+        Assert.AreEqual(0, await productCatalog.CountProductsAsync(createdProduct.Sku, includeInactive: false));
+        Assert.AreEqual(1, await productCatalog.CountProductsAsync(createdProduct.Sku, includeInactive: true));
     }
 
     [TestMethod]

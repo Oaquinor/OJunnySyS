@@ -35,10 +35,10 @@ var api = app.MapGroup("/api/v1").RequireAuthorization();
 app.MapPosClientEndpoints();
 app.MapTenantAdministrationEndpoints();
 app.MapInventoryEndpoints();
-api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrincipal principal, StoreService store, CancellationToken ct) =>
+api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrincipal principal, ProductCatalogService catalog, CancellationToken ct) =>
 {
     var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);
-    return Results.Ok(await store.SearchProductsAsync(search, includeInactive == true && canSeeInactive, ct));
+    return Results.Ok(await catalog.SearchAsync(search, includeInactive == true && canSeeInactive, ct));
 }).RequireAuthorization("CatalogWrite");
 api.MapGet("/products/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, ClaimsPrincipal principal, ProductCatalogService catalog, CancellationToken ct) =>
 {
@@ -92,20 +92,20 @@ api.MapPost("/product-categories", async (CreateProductCategoryRequest request, 
     catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization("CatalogWrite");
 
-api.MapPost("/products", async (CreateProductRequest request, StoreService store, CancellationToken ct) =>
+api.MapPost("/products", async (CreateProductRequest request, ProductCatalogService catalog, CancellationToken ct) =>
 {
-    try { var product = await store.CreateProductAsync(request.Sku, request.Name, request.Category, request.UnitPrice, request.StockOnHand, request.Barcode, request.TaxRateOverride, request.InitialUnitCost, request.TaxProfileId, request.ImageUrl, request.InitialWarehouseId, request.ProductCategoryId, ct); return Results.Created($"/api/v1/products/{product.Id}", product); }
+    try { var product = await catalog.CreateAsync(request.Sku, request.Name, request.Category, request.UnitPrice, request.StockOnHand, request.Barcode, request.TaxRateOverride, request.InitialUnitCost, request.TaxProfileId, request.ImageUrl, request.InitialWarehouseId, request.ProductCategoryId, ct); return Results.Created($"/api/v1/products/{product.Id}", product); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["product"] = [ex.Message] }); }
 }).RequireAuthorization("CatalogWrite");
-api.MapPut("/products/{id:guid}", async (Guid id, UpdateProductRequest request, StoreService store, CancellationToken ct) =>
+api.MapPut("/products/{id:guid}", async (Guid id, UpdateProductRequest request, ProductCatalogService catalog, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.UpdateProductAsync(id, request, ct)); }
+    try { return Results.Ok(await catalog.UpdateAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["product"] = [ex.Message] }); }
 }).RequireAuthorization("CatalogWrite");
-api.MapPatch("/products/{id:guid}/activation", async (Guid id, SetProductActiveRequest request, StoreService store, CancellationToken ct) =>
+api.MapPatch("/products/{id:guid}/activation", async (Guid id, SetProductActiveRequest request, ProductCatalogService catalog, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.SetProductActiveAsync(id, request, ct)); }
+    try { return Results.Ok(await catalog.SetActiveAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["product"] = [ex.Message] }); }
 }).RequireAuthorization("CatalogWrite");

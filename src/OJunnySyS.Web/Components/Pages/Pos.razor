@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @attribute [Authorize(Policy = "PosAccess")]
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject CustomerService CustomersService
 @inject ParkedSaleService ParkedSales
 @inject TenantSettingsService TenantSettings
@@ -226,7 +227,7 @@ else
         }
     }
     private async Task OnRegisterChangedAsync() { ResetCartState(); _error = null; _warehouseId = _registers.FirstOrDefault(x => x.Code == _registerCode)?.WarehouseId ?? Guid.Empty; _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode); await RefreshParkedSalesAsync(); await LoadProductsAsync(); }
-    private async Task LoadProductsAsync() => _products = _warehouseId == Guid.Empty ? [] : (await Store.SearchProductsInWarehouseAsync(_search, _warehouseId)).ToList();
+    private async Task LoadProductsAsync() => _products = _warehouseId == Guid.Empty ? [] : (await ProductCatalog.SearchInWarehouseAsync(_search, _warehouseId)).ToList();
     private void ResetCheckoutKey() { _checkoutKey = Guid.NewGuid(); _parkKey = Guid.NewGuid(); if (_tenders.Count == 1) _tenders[0].Amount = Total; }
     private async Task RefreshParkedSalesAsync() => _parkedSales = string.IsNullOrWhiteSpace(_registerCode) ? [] : await ParkedSales.GetParkedSalesAsync(_registerCode);
     private IEnumerable<TenantPaymentMethodDto> AvailableMethods(TenderForm tender) => _paymentMethods.Where(m => m.Id == tender.PaymentMethodId || _tenders.All(x => x == tender || x.PaymentMethodId != m.Id));
@@ -278,7 +279,7 @@ else
             {
                 var product = _products.FirstOrDefault(x => x.Id == line.ProductId);
                 if (product is null)
-                    product = (await Store.SearchProductsInWarehouseAsync(line.Sku, _warehouseId)).FirstOrDefault(x => x.Id == line.ProductId);
+                    product = (await ProductCatalog.SearchInWarehouseAsync(line.Sku, _warehouseId)).FirstOrDefault(x => x.Id == line.ProductId);
                 if (product is null) { _error = $"El artículo {line.Sku} ya no está activo en este terminal; no se cargó la venta."; return; }
                 found.Add((line, product));
             }
