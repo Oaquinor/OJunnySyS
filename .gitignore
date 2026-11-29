@@ -16,3 +16,5 @@ App_Data/
 *.log
 coverage/
 TestResults/
+test-results/
+playwright-report/

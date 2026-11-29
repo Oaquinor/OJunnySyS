@@ -28,6 +28,7 @@ jobs:
 
     env:
       OJUNNYSYS_TEST_CONNECTION: Server=127.0.0.1;Port=3306;Database=OJunnySyS_IntegrationTests;User ID=root;Password=test-root-password;Allow User Variables=True
+      OJUNNYSYS_E2E_CONNECTION: Server=127.0.0.1;Port=3306;Database=OJunnySyS_IntegrationTests;User ID=root;Password=test-root-password;Allow User Variables=True
 
     steps:
       - name: Checkout
@@ -38,6 +39,18 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend tooling
+        run: npm ci
+
+      - name: Build Tailwind CSS
+        run: npm run css:build
+
       - name: Restore
         run: dotnet restore OJunnySyS.slnx
 
@@ -47,10 +60,19 @@ jobs:
       - name: Test
         run: dotnet test OJunnySyS.slnx --configuration Release --no-build --logger "trx;LogFileName=ojunnysy-tests.trx"
 
-      - name: Upload test results
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser tests
+        run: npm run test:e2e
+
+      - name: Upload test and browser diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
-          path: "**/TestResults/*.trx"
+          name: test-and-browser-results
+          path: |
+            **/TestResults/*.trx
+            test-results/
+            playwright-report/
           if-no-files-found: ignore

@@ -1,10 +1,12 @@
 {
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/cli": "^4.3.5",
     "tailwindcss": "^4.3.5"
   },
   "scripts": {
     "css:build": "npx @tailwindcss/cli -i ./src/OJunnySyS.Web/Styles/tailwind.css -o ./src/OJunnySyS.Web/wwwroot/tailwind.css --minify",
-    "css:watch": "npx @tailwindcss/cli -i ./src/OJunnySyS.Web/Styles/tailwind.css -o ./src/OJunnySyS.Web/wwwroot/tailwind.css --watch"
+    "css:watch": "npx @tailwindcss/cli -i ./src/OJunnySyS.Web/Styles/tailwind.css -o ./src/OJunnySyS.Web/wwwroot/tailwind.css --watch",
+    "test:e2e": "playwright test"
   }
 }
