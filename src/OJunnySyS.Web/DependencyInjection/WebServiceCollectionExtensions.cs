@@ -165,6 +165,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<StoreService>();
         services.AddScoped<ProductCatalogService>();
         services.AddScoped<InventoryOperationsService>();
+        services.AddScoped<ReceivablesService>();
         services.AddScoped<CustomerService>();
         services.AddScoped<SupplierService>();
         services.AddScoped<AuditLogService>();

@@ -173,6 +173,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var factory = new PurchaseTestContextFactory(options);
         var access = new TenantAccessGuard(factory, clock);
         var store = new EfStoreRepository(factory, context, access, clock, NullLogger<EfStoreRepository>.Instance);
+        var receivables = new EfReceivablesRepository(factory, context, access);
         var quotes = new EfSalesQuoteRepository(factory, context, access, store);
         var quote = await quotes.CreateAsync(new CreateSalesQuoteRequest(customer.Id, today.AddDays(15), "Precio válido por quince días",
             [new SalesQuoteLineRequest(product.Id, 2, 90m)]), today);
@@ -205,7 +206,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(212.40m, sale.BalanceDue);
         Assert.AreEqual(90m, sale.Lines.Single().UnitPrice, "La conversión conserva el precio cotizado aunque cambie el precio del catálogo.");
         Assert.AreEqual(.18m, sale.Lines.Single().TaxRate, "La conversión conserva el impuesto cotizado aunque cambie la tasa general.");
-        var receivablesPage = await store.GetOpenReceivablesPageAsync(today, page: 1, pageSize: 25);
+        var receivablesPage = await receivables.GetOpenReceivablesPageAsync(today, page: 1, pageSize: 25);
         Assert.AreEqual(1, receivablesPage.Summary.OpenInvoices);
         Assert.AreEqual(212.40m, receivablesPage.Summary.TotalBalance);
         Assert.AreEqual(1, receivablesPage.Summary.Bands.Single(x => x.Bucket == "Vigente").Count);

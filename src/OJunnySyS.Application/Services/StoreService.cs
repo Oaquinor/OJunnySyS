@@ -90,19 +90,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
             pageData.PageSize, summary.GoodsReceivedNotInvoicedItems, summary.GoodsReceivedNotInvoicedBalance);
     }
 
-    public Task<ReceivablesAgingReport> GetReceivablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default) =>
-        GetReceivablesAgingPageAsync(asOfDate, page: 1, pageSize: 100, ct);
-
-    public async Task<ReceivablesAgingReport> GetReceivablesAgingPageAsync(DateOnly? asOfDate, int page, int pageSize = 25, CancellationToken ct = default)
-    {
-        var asOf = asOfDate ?? DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        var pageData = await repository.GetOpenReceivablesPageAsync(asOf, page, pageSize, ct);
-        var summary = pageData.Summary;
-        return new ReceivablesAgingReport(asOf, summary.OpenInvoices, summary.TotalBalance, summary.Bands,
-            pageData.Items, pageData.Page, pageData.PageSize);
-    }
-
     public async Task<SaleDto> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken ct = default) =>
         SaleDtoMapper.ToDto(await repository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
 

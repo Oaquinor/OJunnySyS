@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ReceivablesRead")]
 @inject StoreService Store
+@inject ReceivablesService ReceivablesData
 @inject PosPaymentMethodService PaymentMethods
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<Receivables> Logger
@@ -57,7 +58,7 @@
     private async Task LoadAsync()
     {
         _loading = true;
-        try { _report = await Store.GetReceivablesAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize); _page = _report.Page; }
+        try { _report = await ReceivablesData.GetAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize); _page = _report.Page; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la cartera de clientes."); _error = "No se pudo cargar la cartera de clientes."; }
         finally { _loading = false; }
     }

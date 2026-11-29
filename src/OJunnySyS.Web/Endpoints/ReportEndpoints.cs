@@ -44,8 +44,8 @@ api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? wareho
 api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
     Results.Ok(await store.GetPayablesAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
     .RequireAuthorization("PayablesRead");
-api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
-    Results.Ok(await store.GetReceivablesAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
+api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, ReceivablesService receivables, CancellationToken ct) =>
+    Results.Ok(await receivables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
     .RequireAuthorization("ReceivablesRead");
 api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, CancellationToken ct) =>
 {
