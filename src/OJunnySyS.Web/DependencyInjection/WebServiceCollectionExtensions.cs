@@ -163,6 +163,7 @@ public static class WebServiceCollectionExtensions
     public static IServiceCollection AddOJunnySySApplicationServices(this IServiceCollection services)
     {
         services.AddScoped<StoreService>();
+        services.AddScoped<ProductCatalogService>();
         services.AddScoped<AuditLogService>();
         services.AddScoped<AccountSecurityAuditor>();
         services.AddScoped<PosOfflineDeviceService>();

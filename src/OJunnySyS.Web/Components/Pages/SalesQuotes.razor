@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @inject SalesQuoteService Quotes
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject PosRegisterService Registers
 @inject TenantSettingsService Settings
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
@@ -160,7 +161,7 @@
     private Task<PagedResult<CustomerDto>> LoadCustomerOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
         Store.GetCustomersPageAsync(search, page, pageSize, cancellationToken);
     private Task<PagedResult<ProductDto>> LoadProductOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
-        Store.GetProductsPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
+        ProductCatalog.GetPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
     private void CustomerSelected(CustomerDto? customer) => _customerLabel = customer?.Name;
     private void ProductSelected(ProductDto? product) { _selectedProduct = product; _linePrice = product?.UnitPrice ?? 0m; }
 

@@ -72,6 +72,7 @@ public sealed class CustomerCatalogIntegrationTests
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var suffix = Guid.NewGuid().ToString("N");
         var tenant = new Tenant("Empresa dashboard " + suffix, "dashboard-catalog-" + suffix, "dashboard-" + suffix + "@example.test", "America/Santo_Domingo");
+        var otherTenant = new Tenant("Otra empresa dashboard " + suffix, "dashboard-catalog-other-" + suffix, "dashboard-other-" + suffix + "@example.test", "America/Santo_Domingo");
         var user = new ApplicationUser
         {
             Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador dashboard",
@@ -94,12 +95,25 @@ public sealed class CustomerCatalogIntegrationTests
                 $"Cliente {number:000}", "Prueba", $"dashboard-{number:000}-{suffix}@example.test", $"809{number:07}")));
             await db.SaveChangesAsync();
         }
+        await using (var otherDb = new StoreDbContext(options))
+        {
+            otherDb.CurrentTenantId = otherTenant.Id;
+            otherDb.Tenants.Add(otherTenant);
+            await otherDb.SaveChangesAsync();
+            otherDb.Products.Add(new Product(otherTenant.Id, $"SKU-OTHER-{suffix[..6]}", "Producto ajeno", "General", 100m, 0));
+            await otherDb.SaveChangesAsync();
+        }
 
         var clock = new CustomerCatalogTestClock();
         var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
         var factory = new CustomerCatalogTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock, NullLogger<EfStoreRepository>.Instance);
-        var dashboard = await new StoreService(repository, clock).GetDashboardAsync();
+        var accessGuard = new TenantAccessGuard(factory, clock);
+        var repository = new EfStoreRepository(factory, tenantContext, accessGuard, clock, NullLogger<EfStoreRepository>.Instance);
+        var productCatalog = new EfProductCatalogRepository(factory, tenantContext, accessGuard);
+        var productPage = await productCatalog.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
+        Assert.AreEqual(productCount, await productCatalog.CountProductsAsync(null, includeInactive: false));
+        Assert.AreEqual(25, productPage.Count);
+        var dashboard = await new StoreService(repository, productCatalog, clock).GetDashboardAsync();
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);

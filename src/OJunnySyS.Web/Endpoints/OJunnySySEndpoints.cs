@@ -40,10 +40,10 @@ api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrin
     var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);
     return Results.Ok(await store.SearchProductsAsync(search, includeInactive == true && canSeeInactive, ct));
 }).RequireAuthorization("CatalogWrite");
-api.MapGet("/products/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, ClaimsPrincipal principal, StoreService store, CancellationToken ct) =>
+api.MapGet("/products/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, ClaimsPrincipal principal, ProductCatalogService catalog, CancellationToken ct) =>
 {
     var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);
-    return Results.Ok(await store.GetProductsPageAsync(search, includeInactive == true && canSeeInactive, page ?? 1, pageSize ?? 25, ct));
+    return Results.Ok(await catalog.GetPageAsync(search, includeInactive == true && canSeeInactive, page ?? 1, pageSize ?? 25, ct));
 }).RequireAuthorization("CatalogWrite");
 app.MapCrmEndpoints();
 app.MapPosSalesEndpoints();

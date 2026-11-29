@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PurchasingWrite")]
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject ILogger<Purchases> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject WarehouseService WarehouseService
@@ -127,7 +128,7 @@
         Store.GetSuppliersPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
 
     private Task<PagedResult<ProductDto>> LoadProductOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
-        Store.GetProductsPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
+        ProductCatalog.GetPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
 
     private void SelectedProductChanged(ProductDto? product) => _selectedProduct = product;
 

@@ -4,6 +4,7 @@
 @attribute [Authorize(Policy = "ReportsRead")]
 @inject ReportTemplateService Templates
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject TenantSettingsService TenantSettings
 @inject ILogger<ReportDesigner> Logger
 @inject IJSRuntime JS
@@ -205,8 +206,8 @@ else
         {
             _templates = (await Templates.GetAsync()).ToList();
             _settings = await TenantSettings.GetAsync();
-            _products = (await Store.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 5)).Items.ToList();
-            _productSummary = await Store.GetProductCatalogSummaryAsync();
+            _products = (await ProductCatalog.GetPageAsync(null, includeInactive: false, page: 1, pageSize: 5)).Items.ToList();
+            _productSummary = await ProductCatalog.GetSummaryAsync();
             var report = await Store.GetSalesReportAsync(DateOnly.FromDateTime(DateTime.Today.AddDays(-29)), DateOnly.FromDateTime(DateTime.Today));
             _salesCount = report.SalesCount; _salesSubtotal = report.Subtotal; _salesTax = report.TaxAmount; _salesTotal = report.Total; _dailySales = report.DailySales.ToList();
         }

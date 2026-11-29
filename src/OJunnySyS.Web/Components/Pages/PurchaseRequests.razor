@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "PurchaseRequestsAccess")]
 @inject PurchaseRequestService Requests
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject WarehouseService Warehouses
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<PurchaseRequests> Logger
@@ -149,7 +150,7 @@
 
     private void RemoveLine(Guid productId) => _form.Lines.RemoveAll(x => x.ProductId == productId);
     private Task SelectProduct(ProductDto? product) { _product = product; _estimatedCost = 0m; return Task.CompletedTask; }
-    private Task<PagedResult<ProductDto>> LoadProductsAsync(string? search, int page, int size, CancellationToken ct) => Store.GetProductsPageAsync(search, false, page, size, ct);
+    private Task<PagedResult<ProductDto>> LoadProductsAsync(string? search, int page, int size, CancellationToken ct) => ProductCatalog.GetPageAsync(search, false, page, size, ct);
     private Task<PagedResult<SupplierDto>> LoadSuppliersAsync(string? search, int page, int size, CancellationToken ct) => Store.GetSuppliersPageAsync(search, false, page, size, ct);
     private Task SearchAsync() { _page = 1; return LoadAsync(); }
     private Task PreviousPageAsync() { if (_page > 1) _page--; return LoadAsync(); }

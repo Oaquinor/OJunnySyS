@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CatalogWrite")]
 @inject StoreService Store
+@inject ProductCatalogService ProductCatalog
 @inject TenantSettingsService TenantSettings
 @inject TaxProfileService TaxProfiles
 @inject ProductCategoryService CategoryService
@@ -126,14 +127,14 @@
     private async Task NextPageAsync() { if (_page < TotalPages) { _page++; await LoadAsync(); } }
     private async Task LoadAsync()
     {
-        var productPage = await Store.GetProductsPageAsync(_search, _includeInactive, _page, _pageSize);
+        var productPage = await ProductCatalog.GetPageAsync(_search, _includeInactive, _page, _pageSize);
         _products = productPage.Items.ToList();
         _page = productPage.Page;
         _totalProducts = productPage.TotalCount;
-        _summary = await Store.GetProductCatalogSummaryAsync();
+        _summary = await ProductCatalog.GetSummaryAsync();
         _productCategories = await CategoryService.GetAsync();
         _categoryPaths = _productCategories.Select(x => x.DisplayPath).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-        _valuation = await Store.GetInventoryValuationAsync();
+        _valuation = await ProductCatalog.GetValuationAsync();
     }
     private void OpenCreate() { _form = new() { TaxRatePercent = _defaultTaxRate * 100m, InitialWarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id }; _originalImageUrl = _stagedImageUrl = null; _formError = null; _showForm = true; }
     private void OpenEdit(ProductDto product) { var parts = product.Category.Split(" / ", 2); _form = new() { Id = product.Id, ExpectedRevision = product.Revision, Sku = product.Sku, Name = product.Name, Group = parts[0], Subgroup = parts.Length > 1 ? parts[1] : "", ProductCategoryId = product.ProductCategoryId, Barcode = product.Barcode, UnitPrice = product.UnitPrice, ImageUrl = product.ImageUrl, TaxSelection = product.TaxProfileId?.ToString() ?? (product.TaxRateOverride is null ? "" : "custom"), TaxRatePercent = (product.TaxRateOverride ?? product.TaxProfileRate ?? _defaultTaxRate) * 100m }; _originalImageUrl = product.ImageUrl; _stagedImageUrl = null; _formError = null; _showForm = true; }
