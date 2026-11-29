@@ -7,6 +7,7 @@ using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Web.Services;
 using System.Text;
 
 namespace OJunnySyS.Web.Controllers;
@@ -18,6 +19,7 @@ public sealed class AccountController(
     ITenantOnboardingService onboarding,
     IAccountEmailSender emailSender,
     IWebHostEnvironment environment,
+    AccountSecurityAuditor securityAuditor,
     ILogger<AccountController> logger) : Controller
 {
     [AllowAnonymous]
@@ -84,6 +86,9 @@ public sealed class AccountController(
             {
                 var decoded = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
                 confirmed = await onboarding.ConfirmEmailAsync(userId, decoded, cancellationToken);
+                var confirmedUser = confirmed ? await userManager.FindByIdAsync(userId.ToString()) : null;
+                if (confirmedUser?.TenantId is { } tenantId)
+                    await securityAuditor.WriteAsync(tenantId, confirmedUser.Id, confirmedUser.Id, "EmailConfirmed", "Succeeded", "/account/confirm-email", cancellationToken);
             }
             catch (FormatException) { }
         }
@@ -149,9 +154,15 @@ public sealed class AccountController(
         if (result.Succeeded)
         {
             var user = await userManager.FindByEmailAsync(input.Email);
+            if (user?.TenantId is { } tenantId)
+                await securityAuditor.WriteAsync(tenantId, user.Id, user.Id, "LoginSucceeded", "Succeeded", "/account/login", ct);
             if (user?.MustChangePassword == true) return RedirectToAction(nameof(ChangePassword));
             return LocalRedirect(input.ReturnUrl);
         }
+        var failedUser = await userManager.FindByEmailAsync(input.Email);
+        if (failedUser?.TenantId is { } failedTenantId)
+            await securityAuditor.WriteAsync(failedTenantId, null, failedUser.Id,
+                result.IsLockedOut ? "LoginLockedOut" : "LoginFailed", result.IsLockedOut ? "LockedOut" : "Failed", "/account/login", ct);
         if (result.IsLockedOut) ModelState.AddModelError(string.Empty, "La cuenta está bloqueada temporalmente. Intenta más tarde.");
         else ModelState.AddModelError(string.Empty, "Correo o contraseña incorrectos.");
         return View(input);
@@ -209,7 +220,7 @@ public sealed class AccountController(
     [HttpPost("reset-password")]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("registration")]
-    public async Task<IActionResult> ResetPassword(ResetPasswordInput input)
+    public async Task<IActionResult> ResetPassword(ResetPasswordInput input, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid) return View("ResetPassword", input);
         try
@@ -224,6 +235,8 @@ public sealed class AccountController(
                 foreach (var error in result.Errors) ModelState.AddModelError(string.Empty, error.Description);
                 return View("ResetPassword", input);
             }
+            if (user.TenantId is { } tenantId)
+                await securityAuditor.WriteAsync(tenantId, null, user.Id, "PasswordReset", "Succeeded", "/account/reset-password", cancellationToken);
             return View("PasswordResetCompleted");
         }
         catch (FormatException) { return PasswordResetInvalid(); }
@@ -241,7 +254,7 @@ public sealed class AccountController(
     [HttpPost("accept-invitation")]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("registration")]
-    public async Task<IActionResult> AcceptInvitation(ResetPasswordInput input)
+    public async Task<IActionResult> AcceptInvitation(ResetPasswordInput input, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid) return View("ResetPassword", input);
         try
@@ -257,6 +270,7 @@ public sealed class AccountController(
                 foreach (var error in result.Errors) ModelState.AddModelError(string.Empty, error.Description);
                 return View("ResetPassword", input);
             }
+            await securityAuditor.WriteAsync(user.TenantId.Value, user.Id, user.Id, "InvitationAccepted", "Succeeded", "/account/accept-invitation", cancellationToken);
             return View("PasswordResetCompleted");
         }
         catch (FormatException) { return PasswordResetInvalid(); }
@@ -267,8 +281,11 @@ public sealed class AccountController(
     [Authorize]
     [HttpPost("logout")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
+        var user = await userManager.GetUserAsync(User);
+        if (user?.TenantId is { } tenantId)
+            await securityAuditor.WriteAsync(tenantId, user.Id, user.Id, "Logout", "Succeeded", "/account/logout", cancellationToken);
         await signInManager.SignOutAsync();
         return RedirectToAction(nameof(Login));
     }
@@ -283,7 +300,7 @@ public sealed class AccountController(
     [Authorize]
     [HttpPost("change-password")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangePassword(ChangePasswordInput input)
+    public async Task<IActionResult> ChangePassword(ChangePasswordInput input, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid) return View(input);
         var user = await userManager.GetUserAsync(User);
@@ -302,6 +319,8 @@ public sealed class AccountController(
             return View(input);
         }
         await signInManager.RefreshSignInAsync(user);
+        if (user.TenantId is { } tenantId)
+            await securityAuditor.WriteAsync(tenantId, user.Id, user.Id, "PasswordChanged", "Succeeded", "/account/change-password", cancellationToken);
         return LocalRedirect("/app");
     }
 

@@ -689,8 +689,13 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(user.Id, advanceAudit.ActorUserId, "El registro de auditoría identifica al usuario autenticado.");
         var changedFields = JsonSerializer.Deserialize<string[]>(advanceAudit.ChangedFieldsJson!);
         CollectionAssert.Contains(changedFields!, nameof(SupplierAdvance.Amount));
-        Assert.IsFalse(advanceAudit.ChangedFieldsJson!.Contains("10", StringComparison.Ordinal),
-            "El historial guarda nombres de campos, nunca sus valores financieros.");
+        Assert.IsNotNull(advanceAudit.ChangedValuesJson, "El historial aporta diferencias estructuradas para importes numéricos no sensibles.");
+        using (var auditValues = JsonDocument.Parse(advanceAudit.ChangedValuesJson!))
+        {
+            var amountChange = auditValues.RootElement.EnumerateArray().Single(x => x.GetProperty("Field").GetString() == nameof(SupplierAdvance.Amount));
+            Assert.AreEqual("10", amountChange.GetProperty("After").GetString());
+            Assert.IsFalse(amountChange.GetProperty("Redacted").GetBoolean());
+        }
         Assert.AreEqual(1, await verify.TenantAuditEvents.CountAsync(x => x.EntityType == nameof(SupplierAdvanceApplication)
             && x.EntityId == advanceApplication.Id && x.Action == AuditAction.Created));
         await using var otherTenantAuditContext = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };

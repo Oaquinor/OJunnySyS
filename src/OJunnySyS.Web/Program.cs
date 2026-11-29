@@ -13,6 +13,7 @@ using OJunnySyS.Web.Identity;
 using OJunnySyS.Web.Components;
 using OJunnySyS.Web.Endpoints;
 using OJunnySyS.Web.Presentation;
+using OJunnySyS.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -148,6 +149,7 @@ var businessTimeZone = builder.Configuration["BusinessTimeZone"] ?? "America/San
 builder.Services.AddInfrastructure(connectionString, businessTimeZone);
 builder.Services.AddScoped<StoreService>();
 builder.Services.AddScoped<AuditLogService>();
+builder.Services.AddScoped<AccountSecurityAuditor>();
 builder.Services.AddScoped<PosOfflineDeviceService>();
 builder.Services.AddScoped<ParkedSaleService>();
 builder.Services.AddScoped<SalesQuoteService>();

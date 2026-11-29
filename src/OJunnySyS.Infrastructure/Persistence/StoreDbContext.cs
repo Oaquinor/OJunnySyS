@@ -129,11 +129,14 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
 
         var occurredAt = DateTimeOffset.UtcNow;
         var correlationId = System.Diagnostics.Activity.Current?.TraceId.ToString();
+        var screen = System.Diagnostics.Activity.Current?.GetTagItem("http.route") as string;
+        if (screen?.Contains("_blazor", StringComparison.OrdinalIgnoreCase) == true) screen = null;
         var auditEntries = new List<TenantAuditEvent>(changes.Length);
         foreach (var change in changes)
         {
-            var auditEntry = new TenantAuditEvent(change.TenantId, actorUserId, change.Action, change.Name,
-                change.Id, occurredAt, correlationId, change.ChangedFieldsJson);
+            var auditEntry = new TenantAuditEvent(change.TenantId, actorUserId, null, change.Action, change.Module,
+                screen, change.Name, change.Id, occurredAt, "Committed", null, null, correlationId,
+                change.ChangedFieldsJson, change.ChangedValuesJson);
             auditEntries.Add(auditEntry);
             TenantAuditEvents.Add(auditEntry);
         }
@@ -147,16 +150,48 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             .Select(property => property.Metadata.Name).Distinct(StringComparer.Ordinal).Take(51).ToArray();
         if (fields.Length > 50) fields = [.. fields.Take(50), "(otros campos)"];
         var fieldsJson = fields.Length == 0 ? null : System.Text.Json.JsonSerializer.Serialize(fields);
+        var values = entry.Properties.Where(property => property.Metadata.Name is not ("Id" or "TenantId" or "CreatedAtUtc" or "UpdatedAtUtc" or "Revision")
+                && (entry.State != EntityState.Modified || property.IsModified))
+            .Take(50)
+            .Select(property =>
+            {
+                var beforeRedacted = false;
+                var afterRedacted = false;
+                var before = entry.State == EntityState.Added ? null : FormatAuditValue(property, property.OriginalValue, out beforeRedacted);
+                var after = entry.State == EntityState.Deleted ? null : FormatAuditValue(property, property.CurrentValue, out afterRedacted);
+                return new AuditFieldValueChange(property.Metadata.Name, before, after, beforeRedacted || afterRedacted);
+            }).ToArray();
+        var valuesJson = values.Length == 0 ? null : System.Text.Json.JsonSerializer.Serialize(values);
+        if (valuesJson?.Length > 8000) valuesJson = null;
         var action = entry.State switch
         {
             EntityState.Added => AuditAction.Created,
             EntityState.Deleted => AuditAction.Deleted,
             _ => AuditAction.Updated
         };
-        return new AuditChange(tenantId, entityId, entry.Metadata.ClrType.Name, action, fieldsJson);
+        var module = entry.Metadata.ClrType.Namespace?.Split('.').LastOrDefault() ?? "General";
+        return new AuditChange(tenantId, entityId, entry.Metadata.ClrType.Name, module, action, fieldsJson, valuesJson);
     }
 
-    private sealed record AuditChange(Guid TenantId, Guid Id, string Name, AuditAction Action, string? ChangedFieldsJson);
+    private static string? FormatAuditValue(PropertyEntry property, object? value, out bool redacted)
+    {
+        redacted = false;
+        if (value is null) return null;
+        if (value is string or Guid) { redacted = true; return null; }
+        if (value.GetType().IsEnum) return value.ToString();
+        if (value is DateOnly date) return date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (value is DateTime dateTime) return dateTime.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        if (value is DateTimeOffset dateTimeOffset) return dateTimeOffset.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        if (value is bool boolean) return boolean ? "true" : "false";
+        if (value is byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal)
+            return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+        redacted = true;
+        return null;
+    }
+
+    private sealed record AuditFieldValueChange(string Field, string? Before, string? After, bool Redacted);
+    private sealed record AuditChange(Guid TenantId, Guid Id, string Name, string Module, AuditAction Action,
+        string? ChangedFieldsJson, string? ChangedValuesJson);
 
     private void DetachPendingAuditEntries(IReadOnlyList<TenantAuditEvent> auditEntries)
     {
@@ -241,9 +276,15 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Action).HasConversion<int>();
+            entity.Property(x => x.Module).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Screen).HasMaxLength(160);
             entity.Property(x => x.EntityType).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Result).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.EventCode).HasMaxLength(64);
             entity.Property(x => x.CorrelationId).HasMaxLength(64);
             entity.Property(x => x.ChangedFieldsJson).HasMaxLength(4000);
+            entity.Property(x => x.ChangedValuesJson).HasMaxLength(8000);
             entity.Property(x => x.OccurredAtUtc).IsRequired();
         });
 

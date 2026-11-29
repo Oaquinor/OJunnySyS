@@ -21,6 +21,7 @@
                 <option value="@((int)AuditAction.Created)">Creación</option>
                 <option value="@((int)AuditAction.Updated)">Modificación</option>
                 <option value="@((int)AuditAction.Deleted)">Eliminación</option>
+                <option value="@((int)AuditAction.SecurityEvent)">Seguridad</option>
             </InputSelect>
         </label>
         <button class="button button-primary" @onclick="ApplyFiltersAsync" disabled="@_loading">Aplicar filtros</button>
@@ -43,11 +44,11 @@
         {
             <div class="overflow-x-auto">
                 <table class="w-full border-collapse text-left text-sm">
-                    <thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">FECHA (UTC)</th><th class="px-4 py-3">USUARIO</th><th class="px-4 py-3">ACCIÓN</th><th class="px-4 py-3">REGISTRO</th><th class="px-4 py-3">CAMPOS</th><th class="px-4 py-3">IDENTIFICADOR</th><th class="px-4 py-3">TRAZA</th></tr></thead>
+                    <thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">FECHA (UTC)</th><th class="px-4 py-3">USUARIO</th><th class="px-4 py-3">ACCIÓN / RESULTADO</th><th class="px-4 py-3">MÓDULO / REGISTRO</th><th class="px-4 py-3">CAMBIOS</th><th class="px-4 py-3">IDENTIFICADOR</th><th class="px-4 py-3">TRAZA</th></tr></thead>
                     <tbody>
                         @foreach (var item in _page.Items)
                         {
-                            <tr class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">@item.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</td><td class="px-4 py-3 font-semibold text-slate-700">@item.ActorName</td><td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @ActionClass(item.Action)">@ActionLabel(item.Action)</span></td><td class="px-4 py-3 font-medium text-ink">@item.EntityType</td><td class="max-w-64 px-4 py-3 text-xs text-slate-600">@(item.ChangedFields.Count == 0 ? "—" : string.Join(", ", item.ChangedFields))</td><td class="px-4 py-3 font-mono text-xs text-slate-600">@item.EntityId.ToString("N")</td><td class="px-4 py-3 font-mono text-xs text-slate-500">@(item.CorrelationId ?? "—")</td></tr>
+                            <tr class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">@item.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</td><td class="px-4 py-3 font-semibold text-slate-700">@item.ActorName</td><td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @ActionClass(item.Action)">@ActionLabel(item.Action)</span><div class="mt-1 text-xs text-slate-500">@item.Result @if (item.EventCode is not null) { <span>· @item.EventCode</span> }</div></td><td class="px-4 py-3 font-medium text-ink"><span class="text-xs text-slate-500">@item.Module</span><div>@item.EntityType</div>@if (item.Screen is not null) { <div class="mt-1 text-xs text-slate-500">@item.Screen</div> }</td><td class="max-w-64 px-4 py-3 text-xs text-slate-600">@(item.ChangedFields.Count == 0 ? "—" : string.Join(", ", item.ChangedFields)) @if (item.ChangedValues.Count > 0) { <details class="mt-2"><summary class="cursor-pointer font-semibold text-brand-700">Ver detalle seguro</summary><dl class="mt-2 grid gap-1">@foreach (var change in item.ChangedValues) { <div><dt class="inline font-semibold">@change.Field:</dt><dd class="ml-1 inline">@(change.Redacted ? "valor protegido" : $"{change.Before ?? "∅"} → {change.After ?? "∅"}")</dd></div> }</dl></details> }</td><td class="px-4 py-3 font-mono text-xs text-slate-600">@item.EntityId.ToString("N")</td><td class="px-4 py-3 font-mono text-xs text-slate-500">@(item.CorrelationId ?? "—")</td></tr>
                         }
                     </tbody>
                 </table>
@@ -86,6 +87,6 @@
         finally { _loading = false; }
     }
 
-    private static string ActionLabel(AuditAction action) => action switch { AuditAction.Created => "Creación", AuditAction.Updated => "Modificación", AuditAction.Deleted => "Eliminación", _ => "Cambio" };
+    private static string ActionLabel(AuditAction action) => action switch { AuditAction.Created => "Creación", AuditAction.Updated => "Modificación", AuditAction.Deleted => "Eliminación", AuditAction.SecurityEvent => "Seguridad", _ => "Cambio" };
     private static string ActionClass(AuditAction action) => action switch { AuditAction.Created => "bg-emerald-50 text-emerald-800", AuditAction.Updated => "bg-sky-50 text-sky-800", AuditAction.Deleted => "bg-rose-50 text-rose-800", _ => "bg-slate-100 text-slate-700" };
 }

@@ -29,7 +29,8 @@ public sealed class EfAuditLogRepository(
         var skip = (int)Math.Min(int.MaxValue, (long)(filter.Page - 1) * filter.PageSize);
         var rows = await query.OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id)
             .Skip(skip).Take(filter.PageSize)
-            .Select(x => new { x.Id, x.ActorUserId, x.Action, x.EntityType, x.EntityId, x.OccurredAtUtc, x.CorrelationId, x.ChangedFieldsJson })
+            .Select(x => new { x.Id, x.ActorUserId, x.Action, x.Module, x.Screen, x.EntityType, x.EntityId,
+                x.OccurredAtUtc, x.Result, x.EventCode, x.CorrelationId, x.ChangedFieldsJson, x.ChangedValuesJson })
             .ToListAsync(cancellationToken);
 
         var actorIds = rows.Where(x => x.ActorUserId.HasValue).Select(x => x.ActorUserId!.Value).Distinct().ToArray();
@@ -39,8 +40,8 @@ public sealed class EfAuditLogRepository(
                 .ToDictionaryAsync(x => x.Id, x => x.DisplayName, cancellationToken);
         var items = rows.Select(x => new AuditLogEntryDto(x.Id, x.ActorUserId,
             x.ActorUserId is { } id ? actorNames.GetValueOrDefault(id, "Usuario no disponible") : "Sistema",
-            x.Action, x.EntityType, x.EntityId, x.OccurredAtUtc, x.CorrelationId,
-            DeserializeFields(x.ChangedFieldsJson))).ToArray();
+            x.Action, x.Module, x.Screen, x.EntityType, x.EntityId, x.OccurredAtUtc, x.Result, x.EventCode,
+            x.CorrelationId, DeserializeFields(x.ChangedFieldsJson), DeserializeValues(x.ChangedValuesJson))).ToArray();
         return new AuditLogPageDto(items, filter.Page, filter.PageSize, totalCount);
     }
 
@@ -48,6 +49,13 @@ public sealed class EfAuditLogRepository(
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try { return JsonSerializer.Deserialize<string[]>(json) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    private static IReadOnlyList<AuditFieldChangeDto> DeserializeValues(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<AuditFieldChangeDto[]>(json) ?? []; }
         catch (JsonException) { return []; }
     }
 }
