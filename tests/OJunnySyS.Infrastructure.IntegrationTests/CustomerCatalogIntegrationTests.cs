@@ -52,7 +52,7 @@ public sealed class CustomerCatalogIntegrationTests
         var clock = new CustomerCatalogTestClock();
         var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
         var factory = new CustomerCatalogTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock, NullLogger<EfStoreRepository>.Instance);
+        var repository = new EfCustomerCatalogRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
 
         var firstPage = await repository.GetCustomersPageAsync(null, page: 1, pageSize: 25);
         var secondPage = await repository.GetCustomersPageAsync(null, page: 2, pageSize: 25);
@@ -113,7 +113,8 @@ public sealed class CustomerCatalogIntegrationTests
         var productPage = await productCatalog.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
         Assert.AreEqual(productCount, await productCatalog.CountProductsAsync(null, includeInactive: false));
         Assert.AreEqual(25, productPage.Count);
-        var dashboard = await new StoreService(repository, productCatalog, clock).GetDashboardAsync();
+        var customerCatalog = new EfCustomerCatalogRepository(factory, tenantContext, accessGuard);
+        var dashboard = await new StoreService(repository, productCatalog, customerCatalog, clock).GetDashboardAsync();
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);

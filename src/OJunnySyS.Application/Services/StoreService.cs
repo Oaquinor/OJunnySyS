@@ -8,7 +8,7 @@ using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Services;
 
-public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, IBusinessClock clock)
+public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, ICustomerCatalogRepository customerCatalogRepository, IBusinessClock clock)
 {
     public async Task<IReadOnlyList<ProductDto>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken ct = default) =>
         (await repository.SearchProductsAsync(query, includeInactive, ct)).Select(Map).ToArray();
@@ -22,17 +22,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
 
     public async Task<IReadOnlyList<CustomerDto>> SearchCustomersAsync(string? query, CancellationToken ct = default) =>
         (await repository.SearchCustomersAsync(query, ct)).Select(Map).ToArray();
-
-    public async Task<PagedResult<CustomerDto>> GetCustomersPageAsync(string? query, int page, int pageSize = 25, CancellationToken ct = default)
-    {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        var total = await repository.CountCustomersAsync(query, ct);
-        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        page = Math.Min(page, totalPages);
-        var customers = await repository.GetCustomersPageAsync(query, page, pageSize, ct);
-        return new PagedResult<CustomerDto>(customers.Select(Map).ToArray(), page, pageSize, total);
-    }
 
     public async Task<CustomerDto?> GetCustomerAsync(Guid id, CancellationToken ct = default)
     {
@@ -214,7 +203,7 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
         var (startUtc, endUtc) = clock.CurrentBusinessDayUtc;
         var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, cancellationToken: ct);
         var productSummary = await productCatalogRepository.GetProductCatalogSummaryAsync(ProductCatalogPolicy.LowStockThreshold, ct);
-        var activeCustomers = await repository.CountCustomersAsync(null, ct);
+        var activeCustomers = await customerCatalogRepository.CountCustomersAsync(null, ct);
         var issuedToday = sales.Where(x => x.Status == SaleStatus.Completed && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).ToArray();
         var returnsToday = sales.SelectMany(x => x.Returns).Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).Sum(x => x.Total);
         return new DashboardSummary(issuedToday.Sum(x => x.Total) - returnsToday, issuedToday.Length, activeCustomers,

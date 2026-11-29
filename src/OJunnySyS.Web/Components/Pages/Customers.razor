@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "CustomerManage")]
 @implements IAsyncDisposable
 @inject StoreService Store
+@inject CustomerCatalogService CustomerCatalog
 @inject ILogger<Customers> Logger
 
 <PageTitle>Clientes · OjunnySyS</PageTitle>
@@ -43,7 +44,7 @@
         _loading = true;
         try
         {
-            var result = await Store.GetCustomersPageAsync(_search, _page, PageSize, currentLoad.Token);
+            var result = await CustomerCatalog.GetPageAsync(_search, _page, PageSize, currentLoad.Token);
             _customers = result.Items.ToList();
             _page = result.Page;
             _totalCustomers = result.TotalCount;
