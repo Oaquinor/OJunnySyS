@@ -8,7 +8,7 @@ public sealed partial class EfSalesRepository
     public async Task<IReadOnlyList<Sale>> GetRecentSalesAsync(int count, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
-        return await db.Sales.AsNoTracking().Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns)
+        return await db.Sales.AsNoTracking().AsSplitQuery().Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns)
             .OrderByDescending(x => x.CreatedAtUtc).Take(Math.Clamp(count, 1, 100)).ToListAsync(cancellationToken);
     }
 
