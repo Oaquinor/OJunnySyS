@@ -38,3 +38,9 @@ El seguimiento de abajo completa el flujo probado de facturas y CxP basado en fa
 - Pruebas de infraestructura contra un esquema MySQL temporal de Laragon: 10 aprobadas, 0 fallidas, 0 omitidas; el esquema se eliminó al terminar.
 - `git diff --check`: sin errores de whitespace.
 - Esto verifica estos flujos concretos; no certifica el ERP completo ni sustituye la revisión visual, pruebas end-to-end o la validación fiscal/producción descritas en el mandato.
+
+## Organización del repositorio de persistencia
+
+`EfStoreRepository.Purchasing.cs` reunía cinco áreas funcionales en un archivo de aproximadamente 50 KB, incluidas operaciones de cuentas por cobrar y notas de crédito de venta. Se redistribuyeron sus métodos existentes, sin alterar contratos ni reglas, en archivos parciales por responsabilidad: `EfStoreRepository.Suppliers.cs`, `EfStoreRepository.PurchaseOrderCatalog.cs`, `EfStoreRepository.Payables.cs`, `EfStoreRepository.CustomerReceipts.cs`, `EfStoreRepository.PurchaseOrders.cs` y `EfStoreRepository.SupplierPayments.cs`.
+
+La solución vuelve a compilar con 0 advertencias/errores; 42 pruebas de dominio, 11 de aplicación y las 10 pruebas de infraestructura contra MySQL real aprobaron después del movimiento. Esta partición reduce el tamaño y permite ubicar operaciones por módulo, pero `EfStoreRepository` sigue siendo una implementación parcial compartida de `IStoreRepository`; una migración a contratos/repositorios más pequeños requiere cambiar arquitectura y DI de forma gradual, con pruebas por cada contrato.
