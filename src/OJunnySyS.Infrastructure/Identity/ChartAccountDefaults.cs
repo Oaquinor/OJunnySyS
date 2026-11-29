@@ -22,6 +22,7 @@ public static class ChartAccountDefaults
         ("4000", "Ingresos por ventas", AccountType.Revenue),
         ("4100", "Otros ingresos", AccountType.Revenue),
         ("5000", "Costo de ventas", AccountType.Expense),
+        ("5090", "Diferencia por devolución a proveedor", AccountType.Expense),
         ("6000", "Gastos operativos", AccountType.Expense)
     ];
 

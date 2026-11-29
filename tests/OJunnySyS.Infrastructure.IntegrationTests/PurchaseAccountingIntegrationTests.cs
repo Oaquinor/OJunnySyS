@@ -396,7 +396,8 @@ public sealed class PurchaseAccountingIntegrationTests
             new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
             new ChartAccount(tenant.Id, "1300", "Impuesto acreditable", AccountType.Asset),
             new ChartAccount(tenant.Id, "2000", "Cuentas por pagar", AccountType.Liability),
-            new ChartAccount(tenant.Id, "2200", "Mercancía recibida pendiente de factura", AccountType.Liability)
+            new ChartAccount(tenant.Id, "2200", "Mercancía recibida pendiente de factura", AccountType.Liability),
+            new ChartAccount(tenant.Id, "5090", "Diferencias en devoluciones de compra", AccountType.Expense)
         };
         var stock = new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 0);
         await using (var db = new StoreDbContext(options))
@@ -424,7 +425,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(0m, order.BalanceDue, "Una orden todavía no recibida no crea una cuenta por pagar.");
 
         var overdueOrder = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-002",
-            [new CreatePurchaseLineRequest(product.Id, 1, 40m, 0m)], date.AddDays(-35), warehouse.Id));
+            [new CreatePurchaseLineRequest(product.Id, 1, 40m, 0.18m)], date.AddDays(-35), warehouse.Id));
         Assert.AreEqual(0m, overdueOrder.BalanceDue);
         var searchedOrders = await repository.GetPurchaseOrdersPageAsync("PO-IT-002", PurchaseStatus.Draft, page: 1, pageSize: 25);
         Assert.AreEqual(1, searchedOrders.TotalItems);
@@ -460,7 +461,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(0, firstPayablesPage.Summary.OpenItems, "Las recepciones sin factura no son cuentas por pagar.");
         Assert.AreEqual(0m, firstPayablesPage.Summary.TotalBalance);
         Assert.AreEqual(2, firstPayablesPage.Summary.GoodsReceivedNotInvoicedItems);
-        Assert.AreEqual(630m, firstPayablesPage.Summary.GoodsReceivedNotInvoicedBalance);
+        Assert.AreEqual(637.2m, firstPayablesPage.Summary.GoodsReceivedNotInvoicedBalance);
         Assert.AreEqual(0, secondPayablesPage.Items.Count);
 
         var invoiceRepository = new EfSupplierInvoiceRepository(factory, context, new TenantAccessGuard(factory, clock));
@@ -489,7 +490,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var invoiceAging = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
         var invoiceAgingSecondPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
         var allInvoiceAging = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
-        Assert.AreEqual(630m, invoiceAging.Summary.TotalBalance);
+        Assert.AreEqual(637.2m, invoiceAging.Summary.TotalBalance);
         Assert.AreEqual(3, invoiceAging.Summary.OpenItems);
         Assert.AreEqual(0m, invoiceAging.Summary.GoodsReceivedNotInvoicedBalance);
         Assert.AreEqual(2, invoiceAging.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Current).Count);
@@ -514,8 +515,8 @@ public sealed class PurchaseAccountingIntegrationTests
             var reclassifications = await invoiceCheck.JournalEntries.Include(x => x.Lines)
                 .Where(x => x.SourceType == "SUPPLIERINVOICE").ToListAsync();
             Assert.AreEqual(3, reclassifications.Count, "Cada factura reclasifica GRNI a cuentas por pagar una sola vez.");
-            Assert.AreEqual(630m, reclassifications.Sum(x => x.Lines.Where(line => line.AccountCode == "2200").Sum(line => line.Debit)));
-            Assert.AreEqual(630m, reclassifications.Sum(x => x.Lines.Where(line => line.AccountCode == "2000").Sum(line => line.Credit)));
+            Assert.AreEqual(637.2m, reclassifications.Sum(x => x.Lines.Where(line => line.AccountCode == "2200").Sum(line => line.Debit)));
+            Assert.AreEqual(637.2m, reclassifications.Sum(x => x.Lines.Where(line => line.AccountCode == "2000").Sum(line => line.Credit)));
         }
 
         var paymentKey = Guid.NewGuid();
@@ -540,7 +541,7 @@ public sealed class PurchaseAccountingIntegrationTests
         order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, order.BalanceDue);
         var agingSummary = (await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
-        Assert.AreEqual(530m, agingSummary.TotalBalance, "El resumen descuenta pagos confirmados y conserva las otras facturas pendientes.");
+        Assert.AreEqual(537.2m, agingSummary.TotalBalance, "El resumen descuenta pagos confirmados y conserva las otras facturas pendientes.");
         var replay = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, replay.BalanceDue);
         var changedAllocationRejected = false;
@@ -561,24 +562,58 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(0m, order.BalanceDue);
         agingSummary = (await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
         Assert.AreEqual(1, agingSummary.OpenItems);
-        Assert.AreEqual(40m, agingSummary.TotalBalance);
+        Assert.AreEqual(47.2m, agingSummary.TotalBalance);
         Assert.AreEqual(0m, agingSummary.GoodsReceivedNotInvoicedBalance);
+
+        var creditNoteRepository = new EfSupplierCreditNoteRepository(factory, context,
+            new TenantAccessGuard(factory, clock), NullLogger<EfSupplierCreditNoteRepository>.Instance);
+        var returnable = await creditNoteRepository.GetReturnableLinesAsync(overdueInvoice.Id);
+        Assert.AreEqual(1, returnable.Count);
+        Assert.AreEqual(1, returnable.Single().AvailableToReturn);
+        var creditNoteRequest = new CreateSupplierCreditNoteRequest(Guid.NewGuid(), overdueInvoice.Id, "SUP-CN-001", "Devolución de prueba",
+            [new CreateSupplierCreditNoteLineRequest(returnable.Single().SupplierInvoiceLineId, 1)]);
+        var creditNote = await creditNoteRepository.RegisterAsync(creditNoteRequest, user.Id, date);
+        Assert.AreEqual(47.2m, creditNote.Total);
+        Assert.AreEqual(7.2m, creditNote.TaxAmount, "La devolución revierte el impuesto calculado en la línea original.");
+        var creditNoteReplay = await creditNoteRepository.RegisterAsync(creditNoteRequest, user.Id, date);
+        Assert.AreEqual(creditNote.Id, creditNoteReplay.Id, "El reintento idempotente no duplica la devolución.");
+        var changedCreditNoteRejected = false;
+        try
+        {
+            await creditNoteRepository.RegisterAsync(creditNoteRequest with { Reference = "Referencia diferente" }, user.Id, date);
+        }
+        catch (DomainException) { changedCreditNoteRejected = true; }
+        Assert.IsTrue(changedCreditNoteRejected, "La misma clave no puede representar una nota distinta.");
+        var payablesAfterCredit = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
+        Assert.AreEqual(0, payablesAfterCredit.Summary.OpenItems, "La nota de crédito reduce el saldo de la factura.");
+        Assert.AreEqual(0m, payablesAfterCredit.Summary.TotalBalance);
+        Assert.AreEqual(0, (await creditNoteRepository.GetReturnableLinesAsync(overdueInvoice.Id)).Single().AvailableToReturn);
 
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;
         var persistedProduct = await verify.Products.SingleAsync(x => x.Id == product.Id);
-        Assert.AreEqual(11, persistedProduct.StockOnHand);
+        Assert.AreEqual(10, persistedProduct.StockOnHand);
         Assert.AreEqual(49.0909m, persistedProduct.UnitCost, "El costo promedio incorpora las diez unidades a RD$50 y la unidad a RD$40.");
-        Assert.AreEqual(11, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity);
+        Assert.AreEqual(10, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity);
         var receipts = await verify.JournalEntries.Include(x => x.Lines).Where(x => x.SourceType == "PURCHASERECEIPT").ToListAsync();
         Assert.AreEqual(3, receipts.Count, "Cada recepción parcial tiene su asiento.");
         Assert.IsTrue(receipts.All(x => x.EntryDate == date), "Las recepciones usan la fecha del negocio, no el día UTC del servidor.");
         Assert.AreEqual(2, await verify.PurchaseReceiptBatches.CountAsync(x => x.PurchaseOrderId == order.Id));
         Assert.AreEqual(2, await verify.InventoryMovements.CountAsync(x => x.Reference == order.Number));
-        Assert.AreEqual(630m, receipts.Sum(x => x.Lines.Sum(line => line.Debit)));
-        Assert.AreEqual(630m, receipts.Sum(x => x.Lines.Sum(line => line.Credit)));
+        var persistedCreditNote = await verify.SupplierCreditNotes.Include(x => x.Lines).SingleAsync(x => x.Id == creditNote.Id);
+        Assert.AreEqual(1, persistedCreditNote.Lines.Single().Quantity);
+        var supplierReturn = await verify.InventoryMovements.SingleAsync(x => x.Type == InventoryMovementType.SupplierReturn);
+        Assert.AreEqual(-1, supplierReturn.QuantityDelta);
+        var creditNoteJournal = await verify.JournalEntries.Include(x => x.Lines)
+            .SingleAsync(x => x.SourceType == "SUPPLIERCREDITNOTE" && x.SourceId == creditNote.Id);
+        Assert.AreEqual(creditNoteJournal.Lines.Sum(x => x.Debit), creditNoteJournal.Lines.Sum(x => x.Credit),
+            "El asiento de devolución queda cuadrado.");
+        Assert.AreEqual(47.2m, creditNoteJournal.Lines.Single(x => x.AccountCode == "2000").Debit);
+        Assert.AreEqual(7.2m, creditNoteJournal.Lines.Single(x => x.AccountCode == "1300").Credit);
+        Assert.AreEqual(637.2m, receipts.Sum(x => x.Lines.Sum(line => line.Debit)));
+        Assert.AreEqual(637.2m, receipts.Sum(x => x.Lines.Sum(line => line.Credit)));
         Assert.IsTrue(receipts.All(x => x.Lines.Sum(line => line.Debit) == x.Lines.Sum(line => line.Credit)));
-        Assert.AreEqual(630m, receipts.Sum(x => x.Lines.Where(line => line.AccountCode == "2200").Sum(line => line.Credit)));
+        Assert.AreEqual(637.2m, receipts.Sum(x => x.Lines.Where(line => line.AccountCode == "2200").Sum(line => line.Credit)));
         var payments = await verify.SupplierPayments.CountAsync(x => x.PurchaseOrderId == order.Id);
         Assert.AreEqual(3, payments, "El reintento no duplica el abono al proveedor y cada pago queda asignado a su factura.");
         var paymentEntries = await verify.JournalEntries.Include(x => x.Lines).Where(x => x.SourceType == "SUPPLIERPAYMENT").ToListAsync();

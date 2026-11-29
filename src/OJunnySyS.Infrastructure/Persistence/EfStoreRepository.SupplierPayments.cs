@@ -60,7 +60,9 @@ public sealed partial class EfStoreRepository
         var allocated = await db.SupplierPayments.AsNoTracking()
             .Where(payment => payment.SupplierInvoiceId == invoice.Id)
             .Select(payment => (decimal?)payment.Amount).SumAsync(cancellationToken) ?? 0m;
-        if (request.Amount > invoice.Total - allocated)
+        var credited = await db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
+            .Select(note => (decimal?)note.Total).SumAsync(cancellationToken) ?? 0m;
+        if (request.Amount > invoice.Total - allocated - credited)
             throw new DomainException("El pago supera el saldo pendiente de la factura del proveedor.");
 
         CashSession? cashSession = null;

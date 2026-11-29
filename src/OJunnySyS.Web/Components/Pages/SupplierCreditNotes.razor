@@ -1,0 +1,154 @@
+@page "/app/purchase-credit-notes"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "PurchasingWrite")]
+@inject SupplierCreditNoteService CreditNotes
+@inject SupplierInvoiceService Invoices
+@inject AuthenticationStateProvider AuthenticationState
+@inject IBusinessClock Clock
+@inject ILogger<SupplierCreditNotes> Logger
+
+<PageTitle>Devoluciones a proveedores · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="COMPRAS / DEVOLUCIONES" Title="Devoluciones y notas de crédito" Description="Devuelve unidades facturadas, actualiza inventario y aplica el crédito a la cuenta pendiente del proveedor.">
+    <Actions><a class="button button-secondary" href="/app/purchase-invoices">Facturas de proveedores</a><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a></Actions>
+</PageHeader>
+
+<div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
+    Solo se pueden devolver unidades que sigan disponibles en el almacén de recepción. La nota reduce la factura abierta, revierte el inventario y los impuestos, y deja su asiento contable enlazado al documento.
+</div>
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">✓ @_notice</div> }
+
+<div class="grid items-start gap-4 xl:grid-cols-[minmax(22rem,0.8fr)_minmax(0,1.4fr)]">
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="border-b border-line p-4"><span class="eyebrow">NUEVA DEVOLUCIÓN</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Registrar nota de crédito</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Selecciona la factura y las cantidades físicas que regresan al proveedor.</p></div>
+        <div class="grid gap-4 p-4">
+            <PagedSearchLookup TItem="SupplierInvoiceDto" InputId="credit-note-invoice-search" EntityName="facturas de proveedores" SelectionLabel="Factura del proveedor" Placeholder="Factura, orden o proveedor…" LoadPageAsync="LoadInvoicesAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.InvoiceNumber} · {x.SupplierName} · {Money(x.Total)}")" SelectedItemChanged="InvoiceSelectedAsync" @bind-SelectedId="_selectedInvoiceId" PageSize="25" />
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Número de nota del proveedor<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_creditNoteNumber" maxlength="100" placeholder="NC-PROV-001" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="160" placeholder="Documento o autorización" /></label>
+            </div>
+            @if (_loadingLines) { <div class="rounded-xl bg-slate-50 p-4 text-sm text-muted" role="status">Consultando mercancía y saldo del almacén…</div> }
+            else if (_selectedInvoiceId != Guid.Empty)
+            {
+                @if (_returnableLines.Count == 0) { <EmptyState Icon="✓" Title="No hay productos disponibles para devolver" Description="La factura no tiene unidades pendientes de devolución o el almacén no conserva existencias." /> }
+                else
+                {
+                    <div class="grid gap-2"><span class="eyebrow">CANTIDAD DISPONIBLE EN ALMACÉN</span>
+                        @foreach (var line in _returnableLines)
+                        {
+                            <div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-xl border border-line p-3"><span class="min-w-0 text-sm font-semibold text-ink">@line.ProductName<small class="mt-0.5 block text-xs font-normal text-muted">@line.Sku · factura @line.InvoicedQuantity · devueltas @line.ReturnedQuantity · disponibles @line.AvailableToReturn · en almacén @line.WarehouseQuantity</small></span><label class="grid gap-1 text-xs font-semibold text-slate-600">Devolver<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 px-2 text-sm" @bind-Value="line.QuantityToReturn" min="0" max="@Math.Min(line.AvailableToReturn, line.WarehouseQuantity)" step="1" /></label></div>
+                        }
+                    </div>
+                    <div class="grid gap-1 rounded-xl bg-slate-50 p-3 text-sm"><div class="flex justify-between text-muted"><span>Subtotal a favor</span><strong class="text-ink">@Money(CreditSubtotal)</strong></div><div class="flex justify-between text-muted"><span>Impuestos a reversar</span><strong class="text-ink">@Money(CreditTax)</strong></div><div class="flex justify-between border-t border-line pt-2 font-bold text-ink"><span>Total de nota</span><strong>@Money(CreditTotal)</strong></div></div>
+                }
+            }
+            @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error" role="alert">@_formError</div> }
+            <button type="button" class="button button-primary w-full" @onclick="RegisterAsync" disabled="@(_saving || _selectedInvoiceId == Guid.Empty || _returnableLines.All(x => x.QuantityToReturn <= 0) || string.IsNullOrWhiteSpace(_creditNoteNumber))">@(_saving ? "Registrando devolución…" : "Registrar nota de crédito")</button>
+        </div>
+    </section>
+
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto]"><SearchField InputId="supplier-credit-note-search" @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Nota, factura, orden o proveedor…" /><span class="self-center text-sm text-muted">@_total notas</span></div>
+        @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando notas de crédito…</div> }
+        else if (_items.Count == 0) { <EmptyState Icon="↩" Title="No hay devoluciones registradas" Description="Las notas procesadas quedarán vinculadas a su factura y sus movimientos de inventario y contabilidad." /> }
+        else
+        {
+            <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>NOTA / FECHA</th><th>PROVEEDOR / FACTURA</th><th>PRODUCTOS</th><th class="text-right">SUBTOTAL / IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
+                @foreach (var note in _items)
+                {
+                    <tr><td><strong class="mono">@note.CreditNoteNumber</strong><small class="mt-1 block text-xs text-muted">@note.IssuedOn.ToString("dd/MM/yyyy")</small></td><td class="whitespace-normal">@note.SupplierName<small class="mt-1 block text-xs text-muted">Factura @note.InvoiceNumber · orden @note.PurchaseOrderNumber</small></td><td>@note.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver devolución</summary>@foreach (var line in note.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }</details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(note.Subtotal)<small class="mt-1 block">Imp. @Money(note.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(note.Total)</td></tr>
+                }
+            </tbody></table></div>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de notas de crédito"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)">Siguiente</button></div></nav>
+        }
+    </section>
+</div>
+
+@code {
+    private const int PageSize = 25;
+    private IReadOnlyList<SupplierCreditNoteDto> _items = [];
+    private List<ReturnableRow> _returnableLines = [];
+    private Guid _actorId, _selectedInvoiceId, _idempotencyKey = Guid.NewGuid();
+    private string _search = string.Empty, _creditNoteNumber = string.Empty, _reference = string.Empty;
+    private int _page = 1, _total;
+    private bool _loading, _loadingLines, _saving;
+    private string? _error, _formError, _notice;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+    private decimal CreditSubtotal => decimal.Round(_returnableLines.Sum(x => x.QuantityToReturn * x.UnitCost), 2, MidpointRounding.AwayFromZero);
+    private decimal CreditTax => _returnableLines.Sum(x => x.TaxFor(x.QuantityToReturn));
+    private decimal CreditTotal => CreditSubtotal + CreditTax;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try { var result = await CreditNotes.GetPageAsync(_search, _page, PageSize); _items = result.Items; _page = result.Page; _total = result.TotalCount; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de notas de crédito de proveedor."); _error = "No se pudieron cargar las notas de crédito."; }
+        finally { _loading = false; }
+    }
+
+    private async Task<PagedResult<SupplierInvoiceDto>> LoadInvoicesAsync(string? search, int page, int size, CancellationToken ct) =>
+        await Invoices.GetPageAsync(search, page, size, ct);
+
+    private async Task InvoiceSelectedAsync(SupplierInvoiceDto? invoice)
+    {
+        _returnableLines.Clear(); _formError = null;
+        if (invoice is null) return;
+        _loadingLines = true;
+        try { _returnableLines = (await CreditNotes.GetReturnableLinesAsync(invoice.Id)).Select(x => new ReturnableRow(x)).ToList(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudieron consultar las existencias retornables de la factura {SupplierInvoiceId}.", invoice.Id); _formError = ex is DomainException ? ex.Message : "No se pudieron consultar las existencias de la factura."; }
+        finally { _loadingLines = false; }
+    }
+
+    private async Task RegisterAsync()
+    {
+        _saving = true; _formError = null; _error = null; _notice = null;
+        try
+        {
+            var lines = _returnableLines.Where(x => x.QuantityToReturn > 0)
+                .Select(x => new CreateSupplierCreditNoteLineRequest(x.SupplierInvoiceLineId, x.QuantityToReturn)).ToArray();
+            if (_selectedInvoiceId == Guid.Empty || string.IsNullOrWhiteSpace(_creditNoteNumber) || lines.Length == 0)
+                throw new DomainException("Selecciona la factura, el número de nota y al menos una cantidad para devolver.");
+            var note = await CreditNotes.RegisterAsync(new CreateSupplierCreditNoteRequest(_idempotencyKey,
+                _selectedInvoiceId, _creditNoteNumber, _reference, lines), _actorId);
+            _notice = $"Nota {note.CreditNoteNumber} aplicada por {Money(note.Total)}. Inventario y cuentas por pagar actualizados.";
+            _selectedInvoiceId = Guid.Empty; _creditNoteNumber = string.Empty; _reference = string.Empty; _returnableLines.Clear();
+            _idempotencyKey = Guid.NewGuid(); _page = 1;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la devolución del proveedor."); _formError = ex is DomainException ? ex.Message : "No se pudo registrar la devolución. Puedes reintentar la misma solicitud de forma segura."; }
+        finally { _saving = false; }
+    }
+
+    private Task SearchAsync() { _page = 1; return LoadAsync(); }
+    private Task PreviousPageAsync() { if (_page > 1) _page--; return LoadAsync(); }
+    private Task NextPageAsync() { if (_page < TotalPages) _page++; return LoadAsync(); }
+    private static string Money(decimal value) => $"RD$ {value:N2}";
+
+    private sealed class ReturnableRow(SupplierInvoiceReturnableLineDto source)
+    {
+        public Guid SupplierInvoiceLineId { get; } = source.SupplierInvoiceLineId;
+        public string Sku { get; } = source.Sku;
+        public string ProductName { get; } = source.ProductName;
+        public int InvoicedQuantity { get; } = source.InvoicedQuantity;
+        public int ReturnedQuantity { get; } = source.ReturnedQuantity;
+        public int AvailableToReturn { get; } = source.AvailableToReturn;
+        public int WarehouseQuantity { get; } = source.WarehouseQuantity;
+        public decimal UnitCost { get; } = source.UnitCost;
+        public decimal TaxRate { get; } = source.TaxRate;
+        public int QuantityToReturn { get; set; }
+        public decimal TaxFor(int quantity)
+        {
+            if (quantity <= 0) return 0m;
+            var before = decimal.Round(UnitCost * ReturnedQuantity * TaxRate, 2, MidpointRounding.AwayFromZero);
+            var after = decimal.Round(UnitCost * (ReturnedQuantity + quantity) * TaxRate, 2, MidpointRounding.AwayFromZero);
+            return after - before;
+        }
+    }
+}

@@ -33,11 +33,13 @@ public sealed partial class EfStoreRepository
             Invoice = invoice,
             AmountPaid = db.SupplierPayments.AsNoTracking()
                 .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m
+                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m,
+            CreditAmount = db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
+                .Select(note => (decimal?)note.Total).Sum() ?? 0m
         });
         var groupedBands = await invoiceBalances
-            .Where(item => item.Invoice.Total - item.AmountPaid > 0)
-            .Select(item => new { item.Invoice.DueDate, BalanceDue = item.Invoice.Total - item.AmountPaid })
+            .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
+            .Select(item => new { item.Invoice.DueDate, BalanceDue = item.Invoice.Total - item.AmountPaid - item.CreditAmount })
             .GroupBy(item => item.DueDate == null ? PayableAgingBucket.NoDueDate
                 : item.DueDate >= asOfDate ? PayableAgingBucket.Current
                 : item.DueDate >= thirtyDaysAgo ? PayableAgingBucket.Days1To30
@@ -78,9 +80,11 @@ public sealed partial class EfStoreRepository
                 Invoice = invoice,
                 AmountPaid = db.SupplierPayments.AsNoTracking()
                     .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m
+                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m,
+                CreditAmount = db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
+                    .Select(note => (decimal?)note.Total).Sum() ?? 0m
             })
-            .Where(item => item.Invoice.Total - item.AmountPaid > 0)
+            .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
             .OrderBy(item => item.Invoice.DueDate)
             .ThenBy(item => item.Invoice.PurchaseOrderId)
             .ThenBy(item => item.Invoice.Id)
@@ -88,7 +92,8 @@ public sealed partial class EfStoreRepository
             .Take(size)
             .Select(item => new PayableBalanceDto(item.Invoice.PurchaseOrderId, item.Invoice.PurchaseOrderNumber,
                 item.Invoice.SupplierName, item.Invoice.Reference, item.Invoice.DueDate, item.Invoice.Total,
-                item.AmountPaid, item.Invoice.Total - item.AmountPaid, item.Invoice.Id, item.Invoice.InvoiceNumber))
+                item.AmountPaid, item.Invoice.Total - item.AmountPaid - item.CreditAmount,
+                item.Invoice.Id, item.Invoice.InvoiceNumber, item.CreditAmount))
             .ToListAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new PayablesAgingPageData(summary, items, resolvedPage, size);
@@ -102,23 +107,26 @@ public sealed partial class EfStoreRepository
                 Invoice = invoice,
                 AmountPaid = db.SupplierPayments.AsNoTracking()
                     .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m
+                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m,
+                CreditAmount = db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
+                    .Select(note => (decimal?)note.Total).Sum() ?? 0m
             })
-            .Where(item => item.Invoice.Total - item.AmountPaid > 0)
+            .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
             .Select(item => new
             {
                 item.Invoice.PurchaseOrderId,
                 Number = item.Invoice.PurchaseOrderNumber,
                 item.Invoice.SupplierName, item.Invoice.Reference, item.Invoice.DueDate, item.Invoice.Total,
                 item.AmountPaid,
-                BalanceDue = item.Invoice.Total - item.AmountPaid,
+                BalanceDue = item.Invoice.Total - item.AmountPaid - item.CreditAmount,
+                item.CreditAmount,
                 SupplierInvoiceId = (Guid?)item.Invoice.Id,
                 InvoiceNumber = (string?)item.Invoice.InvoiceNumber
             });
 
         return invoices.Select(item => new PayableBalanceDto(item.PurchaseOrderId, item.Number,
             item.SupplierName, item.Reference, item.DueDate, item.Total, item.AmountPaid, item.BalanceDue,
-            item.SupplierInvoiceId, item.InvoiceNumber));
+            item.SupplierInvoiceId, item.InvoiceNumber, item.CreditAmount));
     }
 
     internal static IQueryable<GoodsReceivedNotInvoicedDto> QueryOpenGrni(StoreDbContext db)

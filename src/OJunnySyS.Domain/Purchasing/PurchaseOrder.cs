@@ -169,7 +169,7 @@ public sealed class PurchaseOrderLine
     }
 }
 
-public enum InventoryMovementType { PurchaseReceipt, Sale, SaleReturn, StockAdjustment, TransferOut, TransferIn }
+public enum InventoryMovementType { PurchaseReceipt, Sale, SaleReturn, StockAdjustment, TransferOut, TransferIn, SupplierReturn }
 
 public sealed class InventoryMovement : TenantEntity
 {

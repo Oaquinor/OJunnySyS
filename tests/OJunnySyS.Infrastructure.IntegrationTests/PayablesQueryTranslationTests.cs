@@ -18,6 +18,7 @@ public sealed class PayablesQueryTranslationTests
         var grniSql = EfStoreRepository.QueryOpenGrni(db).ToQueryString();
 
         StringAssert.Contains(payableSql, "SupplierInvoiceId");
+        StringAssert.Contains(payableSql, "SupplierCreditNotes");
         StringAssert.Contains(payableSql, "InvoiceNumber");
         StringAssert.Contains(payableSql, "DueDate");
         StringAssert.Contains(grniSql, "PurchaseOrderLines");

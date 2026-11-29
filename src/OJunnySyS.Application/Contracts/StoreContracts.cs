@@ -93,6 +93,18 @@ public sealed record SupplierInvoiceLineDto(Guid Id, Guid PurchaseOrderLineId, G
     string ProductName, int Quantity, decimal UnitCost, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
 public sealed record PurchaseOrderInvoiceableLineDto(Guid PurchaseOrderLineId, Guid ProductId, string Sku, string ProductName,
     int ReceivedQuantity, int InvoicedQuantity, int AvailableToInvoice, decimal UnitCost, decimal TaxRate);
+public sealed record SupplierInvoiceReturnableLineDto(Guid SupplierInvoiceLineId, Guid ProductId, string Sku, string ProductName,
+    int InvoicedQuantity, int ReturnedQuantity, int AvailableToReturn, int WarehouseQuantity, decimal UnitCost, decimal TaxRate);
+public sealed record CreateSupplierCreditNoteLineRequest(Guid SupplierInvoiceLineId, int Quantity);
+public sealed record CreateSupplierCreditNoteRequest(Guid IdempotencyKey, Guid SupplierInvoiceId, string CreditNoteNumber,
+    string? Reference, IReadOnlyCollection<CreateSupplierCreditNoteLineRequest> Lines);
+public sealed record SupplierCreditNoteLineDto(Guid SupplierInvoiceLineId, Guid ProductId, string Sku, string ProductName,
+    int Quantity, decimal UnitCost, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
+public sealed record SupplierCreditNoteDto(Guid Id, Guid SupplierInvoiceId, Guid PurchaseOrderId, string PurchaseOrderNumber,
+    Guid SupplierId, string SupplierName, string InvoiceNumber, string CreditNoteNumber, DateOnly IssuedOn,
+    string? Reference, decimal Subtotal, decimal TaxAmount, decimal Total, Guid ActorUserId, DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<SupplierCreditNoteLineDto> Lines);
+public sealed record GoodsReceivedNotInvoicedDto(Guid PurchaseOrderId, string PurchaseOrderNumber, string SupplierName, decimal Balance);
 public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes);
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);
 public sealed record CreatePurchaseLineRequest(Guid ProductId, int Quantity, decimal UnitCost, decimal TaxRate = 0m);
@@ -111,12 +123,11 @@ public sealed record CreateSupplierPaymentRequest(Guid IdempotencyKey, decimal A
 public sealed record DeactivateSupplierRequest(long ExpectedRevision);
 public enum PayableAgingBucket { NoDueDate, Current, Days1To30, Days31To60, Days61To90, Over90Days }
 public sealed record PayableBalanceDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate,
-    decimal Total, decimal AmountPaid, decimal BalanceDue, Guid? SupplierInvoiceId = null, string? InvoiceNumber = null);
+    decimal Total, decimal AmountPaid, decimal BalanceDue, Guid? SupplierInvoiceId = null, string? InvoiceNumber = null, decimal CreditAmount = 0m);
 public sealed record PayableAgingLineDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate,
     decimal Total, decimal AmountPaid, decimal BalanceDue, int DaysPastDue, PayableAgingBucket Bucket,
-    Guid? SupplierInvoiceId = null, string? InvoiceNumber = null);
+    Guid? SupplierInvoiceId = null, string? InvoiceNumber = null, decimal CreditAmount = 0m);
 public sealed record PayableAgingBand(PayableAgingBucket Bucket, int Count, decimal Balance);
-public sealed record GoodsReceivedNotInvoicedDto(Guid PurchaseOrderId, string PurchaseOrderNumber, string SupplierName, decimal Balance);
 public sealed record PayablesAgingSummary(int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands,
     int GoodsReceivedNotInvoicedItems = 0, decimal GoodsReceivedNotInvoicedBalance = 0m);
 public sealed record PayablesAgingPageData(PayablesAgingSummary Summary, IReadOnlyList<PayableBalanceDto> Items, int Page, int PageSize);
