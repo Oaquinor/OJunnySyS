@@ -57,18 +57,18 @@ api.MapPost("/crm/opportunities", async (CreateOpportunityRequest request, CrmSe
 {
     try { var opportunity = await crm.CreateOpportunityAsync(request, ct); return Results.Created($"/api/v1/crm/opportunities/{opportunity.Id}", opportunity); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["opportunity"] = [ex.Message] }); }
-}).RequireAuthorization("CustomerManage");
+}).RequireAuthorization("CrmWrite");
 api.MapPatch("/crm/opportunities/{id:guid}/stage", async (Guid id, MoveOpportunityRequest request, CrmService crm, CancellationToken ct) =>
 {
     try { return Results.Ok(await crm.MoveOpportunityAsync(id, request.Stage, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["opportunity"] = [ex.Message] }); }
-}).RequireAuthorization("CustomerManage");
+}).RequireAuthorization("CrmWrite");
 api.MapGet("/crm/activities", async (Guid? customerId, bool? openTasksOnly, CrmService crm, CancellationToken ct) => Results.Ok(await crm.GetActivitiesAsync(customerId, openTasksOnly ?? false, ct))).RequireAuthorization("CrmWrite");
 api.MapPost("/crm/activities", async (CreateCrmActivityRequest request, ClaimsPrincipal user, CrmService crm, CancellationToken ct) =>
 {
     try { var activity = await crm.CreateActivityAsync(request, CurrentActorId(user), ct); return Results.Created($"/api/v1/crm/activities/{activity.Id}", activity); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["activity"] = [ex.Message] }); }
-}).RequireAuthorization("CustomerManage");
+}).RequireAuthorization("CrmWrite");
 api.MapPost("/crm/activities/{id:guid}/complete", async (Guid id, CrmService crm, CancellationToken ct) =>
 {
     try { return Results.Ok(await crm.CompleteTaskAsync(id, ct)); }
