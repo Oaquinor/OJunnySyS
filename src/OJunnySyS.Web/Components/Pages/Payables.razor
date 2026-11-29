@@ -46,11 +46,11 @@ else if (_report is not null)
         }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="align-right">SALDO PENDIENTE</th><th>ACCIÓN</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>DOCUMENTO</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="align-right">SALDO PENDIENTE</th><th>ACCIÓN</th></tr></thead><tbody>
                 @foreach (var item in _report.Items)
                 {
                     <tr>
-                        <td class="whitespace-normal"><strong class="mono">@item.Number</strong><br /><small>@(item.Reference ?? "Sin referencia")</small></td>
+                        <td class="whitespace-normal"><strong class="mono">@(item.InvoiceNumber is null ? item.Number : item.InvoiceNumber)</strong><br /><small>@(item.SupplierInvoiceId is null ? "Orden de compra" : $"Factura · {item.Number}") · @(item.Reference ?? "Sin referencia")</small></td>
                         <td class="whitespace-normal">@item.SupplierName</td>
                         <td class="whitespace-nowrap">@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td>
                         <td><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td>
@@ -74,7 +74,7 @@ else if (_report is not null)
 {
     <div class="modal-backdrop" @onclick="ClosePayment">
         <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-payment-title" @onclick:stopPropagation="true">
-            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · Orden @_paymentItem.Number · Saldo @Money(_paymentItem.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment" aria-label="Cerrar">×</button></div>
+            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · @(_paymentItem.InvoiceNumber is null ? $"Orden {_paymentItem.Number}" : $"Factura {_paymentItem.InvoiceNumber} · Orden {_paymentItem.Number}") · Saldo @Money(_paymentItem.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment" aria-label="Cerrar">×</button></div>
             <EditForm Model="_form" OnValidSubmit="SavePaymentAsync">
                 <DataAnnotationsValidator />
                 <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
@@ -172,9 +172,11 @@ else if (_report is not null)
             if (!Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var actorId))
                 throw new InvalidOperationException("No se pudo identificar al usuario que registra el pago.");
             await Store.RecordSupplierPaymentAsync(item.PurchaseOrderId, actorId,
-                new CreateSupplierPaymentRequest(_form.IdempotencyKey, _form.Amount, _form.Method, _form.Reference, _form.RegisterCode));
+                new CreateSupplierPaymentRequest(_form.IdempotencyKey, _form.Amount, _form.Method, _form.Reference,
+                    _form.RegisterCode, item.SupplierInvoiceId));
             _paymentItem = null;
-            _notice = $"Pago registrado para la orden {item.Number}.";
+            _notice = item.InvoiceNumber is null ? $"Pago registrado para la orden {item.Number}."
+                : $"Pago aplicado a la factura {item.InvoiceNumber}.";
             await LoadAsync();
         }
         catch (DomainException ex) { _error = ex.Message; }

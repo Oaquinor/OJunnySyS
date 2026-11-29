@@ -106,11 +106,15 @@ public sealed record InventoryAdjustmentDto(Guid Id, string Number, DateTimeOffs
 public sealed record ReceivePurchaseLineRequest(Guid LineId, int Quantity);
 public sealed record ReceivePurchaseOrderRequest(Guid IdempotencyKey, IReadOnlyCollection<ReceivePurchaseLineRequest> Lines);
 public sealed record SupplierPaymentDto(Guid Id, Guid IdempotencyKey, decimal Amount, SupplierPaymentMethod Method, string? Reference, Guid PaidByUserId, DateTimeOffset CreatedAtUtc);
-public sealed record CreateSupplierPaymentRequest(Guid IdempotencyKey, decimal Amount, SupplierPaymentMethod Method, string? Reference, string RegisterCode = "MAIN");
+public sealed record CreateSupplierPaymentRequest(Guid IdempotencyKey, decimal Amount, SupplierPaymentMethod Method, string? Reference,
+    string RegisterCode = "MAIN", Guid? SupplierInvoiceId = null);
 public sealed record DeactivateSupplierRequest(long ExpectedRevision);
 public enum PayableAgingBucket { NoDueDate, Current, Days1To30, Days31To60, Days61To90, Over90Days }
-public sealed record PayableBalanceDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate, decimal Total, decimal AmountPaid, decimal BalanceDue);
-public sealed record PayableAgingLineDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate, decimal Total, decimal AmountPaid, decimal BalanceDue, int DaysPastDue, PayableAgingBucket Bucket);
+public sealed record PayableBalanceDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate,
+    decimal Total, decimal AmountPaid, decimal BalanceDue, Guid? SupplierInvoiceId = null, string? InvoiceNumber = null);
+public sealed record PayableAgingLineDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate,
+    decimal Total, decimal AmountPaid, decimal BalanceDue, int DaysPastDue, PayableAgingBucket Bucket,
+    Guid? SupplierInvoiceId = null, string? InvoiceNumber = null);
 public sealed record PayableAgingBand(PayableAgingBucket Bucket, int Count, decimal Balance);
 public sealed record PayablesAgingSummary(int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands);
 public sealed record PayablesAgingPageData(PayablesAgingSummary Summary, IReadOnlyList<PayableBalanceDto> Items, int Page, int PageSize);

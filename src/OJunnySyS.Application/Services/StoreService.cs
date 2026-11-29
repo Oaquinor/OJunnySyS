@@ -198,7 +198,7 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
                 : daysPastDue <= 90 ? PayableAgingBucket.Days61To90
                 : PayableAgingBucket.Over90Days;
             return new PayableAgingLineDto(item.PurchaseOrderId, item.Number, item.SupplierName, item.Reference, item.DueDate,
-                item.Total, item.AmountPaid, item.BalanceDue, daysPastDue, bucket);
+                item.Total, item.AmountPaid, item.BalanceDue, daysPastDue, bucket, item.SupplierInvoiceId, item.InvoiceNumber);
         }).ToArray();
         return new PayablesAgingReport(asOf, summary.OpenItems, summary.TotalBalance, summary.Bands, items, page, pageData.PageSize);
     }

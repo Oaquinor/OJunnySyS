@@ -84,10 +84,12 @@ public sealed class SupplierPayment : TenantEntity
     private SupplierPayment() { }
 
     public SupplierPayment(Guid tenantId, Guid purchaseOrderId, Guid paidByUserId, Guid idempotencyKey,
-        decimal amount, SupplierPaymentMethod method, string? reference, Guid? cashSessionId, Guid ledgerAccountId, string registerCode = "MAIN") : base(tenantId)
+        decimal amount, SupplierPaymentMethod method, string? reference, Guid? cashSessionId, Guid ledgerAccountId,
+        string registerCode = "MAIN", Guid? supplierInvoiceId = null) : base(tenantId)
     {
         if (purchaseOrderId == Guid.Empty || paidByUserId == Guid.Empty || idempotencyKey == Guid.Empty)
             throw new DomainException("La compra, el usuario y la clave del pago son obligatorios.");
+        if (supplierInvoiceId == Guid.Empty) throw new DomainException("La factura del proveedor no es válida.");
         if (amount is <= 0 or > 999999999999.99m) throw new DomainException("El abono debe ser mayor que cero y estar dentro del límite permitido.");
         if (ledgerAccountId == Guid.Empty) throw new DomainException("La cuenta de pago al proveedor es obligatoria.");
         if (!Enum.IsDefined(method)) throw new DomainException("El método de pago al proveedor no es válido.");
@@ -103,9 +105,11 @@ public sealed class SupplierPayment : TenantEntity
         Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         CashSessionId = cashSessionId;
         LedgerAccountId = ledgerAccountId;
+        SupplierInvoiceId = supplierInvoiceId;
     }
 
     public Guid PurchaseOrderId { get; private set; }
+    public Guid? SupplierInvoiceId { get; private set; }
     public Guid PaidByUserId { get; private set; }
     public Guid IdempotencyKey { get; private set; }
     public decimal Amount { get; private set; }
