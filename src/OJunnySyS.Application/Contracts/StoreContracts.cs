@@ -43,7 +43,12 @@ public sealed record SaleReturnLineRequest(Guid SaleLineId, int Quantity);
 public sealed record CreateSaleReturnRequest(Guid IdempotencyKey, IReadOnlyCollection<SaleReturnLineRequest> Lines, Guid? RefundPaymentMethodId = null, string RegisterCode = "MAIN");
 public sealed record ReceivableDto(Guid SaleId, string Number, Guid CustomerId, string CustomerName, DateOnly? DueDate, DateTimeOffset IssuedAtUtc, decimal Total, decimal AmountPaid, decimal BalanceDue);
 public sealed record ReceivableAgingBucketDto(string Bucket, int Count, decimal Balance);
-public sealed record ReceivablesAgingReport(DateOnly AsOfDate, int OpenInvoices, decimal TotalBalance, IReadOnlyList<ReceivableAgingBucketDto> Bands, IReadOnlyList<ReceivableDto> Items);
+public sealed record ReceivablesAgingSummary(int OpenInvoices, decimal TotalBalance, IReadOnlyList<ReceivableAgingBucketDto> Bands);
+public sealed record ReceivablesAgingPageData(ReceivablesAgingSummary Summary, IReadOnlyList<ReceivableDto> Items, int Page, int PageSize);
+public sealed record ReceivablesAgingReport(DateOnly AsOfDate, int OpenInvoices, decimal TotalBalance, IReadOnlyList<ReceivableAgingBucketDto> Bands, IReadOnlyList<ReceivableDto> Items, int Page = 1, int PageSize = 50)
+{
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(OpenInvoices / (double)PageSize));
+}
 public enum CustomerStatementEntryType { Sale, Payment, CreditNote }
 public sealed record CustomerStatementMovement(Guid SaleId, DateTimeOffset OccurredAtUtc, string Reference, CustomerStatementEntryType Type, string Description, DateOnly? DueDate, decimal Debit, decimal Credit);
 public sealed record CustomerStatementData(decimal OpeningBalance, IReadOnlyList<CustomerStatementMovement> Movements);

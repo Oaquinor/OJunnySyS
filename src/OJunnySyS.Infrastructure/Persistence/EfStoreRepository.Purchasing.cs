@@ -211,14 +211,6 @@ public sealed partial class EfStoreRepository
             .Where(item => item.BalanceDue > 0);
     }
 
-    public async Task<IReadOnlyList<Sale>> GetOpenReceivablesAsync(CancellationToken cancellationToken = default)
-    {
-        await using var db = await CreateDbContextAsync(cancellationToken);
-        return await db.Sales.AsNoTracking().Where(x => x.PaymentMethod == PaymentMethod.Credit && x.Status == SaleStatus.Completed)
-            .AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns).ThenInclude(x => x.Lines)
-            .OrderBy(x => x.DueDate).ThenByDescending(x => x.CreatedAtUtc).Take(500).ToListAsync(cancellationToken);
-    }
-
     public async Task<Sale> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken cancellationToken = default)
     {
         if (request.IdempotencyKey == Guid.Empty || actorId == Guid.Empty) throw new DomainException("La clave del recibo y el usuario son obligatorios.");

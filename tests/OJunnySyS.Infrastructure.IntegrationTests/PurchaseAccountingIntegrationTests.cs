@@ -203,6 +203,11 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(212.40m, sale.BalanceDue);
         Assert.AreEqual(90m, sale.Lines.Single().UnitPrice, "La conversión conserva el precio cotizado aunque cambie el precio del catálogo.");
         Assert.AreEqual(.18m, sale.Lines.Single().TaxRate, "La conversión conserva el impuesto cotizado aunque cambie la tasa general.");
+        var receivablesPage = await store.GetOpenReceivablesPageAsync(today, page: 1, pageSize: 25);
+        Assert.AreEqual(1, receivablesPage.Summary.OpenInvoices);
+        Assert.AreEqual(212.40m, receivablesPage.Summary.TotalBalance);
+        Assert.AreEqual(1, receivablesPage.Summary.Bands.Single(x => x.Bucket == "Vigente").Count);
+        Assert.AreEqual(sale.Id, receivablesPage.Items.Single().SaleId);
 
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;

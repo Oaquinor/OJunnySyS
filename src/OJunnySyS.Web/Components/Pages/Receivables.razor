@@ -21,7 +21,7 @@
     @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="toast">✓ @_notice</div> }
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
     <section class="panel list-panel receivables-panel">
-        <div class="list-toolbar"><span class="result-count">Cartera al @_report.AsOfDate.ToString("dd/MM/yyyy") · @_report.Items.Count cuentas pendientes</span><button class="button button-secondary button-small" @onclick="LoadAsync">Actualizar</button></div>
+        <div class="list-toolbar"><span class="result-count">Cartera al @_report.AsOfDate.ToString("dd/MM/yyyy") · @_report.OpenInvoices cuentas pendientes</span><button class="button button-secondary button-small" @onclick="LoadAsync">Actualizar</button></div>
         @if (_report.Items.Count == 0) { <EmptyState Icon="✓" Title="Cartera al día" Description="Las ventas a crédito con saldo aparecerán aquí." /> }
         else { <div class="table-wrap"><table><thead><tr><th>CUENTA</th><th>CLIENTE</th><th>EMISIÓN / VENCE</th><th>ESTADO</th><th class="align-right">TOTAL</th><th class="align-right">ABONADO</th><th class="align-right">SALDO</th><th>REGISTRAR ABONO</th></tr></thead><tbody>
             @foreach (var item in _report.Items)
@@ -29,7 +29,9 @@
                 var form = FormFor(item.SaleId);
                 <tr><td><a class="mono" href="/app/receipts/@item.SaleId">@item.Number</a></td><td><strong>@item.CustomerName</strong></td><td>@Clock.ToBusinessTime(item.IssuedAtUtc).ToString("dd/MM/yy")<br /><small>Vence @item.DueDate?.ToString("dd/MM/yy")</small></td><td><span class="status-pill @(item.DueDate < _report.AsOfDate ? "status-warning" : "")"><i></i>@Aging(item.DueDate, _report.AsOfDate)</span></td><td class="align-right">@Money(item.Total)</td><td class="align-right">@Money(item.AmountPaid)</td><td class="align-right amount">@Money(item.BalanceDue)</td><td><div class="receivable-payment"><NumericInput aria-label="Importe del abono" @bind-Value="form.Amount" min="0.01" max="@item.BalanceDue" step="0.01" /><select aria-label="Medio de cobro" @bind="form.PaymentMethodId"><option value="">Medio</option>@foreach (var method in _methods) { <option value="@method.Id">@method.Name</option> }</select><input aria-label="Referencia del pago" placeholder="Referencia" @bind="form.Reference" /><button class="button button-primary button-small" @onclick="() => CollectAsync(item, form)" disabled="@(_saving || form.PaymentMethodId == Guid.Empty || form.Amount <= 0 || form.Amount > item.BalanceDue)">Abonar</button></div></td></tr>
             }
-        </tbody></table></div> }
+        </tbody></table></div>
+            @if (_report.TotalPages > 1) { <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cuentas por cobrar"><span class="text-sm text-muted">Mostrando @_report.Items.Count de @_report.OpenInvoices · página @_report.Page de @_report.TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_loading || _report.Page <= 1)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_loading || _report.Page >= _report.TotalPages)">Siguiente</button></div></nav> }
+        }
     </section>
 }
 
@@ -39,7 +41,9 @@
     private IReadOnlyList<TenantPaymentMethodDto> _methods = [];
     private readonly Dictionary<Guid, ReceiptForm> _forms = [];
     private Guid _userId;
-    private bool _saving;
+    private const int PageSize = 25;
+    private int _page = 1;
+    private bool _saving, _loading;
     private string? _error, _notice;
 
     protected override async Task OnInitializedAsync()
@@ -50,7 +54,15 @@
         await LoadAsync();
     }
 
-    private async Task LoadAsync() { _report = await Store.GetReceivablesAgingAsync(); }
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _report = await Store.GetReceivablesAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize); _page = _report.Page; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la cartera de clientes."); _error = "No se pudo cargar la cartera de clientes."; }
+        finally { _loading = false; }
+    }
+    private async Task PreviousPageAsync() { if (_report is null || _loading || _report.Page <= 1) return; _page = _report.Page - 1; await LoadAsync(); }
+    private async Task NextPageAsync() { if (_report is null || _loading || _report.Page >= _report.TotalPages) return; _page = _report.Page + 1; await LoadAsync(); }
     private ReceiptForm FormFor(Guid id) { if (!_forms.TryGetValue(id, out var form)) _forms[id] = form = new() { Amount = _report?.Items.FirstOrDefault(x => x.SaleId == id)?.BalanceDue ?? 0, PaymentMethodId = _methods.FirstOrDefault(x => x.Type == PaymentMethodType.Cash)?.Id ?? _methods.FirstOrDefault()?.Id ?? Guid.Empty }; return form; }
     private async Task CollectAsync(ReceivableDto invoice, ReceiptForm form)
     {

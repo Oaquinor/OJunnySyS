@@ -203,19 +203,17 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
         return new PayablesAgingReport(asOf, summary.OpenItems, summary.TotalBalance, summary.Bands, items, page, pageData.PageSize);
     }
 
-    public async Task<ReceivablesAgingReport> GetReceivablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default)
+    public Task<ReceivablesAgingReport> GetReceivablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default) =>
+        GetReceivablesAgingPageAsync(asOfDate, page: 1, pageSize: 100, ct);
+
+    public async Task<ReceivablesAgingReport> GetReceivablesAgingPageAsync(DateOnly? asOfDate, int page, int pageSize = 25, CancellationToken ct = default)
     {
         var asOf = asOfDate ?? DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
-        var invoices = await repository.GetOpenReceivablesAsync(ct);
-        var items = invoices.Where(x => x.BalanceDue > 0).Select(x => new ReceivableDto(x.Id, x.Number, x.CustomerId!.Value,
-            x.CustomerName, x.DueDate, x.CreatedAtUtc, x.Total, x.AmountPaid, x.BalanceDue)).ToArray();
-        var bands = new[] { "Vigente", "1–30 días", "31–60 días", "61–90 días", "Más de 90 días" }.Select(label =>
-        {
-            var group = items.Where(x => AgingLabel(x.DueDate, asOf) == label).ToArray();
-            return new ReceivableAgingBucketDto(label, group.Length, group.Sum(x => x.BalanceDue));
-        }).ToArray();
-        return new ReceivablesAgingReport(asOf, items.Length, items.Sum(x => x.BalanceDue), bands,
-            items.OrderBy(x => x.DueDate).ThenByDescending(x => x.BalanceDue).Take(500).ToArray());
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var pageData = await repository.GetOpenReceivablesPageAsync(asOf, page, pageSize, ct);
+        var summary = pageData.Summary;
+        return new ReceivablesAgingReport(asOf, summary.OpenInvoices, summary.TotalBalance, summary.Bands,
+            pageData.Items, pageData.Page, pageData.PageSize);
     }
 
     public async Task<SaleDto> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken ct = default) =>
@@ -223,12 +221,6 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
 
     public async Task<SaleDto> ReturnSaleAsync(Guid saleId, Guid actorId, CreateSaleReturnRequest request, CancellationToken ct = default) =>
         Map(await repository.ReturnSaleAsync(saleId, actorId, request, ct));
-
-    private static string AgingLabel(DateOnly? dueDate, DateOnly asOf)
-    {
-        var days = dueDate is { } due ? Math.Max(0, asOf.DayNumber - due.DayNumber) : 0;
-        return days == 0 ? "Vigente" : days <= 30 ? "1–30 días" : days <= 60 ? "31–60 días" : days <= 90 ? "61–90 días" : "Más de 90 días";
-    }
 
     public async Task<DashboardSummary> GetDashboardAsync(CancellationToken ct = default)
     {
