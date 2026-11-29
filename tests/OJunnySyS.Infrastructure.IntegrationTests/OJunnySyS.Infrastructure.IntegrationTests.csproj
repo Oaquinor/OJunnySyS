@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="MSTest" />
     <ProjectReference Include="..\..\src\OJunnySyS.Infrastructure\OJunnySyS.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\OJunnySyS.Application\OJunnySyS.Application.csproj" />
