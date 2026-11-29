@@ -1,0 +1,125 @@
+@typeparam TItem where TItem : class
+@implements IAsyncDisposable
+@inject ILogger<PagedSearchLookup<TItem>> Logger
+
+<div class="grid min-w-0 gap-2">
+    <label for="@InputId" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar @EntityName</label>
+    <SearchField InputId="@InputId" Value="_search" ValueChanged="SearchChangedAsync" Placeholder="@Placeholder" />
+    @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@_loading">Reintentar</button></div> }
+    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">
+        @SelectionLabel
+        <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@SelectedId" @onchange="SelectionChangedAsync" disabled="@(_loading || _items.Count == 0 || Disabled)">
+            <option value="">@(_items.Count == 0 ? $"No hay {EntityName} coincidentes" : $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
+            @foreach (var item in _items) { <option value="@GetId(item)">@GetLabel(item)</option> }
+        </select>
+    </label>
+    <div class="flex items-center justify-between gap-2 text-xs text-muted">
+        <span role="status">@(_loading ? "Buscando…" : $"{_totalItems} {EntityName} · página {_page} de {TotalPages}")</span>
+        <div class="flex gap-1">
+            <button type="button" class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading || Disabled)">Anterior</button>
+            <button type="button" class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading || Disabled)">Siguiente</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string InputId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string EntityName { get; set; } = "registros";
+    [Parameter] public string SelectionLabel { get; set; } = "Registro";
+    [Parameter] public string Placeholder { get; set; } = "Buscar…";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public Func<string?, int, int, CancellationToken, Task<PagedResult<TItem>>> LoadPageAsync { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TItem, Guid> GetId { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TItem, string> GetLabel { get; set; } = default!;
+    [Parameter] public Guid SelectedId { get; set; }
+    [Parameter] public EventCallback<Guid> SelectedIdChanged { get; set; }
+    [Parameter] public EventCallback<TItem?> SelectedItemChanged { get; set; }
+    [Parameter] public int PageSize { get; set; } = 25;
+
+    private string _search = string.Empty;
+    private IReadOnlyList<TItem> _items = [];
+    private int _page = 1, _totalItems;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalItems / (double)Math.Clamp(PageSize, 1, 100)));
+    private bool _loading;
+    private string? _error;
+    private CancellationTokenSource? _loadCancellation;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SearchChangedAsync(string value)
+    {
+        _search = value;
+        _page = 1;
+        await ClearSelectionAsync();
+        await LoadAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (_page <= 1 || _loading) return;
+        _page--;
+        await ClearSelectionAsync();
+        await LoadAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (_page >= TotalPages || _loading) return;
+        _page++;
+        await ClearSelectionAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var currentLoad = new CancellationTokenSource();
+        var previousLoad = Interlocked.Exchange(ref _loadCancellation, currentLoad);
+        CancelSafely(previousLoad);
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await LoadPageAsync(_search, _page, Math.Clamp(PageSize, 1, 100), currentLoad.Token);
+            _items = result.Items;
+            _page = result.Page;
+            _totalItems = result.TotalCount;
+            if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) await ClearSelectionAsync();
+        }
+        catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo cargar el selector de {EntityName}.", EntityName);
+            _error = $"No se pudo cargar {EntityName}. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _loadCancellation, null, currentLoad), currentLoad)) _loading = false;
+            currentLoad.Dispose();
+        }
+    }
+
+    private async Task SelectionChangedAsync(ChangeEventArgs args)
+    {
+        var id = Guid.TryParse(args.Value?.ToString(), out var parsed) ? parsed : Guid.Empty;
+        await SelectedIdChanged.InvokeAsync(id);
+        await SelectedItemChanged.InvokeAsync(_items.FirstOrDefault(item => GetId(item) == id));
+    }
+
+    private async Task ClearSelectionAsync()
+    {
+        if (SelectedId != Guid.Empty) await SelectedIdChanged.InvokeAsync(Guid.Empty);
+        await SelectedItemChanged.InvokeAsync(null);
+    }
+
+    private static void CancelSafely(CancellationTokenSource? cancellation)
+    {
+        try { cancellation?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        CancelSafely(Interlocked.Exchange(ref _loadCancellation, null));
+        return ValueTask.CompletedTask;
+    }
+}

@@ -1,7 +1,6 @@
 @page "/app/purchases"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PurchasingWrite")]
-@implements IAsyncDisposable
 @inject StoreService Store
 @inject ILogger<Purchases> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -21,23 +20,11 @@
         <div class="grid gap-1 border-b border-slate-100 px-5 pb-4 pt-5"><span class="eyebrow">NUEVA ORDEN</span><h2 class="m-0 font-display text-base font-bold text-ink">Preparar compra</h2><p class="m-0 text-sm text-muted">La orden no aumenta existencias hasta recibir los artículos.</p></div>
         <EditForm Model="_purchaseForm" OnValidSubmit="CreatePurchaseAsync"><DataAnnotationsValidator />
             <div class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                <div class="grid gap-2">
-                    <label for="supplier-search" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar proveedor</label>
-                    <SearchField InputId="supplier-search" @bind-Value="_supplierSearch" @bind-Value:after="SearchSupplierAsync" Placeholder="Nombre, RNC o correo…" />
-                    @if (!string.IsNullOrWhiteSpace(_supplierError)) { <div class="inline-error" role="alert">@_supplierError</div> }
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Proveedor<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" disabled="@(_suppliers.Count == 0)" @bind-Value="_purchaseForm.SupplierId"><option value="">@(_suppliers.Count == 0 ? "No hay coincidencias" : "Selecciona proveedor")</option>@foreach (var supplier in _suppliers) { <option value="@supplier.Id">@supplier.Name</option> }</InputSelect></label>
-                    <div class="flex items-center justify-between gap-2 text-xs text-muted"><span role="status">@(_supplierLoading ? "Buscando…" : $"{_supplierTotal} proveedores · página {_supplierPage} de {SupplierTotalPages}")</span><div class="flex gap-1"><button type="button" class="button button-secondary button-small" @onclick="PreviousSupplierPageAsync" disabled="@(_supplierPage <= 1 || _supplierLoading)">Anterior</button><button type="button" class="button button-secondary button-small" @onclick="NextSupplierPageAsync" disabled="@(_supplierPage >= SupplierTotalPages || _supplierLoading)">Siguiente</button></div></div>
-                </div>
+                <PagedSearchLookup TItem="SupplierDto" InputId="purchase-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSupplierOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" PageSize="25" @bind-SelectedId="_purchaseForm.SupplierId" />
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Almacén de recepción<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.WarehouseId"><option value="">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Referencia del proveedor <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.Reference" placeholder="Factura o referencia" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Vencimiento de factura <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.DueDate" /></label>
-                <div class="grid content-start gap-2">
-                    <label for="purchase-product-search" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar producto</label>
-                    <SearchField InputId="purchase-product-search" @bind-Value="_productSearch" @bind-Value:after="SearchProductAsync" Placeholder="Nombre, SKU o código de barras…" />
-                    @if (!string.IsNullOrWhiteSpace(_productError)) { <div class="inline-error" role="alert">@_productError</div> }
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Producto<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" disabled="@(_products.Count == 0 || _productLoading)" @bind-Value="_selectedProductId"><option value="">@(_products.Count == 0 ? "No hay coincidencias" : "Selecciona producto")</option>@foreach (var product in _products) { <option value="@product.Id">@product.Name · @product.Sku</option> }</InputSelect></label>
-                    <div class="flex items-center justify-between gap-2 text-xs text-muted"><span role="status">@(_productLoading ? "Buscando…" : $"{_productTotal} productos · página {_productPage} de {ProductTotalPages}")</span><div class="flex gap-1"><button type="button" class="button button-secondary button-small" @onclick="PreviousProductPageAsync" disabled="@(_productPage <= 1 || _productLoading)">Anterior</button><button type="button" class="button button-secondary button-small" @onclick="NextProductPageAsync" disabled="@(_productPage >= ProductTotalPages || _productLoading)">Siguiente</button></div></div>
-                </div>
+                <PagedSearchLookup TItem="ProductDto" InputId="purchase-product-search" EntityName="productos" SelectionLabel="Producto" Placeholder="Nombre, SKU o código de barras…" LoadPageAsync="LoadProductOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" SelectedItemChanged="SelectedProductChanged" PageSize="25" @bind-SelectedId="_selectedProductId" />
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Cantidad<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_lineQuantity" min="1" step="1" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Costo unitario<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_unitCost" min="0" step="0.01" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Impuesto del comprobante (%)<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_taxRatePercent" min="0" max="100" step="0.01" /></label>
@@ -63,23 +50,8 @@
 @if (_cancelOrder is not null) { <div class="modal-backdrop" @onclick="() => _cancelOrder = null"><section class="modal-card confirm-card" @onclick:stopPropagation="true"><div class="modal-heading"><div><span class="eyebrow">ORDEN DE COMPRA</span><h2>Cancelar orden</h2><p>Se cancelará @_cancelOrder.Number. No se ha recibido ni pagado, por lo que no se modificará inventario ni caja.</p></div><button class="icon-button" @onclick="() => _cancelOrder = null">×</button></div>@if (_error is not null) { <div class="inline-error">@_error</div> }<div class="modal-actions"><button class="button button-secondary" @onclick="() => _cancelOrder = null">Volver</button><button class="button button-primary" @onclick="CancelPurchaseAsync" disabled="@_saving">Confirmar cancelación</button></div></section></div> }
 
 @code {
-    private List<SupplierDto> _suppliers = [];
-    private const int SupplierPageSize = 25;
     private const int OrderPageSize = 25;
-    private const int ProductPageSize = 25;
-    private string _supplierSearch = "";
-    private string _productSearch = "";
-    private int _supplierPage = 1, _supplierTotal;
-    private int SupplierTotalPages => Math.Max(1, (int)Math.Ceiling(_supplierTotal / (double)SupplierPageSize));
-    private int _productPage = 1, _productTotal;
-    private int ProductTotalPages => Math.Max(1, (int)Math.Ceiling(_productTotal / (double)ProductPageSize));
-    private bool _supplierLoading;
-    private bool _productLoading;
-    private string? _supplierError, _productError;
-    private CancellationTokenSource? _supplierLoadCancellation;
-    private CancellationTokenSource? _productLoadCancellation;
     private SupplierCatalogSummaryDto _supplierSummary = new(0, 0);
-    private List<ProductDto> _products = [];
     private List<PurchaseOrderDto> _orders = [];
     private string _orderSearch = "";
     private PurchaseStatus? _orderStatus;
@@ -92,6 +64,7 @@
     private readonly Dictionary<Guid, Guid> _receiveKeys = [];
     private PurchaseForm _purchaseForm = new();
     private Guid _selectedProductId;
+    private ProductDto? _selectedProduct;
     private int _lineQuantity = 1;
     private decimal _unitCost;
     private decimal _defaultTaxRate = 0.18m;
@@ -114,9 +87,7 @@
 
     private async Task LoadAsync()
     {
-        await LoadSupplierPageAsync();
         _supplierSummary = await Store.GetSupplierCatalogSummaryAsync();
-        await LoadProductPageAsync();
         var orderPage = await Store.GetPurchaseOrdersPageAsync(_orderSearch, _orderStatus, _orderPage, OrderPageSize);
         _orders = orderPage.Items.ToList();
         _orderPage = orderPage.Page;
@@ -152,114 +123,13 @@
         await LoadAsync();
     }
 
-    private async Task SearchSupplierAsync()
-    {
-        _supplierPage = 1;
-        _purchaseForm.SupplierId = Guid.Empty;
-        await LoadSupplierPageAsync();
-    }
+    private Task<PagedResult<SupplierDto>> LoadSupplierOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
+        Store.GetSuppliersPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
 
-    private async Task SearchProductAsync()
-    {
-        _productPage = 1;
-        _selectedProductId = Guid.Empty;
-        await LoadProductPageAsync();
-    }
+    private Task<PagedResult<ProductDto>> LoadProductOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
+        Store.GetProductsPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
 
-    private async Task PreviousProductPageAsync()
-    {
-        if (_productPage <= 1 || _productLoading) return;
-        _productPage--;
-        _selectedProductId = Guid.Empty;
-        await LoadProductPageAsync();
-    }
-
-    private async Task NextProductPageAsync()
-    {
-        if (_productPage >= ProductTotalPages || _productLoading) return;
-        _productPage++;
-        _selectedProductId = Guid.Empty;
-        await LoadProductPageAsync();
-    }
-
-    private async Task LoadProductPageAsync()
-    {
-        var currentLoad = new CancellationTokenSource();
-        var previousLoad = Interlocked.Exchange(ref _productLoadCancellation, currentLoad);
-        CancelSafely(previousLoad);
-        _productLoading = true;
-        _productError = null;
-        try
-        {
-            var products = await Store.GetProductsPageAsync(_productSearch, includeInactive: false, page: _productPage, pageSize: ProductPageSize, ct: currentLoad.Token);
-            _products = products.Items.ToList();
-            _productPage = products.Page;
-            _productTotal = products.TotalCount;
-            if (_selectedProductId != Guid.Empty && _products.All(x => x.Id != _selectedProductId)) _selectedProductId = Guid.Empty;
-        }
-        catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "No se pudo buscar productos para una orden de compra.");
-            _productError = "No se pudo cargar el catálogo de productos.";
-        }
-        finally
-        {
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _productLoadCancellation, null, currentLoad), currentLoad)) _productLoading = false;
-            currentLoad.Dispose();
-        }
-    }
-
-    private async Task PreviousSupplierPageAsync()
-    {
-        if (_supplierPage <= 1) return;
-        _supplierPage--;
-        _purchaseForm.SupplierId = Guid.Empty;
-        await LoadSupplierPageAsync();
-    }
-
-    private async Task NextSupplierPageAsync()
-    {
-        if (_supplierPage >= SupplierTotalPages) return;
-        _supplierPage++;
-        _purchaseForm.SupplierId = Guid.Empty;
-        await LoadSupplierPageAsync();
-    }
-
-    private async Task LoadSupplierPageAsync()
-    {
-        var currentLoad = new CancellationTokenSource();
-        var previousLoad = Interlocked.Exchange(ref _supplierLoadCancellation, currentLoad);
-        CancelSafely(previousLoad);
-        _supplierLoading = true;
-        _supplierError = null;
-        try
-        {
-            var suppliers = await Store.GetSuppliersPageAsync(_supplierSearch, includeInactive: false, page: _supplierPage, pageSize: SupplierPageSize, ct: currentLoad.Token);
-            _suppliers = suppliers.Items.ToList();
-            _supplierPage = suppliers.Page;
-            _supplierTotal = suppliers.TotalCount;
-            if (_purchaseForm.SupplierId != Guid.Empty && _suppliers.All(x => x.Id != _purchaseForm.SupplierId))
-                _purchaseForm.SupplierId = Guid.Empty;
-        }
-        catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "No se pudo buscar proveedores para una orden de compra.");
-            _supplierError = "No se pudo cargar el directorio de proveedores.";
-        }
-        finally
-        {
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _supplierLoadCancellation, null, currentLoad), currentLoad)) _supplierLoading = false;
-            currentLoad.Dispose();
-        }
-    }
-
-    private static void CancelSafely(CancellationTokenSource? cancellation)
-    {
-        try { cancellation?.Cancel(); }
-        catch (ObjectDisposedException) { }
-    }
+    private void SelectedProductChanged(ProductDto? product) => _selectedProduct = product;
 
     private async Task CancelPurchaseAsync()
     {
@@ -275,7 +145,8 @@
     {
         _error = null;
         if (_selectedProductId == Guid.Empty || _lineQuantity <= 0 || _unitCost < 0 || _taxRatePercent is < 0 or > 100) { _error = "Selecciona un producto, cantidad, costo e impuesto válidos."; return; }
-        var product = _products.Single(x => x.Id == _selectedProductId);
+        var product = _selectedProduct;
+        if (product is null || product.Id != _selectedProductId) { _error = "Selecciona un producto válido."; return; }
         var taxRate = _taxRatePercent / 100m;
         var existing = _draftLines.FindIndex(x => x.ProductId == product.Id && x.TaxRate == taxRate);
         if (existing >= 0)
@@ -284,7 +155,7 @@
             _draftLines[existing] = _draftLines[existing] with { Quantity = _draftLines[existing].Quantity + _lineQuantity };
         }
         else _draftLines.Add(new PurchaseDraftLine(product.Id, product.Name, _lineQuantity, decimal.Round(_unitCost, 2), taxRate));
-        _selectedProductId = Guid.Empty; _lineQuantity = 1; _unitCost = 0; _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2);
+        _selectedProductId = Guid.Empty; _selectedProduct = null; _lineQuantity = 1; _unitCost = 0; _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2);
     }
 
     private void RemoveLine(Guid productId, decimal taxRate) => _draftLines.RemoveAll(x => x.ProductId == productId && x.TaxRate == taxRate);
@@ -329,10 +200,4 @@
     private string WarehouseName(Guid id) => _warehouses.FirstOrDefault(x => x.Id == id)?.Name ?? "almacén seleccionado";
     private sealed class PurchaseForm { public Guid SupplierId { get; set; } public Guid WarehouseId { get; set; } [System.ComponentModel.DataAnnotations.StringLength(100)] public string? Reference { get; set; } public DateOnly? DueDate { get; set; } }
 
-    public ValueTask DisposeAsync()
-    {
-        CancelSafely(Interlocked.Exchange(ref _supplierLoadCancellation, null));
-        CancelSafely(Interlocked.Exchange(ref _productLoadCancellation, null));
-        return ValueTask.CompletedTask;
-    }
 }
