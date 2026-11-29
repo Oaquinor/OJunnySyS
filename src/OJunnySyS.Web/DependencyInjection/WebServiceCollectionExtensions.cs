@@ -1,0 +1,194 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Services;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Persistence;
+using OJunnySyS.Web.Components;
+using OJunnySyS.Web.Identity;
+using OJunnySyS.Web.Services;
+
+namespace OJunnySyS.Web.DependencyInjection;
+
+public static class WebServiceCollectionExtensions
+{
+    public static IServiceCollection AddOJunnySySPresentation(this IServiceCollection services)
+    {
+        services.AddRazorComponents().AddInteractiveServerComponents().AddInteractiveWebAssemblyComponents()
+            .AddAuthenticationStateSerialization(options => options.SerializeAllClaims = true);
+        services.AddCascadingAuthenticationState();
+        services.AddControllersWithViews();
+        services.AddProblemDetails();
+        return services;
+    }
+
+    public static IServiceCollection AddOJunnySySRateLimiting(this IServiceCollection services)
+    {
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("registration", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
+                    Window = TimeSpan.FromMinutes(15),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                }));
+            options.AddPolicy("authentication", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 15,
+                    Window = TimeSpan.FromMinutes(5),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                }));
+            options.AddPolicy("pos-device-registration", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(15),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                }));
+        });
+        return services;
+    }
+
+    public static IServiceCollection AddOJunnySySIdentity(this IServiceCollection services, IWebHostEnvironment environment)
+    {
+        services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
+        {
+            options.User.RequireUniqueEmail = true;
+            options.SignIn.RequireConfirmedAccount = true;
+            options.Password.RequiredLength = 12;
+            options.Password.RequireDigit = true;
+            options.Password.RequireUppercase = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequireNonAlphanumeric = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        })
+            .AddEntityFrameworkStores<StoreDbContext>()
+            .AddDefaultTokenProviders();
+        services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, TenantClaimsPrincipalFactory>();
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+        services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, TenantSecurityStampRevalidatingAuthenticationStateProvider>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<TenantContext>();
+        services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+        services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TenantContextCircuitHandler>();
+        services.ConfigureApplicationCookie(options =>
+        {
+            var validatePrincipal = options.Events.OnValidatePrincipal;
+            options.LoginPath = "/account/login";
+            options.AccessDeniedPath = "/account/denied";
+            options.Cookie.Name = "OJunnySyS.Auth";
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SameSite = SameSiteMode.Lax;
+            options.Cookie.SecurePolicy = environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            options.SlidingExpiration = true;
+            options.ExpireTimeSpan = TimeSpan.FromHours(8);
+            options.Events.OnRedirectToLogin = context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api")) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; }
+                context.Response.Redirect(context.RedirectUri);
+                return Task.CompletedTask;
+            };
+            options.Events.OnRedirectToAccessDenied = context =>
+            {
+                if (context.Request.Path.StartsWithSegments("/api")) { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; }
+                context.Response.Redirect(context.RedirectUri);
+                return Task.CompletedTask;
+            };
+            options.Events.OnValidatePrincipal = async context =>
+            {
+                if (validatePrincipal is not null) await validatePrincipal(context);
+                if (context.Principal?.Identity?.IsAuthenticated != true) return;
+                if (context.Principal.HasClaim(claim => claim.Type == "tenant_id") &&
+                    context.Principal.HasClaim(claim => claim.Type == TenantPermissions.ClaimType)) return;
+                var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+                var user = await userManager.GetUserAsync(context.Principal);
+                if (user?.TenantId is null) return;
+                var claimsFactory = context.HttpContext.RequestServices.GetRequiredService<IUserClaimsPrincipalFactory<ApplicationUser>>();
+                context.ReplacePrincipal(await claimsFactory.CreateAsync(user));
+                context.ShouldRenew = true;
+            };
+        });
+        return services;
+    }
+
+    public static IServiceCollection AddOJunnySySAuthorization(this IServiceCollection services)
+    {
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy("CatalogWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage));
+            options.AddPolicy("CrmWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CrmManage));
+            options.AddPolicy("ReportsRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead));
+            options.AddPolicy("DashboardRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead, TenantPermissions.SalesRead));
+            options.AddPolicy("PayablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead, TenantPermissions.PurchasesManage));
+            options.AddPolicy("SalesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead));
+            options.AddPolicy("SalesQuoteManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
+            options.AddPolicy("ReceivablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage));
+            options.AddPolicy("CustomerStatementRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage, TenantPermissions.CustomersManage));
+            options.AddPolicy("Checkout", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
+            options.AddPolicy("SalesReturn", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn));
+            options.AddPolicy("PurchasingWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage));
+            options.AddPolicy("PurchasingApprove", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesApprove));
+            options.AddPolicy("PurchaseRequestsAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage, TenantPermissions.PurchasesApprove));
+            options.AddPolicy("SupplierPayments", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesPay));
+            options.AddPolicy("CashManagement", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
+            options.AddPolicy("TenantUserManagement", policy => policy.RequireRole(AppRoles.Administrator));
+            options.AddPolicy("CrmManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CrmSegmentsManage));
+            options.AddPolicy("CustomerManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CustomersManage));
+            options.AddPolicy("InventoryManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.InventoryManage));
+            options.AddPolicy("PosAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
+            options.AddPolicy("PosConfigure", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosConfigure));
+            options.AddPolicy("SalesQuoteAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
+            options.AddPolicy("AccountingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AccountingManage));
+            options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
+            options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
+            options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
+            options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead));
+        });
+        return services;
+    }
+
+    public static IServiceCollection AddOJunnySySApplicationServices(this IServiceCollection services)
+    {
+        services.AddScoped<StoreService>();
+        services.AddScoped<AuditLogService>();
+        services.AddScoped<AccountSecurityAuditor>();
+        services.AddScoped<PosOfflineDeviceService>();
+        services.AddScoped<ParkedSaleService>();
+        services.AddScoped<SalesQuoteService>();
+        services.AddScoped<PurchaseRequestService>();
+        services.AddScoped<SupplierInvoiceService>();
+        services.AddScoped<SupplierCreditNoteService>();
+        services.AddScoped<SupplierAdvanceService>();
+        services.AddScoped<CrmService>();
+        services.AddScoped<PlatformManagementService>();
+        services.AddScoped<TenantSettingsService>();
+        services.AddScoped<TenantWorkspaceService>();
+        services.AddScoped<TenantUserService>();
+        services.AddScoped<TenantRoleService>();
+        services.AddScoped<CustomerTagService>();
+        services.AddScoped<CustomerSegmentService>();
+        services.AddScoped<PosRegisterService>();
+        services.AddScoped<WarehouseService>();
+        services.AddScoped<PosPaymentMethodService>();
+        services.AddScoped<TaxProfileService>();
+        services.AddScoped<ProductCategoryService>();
+        services.AddScoped<AccountingService>();
+        services.AddScoped<BankingService>();
+        services.AddScoped<ReportTemplateService>();
+        services.AddScoped<ProductImageStorage>();
+        return services;
+    }
+}

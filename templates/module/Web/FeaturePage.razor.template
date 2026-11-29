@@ -1,35 +1,76 @@
 @page "/__FEATURE_ROUTE__"
+@using Microsoft.AspNetCore.Authorization
+@using OJunnySyS.Application.Contracts
 @using OJunnySyS.Application.Features.__FEATURE_NAME__
+@attribute [Authorize]
 @inject I__FEATURE_NAME__Service FeatureService
+@inject ILogger<__FEATURE_NAME__Page> Logger
 
-<PageTitle>__FEATURE_LABEL__ · OjunnySyS</PageTitle>
+<PageTitle>__FEATURE_LABEL__ · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="__FEATURE_UPPER__" Title="__FEATURE_LABEL__" Description="Administra __FEATURE_LABEL_LOWER__ desde este módulo." />
-<div class="panel list-panel">
-    <div class="list-toolbar">
-        <SearchField @bind-Value="_search" @bind-Value:after="LoadAsync" Placeholder="Buscar…" />
-        <span class="result-count">@_items.Count registros</span>
+<section class="grid min-w-0 gap-4">
+    @if (_error is not null)
+    {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div>
+    }
+    <div class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <SearchField @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Buscar __FEATURE_LABEL_LOWER__…" />
+        <span class="text-sm text-muted">@(_page?.TotalCount ?? 0) registros</span>
     </div>
-    @if (_items.Count == 0)
-    {
-        <EmptyState Icon="◌" Title="No hay registros" Description="Crea el primer registro de este módulo para comenzar." />
-    }
-    else
-    {
-        <div class="table-wrap"><table><thead><tr><th>NOMBRE</th><th>ESTADO</th></tr></thead><tbody>
-        @foreach (var item in _items)
+    <section class="min-w-0 overflow-hidden rounded-2xl border border-line bg-white">
+        @if (_loading)
         {
-            <tr><td><strong>@item.Name</strong></td><td><span class="status-pill"><i></i>@(item.IsActive ? "Activo" : "Inactivo")</span></td></tr>
+            <div class="p-8 text-center text-sm text-muted" role="status">Cargando…</div>
         }
-        </tbody></table></div>
-    }
-</div>
+        else if (_page is null || _page.Items.Count == 0)
+        {
+            <EmptyState Icon="◌" Title="No hay registros" Description="Crea el primer registro de este módulo para comenzar." />
+        }
+        else
+        {
+            <div class="overflow-x-auto"><table class="w-full border-collapse text-left text-sm"><thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">NOMBRE</th><th class="px-4 py-3">ESTADO</th></tr></thead><tbody>
+                @foreach (var item in _page.Items)
+                {
+                    <tr class="border-t border-slate-100"><td class="px-4 py-3"><strong class="font-semibold text-ink">@item.Name</strong></td><td class="px-4 py-3"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold @(item.IsActive ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")">@(item.IsActive ? "Activo" : "Inactivo")</span></td></tr>
+                }
+            </tbody></table></div>
+        }
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de __FEATURE_LABEL_LOWER__">
+            <span class="text-sm text-muted">@(_page is null || _page.TotalCount == 0 ? 0 : ((_page.Page - 1) * _page.PageSize) + 1)–@(_page is null ? 0 : Math.Min(_page.Page * _page.PageSize, _page.TotalCount)) de @(_page?.TotalCount ?? 0)</span>
+            <div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_page is null || _page.Page <= 1 || _loading)" @onclick="PreviousPageAsync">Anterior</button><span class="min-w-24 text-center text-sm font-semibold text-ink">Página @(_page?.Page ?? 1) de @Math.Max(1, _page?.TotalPages ?? 1)</span><button class="button button-secondary button-small" disabled="@(_page is null || _page.Page >= Math.Max(1, _page.TotalPages) || _loading)" @onclick="NextPageAsync">Siguiente</button></div>
+        </nav>
+    </section>
+</section>
 
 @code {
     private string _search = "";
-    private List<__FEATURE_NAME__Dto> _items = [];
+    private PagedResult<__FEATURE_NAME__Dto>? _page;
+    private bool _loading;
+    private string? _error;
+    private const int PageSize = 25;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync() => LoadAsync(1);
 
-    private async Task LoadAsync() =>
-        _items = (await FeatureService.SearchAsync(_search)).ToList();
+    private Task SearchAsync() => LoadAsync(1);
+    private Task PreviousPageAsync() => LoadAsync(Math.Max(1, (_page?.Page ?? 1) - 1));
+    private Task NextPageAsync() => LoadAsync(Math.Min(_page?.TotalPages ?? 1, (_page?.Page ?? 1) + 1));
+
+    private async Task LoadAsync(int page)
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _page = await FeatureService.SearchPageAsync(_search, page, PageSize);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "No se pudo cargar el listado del módulo {FeatureName}.", "__FEATURE_NAME__");
+            _error = "No se pudieron cargar los registros. Inténtalo nuevamente.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
 }

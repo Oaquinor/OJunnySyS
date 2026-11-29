@@ -5,6 +5,7 @@
 OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, EF Core y MySQL. La solución es un monolito modular con Domain, Application, Infrastructure y Web; la misma aplicación entrega la experiencia web y PWA.
 
 - [x] Solución .NET 10 dividida en proyectos Domain, Application, Infrastructure y Web.
+- [x] Composición Web por extensiones enfocadas; `Program.cs` se limita al arranque, el pipeline y el mapeo del host. El scaffolder crea listados protegidos y paginados, y documenta permisos explícitos, persistencia tenant-scoped, migraciones y pruebas.
 - [x] Persistencia MySQL con EF Core y migraciones versionadas.
 - [x] Landing en español con SEO básico, datos estructurados, sitemap y robots.
 - [x] PWA instalable con manifest, iconos y página de reconexión.
@@ -40,7 +41,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 - [x] Solicitud y restablecimiento de contraseña mediante tokens de ASP.NET Identity, respuesta que no revela si el correo existe, límites por IP, confirmación previa del email y entrega SMTP reutilizable; enlace local solo en Development si SMTP no está configurado.
 - [x] Invitaciones por empresa con enlace de aceptación, creación de contraseña personal, confirmación de correo, control por tenant, reenvío de invitación y enlace local Development; los miembros no confirmados no se ofrecen como responsables en CRM.
 - [ ] Verificación extremo a extremo del correo transaccional con SMTP real en el entorno local/producción.
-- [x] Auditoría tenant-scoped y append-only de mutaciones de entidades con módulo, pantalla, resultado, correlación y diferencias estructuradas seguras (texto/GUID protegidos); eventos de seguridad para login, bloqueo, logout, cambios/restablecimientos de contraseña e invitaciones; consulta paginada con permiso dedicado. Pendientes: cobertura completa de acciones, lecturas, exportación y retención.
+- [x] Auditoría tenant-scoped y append-only de mutaciones de entidades con módulo, pantalla, resultado, correlación y diferencias estructuradas seguras (texto/GUID protegidos); eventos de seguridad para login, bloqueo, logout, confirmación de correo, cambios/restablecimientos de contraseña e invitaciones; consulta paginada con permiso dedicado. Pendientes: cobertura completa de acciones, lecturas, exportación y retención.
 - [ ] Pasarela de suscripciones con checkout y webhooks firmados e idempotentes.
 - [ ] Integración y autorización de comprobantes electrónicos DGII/e-CF.
 - [x] Configuración de cuentas bancarias y conciliación de estados por CSV contra asientos publicados; control de diferencias, partidas pendientes, aislamiento por empresa e historial cerrado. Falta automatizar conciliación de pagos de tarjetas/transferencias y validar formatos de extracto de bancos locales.
@@ -52,7 +53,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 ## Operación y producción
 
 - [ ] Ampliar pruebas MySQL a flujos autenticados completos de venta, devolución y cobro; ya se verifican en MySQL recepciones/pagos parciales de compra, movimientos de caja, idempotencia, cierre con diferencia, conciliación bancaria y aislamiento tenant.
-- [ ] Observabilidad, alertas y auditoría operativa completa; ya hay límites por IP en registro de empresa, confirmación/reenvío de correo, restablecimiento de contraseña, aceptación de invitación, login y alta de dispositivos POS. Falta extender políticas a otros endpoints sensibles, auditar eventos de autenticación/lectura e incorporar métricas y alertas.
+- [ ] Observabilidad, alertas y auditoría operativa completa; ya hay límites por IP en registro de empresa, confirmación/reenvío de correo, restablecimiento de contraseña, aceptación de invitación, login y alta de dispositivos POS. Falta extender políticas a otros endpoints sensibles, completar cobertura de autenticación, auditar lecturas e incorporar métricas y alertas.
 - [ ] Copias de seguridad cifradas con restauración practicada.
 - [ ] CI/CD, migración controlada, rollback y revisión de seguridad.
 - [ ] Términos, privacidad, retención y borrado selectivo de datos por tenant.

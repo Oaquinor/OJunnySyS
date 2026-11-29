@@ -16,3 +16,5 @@
 - Preserve the existing layered ASP.NET Core and Blazor architecture and its established naming conventions.
 - Prefer shared Razor components and application services for reusable behavior instead of duplicating logic across pages.
 - Do not introduce PHP into the solution.
+- Keep `Program.cs` as the composition root: module registration belongs in focused `DependencyInjection` extensions, request middleware belongs in focused `WebApplication` extensions, and endpoint request/response contracts belong beside their endpoint module rather than in the top-level program file.
+- When adding a module, register its web services through `AddOJunnySySApplicationServices` or a clearly named module extension and map its routes through `MapOJunnySySEndpoints`; avoid cross-module service registration blocks in `Program.cs`.

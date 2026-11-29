@@ -42,6 +42,7 @@ $replacements = @{
 $files = Get-ChildItem -LiteralPath $templateRoot -Recurse -File -Filter '*.template'
 foreach ($file in $files) {
     $relativePath = $file.FullName.Substring($templateRoot.Length).TrimStart([char[]]@('\', '/'))
+    if ($relativePath -eq 'README.md.template') { continue }
     $relativeParts = $relativePath -split '[\\/]'
     $area = $relativeParts[0]
     $destinationRoot = switch ($area) {

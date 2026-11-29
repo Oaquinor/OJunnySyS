@@ -1,6 +1,8 @@
+using OJunnySyS.Application.Contracts;
+
 namespace OJunnySyS.Application.Features.__FEATURE_NAME__;
 
 public interface I__FEATURE_NAME__Service
 {
-    Task<IReadOnlyList<__FEATURE_NAME__Dto>> SearchAsync(string? search, CancellationToken cancellationToken = default);
+    Task<PagedResult<__FEATURE_NAME__Dto>> SearchPageAsync(string? search, int page, int pageSize, CancellationToken cancellationToken = default);
 }

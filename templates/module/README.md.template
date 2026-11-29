@@ -1,5 +1,7 @@
 # Módulo __FEATURE_LABEL__
 
-Generado por el scaffolder de OjunnySyS. El scaffold crea el tipo de dominio, un DTO, el contrato de aplicación y la página de lista.
+Generado por el scaffolder de OJunnySyS. El scaffold crea el tipo de dominio, un DTO, el contrato de aplicación paginado y una página protegida con búsqueda, estados de carga/error/vacío y paginación.
 
-Completa el repositorio EF y el caso de uso en Application, la configuración del modelo en Infrastructure, el registro de dependencias y las reglas de acceso. Añade o ajusta una migración antes de guardar entidades nuevas. Mantén precios, stock y reglas del dominio en el servidor.
+Completa el caso de uso en Application, el repositorio especializado y `IEntityTypeConfiguration` en Infrastructure, y coloca los contratos de endpoint junto a su módulo Web. Registra las dependencias mediante una extensión enfocada en `src/OJunnySyS.Web/DependencyInjection`; no agregues servicios ni políticas a `Program.cs`. Mapea endpoints con `OJunnySySEndpoints`. Configura una política de autorización explícita para la pantalla y sus operaciones antes de exponer datos.
+
+Añade o ajusta una migración antes de guardar entidades nuevas. Las operaciones deben ser asíncronas y aceptar `CancellationToken`; la búsqueda debe paginar en servidor. Mantén precios, stock y reglas del dominio en el servidor. Agrega pruebas de dominio, permisos, consultas tenant-scoped y casos de uso.

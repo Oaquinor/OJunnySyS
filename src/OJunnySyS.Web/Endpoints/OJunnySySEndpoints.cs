@@ -13,6 +13,9 @@ using OJunnySyS.Web.Presentation;
 
 namespace OJunnySyS.Web.Endpoints;
 
+public sealed record CreateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company);
+public sealed record CreateProductRequest(string Sku, string Name, string Category, decimal UnitPrice, int StockOnHand, string? Barcode, decimal? TaxRateOverride = null, decimal? InitialUnitCost = null, Guid? TaxProfileId = null, string? ImageUrl = null, Guid? InitialWarehouseId = null, Guid? ProductCategoryId = null);
+
 public static class OJunnySySEndpointExtensions
 {
     public static void MapOJunnySySEndpoints(this WebApplication app)
