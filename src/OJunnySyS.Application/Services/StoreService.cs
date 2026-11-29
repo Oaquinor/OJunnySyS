@@ -7,10 +7,10 @@ using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Services;
 
-public sealed class StoreService(IStoreRepository repository, ICashSessionRepository cashSessionRepository, IPurchaseOrderRepository purchaseOrderRepository, IReceivablesRepository receivablesRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
+public sealed class StoreService(ISalesRepository salesRepository, ICashSessionRepository cashSessionRepository, IPurchaseOrderRepository purchaseOrderRepository, IReceivablesRepository receivablesRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
-        (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
+        (await salesRepository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
 
     public async Task<SalesReport> GetSalesReportAsync(DateOnly from, DateOnly to, Guid? warehouseId = null, Guid? sellerUserId = null, string? documentNumber = null, CancellationToken ct = default)
     {
@@ -18,13 +18,13 @@ public sealed class StoreService(IStoreRepository repository, ICashSessionReposi
         if (to.DayNumber - from.DayNumber > 365) throw new OJunnySyS.Domain.Common.DomainException("El período máximo del informe es de 366 días.");
         var (startUtc, endUtc) = clock.GetUtcRange(from, to);
         if (documentNumber?.Trim().Length > 64) throw new OJunnySyS.Domain.Common.DomainException("La búsqueda por numeración no puede superar 64 caracteres.");
-        var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
+        var sales = await salesRepository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
         return SalesReportBuilder.Build(from, to, startUtc, endUtc, sales, clock);
     }
 
     public async Task<SaleDto> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken ct = default)
     {
-        var sale = await repository.CheckoutAsync(request, cashierUserId, ct);
+        var sale = await salesRepository.CheckoutAsync(request, cashierUserId, ct);
         return SaleDtoMapper.ToDto(sale);
     }
 
@@ -42,7 +42,7 @@ public sealed class StoreService(IStoreRepository repository, ICashSessionReposi
     public Task<CashSessionDto> OpenCashSessionAsync(Guid userId, OpenCashSessionRequest request, CancellationToken ct = default) => cashSessionRepository.OpenCashSessionAsync(userId, request, ct);
     public Task<CashSessionDto> RecordCashMovementAsync(Guid sessionId, Guid userId, CashMovementRequest request, CancellationToken ct = default) => cashSessionRepository.RecordCashMovementAsync(sessionId, userId, request, ct);
     public Task<CashSessionDto> CloseCashSessionAsync(Guid sessionId, Guid userId, CloseCashSessionRequest request, CancellationToken ct = default) => cashSessionRepository.CloseCashSessionAsync(sessionId, userId, request, ct);
-    public Task<SaleReceiptDto?> GetSaleReceiptAsync(Guid saleId, CancellationToken ct = default) => repository.GetSaleReceiptAsync(saleId, ct);
+    public Task<SaleReceiptDto?> GetSaleReceiptAsync(Guid saleId, CancellationToken ct = default) => salesRepository.GetSaleReceiptAsync(saleId, ct);
 
     public async Task<PurchaseOrderCatalogPage> GetPurchaseOrdersPageAsync(string? search = null, PurchaseStatus? status = null, int page = 1, int pageSize = 25, CancellationToken ct = default)
     {
@@ -67,18 +67,18 @@ public sealed class StoreService(IStoreRepository repository, ICashSessionReposi
         SaleDtoMapper.ToDto(await receivablesRepository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
 
     public async Task<SaleDto> ReturnSaleAsync(Guid saleId, Guid actorId, CreateSaleReturnRequest request, CancellationToken ct = default) =>
-        SaleDtoMapper.ToDto(await repository.ReturnSaleAsync(saleId, actorId, request, ct));
+        SaleDtoMapper.ToDto(await salesRepository.ReturnSaleAsync(saleId, actorId, request, ct));
 
     public async Task<DashboardSummary> GetDashboardAsync(CancellationToken ct = default)
     {
         var (startUtc, endUtc) = clock.CurrentBusinessDayUtc;
-        var sales = await repository.GetSalesInPeriodAsync(startUtc, endUtc, cancellationToken: ct);
+        var sales = await salesRepository.GetSalesInPeriodAsync(startUtc, endUtc, cancellationToken: ct);
         var productSummary = await productCatalogRepository.GetProductCatalogSummaryAsync(ProductCatalogPolicy.LowStockThreshold, ct);
         var activeCustomers = await customerRepository.CountCustomersAsync(null, ct);
         var issuedToday = sales.Where(x => x.Status == SaleStatus.Completed && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).ToArray();
         var returnsToday = sales.SelectMany(x => x.Returns).Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).Sum(x => x.Total);
         return new DashboardSummary(issuedToday.Sum(x => x.Total) - returnsToday, issuedToday.Length, activeCustomers,
-            productSummary.LowStockProducts, (await repository.GetRecentSalesAsync(6, ct)).Select(SaleDtoMapper.ToDto).ToArray());
+            productSummary.LowStockProducts, (await salesRepository.GetRecentSalesAsync(6, ct)).Select(SaleDtoMapper.ToDto).ToArray());
     }
 
     private static PurchaseOrderDto Map(PurchaseOrder order) => new(order.Id, order.Number, order.SupplierName, order.Reference, order.DueDate, order.Status, order.Total, order.AmountPaid, order.BalanceDue, order.CreatedAtUtc,

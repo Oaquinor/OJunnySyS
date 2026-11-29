@@ -124,7 +124,7 @@ public sealed class CustomerCatalogIntegrationTests
         var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
         var factory = new CustomerCatalogTestContextFactory(options);
         var accessGuard = new TenantAccessGuard(factory, clock);
-        var repository = new EfStoreRepository(factory, tenantContext, accessGuard, clock);
+        var repository = new EfSalesRepository(factory, tenantContext, accessGuard, clock);
         var productCatalog = new EfProductCatalogRepository(factory, tenantContext, accessGuard, NullLogger<EfProductCatalogRepository>.Instance);
         var productPage = await productCatalog.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
         Assert.AreEqual(productCount, await productCatalog.CountProductsAsync(null, includeInactive: false));

@@ -17,7 +17,7 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed partial class EfStoreRepository(IDbContextFactory<StoreDbContext> contextFactory, ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock businessClock) : IStoreRepository
+public sealed partial class EfSalesRepository(IDbContextFactory<StoreDbContext> contextFactory, ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock businessClock) : ISalesRepository
 {
     private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
     {

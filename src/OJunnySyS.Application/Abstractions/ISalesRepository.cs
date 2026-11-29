@@ -1,10 +1,9 @@
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Sales;
-using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Abstractions;
 
-public interface IStoreRepository
+public interface ISalesRepository
 {
     Task<IReadOnlyList<Sale>> GetRecentSalesAsync(int count, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Sale>> GetSalesInPeriodAsync(DateTimeOffset from, DateTimeOffset to, Guid? warehouseId = null, Guid? sellerUserId = null, string? documentNumber = null, CancellationToken cancellationToken = default);

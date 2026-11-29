@@ -11,7 +11,7 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, string businessTimeZone)
     {
         services.AddDbContextFactory<StoreDbContext>(options => options.UseMySQL(connectionString));
-        services.AddScoped<IStoreRepository, EfStoreRepository>();
+        services.AddScoped<ISalesRepository, EfSalesRepository>();
         services.AddScoped<ICashSessionRepository, EfCashSessionRepository>();
         services.AddScoped<IPurchaseOrderRepository, EfPurchaseOrderRepository>();
         services.AddScoped<IProductCatalogRepository, EfProductCatalogRepository>();

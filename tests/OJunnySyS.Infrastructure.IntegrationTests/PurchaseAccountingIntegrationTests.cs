@@ -177,7 +177,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var context = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
         var access = new TenantAccessGuard(factory, clock);
-        var store = new EfStoreRepository(factory, context, access, clock);
+        var store = new EfSalesRepository(factory, context, access, clock);
         var receivables = new EfReceivablesRepository(factory, context, access, clock);
         var quotes = new EfSalesQuoteRepository(factory, context, access, store);
         var quote = await quotes.CreateAsync(new CreateSalesQuoteRequest(customer.Id, today.AddDays(15), "Precio válido por quince días",
@@ -299,7 +299,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var clock = new FixedClock(date);
         var tenantContext = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
+        var repository = new EfSalesRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         var checkoutKey = Guid.NewGuid();
         var discountedRequest = new CheckoutRequest(null, PaymentMethod.Cash,
             [new CheckoutLine(product.Id, 1, 10m)], checkoutKey, register.Code);
@@ -438,7 +438,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var clock = new FixedClock(date);
         var context = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
+        var repository = new EfSalesRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
         var purchaseRepository = new EfPurchaseOrderRepository(factory, context, new TenantAccessGuard(factory, clock), clock, NullLogger<EfPurchaseOrderRepository>.Instance);
         var payablesRepository = new EfPayablesRepository(factory, context, new TenantAccessGuard(factory, clock));
         var order = await purchaseRepository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-001",

@@ -3,7 +3,7 @@ using OJunnySyS.Domain.Sales;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed partial class EfStoreRepository
+public sealed partial class EfSalesRepository
 {
     public async Task<IReadOnlyList<Sale>> GetRecentSalesAsync(int count, CancellationToken cancellationToken = default)
     {

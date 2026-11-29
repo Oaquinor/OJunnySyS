@@ -10,7 +10,7 @@ public sealed class EfSalesQuoteRepository(
     IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext,
     ITenantAccessGuard tenantAccess,
-    IStoreRepository storeRepository) : ISalesQuoteRepository
+    ISalesRepository salesRepository) : ISalesQuoteRepository
 {
     public async Task<IReadOnlyList<SalesQuote>> GetAsync(CancellationToken cancellationToken = default)
     {
@@ -131,7 +131,7 @@ public sealed class EfSalesQuoteRepository(
             var checkout = new CheckoutRequest(quote.CustomerId, PaymentMethod.Credit,
                 quote.Lines.Select(x => new CheckoutLine(x.ProductId, x.Quantity)).ToArray(), quote.Id,
                 request.RegisterCode, Payments: [], DueDate: request.DueDate, SalesQuoteId: quote.Id, SalesQuoteRevision: request.ExpectedRevision);
-            return await storeRepository.CheckoutAsync(checkout, actorId, cancellationToken);
+            return await salesRepository.CheckoutAsync(checkout, actorId, cancellationToken);
         }
     }
 
