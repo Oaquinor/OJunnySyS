@@ -69,33 +69,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
     public Task<CashSessionDto> CloseCashSessionAsync(Guid sessionId, Guid userId, CloseCashSessionRequest request, CancellationToken ct = default) => repository.CloseCashSessionAsync(sessionId, userId, request, ct);
     public Task<SaleReceiptDto?> GetSaleReceiptAsync(Guid saleId, CancellationToken ct = default) => repository.GetSaleReceiptAsync(saleId, ct);
 
-    public async Task<IReadOnlyList<SupplierDto>> SearchSuppliersAsync(string? query, CancellationToken ct = default) =>
-        (await repository.SearchSuppliersAsync(query, ct)).Select(Map).ToArray();
-
-    public async Task<PagedResult<SupplierDto>> GetSuppliersPageAsync(string? query, bool includeInactive, int page, int pageSize = 25, CancellationToken ct = default)
-    {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        var total = await repository.CountSuppliersAsync(query, includeInactive, ct);
-        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        page = Math.Min(page, totalPages);
-        var suppliers = await repository.GetSuppliersPageAsync(query, includeInactive, page, pageSize, ct);
-        return new PagedResult<SupplierDto>(suppliers.Select(Map).ToArray(), page, pageSize, total);
-    }
-
-    public Task<SupplierCatalogSummaryDto> GetSupplierCatalogSummaryAsync(CancellationToken ct = default) =>
-        repository.GetSupplierCatalogSummaryAsync(ct);
-
-    public async Task<SupplierDto> CreateSupplierAsync(CreateSupplierRequest request, CancellationToken ct = default)
-    {
-        var supplier = await repository.CreateSupplierAsync(request, ct);
-        return Map(supplier);
-    }
-
-    public async Task<SupplierDto> UpdateSupplierAsync(Guid id, UpdateSupplierRequest request, CancellationToken ct = default) => Map(await repository.UpdateSupplierAsync(id, request, ct));
-    public async Task<SupplierDto> DeactivateSupplierAsync(Guid id, long expectedRevision, CancellationToken ct = default) => Map(await repository.DeactivateSupplierAsync(id, expectedRevision, ct));
-    public async Task<SupplierDto> SetSupplierActiveAsync(Guid id, SetSupplierActiveRequest request, CancellationToken ct = default) => Map(await repository.SetSupplierActiveAsync(id, request, ct));
-
     public async Task<PurchaseOrderCatalogPage> GetPurchaseOrdersPageAsync(string? search = null, PurchaseStatus? status = null, int page = 1, int pageSize = 25, CancellationToken ct = default)
     {
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -175,7 +148,6 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
 
     private static ProductDto Map(Product product) => new(product.Id, product.Sku, product.Name, product.Category, product.UnitPrice, product.StockOnHand,
         product.Barcode, product.IsActive, product.Revision, product.TaxRateOverride, product.TaxProfileId, product.TaxProfile?.Name, product.TaxProfile?.Rate, product.ImageUrl, product.ProductCategoryId);
-    private static SupplierDto Map(Supplier supplier) => new(supplier.Id, supplier.Name, supplier.TaxIdentifier, supplier.Email, supplier.Phone, supplier.Notes, supplier.Revision, supplier.IsActive);
     private static PurchaseOrderDto Map(PurchaseOrder order) => new(order.Id, order.Number, order.SupplierName, order.Reference, order.DueDate, order.Status, order.Total, order.AmountPaid, order.BalanceDue, order.CreatedAtUtc,
         order.Lines.Select(x => new PurchaseLineDto(x.Id, x.ProductId, x.Sku, x.ProductName, x.Quantity, x.ReceivedQuantity, x.UnitCost, x.LineTotal, x.TaxRate, x.TaxAmount)).ToArray(),
         order.Payments.OrderByDescending(x => x.CreatedAtUtc).Select(x => new SupplierPaymentDto(x.Id, x.IdempotencyKey, x.Amount, x.Method, x.Reference, x.PaidByUserId, x.CreatedAtUtc)).ToArray(), order.WarehouseId, order.Subtotal, order.TaxAmount, order.PurchaseRequestId);

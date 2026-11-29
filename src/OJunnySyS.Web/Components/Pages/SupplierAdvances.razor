@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "SupplierPayments")]
 @inject StoreService Store
+@inject SupplierService SuppliersService
 @inject SupplierAdvanceService Advances
 @inject PosRegisterService PosRegisters
 @inject AuthenticationStateProvider AuthenticationState
@@ -97,7 +98,7 @@
     }
 
     private Task<PagedResult<SupplierDto>> LoadSuppliersAsync(string? search, int page, int size, CancellationToken ct) =>
-        Store.GetSuppliersPageAsync(search, includeInactive: false, page, size, ct);
+        SuppliersService.GetPageAsync(search, includeInactive: false, page, size, ct);
 
     private async Task LoadAsync()
     {

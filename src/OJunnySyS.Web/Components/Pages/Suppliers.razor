@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "PurchasingWrite")]
 @implements IAsyncDisposable
 @inject StoreService Store
+@inject SupplierService SuppliersService
 @inject ILogger<Suppliers> Logger
 
 <PageTitle>Proveedores · OJunnySyS</PageTitle>
@@ -111,11 +112,11 @@
         _error = null;
         try
         {
-            var page = await Store.GetSuppliersPageAsync(_search, _includeInactive, _page, PageSize, currentLoad.Token);
+            var page = await SuppliersService.GetPageAsync(_search, _includeInactive, _page, PageSize, currentLoad.Token);
             _suppliers = page.Items.ToList();
             _page = page.Page;
             _total = page.TotalCount;
-            _summary = await Store.GetSupplierCatalogSummaryAsync(currentLoad.Token);
+            _summary = await SuppliersService.GetSummaryAsync(currentLoad.Token);
         }
         catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
         catch (Exception ex)
@@ -146,9 +147,9 @@
         try
         {
             if (_form.Id is { } id)
-                await Store.UpdateSupplierAsync(id, new UpdateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email, _form.Phone, _form.Notes, _form.ExpectedRevision));
+                await SuppliersService.UpdateAsync(id, new UpdateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email, _form.Phone, _form.Notes, _form.ExpectedRevision));
             else
-                await Store.CreateSupplierAsync(new CreateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email, _form.Phone, _form.Notes));
+                await SuppliersService.CreateAsync(new CreateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email, _form.Phone, _form.Notes));
             _showForm = false;
             _notice = _form.Id is null ? "Proveedor creado y disponible para compras." : "Proveedor actualizado.";
             await LoadAsync();
@@ -166,7 +167,7 @@
         _error = null;
         try
         {
-            await Store.SetSupplierActiveAsync(supplier.Id, new SetSupplierActiveRequest(!supplier.IsActive, supplier.Revision));
+            await SuppliersService.SetActiveAsync(supplier.Id, new SetSupplierActiveRequest(!supplier.IsActive, supplier.Revision));
             _pendingStatus = null;
             _notice = supplier.IsActive ? "Proveedor desactivado; su historial se conserva." : "Proveedor reactivado.";
             await LoadAsync();

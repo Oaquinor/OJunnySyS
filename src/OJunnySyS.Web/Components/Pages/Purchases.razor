@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PurchasingWrite")]
 @inject StoreService Store
+@inject SupplierService SuppliersService
 @inject ProductCatalogService ProductCatalog
 @inject ILogger<Purchases> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -88,7 +89,7 @@
 
     private async Task LoadAsync()
     {
-        _supplierSummary = await Store.GetSupplierCatalogSummaryAsync();
+        _supplierSummary = await SuppliersService.GetSummaryAsync();
         var orderPage = await Store.GetPurchaseOrdersPageAsync(_orderSearch, _orderStatus, _orderPage, OrderPageSize);
         _orders = orderPage.Items.ToList();
         _orderPage = orderPage.Page;
@@ -125,7 +126,7 @@
     }
 
     private Task<PagedResult<SupplierDto>> LoadSupplierOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
-        Store.GetSuppliersPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
+        SuppliersService.GetPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
 
     private Task<PagedResult<ProductDto>> LoadProductOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
         ProductCatalog.GetPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);

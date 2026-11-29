@@ -7,6 +7,7 @@ using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Customers;
+using OJunnySyS.Domain.Purchasing;
 using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Infrastructure.Persistence;
@@ -130,6 +131,61 @@ public sealed class CustomerCatalogIntegrationTests
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);
+    }
+
+    [TestMethod]
+    public async Task SupplierRepository_PaginatesMaintainsRecordsAndEnforcesTenantIsolation()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa proveedores " + suffix, "supplier-test-" + suffix, "supplier-test-" + suffix + "@example.test", "America/Santo_Domingo");
+        var otherTenant = new Tenant("Otra empresa proveedores " + suffix, "supplier-other-" + suffix, "supplier-other-" + suffix + "@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador proveedores",
+            UserName = "supplier-user-" + suffix + "@example.test", NormalizedUserName = ("supplier-user-" + suffix + "@example.test").ToUpperInvariant(),
+            Email = "supplier-user-" + suffix + "@example.test", NormalizedEmail = ("supplier-user-" + suffix + "@example.test").ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.Tenants.AddRange(tenant, otherTenant);
+            db.Users.Add(user);
+            db.CurrentTenantId = tenant.Id;
+            db.Suppliers.AddRange(Enumerable.Range(1, 31).Select(number =>
+                new Supplier(tenant.Id, $"Proveedor {number:00} Prueba", $"TAX-{number:00}-{suffix}", $"supplier-{number:00}-{suffix}@example.test", $"809555{number:04}", null)));
+            await db.SaveChangesAsync();
+        }
+        await using (var otherDb = new StoreDbContext(options))
+        {
+            otherDb.CurrentTenantId = otherTenant.Id;
+            otherDb.Suppliers.Add(new Supplier(otherTenant.Id, "Proveedor privado", "PRIVATE-" + suffix, "private-supplier-" + suffix + "@example.test", "8095559999", null));
+            await otherDb.SaveChangesAsync();
+        }
+
+        var clock = new CustomerCatalogTestClock();
+        var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
+        var factory = new CustomerCatalogTestContextFactory(options);
+        var repository = new EfSupplierRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        var firstPage = await repository.GetSuppliersPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
+        var secondPage = await repository.GetSuppliersPageAsync(null, includeInactive: false, page: 2, pageSize: 25);
+        Assert.AreEqual(31, await repository.CountSuppliersAsync(null, includeInactive: false));
+        Assert.AreEqual(25, firstPage.Count);
+        Assert.AreEqual(6, secondPage.Count);
+        Assert.AreEqual(0, await repository.CountSuppliersAsync("Proveedor privado", includeInactive: true));
+
+        var created = await repository.CreateSupplierAsync(new CreateSupplierRequest("Nuevo proveedor", "NEW-" + suffix, "new-supplier-" + suffix + "@example.test", "8095551212", null));
+        var updated = await repository.UpdateSupplierAsync(created.Id,
+            new UpdateSupplierRequest("Proveedor actualizado", created.TaxIdentifier, created.Email, created.Phone, created.Notes, created.Revision));
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => repository.UpdateSupplierAsync(created.Id,
+            new UpdateSupplierRequest("Conflicto", created.TaxIdentifier, created.Email, created.Phone, created.Notes, created.Revision)));
+        var inactive = await repository.SetSupplierActiveAsync(updated.Id, new SetSupplierActiveRequest(false, updated.Revision));
+        Assert.IsFalse(inactive.IsActive);
+        Assert.AreEqual(1, await repository.CountSuppliersAsync("Proveedor actualizado", includeInactive: true));
     }
 
     private sealed class CustomerCatalogTestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>

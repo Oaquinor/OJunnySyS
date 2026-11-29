@@ -115,31 +115,31 @@ api.MapPost("/pos/checkout", async (CheckoutRequest request, ClaimsPrincipal use
     try { return Results.Ok(await store.CheckoutAsync(request, CurrentActorId(user), ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["checkout"] = [ex.Message] }); }
 }).RequireAuthorization("Checkout");
-api.MapGet("/suppliers", async (string? search, StoreService store, CancellationToken ct) => Results.Ok(await store.SearchSuppliersAsync(search, ct))).RequireAuthorization("PurchasingWrite");
-api.MapGet("/suppliers/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
-    Results.Ok(await store.GetSuppliersPageAsync(search, includeInactive == true, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("PurchasingWrite");
-api.MapGet("/suppliers/summary", async (StoreService store, CancellationToken ct) =>
-    Results.Ok(await store.GetSupplierCatalogSummaryAsync(ct))).RequireAuthorization("PurchasingWrite");
-api.MapPost("/suppliers", async (CreateSupplierRequest request, StoreService store, CancellationToken ct) =>
+api.MapGet("/suppliers", async (string? search, SupplierService suppliers, CancellationToken ct) => Results.Ok(await suppliers.SearchAsync(search, ct))).RequireAuthorization("PurchasingWrite");
+api.MapGet("/suppliers/catalog", async (string? search, bool? includeInactive, int? page, int? pageSize, SupplierService suppliers, CancellationToken ct) =>
+    Results.Ok(await suppliers.GetPageAsync(search, includeInactive == true, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("PurchasingWrite");
+api.MapGet("/suppliers/summary", async (SupplierService suppliers, CancellationToken ct) =>
+    Results.Ok(await suppliers.GetSummaryAsync(ct))).RequireAuthorization("PurchasingWrite");
+api.MapPost("/suppliers", async (CreateSupplierRequest request, SupplierService suppliers, CancellationToken ct) =>
 {
-    try { var supplier = await store.CreateSupplierAsync(request, ct); return Results.Created($"/api/v1/suppliers/{supplier.Id}", supplier); }
+    try { var supplier = await suppliers.CreateAsync(request, ct); return Results.Created($"/api/v1/suppliers/{supplier.Id}", supplier); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
 }).RequireAuthorization("PurchasingWrite");
-api.MapPut("/suppliers/{id:guid}", async (Guid id, UpdateSupplierRequest request, StoreService store, CancellationToken ct) =>
+api.MapPut("/suppliers/{id:guid}", async (Guid id, UpdateSupplierRequest request, SupplierService suppliers, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.UpdateSupplierAsync(id, request, ct)); }
+    try { return Results.Ok(await suppliers.UpdateAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
 }).RequireAuthorization("PurchasingWrite");
-api.MapPut("/suppliers/{id:guid}/status", async (Guid id, SetSupplierActiveRequest request, StoreService store, CancellationToken ct) =>
+api.MapPut("/suppliers/{id:guid}/status", async (Guid id, SetSupplierActiveRequest request, SupplierService suppliers, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.SetSupplierActiveAsync(id, request, ct)); }
+    try { return Results.Ok(await suppliers.SetActiveAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
 }).RequireAuthorization("PurchasingWrite");
-api.MapDelete("/suppliers/{id:guid}", async (Guid id, long expectedRevision, StoreService store, CancellationToken ct) =>
+api.MapDelete("/suppliers/{id:guid}", async (Guid id, long expectedRevision, SupplierService suppliers, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.DeactivateSupplierAsync(id, expectedRevision, ct)); }
+    try { return Results.Ok(await suppliers.DeactivateAsync(id, expectedRevision, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
 }).RequireAuthorization("PurchasingWrite");
