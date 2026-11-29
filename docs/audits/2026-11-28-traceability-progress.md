@@ -70,3 +70,9 @@ Este registro documenta los bloques implementados y verificados hasta la fecha. 
 | Hallazgo | Causa raíz | Cambio | Validación | Estado |
 |---|---|---|---|---|
 | El registro de abonos de clientes estaba implementado dentro del repositorio comercial junto con ventas y devoluciones. | La operación pertenece a CxC y necesita un contrato explícito para separar cartera del checkout. | `IReceivablesRepository` ahora expone `RecordCustomerReceiptAsync`; la implementación transaccional pasa a `EfReceivablesRepository` y `StoreService` delega allí. Se conserva intacta la integración atómica con saldo, medio de pago, caja y asiento. | Prueba MySQL dedicada aprobada: abono parcial, reintento idempotente, saldo, persistencia única y asiento balanceado. | Separación y prueba específica implementadas. |
+
+## 2026-11-29 — Landing SEO/PWA bajo estándar Tailwind y preview local
+
+| Hallazgo | Causa raíz | Cambio | Validación | Estado |
+|---|---|---|---|---|
+| La landing conservaba estilos en un bloque `<style>`, atributos `style` y enlaces de fuentes duplicados, aunque Tailwind es el estándar del producto. | El marketing quedó con estilos locales heredados en paralelo al design system. | Se sustituyó el bloque por utilidades Tailwind responsivas; se eliminaron estilos en línea, duplicados y enlaces a rutas legales inexistentes. Se mantuvieron metadatos SEO, Open Graph, JSON-LD, manifiesto PWA y navegación real. | CSS generado con Tailwind 4.3.5; build Web aislado 0 advertencias/errores. Smoke test HTTP: `/` 200, un H1, cero `<style>` y `style=`, cero enlaces duplicados a Google Fonts, canonical configurado en preview, manifest/robots/sitemap 200, registro 200 e inicio de sesión local con acceso autenticado a `/app` 200. | Implementado y desplegado en preview local; falta revisión visual manual/responsive. |
