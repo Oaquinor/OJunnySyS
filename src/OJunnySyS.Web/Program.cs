@@ -151,6 +151,7 @@ builder.Services.AddScoped<ParkedSaleService>();
 builder.Services.AddScoped<SalesQuoteService>();
 builder.Services.AddScoped<PurchaseRequestService>();
 builder.Services.AddScoped<SupplierInvoiceService>();
+builder.Services.AddScoped<SupplierCreditNoteService>();
 builder.Services.AddScoped<CrmService>();
 builder.Services.AddScoped<PlatformManagementService>();
 builder.Services.AddScoped<TenantSettingsService>();
