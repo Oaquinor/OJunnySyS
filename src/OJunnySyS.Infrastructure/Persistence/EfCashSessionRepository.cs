@@ -18,8 +18,18 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed partial class EfStoreRepository
+public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> contextFactory, ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock businessClock) : ICashSessionRepository
 {
+    private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        return db;
+    }
+
     public async Task<CashSessionDto?> GetCurrentCashSessionAsync(string registerCode = "MAIN", CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -165,29 +175,6 @@ public sealed partial class EfStoreRepository
             throw new DomainException("La cuenta de efectivo debe ser una cuenta activa de caja del grupo 10 que admita cobros.");
     }
 
-    public async Task<SaleReceiptDto?> GetSaleReceiptAsync(Guid saleId, CancellationToken cancellationToken = default)
-    {
-        await using var db = await CreateDbContextAsync(cancellationToken);
-        var sale = await db.Sales.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts)
-            .Include(x => x.Returns).ThenInclude(x => x.Lines).SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken);
-        if (sale is null) return null;
-        var registerCode = sale.CashSessionId is { } sessionId
-            ? await db.CashSessions.AsNoTracking().Where(x => x.Id == sessionId).Select(x => x.RegisterCode).SingleOrDefaultAsync(cancellationToken)
-            : null;
-        var receiptLines = sale.Lines.Select(x => new ReceiptLineDto(x.Id, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.LineTotal,
-            x.TaxRate, x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray();
-        var unallocatedTax = sale.TaxAmount - receiptLines.Sum(x => x.TaxAmount);
-        if (receiptLines.Length > 0 && unallocatedTax != 0)
-            receiptLines[^1] = receiptLines[^1] with { TaxAmount = receiptLines[^1].TaxAmount + unallocatedTax };
-        return new SaleReceiptDto(sale.Id, sale.Number, sale.CustomerName, sale.Subtotal, sale.TaxRate, sale.TaxAmount, sale.Total,
-            sale.PaymentMethod, sale.Status, sale.CreatedAtUtc, registerCode,
-            receiptLines,
-            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference)).ToArray(), sale.SellerName,
-            sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
-                x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
-                    line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount)).ToArray())).ToArray(), sale.BalanceDue, sale.DiscountAmount);
-    }
 
     private static async Task<CashSessionDto> MapCashSessionAsync(StoreDbContext db, CashSession session, CancellationToken cancellationToken)
     {

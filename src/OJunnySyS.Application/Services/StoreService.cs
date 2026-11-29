@@ -7,7 +7,7 @@ using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Services;
 
-public sealed class StoreService(IStoreRepository repository, IPurchaseOrderRepository purchaseOrderRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
+public sealed class StoreService(IStoreRepository repository, ICashSessionRepository cashSessionRepository, IPurchaseOrderRepository purchaseOrderRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
         (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
@@ -28,20 +28,20 @@ public sealed class StoreService(IStoreRepository repository, IPurchaseOrderRepo
         return SaleDtoMapper.ToDto(sale);
     }
 
-    public Task<CashSessionDto?> GetCurrentCashSessionAsync(string registerCode = "MAIN", CancellationToken ct = default) => repository.GetCurrentCashSessionAsync(registerCode, ct);
-    public Task<IReadOnlyList<CashSessionDto>> GetRecentCashSessionsAsync(int count = 10, CancellationToken ct = default) => repository.GetRecentCashSessionsAsync(count, ct);
+    public Task<CashSessionDto?> GetCurrentCashSessionAsync(string registerCode = "MAIN", CancellationToken ct = default) => cashSessionRepository.GetCurrentCashSessionAsync(registerCode, ct);
+    public Task<IReadOnlyList<CashSessionDto>> GetRecentCashSessionsAsync(int count = 10, CancellationToken ct = default) => cashSessionRepository.GetRecentCashSessionsAsync(count, ct);
     public async Task<CashSessionReport> GetCashSessionReportAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         if (from > to || to.DayNumber - from.DayNumber > 365) throw new OJunnySyS.Domain.Common.DomainException("El período del informe debe ser válido y no superar 366 días.");
         var (startUtc, endUtc) = clock.GetUtcRange(from, to);
-        var sessions = await repository.GetCashSessionsInPeriodAsync(startUtc, endUtc, ct);
+        var sessions = await cashSessionRepository.GetCashSessionsInPeriodAsync(startUtc, endUtc, ct);
         return new CashSessionReport(from, to, sessions.Count, sessions.Count(x => x.Status == CashSessionStatus.Open),
             sessions.Sum(x => x.CashSales), sessions.Sum(x => x.CashIn), sessions.Sum(x => x.CashOut),
             sessions.Where(x => x.CountedCash.HasValue).Sum(x => x.Difference ?? 0m), sessions);
     }
-    public Task<CashSessionDto> OpenCashSessionAsync(Guid userId, OpenCashSessionRequest request, CancellationToken ct = default) => repository.OpenCashSessionAsync(userId, request, ct);
-    public Task<CashSessionDto> RecordCashMovementAsync(Guid sessionId, Guid userId, CashMovementRequest request, CancellationToken ct = default) => repository.RecordCashMovementAsync(sessionId, userId, request, ct);
-    public Task<CashSessionDto> CloseCashSessionAsync(Guid sessionId, Guid userId, CloseCashSessionRequest request, CancellationToken ct = default) => repository.CloseCashSessionAsync(sessionId, userId, request, ct);
+    public Task<CashSessionDto> OpenCashSessionAsync(Guid userId, OpenCashSessionRequest request, CancellationToken ct = default) => cashSessionRepository.OpenCashSessionAsync(userId, request, ct);
+    public Task<CashSessionDto> RecordCashMovementAsync(Guid sessionId, Guid userId, CashMovementRequest request, CancellationToken ct = default) => cashSessionRepository.RecordCashMovementAsync(sessionId, userId, request, ct);
+    public Task<CashSessionDto> CloseCashSessionAsync(Guid sessionId, Guid userId, CloseCashSessionRequest request, CancellationToken ct = default) => cashSessionRepository.CloseCashSessionAsync(sessionId, userId, request, ct);
     public Task<SaleReceiptDto?> GetSaleReceiptAsync(Guid saleId, CancellationToken ct = default) => repository.GetSaleReceiptAsync(saleId, ct);
 
     public async Task<PurchaseOrderCatalogPage> GetPurchaseOrdersPageAsync(string? search = null, PurchaseStatus? status = null, int page = 1, int pageSize = 25, CancellationToken ct = default)

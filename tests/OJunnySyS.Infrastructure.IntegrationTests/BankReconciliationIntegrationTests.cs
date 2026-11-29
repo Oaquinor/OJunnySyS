@@ -58,14 +58,15 @@ public sealed class BankReconciliationIntegrationTests
         var clock = new FixedBusinessClock(today);
         var factory = new TestContextFactory(options);
         var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
+        var cashRepository = new EfCashSessionRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         var request = new CashMovementRequest(CashMovementKind.CashIn, 25m, "Fondo para cambio", paymentMethod.Id,
             incomeAccount.Id, Guid.NewGuid());
-        var first = await repository.RecordCashMovementAsync(session.Id, user.Id, request);
-        var replay = await repository.RecordCashMovementAsync(session.Id, user.Id, request);
+        var first = await cashRepository.RecordCashMovementAsync(session.Id, user.Id, request);
+        var replay = await cashRepository.RecordCashMovementAsync(session.Id, user.Id, request);
         Assert.AreEqual(125m, first.ExpectedCash);
         Assert.AreEqual(125m, replay.ExpectedCash);
 
-        var closed = await repository.CloseCashSessionAsync(session.Id, user.Id,
+        var closed = await cashRepository.CloseCashSessionAsync(session.Id, user.Id,
             new CloseCashSessionRequest(128m, paymentMethod.Id, incomeAccount.Id));
         Assert.AreEqual(3m, closed.Difference);
         await using var verify = new StoreDbContext(options);

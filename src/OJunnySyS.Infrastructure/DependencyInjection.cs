@@ -12,6 +12,7 @@ public static class DependencyInjection
     {
         services.AddDbContextFactory<StoreDbContext>(options => options.UseMySQL(connectionString));
         services.AddScoped<IStoreRepository, EfStoreRepository>();
+        services.AddScoped<ICashSessionRepository, EfCashSessionRepository>();
         services.AddScoped<IPurchaseOrderRepository, EfPurchaseOrderRepository>();
         services.AddScoped<IProductCatalogRepository, EfProductCatalogRepository>();
         services.AddScoped<IInventoryOperationsRepository, EfInventoryOperationsRepository>();
