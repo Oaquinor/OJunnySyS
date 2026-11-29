@@ -115,6 +115,15 @@ public sealed record SupplierCreditBalanceDto(Guid SupplierCreditNoteId, string 
     string SupplierName, string OriginalInvoiceNumber, DateOnly IssuedOn, decimal OriginalAmount, decimal RemainingAmount);
 public sealed record SupplierCreditInvoiceOptionDto(Guid SupplierInvoiceId, string InvoiceNumber, DateOnly? DueDate,
     decimal Total, decimal BalanceDue);
+public sealed record CreateSupplierAdvanceRequest(Guid IdempotencyKey, Guid SupplierId, decimal Amount,
+    SupplierPaymentMethod Method, string? Reference, string RegisterCode = "MAIN");
+public sealed record CreateSupplierAdvanceApplicationRequest(Guid IdempotencyKey, Guid SupplierAdvanceId,
+    Guid SupplierInvoiceId, decimal Amount);
+public sealed record SupplierAdvanceBalanceDto(Guid Id, string Number, Guid SupplierId, string SupplierName,
+    decimal Amount, decimal AppliedAmount, decimal RemainingAmount, SupplierPaymentMethod Method, string? Reference,
+    DateOnly IssuedOn, Guid PaidByUserId, DateTimeOffset CreatedAtUtc);
+public sealed record SupplierAdvanceApplicationHistoryDto(Guid Id, string AdvanceNumber, string SupplierName,
+    string InvoiceNumber, decimal Amount, DateOnly AppliedOn, Guid ActorUserId, DateTimeOffset CreatedAtUtc);
 public sealed record GoodsReceivedNotInvoicedDto(Guid PurchaseOrderId, string PurchaseOrderNumber, string SupplierName, decimal Balance);
 public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes);
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);

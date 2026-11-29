@@ -38,6 +38,8 @@ public sealed partial class EfStoreRepository
                 .Select(note => (decimal?)note.AppliedToInvoiceAmount).Sum() ?? 0m)
                 + (db.SupplierCreditApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
                     .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
+                + (db.SupplierAdvanceApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
+                    .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
         });
         var groupedBands = await invoiceBalances
             .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
@@ -87,6 +89,8 @@ public sealed partial class EfStoreRepository
                     .Select(note => (decimal?)note.AppliedToInvoiceAmount).Sum() ?? 0m)
                     + (db.SupplierCreditApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
                         .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
+                    + (db.SupplierAdvanceApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
+                        .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
             })
             .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
             .OrderBy(item => item.Invoice.DueDate)
@@ -115,6 +119,8 @@ public sealed partial class EfStoreRepository
                 CreditAmount = (db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
                     .Select(note => (decimal?)note.AppliedToInvoiceAmount).Sum() ?? 0m)
                     + (db.SupplierCreditApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
+                        .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
+                    + (db.SupplierAdvanceApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
                         .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
             })
             .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)

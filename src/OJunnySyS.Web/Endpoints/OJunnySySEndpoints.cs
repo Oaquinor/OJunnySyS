@@ -47,6 +47,7 @@ app.MapPosSalesEndpoints();
 app.MapPurchaseRequestEndpoints();
 app.MapSupplierInvoiceEndpoints();
 app.MapSupplierCreditNoteEndpoints();
+app.MapSupplierAdvanceEndpoints();
 api.MapGet("/sales", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentSalesAsync(limit ?? 50, ct))).RequireAuthorization("SalesRead");
 api.MapGet("/dashboard", async (StoreService store, CancellationToken ct) => Results.Ok(await store.GetDashboardAsync(ct)))
     .RequireAuthorization("DashboardRead");

@@ -604,16 +604,33 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(20m, availableCredits.Single().RemainingAmount);
         var openTargetInvoices = await creditNoteRepository.GetOpenInvoicesForSupplierAsync(supplier.Id);
         Assert.AreEqual(futureInvoice.Id, openTargetInvoices.Single().SupplierInvoiceId);
-        var applicationRequest = new CreateSupplierCreditApplicationRequest(Guid.NewGuid(), creditNote.Id, futureInvoice.Id, 20m);
+        var advanceRepository = new EfSupplierAdvanceRepository(factory, context, new TenantAccessGuard(factory, clock),
+            NullLogger<EfSupplierAdvanceRepository>.Instance);
+        var advanceRequest = new CreateSupplierAdvanceRequest(Guid.NewGuid(), supplier.Id, 10m,
+            SupplierPaymentMethod.BankTransfer, "TR-ADV-IT-001");
+        var advance = await advanceRepository.RegisterAsync(advanceRequest, user.Id, date);
+        var advanceReplay = await advanceRepository.RegisterAsync(advanceRequest, user.Id, date);
+        Assert.AreEqual(advance.Id, advanceReplay.Id, "Reintentar el anticipo no duplica la salida bancaria.");
+        Assert.AreEqual(10m, (await advanceRepository.GetAvailableAsync(null)).Single().RemainingAmount);
+        var advanceApplicationRequest = new CreateSupplierAdvanceApplicationRequest(Guid.NewGuid(), advance.Id, futureInvoice.Id, 10m);
+        var advanceApplication = await advanceRepository.ApplyAsync(advanceApplicationRequest, user.Id, date);
+        var advanceApplicationReplay = await advanceRepository.ApplyAsync(advanceApplicationRequest, user.Id, date);
+        Assert.AreEqual(advanceApplication.Id, advanceApplicationReplay.Id, "Reintentar la aplicación no consume el saldo dos veces.");
+        Assert.AreEqual(0, (await advanceRepository.GetAvailableAsync(null)).Count);
+        Assert.AreEqual(10m, (await advanceRepository.GetOpenInvoicesForSupplierAsync(supplier.Id)).Single().BalanceDue);
+        Assert.AreEqual(1, (await advanceRepository.GetRecentApplicationsAsync(10)).Count);
+        var applicationRequest = new CreateSupplierCreditApplicationRequest(Guid.NewGuid(), creditNote.Id, futureInvoice.Id, 10m);
         var application = await creditNoteRepository.ApplyCreditAsync(applicationRequest, user.Id, date);
-        Assert.AreEqual(20m, application.Amount);
+        Assert.AreEqual(10m, application.Amount);
         var applicationReplay = await creditNoteRepository.ApplyCreditAsync(applicationRequest, user.Id, date);
         Assert.AreEqual(application.Id, applicationReplay.Id, "El reintento no vuelve a consumir el crédito.");
         var applicationHistory = await creditNoteRepository.GetRecentApplicationsAsync(10);
         Assert.AreEqual(1, applicationHistory.Count);
         Assert.AreEqual("SUP-CN-001", applicationHistory.Single().CreditNoteNumber);
         Assert.AreEqual("SUP-INV-004", applicationHistory.Single().InvoiceNumber);
-        Assert.AreEqual(0, (await creditNoteRepository.GetAvailableCreditsAsync(null)).Count);
+        var remainingCreditBalance = await creditNoteRepository.GetAvailableCreditsAsync(null);
+        Assert.AreEqual(1, remainingCreditBalance.Count, "El saldo sobrante de la nota permanece disponible después de aplicar solo una parte.");
+        Assert.AreEqual(10m, remainingCreditBalance.Single().RemainingAmount);
         payablesAfterCredit = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25);
         Assert.AreEqual(0, payablesAfterCredit.Summary.OpenItems);
         Assert.AreEqual(0m, payablesAfterCredit.Summary.TotalBalance);
@@ -642,9 +659,18 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(20m, creditNoteJournal.Lines.Single(x => x.AccountCode == "1210").Debit);
         var applicationJournal = await verify.JournalEntries.Include(x => x.Lines)
             .SingleAsync(x => x.SourceType == "SUPPLIERCREDITAPPLICATION" && x.SourceId == application.Id);
-        Assert.AreEqual(20m, applicationJournal.Lines.Single(x => x.AccountCode == "2000").Debit);
-        Assert.AreEqual(20m, applicationJournal.Lines.Single(x => x.AccountCode == "1210").Credit);
+        Assert.AreEqual(10m, applicationJournal.Lines.Single(x => x.AccountCode == "2000").Debit);
+        Assert.AreEqual(10m, applicationJournal.Lines.Single(x => x.AccountCode == "1210").Credit);
         Assert.AreEqual(applicationJournal.Lines.Sum(x => x.Debit), applicationJournal.Lines.Sum(x => x.Credit));
+        var advanceJournal = await verify.JournalEntries.Include(x => x.Lines)
+            .SingleAsync(x => x.SourceType == "SUPPLIERADVANCE" && x.SourceId == advance.Id);
+        Assert.AreEqual(10m, advanceJournal.Lines.Single(x => x.AccountCode == "1210").Debit);
+        Assert.AreEqual(10m, advanceJournal.Lines.Single(x => x.AccountCode == "1010").Credit);
+        var advanceApplicationJournal = await verify.JournalEntries.Include(x => x.Lines)
+            .SingleAsync(x => x.SourceType == "SUPPLIERADVANCEAPPLICATION" && x.SourceId == advanceApplication.Id);
+        Assert.AreEqual(10m, advanceApplicationJournal.Lines.Single(x => x.AccountCode == "2000").Debit);
+        Assert.AreEqual(10m, advanceApplicationJournal.Lines.Single(x => x.AccountCode == "1210").Credit);
+        Assert.AreEqual(advanceApplicationJournal.Lines.Sum(x => x.Debit), advanceApplicationJournal.Lines.Sum(x => x.Credit));
         Assert.AreEqual(657.2m, receipts.Sum(x => x.Lines.Sum(line => line.Debit)));
         Assert.AreEqual(657.2m, receipts.Sum(x => x.Lines.Sum(line => line.Credit)));
         Assert.IsTrue(receipts.All(x => x.Lines.Sum(line => line.Debit) == x.Lines.Sum(line => line.Credit)));
