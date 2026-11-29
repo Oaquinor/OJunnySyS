@@ -148,8 +148,13 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
     public async Task<SupplierDto> DeactivateSupplierAsync(Guid id, long expectedRevision, CancellationToken ct = default) => Map(await repository.DeactivateSupplierAsync(id, expectedRevision, ct));
     public async Task<SupplierDto> SetSupplierActiveAsync(Guid id, SetSupplierActiveRequest request, CancellationToken ct = default) => Map(await repository.SetSupplierActiveAsync(id, request, ct));
 
-    public async Task<IReadOnlyList<PurchaseOrderDto>> GetPurchaseOrdersAsync(CancellationToken ct = default) =>
-        (await repository.GetPurchaseOrdersAsync(ct)).Select(Map).ToArray();
+    public async Task<PurchaseOrderCatalogPage> GetPurchaseOrdersPageAsync(string? search = null, PurchaseStatus? status = null, int page = 1, int pageSize = 25, CancellationToken ct = default)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var result = await repository.GetPurchaseOrdersPageAsync(search, status, page, pageSize, ct);
+        return new PurchaseOrderCatalogPage(result.Items.Select(Map).ToArray(), result.TotalItems, result.Page, result.PageSize,
+            result.OpenOrders, result.PendingUnits, result.OutstandingBalance);
+    }
 
     public async Task<PurchaseOrderDto> CreatePurchaseOrderAsync(CreatePurchaseOrderRequest request, CancellationToken ct = default) =>
         Map(await repository.CreatePurchaseOrderAsync(request, ct));

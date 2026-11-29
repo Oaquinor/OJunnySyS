@@ -416,6 +416,10 @@ public sealed class PurchaseAccountingIntegrationTests
 
         var overdueOrder = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-002",
             [new CreatePurchaseLineRequest(product.Id, 1, 40m, 0m)], date.AddDays(-35), warehouse.Id));
+        var searchedOrders = await repository.GetPurchaseOrdersPageAsync("PO-IT-002", PurchaseStatus.Draft, page: 1, pageSize: 25);
+        Assert.AreEqual(1, searchedOrders.TotalItems);
+        Assert.AreEqual(overdueOrder.Id, searchedOrders.Items.Single().Id);
+        Assert.AreEqual(1, searchedOrders.OpenOrders);
         var firstPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
         var secondPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
         Assert.AreEqual(2, firstPayablesPage.Summary.OpenItems);

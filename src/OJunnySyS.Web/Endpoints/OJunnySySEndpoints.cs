@@ -4,6 +4,7 @@ using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Purchasing;
 using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Infrastructure.Persistence;
 using OJunnySyS.Web.Components;
@@ -132,7 +133,8 @@ api.MapDelete("/suppliers/{id:guid}", async (Guid id, long expectedRevision, Sto
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["supplier"] = [ex.Message] }); }
 }).RequireAuthorization("PurchasingWrite");
-api.MapGet("/purchases", async (StoreService store, CancellationToken ct) => Results.Ok(await store.GetPurchaseOrdersAsync(ct))).RequireAuthorization("PurchasingWrite");
+api.MapGet("/purchases", async (string? search, PurchaseStatus? status, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
+    Results.Ok(await store.GetPurchaseOrdersPageAsync(search, status, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("PurchasingWrite");
 api.MapPost("/purchases", async (CreatePurchaseOrderRequest request, StoreService store, CancellationToken ct) =>
 {
     try { var purchase = await store.CreatePurchaseOrderAsync(request, ct); return Results.Created($"/api/v1/purchases/{purchase.Id}", purchase); }

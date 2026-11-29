@@ -14,7 +14,7 @@
 </PageHeader>
 @if (_error is not null && _cancelOrder is null) { <div class="inline-error mb-3">@_error</div> }
 
-<div class="inventory-summary"><div><span>PROVEEDORES ACTIVOS</span><strong>@_supplierSummary.ActiveSuppliers</strong></div><div><span>ÓRDENES ABIERTAS · ÚLTIMAS 100</span><strong>@_orders.Count(x => x.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived)</strong></div><div><span>POR RECIBIR · ÚLTIMAS 100</span><strong>@_orders.Sum(x => x.Lines.Sum(line => line.Quantity - line.ReceivedQuantity))</strong></div><div><span>SALDO · ÚLTIMAS 100</span><strong>@Money(_orders.Sum(x => x.BalanceDue))</strong></div></div>
+<div class="inventory-summary"><div><span>PROVEEDORES ACTIVOS</span><strong>@_supplierSummary.ActiveSuppliers</strong></div><div><span>ÓRDENES ABIERTAS · FILTRO ACTUAL</span><strong>@_openOrders</strong></div><div><span>UNIDADES POR RECIBIR · FILTRO ACTUAL</span><strong>@_pendingUnits</strong></div><div><span>SALDO · FILTRO ACTUAL</span><strong>@Money(_outstandingBalance)</strong></div></div>
 
 <div class="mb-4 grid min-w-0 grid-cols-1 gap-4">
     <section class="panel min-w-0 rounded-2xl pb-4">
@@ -43,9 +43,14 @@
     </section>
 </div>
 
-<section class="panel list-panel mt-4 min-w-0"><div class="modal-heading"><div><span class="eyebrow">REGISTRO Y RECEPCIÓN</span><h2>Órdenes recientes</h2><p>Las recepciones actualizan el stock y quedan registradas como movimientos de inventario.</p></div></div>
-    @if (_orders.Count == 0) { <EmptyState Icon="↗" Title="Aún no hay órdenes de compra" Description="Crea una orden para iniciar el abastecimiento de tu negocio." /> }
-    else { <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>ESTADO</th><th class="align-right">TOTAL CON IMPUESTO</th><th>PAGADO / SALDO</th><th>PRODUCTOS / RECEPCIÓN</th></tr></thead><tbody>@foreach (var order in _orders) { <tr><td class="whitespace-normal align-middle"><strong class="mono">@order.Number</strong><br /><small>@order.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") · Vence @(order.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small>@if (order.Status == PurchaseStatus.Draft && order.Payments.Count == 0) { <button class="button button-secondary button-small mt-2 block" @onclick="() => _cancelOrder = order">Cancelar orden</button> }</td><td class="whitespace-normal align-middle">@order.SupplierName<br /><small>@(order.Reference ?? "Sin referencia") · @WarehouseName(order.WarehouseId)</small></td><td class="whitespace-normal align-middle"><span class="status-pill @(order.Status == PurchaseStatus.Received ? "" : "status-warning")"><i></i>@StatusLabel(order.Status)</span></td><td class="align-right amount whitespace-nowrap align-middle">@Money(order.Total)<small class="mt-1 block text-xs font-medium text-slate-400">Subt. @Money(order.Subtotal) · Imp. @Money(order.TaxAmount)</small></td><td class="grid min-w-[9.5rem] content-start gap-1 whitespace-normal align-middle"><strong class="text-sm text-amber-700">Saldo: @Money(order.BalanceDue)</strong><small class="text-xs text-slate-400">Abonado: @Money(order.AmountPaid)</small>@if (order.Payments.Count > 0) { <details class="text-xs text-slate-500"><summary class="my-1 cursor-pointer">@order.Payments.Count pago(s)</summary>@foreach (var payment in order.Payments) { <span class="block py-1">@Money(payment.Amount) · @PaymentMethodLabel(payment.Method) · @payment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yy HH:mm")</span> }</details> }<a class="mt-1 text-xs font-semibold text-brand-600 underline" href="/app/payables">Gestionar pagos</a></td><td class="whitespace-normal align-middle"><div class="grid min-w-[12.5rem] gap-2">@foreach (var line in order.Lines) { <div class="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-b-0"><span class="grid gap-0.5 text-xs text-slate-700">@line.ProductName <small class="text-slate-400">(@line.ReceivedQuantity/@line.Quantity) · Impuesto @($"{line.TaxRate * 100m:0.##}%") · @Money(line.TaxAmount)</small></span>@if (order.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived) { <div class="flex shrink-0 items-center gap-1"><input class="h-8 w-[3.25rem] rounded-lg border border-slate-200 px-1 text-xs" type="number" @bind="_receiveQuantities[line.Id]" @bind:event="oninput" min="1" max="@(line.Quantity - line.ReceivedQuantity)" /><button class="button button-secondary h-[1.875rem] min-h-[1.875rem] px-2" @onclick="() => ReceiveAsync(order.Id, line.Id)" disabled="@(_saving || line.ReceivedQuantity >= line.Quantity)">Recibir</button></div> }</div> }</div></td></tr> }</tbody></table></div> }
+<section class="panel list-panel mt-4 min-w-0"><div class="modal-heading"><div><span class="eyebrow">REGISTRO Y RECEPCIÓN</span><h2>Órdenes de compra</h2><p>Las recepciones actualizan el stock y quedan registradas como movimientos de inventario.</p></div></div>
+    <div class="grid gap-3 border-b border-slate-100 px-4 pb-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.5fr)] sm:px-5">
+        <SearchField InputId="purchase-search" @bind-Value="_orderSearch" @bind-Value:after="SearchOrdersAsync" Placeholder="Orden, proveedor o referencia…" />
+        <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_orderStatus" @bind-Value:after="SearchOrdersAsync"><option value="">Todos los estados</option>@foreach (var status in Enum.GetValues<PurchaseStatus>()) { <option value="@status">@StatusLabel(status)</option> }</InputSelect>
+    </div>
+    @if (_totalOrders == 0) { <EmptyState Icon="↗" Title="No hay órdenes para mostrar" Description="Prueba otro filtro o crea una orden para iniciar el abastecimiento." /> }
+    else { <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>ESTADO</th><th class="align-right">TOTAL CON IMPUESTO</th><th>PAGADO / SALDO</th><th>PRODUCTOS / RECEPCIÓN</th></tr></thead><tbody>@foreach (var order in _orders) { <tr><td class="whitespace-normal align-middle"><strong class="mono">@order.Number</strong><br /><small>@order.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") · Vence @(order.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small>@if (order.Status == PurchaseStatus.Draft && order.Payments.Count == 0) { <button class="button button-secondary button-small mt-2 block" @onclick="() => _cancelOrder = order">Cancelar orden</button> }</td><td class="whitespace-normal align-middle">@order.SupplierName<br /><small>@(order.Reference ?? "Sin referencia") · @WarehouseName(order.WarehouseId)</small></td><td class="whitespace-normal align-middle"><span class="status-pill @(order.Status == PurchaseStatus.Received ? "" : "status-warning")"><i></i>@StatusLabel(order.Status)</span></td><td class="align-right amount whitespace-nowrap align-middle">@Money(order.Total)<small class="mt-1 block text-xs font-medium text-slate-400">Subt. @Money(order.Subtotal) · Imp. @Money(order.TaxAmount)</small></td><td class="grid min-w-[9.5rem] content-start gap-1 whitespace-normal align-middle"><strong class="text-sm text-amber-700">Saldo: @Money(order.BalanceDue)</strong><small class="text-xs text-slate-400">Abonado: @Money(order.AmountPaid)</small>@if (order.Payments.Count > 0) { <details class="text-xs text-slate-500"><summary class="my-1 cursor-pointer">@order.Payments.Count pago(s)</summary>@foreach (var payment in order.Payments) { <span class="block py-1">@Money(payment.Amount) · @PaymentMethodLabel(payment.Method) · @payment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yy HH:mm")</span> }</details> }<a class="mt-1 text-xs font-semibold text-brand-600 underline" href="/app/payables">Gestionar pagos</a></td><td class="whitespace-normal align-middle"><div class="grid min-w-[12.5rem] gap-2">@foreach (var line in order.Lines) { <div class="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-b-0"><span class="grid gap-0.5 text-xs text-slate-700">@line.ProductName <small class="text-slate-400">(@line.ReceivedQuantity/@line.Quantity) · Impuesto @($"{line.TaxRate * 100m:0.##}%") · @Money(line.TaxAmount)</small></span>@if (order.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived) { <div class="flex shrink-0 items-center gap-1"><input class="h-8 w-[3.25rem] rounded-lg border border-slate-200 px-1 text-xs" type="number" @bind="_receiveQuantities[line.Id]" @bind:event="oninput" min="1" max="@(line.Quantity - line.ReceivedQuantity)" /><button class="button button-secondary h-[1.875rem] min-h-[1.875rem] px-2" @onclick="() => ReceiveAsync(order.Id, line.Id)" disabled="@(_saving || line.ReceivedQuantity >= line.Quantity)">Recibir</button></div> }</div> }</div></td></tr> }</tbody></table></div>
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de órdenes de compra"><span class="text-sm text-muted">Mostrando @_orders.Count de @_totalOrders · página @_orderPage de @OrderTotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousOrderPageAsync" disabled="@(_orderPage <= 1)">Anterior</button><button class="button button-secondary button-small" @onclick="NextOrderPageAsync" disabled="@(_orderPage >= OrderTotalPages)">Siguiente</button></div></nav> }
 </section>
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="toast">✓ @_notice</div> }
 
@@ -54,6 +59,7 @@
 @code {
     private List<SupplierDto> _suppliers = [];
     private const int SupplierPageSize = 25;
+    private const int OrderPageSize = 25;
     private string _supplierSearch = "";
     private int _supplierPage = 1, _supplierTotal;
     private int SupplierTotalPages => Math.Max(1, (int)Math.Ceiling(_supplierTotal / (double)SupplierPageSize));
@@ -63,6 +69,11 @@
     private SupplierCatalogSummaryDto _supplierSummary = new(0, 0);
     private List<ProductDto> _products = [];
     private List<PurchaseOrderDto> _orders = [];
+    private string _orderSearch = "";
+    private PurchaseStatus? _orderStatus;
+    private int _orderPage = 1, _totalOrders, _openOrders;
+    private decimal _pendingUnits, _outstandingBalance;
+    private int OrderTotalPages => Math.Max(1, (int)Math.Ceiling(_totalOrders / (double)OrderPageSize));
     private List<WarehouseDto> _warehouses = [];
     private readonly List<PurchaseDraftLine> _draftLines = [];
     private readonly Dictionary<Guid, int> _receiveQuantities = [];
@@ -94,13 +105,39 @@
         await LoadSupplierPageAsync();
         _supplierSummary = await Store.GetSupplierCatalogSummaryAsync();
         _products = (await Store.SearchProductsAsync(null)).ToList();
-        _orders = (await Store.GetPurchaseOrdersAsync()).ToList();
+        var orderPage = await Store.GetPurchaseOrdersPageAsync(_orderSearch, _orderStatus, _orderPage, OrderPageSize);
+        _orders = orderPage.Items.ToList();
+        _orderPage = orderPage.Page;
+        _totalOrders = orderPage.TotalItems;
+        _openOrders = orderPage.OpenOrders;
+        _pendingUnits = orderPage.PendingUnits;
+        _outstandingBalance = orderPage.OutstandingBalance;
         _receiveQuantities.Clear();
         foreach (var line in _orders.SelectMany(x => x.Lines))
         {
             _receiveQuantities[line.Id] = Math.Max(1, line.Quantity - line.ReceivedQuantity);
             _receiveKeys.TryAdd(line.Id, Guid.NewGuid());
         }
+    }
+
+    private async Task SearchOrdersAsync()
+    {
+        _orderPage = 1;
+        await LoadAsync();
+    }
+
+    private async Task PreviousOrderPageAsync()
+    {
+        if (_orderPage <= 1) return;
+        _orderPage--;
+        await LoadAsync();
+    }
+
+    private async Task NextOrderPageAsync()
+    {
+        if (_orderPage >= OrderTotalPages) return;
+        _orderPage++;
+        await LoadAsync();
     }
 
     private async Task SearchSupplierAsync()

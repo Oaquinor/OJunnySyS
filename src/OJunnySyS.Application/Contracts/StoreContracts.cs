@@ -63,6 +63,11 @@ public sealed record SupplierCatalogSummaryDto(int ActiveSuppliers, int Inactive
 public sealed record SetSupplierActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record PurchaseLineDto(Guid Id, Guid ProductId, string Sku, string ProductName, int Quantity, int ReceivedQuantity, decimal UnitCost, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m);
 public sealed record PurchaseOrderDto(Guid Id, string Number, string SupplierName, string? Reference, DateOnly? DueDate, PurchaseStatus Status, decimal Total, decimal AmountPaid, decimal BalanceDue, DateTimeOffset CreatedAtUtc, IReadOnlyList<PurchaseLineDto> Lines, IReadOnlyList<SupplierPaymentDto> Payments, Guid WarehouseId, decimal Subtotal = 0m, decimal TaxAmount = 0m);
+public sealed record PurchaseOrderCatalogPage(IReadOnlyList<PurchaseOrderDto> Items, int TotalItems, int Page, int PageSize, int OpenOrders, decimal PendingUnits, decimal OutstandingBalance)
+{
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalItems / (double)PageSize));
+}
+public sealed record PurchaseOrderPageData(IReadOnlyList<PurchaseOrder> Items, int TotalItems, int Page, int PageSize, int OpenOrders, decimal PendingUnits, decimal OutstandingBalance);
 public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes);
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);
 public sealed record CreatePurchaseLineRequest(Guid ProductId, int Quantity, decimal UnitCost, decimal TaxRate = 0m);

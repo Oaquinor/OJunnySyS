@@ -116,10 +116,43 @@ public sealed partial class EfStoreRepository
         return supplier;
     }
 
-    public async Task<IReadOnlyList<PurchaseOrder>> GetPurchaseOrdersAsync(CancellationToken cancellationToken = default)
+    public async Task<PurchaseOrderPageData> GetPurchaseOrdersPageAsync(string? search, PurchaseStatus? status, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
-        return await db.PurchaseOrders.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).OrderByDescending(x => x.CreatedAtUtc).Take(100).ToListAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        var orders = db.PurchaseOrders.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            orders = orders.Where(order => order.Number.Contains(term) || order.SupplierName.Contains(term)
+                || (order.Reference != null && order.Reference.Contains(term)));
+        }
+        if (status is not null) orders = orders.Where(order => order.Status == status.Value);
+
+        var totalItems = await orders.CountAsync(cancellationToken);
+        var summary = await orders.Select(order => new
+        {
+            order.Status,
+            PendingUnits = order.Status == PurchaseStatus.Draft || order.Status == PurchaseStatus.PartiallyReceived
+                ? order.Lines.Sum(line => line.Quantity - line.ReceivedQuantity) : 0,
+            Balance = order.Status == PurchaseStatus.Cancelled ? 0m : order.Total - (db.SupplierPayments.Where(payment => payment.PurchaseOrderId == order.Id)
+                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m)
+        }).GroupBy(_ => 1).Select(group => new
+        {
+            OpenOrders = group.Count(item => item.Status == PurchaseStatus.Draft || item.Status == PurchaseStatus.PartiallyReceived),
+            PendingUnits = group.Sum(item => item.PendingUnits),
+            OutstandingBalance = group.Sum(item => item.Balance)
+        }).SingleOrDefaultAsync(cancellationToken);
+
+        var size = Math.Clamp(pageSize, 1, 100);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalItems / (double)size));
+        var resolvedPage = Math.Clamp(page, 1, totalPages);
+        var items = await orders.AsSplitQuery().Include(order => order.Lines).Include(order => order.Payments)
+            .OrderByDescending(order => order.CreatedAtUtc).ThenByDescending(order => order.Id)
+            .Skip((resolvedPage - 1) * size).Take(size).ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new PurchaseOrderPageData(items, totalItems, resolvedPage, size, summary?.OpenOrders ?? 0,
+            summary?.PendingUnits ?? 0m, summary?.OutstandingBalance ?? 0m);
     }
 
     public async Task<PayablesAgingPageData> GetOpenPayablesPageAsync(DateOnly asOfDate, int page, int pageSize, CancellationToken cancellationToken = default)
