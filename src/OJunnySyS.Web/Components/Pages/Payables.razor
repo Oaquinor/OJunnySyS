@@ -38,7 +38,7 @@ else if (_report is not null)
         </div>
         @if (_report.OpenItems > _report.Items.Count)
         {
-            <div class="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">Mostrando @_report.Items.Count de @_report.OpenItems cuentas abiertas.</div>
+            <div class="mx-4 mb-3 rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm text-slate-600" role="status">Mostrando @_report.Items.Count de @_report.OpenItems cuentas abiertas · página @_report.Page de @_report.TotalPages.</div>
         }
         @if (_report.Items.Count == 0)
         {
@@ -59,6 +59,13 @@ else if (_report is not null)
                     </tr>
                 }
             </tbody></table></div>
+            @if (_report.TotalPages > 1)
+            {
+                <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cuentas por pagar">
+                    <span class="text-sm text-muted">Página @_report.Page de @_report.TotalPages</span>
+                    <div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_loading || _report.Page <= 1)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_loading || _report.Page >= _report.TotalPages)">Siguiente</button></div>
+                </nav>
+            }
         }
     </section>
 }
@@ -89,12 +96,14 @@ else if (_report is not null)
 }
 
 @code {
+    private const int PageSize = 25;
     private PayablesAgingReport? _report;
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private PayableAgingLineDto? _paymentItem;
     private SupplierPaymentForm _form = new();
     private bool _loading;
     private bool _saving;
+    private int _page = 1;
     private string? _notice;
     private string? _error;
 
@@ -108,13 +117,31 @@ else if (_report is not null)
     {
         _loading = true;
         _error = null;
-        try { _report = await Store.GetPayablesAgingAsync(); }
+        try
+        {
+            _report = await Store.GetPayablesAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize);
+            _page = _report.Page;
+        }
         catch (Exception ex)
         {
             Logger.LogError(ex, "No se pudo cargar la cartera de proveedores.");
             _error = "No se pudieron cargar las cuentas por pagar. Intenta actualizar la pantalla.";
         }
         finally { _loading = false; }
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (_loading || _report is null || _report.Page <= 1) return;
+        _page = _report.Page - 1;
+        await LoadAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (_loading || _report is null || _report.Page >= _report.TotalPages) return;
+        _page = _report.Page + 1;
+        await LoadAsync();
     }
 
     private void OpenPayment(PayableAgingLineDto item)

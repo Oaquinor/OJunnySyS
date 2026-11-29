@@ -162,11 +162,17 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
 
     public async Task<PurchaseOrderDto> CancelPurchaseOrderAsync(Guid id, CancellationToken ct = default) => Map(await repository.CancelPurchaseOrderAsync(id, ct));
 
-    public async Task<PayablesAgingReport> GetPayablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default)
+    public Task<PayablesAgingReport> GetPayablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default) =>
+        GetPayablesAgingPageAsync(asOfDate, page: 1, pageSize: 100, ct);
+
+    public async Task<PayablesAgingReport> GetPayablesAgingPageAsync(DateOnly? asOfDate, int page, int pageSize = 25, CancellationToken ct = default)
     {
         var asOf = asOfDate ?? DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
-        var balances = await repository.GetOpenPayablesAsync(ct);
-        var items = balances.Where(x => x.BalanceDue > 0).Select(item =>
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var pageData = await repository.GetOpenPayablesPageAsync(asOf, page, pageSize, ct);
+        var summary = pageData.Summary;
+        page = pageData.Page;
+        var items = pageData.Items.Select(item =>
         {
             var daysPastDue = item.DueDate is { } due ? Math.Max(0, asOf.DayNumber - due.DayNumber) : 0;
             var bucket = item.DueDate is null ? PayableAgingBucket.NoDueDate
@@ -178,13 +184,7 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
             return new PayableAgingLineDto(item.PurchaseOrderId, item.Number, item.SupplierName, item.Reference, item.DueDate,
                 item.Total, item.AmountPaid, item.BalanceDue, daysPastDue, bucket);
         }).ToArray();
-        var bands = Enum.GetValues<PayableAgingBucket>().Select(bucket =>
-        {
-            var matching = items.Where(x => x.Bucket == bucket).ToArray();
-            return new PayableAgingBand(bucket, matching.Length, matching.Sum(x => x.BalanceDue));
-        }).ToArray();
-        return new PayablesAgingReport(asOf, items.Length, items.Sum(x => x.BalanceDue), bands,
-            items.OrderByDescending(x => x.DaysPastDue).ThenBy(x => x.DueDate).Take(500).ToArray());
+        return new PayablesAgingReport(asOf, summary.OpenItems, summary.TotalBalance, summary.Bands, items, page, pageData.PageSize);
     }
 
     public async Task<ReceivablesAgingReport> GetReceivablesAgingAsync(DateOnly? asOfDate = null, CancellationToken ct = default)

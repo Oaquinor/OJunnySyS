@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -121,34 +122,60 @@ public sealed partial class EfStoreRepository
         return await db.PurchaseOrders.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).OrderByDescending(x => x.CreatedAtUtc).Take(100).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<PayableBalanceDto>> GetOpenPayablesAsync(CancellationToken cancellationToken = default)
+    public async Task<PayablesAgingPageData> GetOpenPayablesPageAsync(DateOnly asOfDate, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
-        var openOrders = await db.PurchaseOrders.AsNoTracking()
-            .Where(x => x.Status != PurchaseStatus.Cancelled)
-            .Select(x => new { x.Id, x.Number, x.SupplierName, x.Reference, x.DueDate, x.Total })
-            .ToListAsync(cancellationToken);
-
-        var amountsPaid = new Dictionary<Guid, decimal>();
-        foreach (var idBatch in openOrders.Select(x => x.Id).Chunk(500))
-        {
-            var batchTotals = await db.SupplierPayments.AsNoTracking()
-                .Where(x => idBatch.Contains(x.PurchaseOrderId))
-                .GroupBy(x => x.PurchaseOrderId)
-                .Select(group => new { PurchaseOrderId = group.Key, AmountPaid = group.Sum(x => x.Amount) })
-                .ToListAsync(cancellationToken);
-            foreach (var total in batchTotals) amountsPaid[total.PurchaseOrderId] = total.AmountPaid;
-        }
-
-        return openOrders.Select(order =>
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        var thirtyDaysAgo = asOfDate.AddDays(-30);
+        var sixtyDaysAgo = asOfDate.AddDays(-60);
+        var ninetyDaysAgo = asOfDate.AddDays(-90);
+        var groupedBands = await QueryOpenPayables(db)
+            .Select(item => new
             {
-                var paid = amountsPaid.GetValueOrDefault(order.Id);
-                return new PayableBalanceDto(order.Id, order.Number, order.SupplierName, order.Reference, order.DueDate, order.Total,
-                    paid, decimal.Round(order.Total - paid, 2));
+                Bucket = item.DueDate == null ? PayableAgingBucket.NoDueDate
+                    : item.DueDate >= asOfDate ? PayableAgingBucket.Current
+                    : item.DueDate >= thirtyDaysAgo ? PayableAgingBucket.Days1To30
+                    : item.DueDate >= sixtyDaysAgo ? PayableAgingBucket.Days31To60
+                    : item.DueDate >= ninetyDaysAgo ? PayableAgingBucket.Days61To90
+                    : PayableAgingBucket.Over90Days,
+                item.BalanceDue
             })
-            .Where(x => x.BalanceDue > 0)
-            .OrderBy(x => x.DueDate)
+            .GroupBy(item => item.Bucket)
+            .Select(group => new { Bucket = group.Key, Count = group.Count(), Balance = group.Sum(item => item.BalanceDue) })
+            .ToListAsync(cancellationToken);
+        var byBucket = groupedBands.ToDictionary(x => x.Bucket, x => new PayableAgingBand(x.Bucket, x.Count, x.Balance));
+        var completeBands = Enum.GetValues<PayableAgingBucket>()
+            .Select(bucket => byBucket.GetValueOrDefault(bucket) ?? new PayableAgingBand(bucket, 0, 0m))
             .ToArray();
+        var summary = new PayablesAgingSummary(completeBands.Sum(x => x.Count), completeBands.Sum(x => x.Balance), completeBands);
+        var size = Math.Clamp(pageSize, 1, 100);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(summary.OpenItems / (double)size));
+        var resolvedPage = Math.Clamp(page, 1, totalPages);
+        var items = await QueryOpenPayables(db)
+            .OrderBy(x => x.DueDate)
+            .ThenBy(x => x.PurchaseOrderId)
+            .Skip((resolvedPage - 1) * size)
+            .Take(size)
+            .ToListAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new PayablesAgingPageData(summary, items, resolvedPage, size);
+    }
+
+    private static IQueryable<PayableBalanceDto> QueryOpenPayables(StoreDbContext db)
+    {
+        return db.PurchaseOrders.AsNoTracking()
+            .Where(order => order.Status != PurchaseStatus.Cancelled)
+            .Select(order => new
+            {
+                Order = order,
+                AmountPaid = db.SupplierPayments.AsNoTracking()
+                    .Where(payment => payment.PurchaseOrderId == order.Id)
+                    .Select(payment => (decimal?)payment.Amount)
+                    .Sum() ?? 0m
+            })
+            .Select(item => new PayableBalanceDto(item.Order.Id, item.Order.Number, item.Order.SupplierName,
+                item.Order.Reference, item.Order.DueDate, item.Order.Total, item.AmountPaid, item.Order.Total - item.AmountPaid))
+            .Where(item => item.BalanceDue > 0);
     }
 
     public async Task<IReadOnlyList<Sale>> GetOpenReceivablesAsync(CancellationToken cancellationToken = default)

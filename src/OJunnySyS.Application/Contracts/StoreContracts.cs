@@ -82,7 +82,12 @@ public enum PayableAgingBucket { NoDueDate, Current, Days1To30, Days31To60, Days
 public sealed record PayableBalanceDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate, decimal Total, decimal AmountPaid, decimal BalanceDue);
 public sealed record PayableAgingLineDto(Guid PurchaseOrderId, string Number, string SupplierName, string? Reference, DateOnly? DueDate, decimal Total, decimal AmountPaid, decimal BalanceDue, int DaysPastDue, PayableAgingBucket Bucket);
 public sealed record PayableAgingBand(PayableAgingBucket Bucket, int Count, decimal Balance);
-public sealed record PayablesAgingReport(DateOnly AsOfDate, int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands, IReadOnlyList<PayableAgingLineDto> Items);
+public sealed record PayablesAgingSummary(int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands);
+public sealed record PayablesAgingPageData(PayablesAgingSummary Summary, IReadOnlyList<PayableBalanceDto> Items, int Page, int PageSize);
+public sealed record PayablesAgingReport(DateOnly AsOfDate, int OpenItems, decimal TotalBalance, IReadOnlyList<PayableAgingBand> Bands, IReadOnlyList<PayableAgingLineDto> Items, int Page = 1, int PageSize = 50)
+{
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(OpenItems / (double)PageSize));
+}
 public sealed record CashSessionDto(Guid Id, string RegisterCode, CashSessionStatus Status, decimal OpeningFloat, Guid OpenedByUserId, DateTimeOffset OpenedAtUtc, decimal CashSales, decimal CashIn, decimal CashOut, decimal ExpectedCash, DateTimeOffset? ClosedAtUtc, decimal? CountedCash, decimal? Difference, IReadOnlyList<CashMovementDto> Movements);
 public sealed record CashMovementDto(Guid Id, CashMovementKind Kind, decimal Amount, string Description, Guid UserId, DateTimeOffset CreatedAtUtc);
 public sealed record OpenCashSessionRequest(string RegisterCode, decimal OpeningFloat);

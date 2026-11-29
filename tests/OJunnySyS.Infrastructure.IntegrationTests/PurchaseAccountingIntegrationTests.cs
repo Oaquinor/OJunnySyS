@@ -414,6 +414,17 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(590m, order.Total);
         Assert.AreEqual(590m, order.BalanceDue);
 
+        var overdueOrder = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-002",
+            [new CreatePurchaseLineRequest(product.Id, 1, 40m, 0m)], date.AddDays(-35), warehouse.Id));
+        var firstPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
+        var secondPayablesPage = await repository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
+        Assert.AreEqual(2, firstPayablesPage.Summary.OpenItems);
+        Assert.AreEqual(630m, firstPayablesPage.Summary.TotalBalance);
+        Assert.AreEqual(1, firstPayablesPage.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Current).Count);
+        Assert.AreEqual(1, firstPayablesPage.Summary.Bands.Single(x => x.Bucket == PayableAgingBucket.Days31To60).Count);
+        Assert.AreEqual(overdueOrder.Id, firstPayablesPage.Items.Single().PurchaseOrderId, "La cartera ordena primero el vencimiento más antiguo.");
+        Assert.AreEqual(order.Id, secondPayablesPage.Items.Single().PurchaseOrderId);
+
         var firstReceipt = new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(order.Lines.Single().Id, 4)]);
         order = await repository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
         Assert.AreEqual(PurchaseStatus.PartiallyReceived, order.Status);
@@ -437,11 +448,16 @@ public sealed class PurchaseAccountingIntegrationTests
         var paymentRequest = new CreateSupplierPaymentRequest(paymentKey, 100m, SupplierPaymentMethod.BankTransfer, "TR-IT-001");
         order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, order.BalanceDue);
+        var agingSummary = (await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
+        Assert.AreEqual(530m, agingSummary.TotalBalance, "El resumen descuenta pagos confirmados y conserva la segunda orden pendiente.");
         var replay = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, replay.BalanceDue);
         order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id,
             new CreateSupplierPaymentRequest(Guid.NewGuid(), 490m, SupplierPaymentMethod.BankTransfer, "TR-IT-002"));
         Assert.AreEqual(0m, order.BalanceDue);
+        agingSummary = (await repository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
+        Assert.AreEqual(1, agingSummary.OpenItems);
+        Assert.AreEqual(40m, agingSummary.TotalBalance);
 
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;

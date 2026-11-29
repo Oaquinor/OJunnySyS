@@ -41,7 +41,8 @@ api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? wareho
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/payables-aging", async (DateOnly? asOf, StoreService store, CancellationToken ct) => Results.Ok(await store.GetPayablesAgingAsync(asOf, ct)))
+api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
+    Results.Ok(await store.GetPayablesAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
     .RequireAuthorization("PayablesRead");
 api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, StoreService store, CancellationToken ct) => Results.Ok(await store.GetReceivablesAgingAsync(asOf, ct)))
     .RequireAuthorization("ReceivablesRead");
