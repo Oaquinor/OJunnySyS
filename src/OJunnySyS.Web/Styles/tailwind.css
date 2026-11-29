@@ -35,6 +35,10 @@
     text-rendering: optimizeLegibility;
   }
 
+  :focus-visible {
+    @apply outline outline-[3px] outline-offset-2 outline-emerald-400;
+  }
+
   body {
     margin: 0;
     font-size: 0.875rem;
