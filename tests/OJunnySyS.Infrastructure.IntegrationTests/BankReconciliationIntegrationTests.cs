@@ -57,8 +57,7 @@ public sealed class BankReconciliationIntegrationTests
         var tenantContext = new CashTestTenantContext(tenant.Id, user.Id);
         var clock = new FixedBusinessClock(today);
         var factory = new TestContextFactory(options);
-        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock,
-            NullLogger<EfStoreRepository>.Instance);
+        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         var request = new CashMovementRequest(CashMovementKind.CashIn, 25m, "Fondo para cambio", paymentMethod.Id,
             incomeAccount.Id, Guid.NewGuid());
         var first = await repository.RecordCashMovementAsync(session.Id, user.Id, request);

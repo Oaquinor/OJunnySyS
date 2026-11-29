@@ -52,3 +52,9 @@ Este registro documenta los bloques implementados y verificados hasta la fecha. 
 3. Ejecutar la nueva prueba de CxP contra MySQL aislado y completar un pago real de prueba, comprobando asiento, saldo y salida de caja.
 4. Probar la nueva consulta de órdenes con el fixture MySQL: SQL de métricas, filtro por estado/texto y navegación entre páginas.
 5. Continuar la auditoría por módulos del mandato maestro: permisos de acción y servicios Blazor, ciclo documental, pagos asignados a facturas y antigüedad por vencimiento de factura, GRNI y notas de crédito, integridad contable, búsqueda en listados, biblioteca visual, reportes, PWA, accesibilidad y recorridos responsivos.
+
+## 2026-11-29 — Extracción del módulo de órdenes de compra
+
+| Hallazgo | Causa raíz | Cambio | Validación | Estado |
+|---|---|---|---|---|
+| `EfStoreRepository` acumulaba también consultas y operaciones de órdenes de compra, recepción, pagos a proveedores y cancelación. | La interfaz comercial `IStoreRepository` mezclaba dominios aunque cada operación de compra tiene su propio ciclo y efectos contables/de inventario. | Se creó `IPurchaseOrderRepository` y `EfPurchaseOrderRepository`; `StoreService` conserva la fachada de aplicación y delega el módulo. Se movieron catálogo, creación, recepción, cancelación y pago con sus transacciones existentes. Se ajustó DI y las pruebas de integración usan el nuevo límite. | `dotnet build` de Web en salida temporal: 0 advertencias/errores. Suite completa con MySQL: Dominio 44/44, Aplicación 11/11, Infraestructura 12/12; 67 aprobadas, 0 fallidas. `git diff --check`: correcto. | Implementado; el servidor local mantiene bloqueados los ensamblados de su carpeta de salida, por lo que el build Web se validó en destino aislado. |

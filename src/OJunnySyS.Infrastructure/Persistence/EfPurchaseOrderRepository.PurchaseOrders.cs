@@ -19,7 +19,7 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed partial class EfStoreRepository
+public sealed partial class EfPurchaseOrderRepository
 {
     public async Task<PurchaseOrder> CreatePurchaseOrderAsync(CreatePurchaseOrderRequest request, CancellationToken cancellationToken = default)
     {

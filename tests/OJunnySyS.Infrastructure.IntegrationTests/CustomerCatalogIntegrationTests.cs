@@ -124,13 +124,14 @@ public sealed class CustomerCatalogIntegrationTests
         var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
         var factory = new CustomerCatalogTestContextFactory(options);
         var accessGuard = new TenantAccessGuard(factory, clock);
-        var repository = new EfStoreRepository(factory, tenantContext, accessGuard, clock, NullLogger<EfStoreRepository>.Instance);
+        var repository = new EfStoreRepository(factory, tenantContext, accessGuard, clock);
         var productCatalog = new EfProductCatalogRepository(factory, tenantContext, accessGuard, NullLogger<EfProductCatalogRepository>.Instance);
         var productPage = await productCatalog.GetProductsPageAsync(null, includeInactive: false, page: 1, pageSize: 25);
         Assert.AreEqual(productCount, await productCatalog.CountProductsAsync(null, includeInactive: false));
         Assert.AreEqual(25, productPage.Count);
         var customerRepository = new EfCustomerRepository(factory, tenantContext, accessGuard);
-        var dashboard = await new StoreService(repository, productCatalog, customerRepository, clock).GetDashboardAsync();
+        var purchaseOrders = new EfPurchaseOrderRepository(factory, tenantContext, accessGuard, clock, NullLogger<EfPurchaseOrderRepository>.Instance);
+        var dashboard = await new StoreService(repository, purchaseOrders, productCatalog, customerRepository, clock).GetDashboardAsync();
 
         Assert.AreEqual(customerCount, dashboard.ActiveCustomers);
         Assert.AreEqual(productCount, dashboard.LowStockProducts);

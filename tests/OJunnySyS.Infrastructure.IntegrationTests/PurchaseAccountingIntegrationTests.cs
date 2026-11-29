@@ -172,7 +172,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var context = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
         var access = new TenantAccessGuard(factory, clock);
-        var store = new EfStoreRepository(factory, context, access, clock, NullLogger<EfStoreRepository>.Instance);
+        var store = new EfStoreRepository(factory, context, access, clock);
         var receivables = new EfReceivablesRepository(factory, context, access);
         var quotes = new EfSalesQuoteRepository(factory, context, access, store);
         var quote = await quotes.CreateAsync(new CreateSalesQuoteRequest(customer.Id, today.AddDays(15), "Precio válido por quince días",
@@ -281,8 +281,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var clock = new FixedClock(date);
         var tenantContext = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock,
-            NullLogger<EfStoreRepository>.Instance);
+        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         var checkoutKey = Guid.NewGuid();
         var discountedRequest = new CheckoutRequest(null, PaymentMethod.Cash,
             [new CheckoutLine(product.Id, 1, 10m)], checkoutKey, register.Code);
@@ -421,20 +420,20 @@ public sealed class PurchaseAccountingIntegrationTests
         var clock = new FixedClock(date);
         var context = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
-        var repository = new EfStoreRepository(factory, context, new TenantAccessGuard(factory, clock), clock,
-            NullLogger<EfStoreRepository>.Instance);
+        var repository = new EfStoreRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
+        var purchaseRepository = new EfPurchaseOrderRepository(factory, context, new TenantAccessGuard(factory, clock), clock, NullLogger<EfPurchaseOrderRepository>.Instance);
         var payablesRepository = new EfPayablesRepository(factory, context, new TenantAccessGuard(factory, clock));
-        var order = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-001",
+        var order = await purchaseRepository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-001",
             [new CreatePurchaseLineRequest(product.Id, 10, 50m, 0.18m)], date.AddDays(30), warehouse.Id));
         Assert.AreEqual(590m, order.Total);
         Assert.AreEqual(0m, order.BalanceDue, "Una orden todavía no recibida no crea una cuenta por pagar.");
 
-        var overdueOrder = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-002",
+        var overdueOrder = await purchaseRepository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-002",
             [new CreatePurchaseLineRequest(product.Id, 1, 40m, 0.18m)], date.AddDays(-35), warehouse.Id));
-        var futureOrder = await repository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-003",
+        var futureOrder = await purchaseRepository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-003",
             [new CreatePurchaseLineRequest(product.Id, 1, 20m)], date.AddDays(30), warehouse.Id));
         Assert.AreEqual(0m, overdueOrder.BalanceDue);
-        var searchedOrders = await repository.GetPurchaseOrdersPageAsync("PO-IT-002", PurchaseStatus.Draft, page: 1, pageSize: 25);
+        var searchedOrders = await purchaseRepository.GetPurchaseOrdersPageAsync("PO-IT-002", PurchaseStatus.Draft, page: 1, pageSize: 25);
         Assert.AreEqual(1, searchedOrders.TotalItems);
         Assert.AreEqual(overdueOrder.Id, searchedOrders.Items.Single().Id);
         Assert.AreEqual(1, searchedOrders.OpenOrders);
@@ -443,27 +442,27 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(0m, emptyPayables.Summary.GoodsReceivedNotInvoicedBalance);
 
         var firstReceipt = new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(order.Lines.Single().Id, 4)]);
-        order = await repository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
+        order = await purchaseRepository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
         Assert.AreEqual(PurchaseStatus.PartiallyReceived, order.Status);
         Assert.AreEqual(4, order.Lines.Single().ReceivedQuantity);
         Assert.AreEqual(236m, order.BalanceDue, "El pasivo reconocido refleja las unidades recibidas, no todas las ordenadas.");
-        order = await repository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
+        order = await purchaseRepository.ReceivePurchaseOrderAsync(order.Id, user.Id, firstReceipt);
         Assert.AreEqual(4, order.Lines.Single().ReceivedQuantity, "El reintento de la misma recepción no repite el inventario.");
         var rejectedChangedReplay = false;
         try
         {
-            await repository.ReceivePurchaseOrderAsync(order.Id, user.Id,
+            await purchaseRepository.ReceivePurchaseOrderAsync(order.Id, user.Id,
                 new ReceivePurchaseOrderRequest(firstReceipt.IdempotencyKey, [new ReceivePurchaseLineRequest(order.Lines.Single().Id, 5)]));
         }
         catch (DomainException) { rejectedChangedReplay = true; }
         Assert.IsTrue(rejectedChangedReplay, "La misma clave no puede representar cantidades diferentes.");
-        order = await repository.ReceivePurchaseOrderAsync(order.Id, user.Id,
+        order = await purchaseRepository.ReceivePurchaseOrderAsync(order.Id, user.Id,
             new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(order.Lines.Single().Id, 6)]));
         Assert.AreEqual(PurchaseStatus.Received, order.Status);
         Assert.AreEqual(590m, order.BalanceDue, "La recepción genera el pasivo por mercancía recibida.");
-        overdueOrder = await repository.ReceivePurchaseOrderAsync(overdueOrder.Id, user.Id,
+        overdueOrder = await purchaseRepository.ReceivePurchaseOrderAsync(overdueOrder.Id, user.Id,
             new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(overdueOrder.Lines.Single().Id, 1)]));
-        futureOrder = await repository.ReceivePurchaseOrderAsync(futureOrder.Id, user.Id,
+        futureOrder = await purchaseRepository.ReceivePurchaseOrderAsync(futureOrder.Id, user.Id,
             new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(futureOrder.Lines.Single().Id, 1)]));
         var firstPayablesPage = await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 1);
         var secondPayablesPage = await payablesRepository.GetOpenPayablesPageAsync(date, page: 2, pageSize: 1);
@@ -536,7 +535,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var unassignedPaymentRejected = false;
         try
         {
-            await repository.RecordSupplierPaymentAsync(order.Id, user.Id,
+            await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id,
                 new CreateSupplierPaymentRequest(Guid.NewGuid(), .01m, SupplierPaymentMethod.BankTransfer, "TR-IT-UNASSIGNED"));
         }
         catch (DomainException) { unassignedPaymentRejected = true; }
@@ -544,34 +543,34 @@ public sealed class PurchaseAccountingIntegrationTests
         var invoiceOverpaymentRejected = false;
         try
         {
-            await repository.RecordSupplierPaymentAsync(order.Id, user.Id,
+            await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id,
                 paymentRequest with { Amount = 237m, IdempotencyKey = Guid.NewGuid() });
         }
         catch (DomainException) { invoiceOverpaymentRejected = true; }
         Assert.IsTrue(invoiceOverpaymentRejected, "No se permite pagar por encima del saldo individual de la factura.");
-        order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
+        order = await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, order.BalanceDue);
         var agingSummary = (await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;
         Assert.AreEqual(557.2m, agingSummary.TotalBalance, "El resumen descuenta pagos confirmados y conserva las otras facturas pendientes.");
-        var replay = await repository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
+        var replay = await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id, paymentRequest);
         Assert.AreEqual(490m, replay.BalanceDue);
         var changedAllocationRejected = false;
         try
         {
-            await repository.RecordSupplierPaymentAsync(order.Id, user.Id,
+            await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id,
                 paymentRequest with { SupplierInvoiceId = secondInvoice.Id });
         }
         catch (DomainException) { changedAllocationRejected = true; }
         Assert.IsTrue(changedAllocationRejected, "Una clave de idempotencia no puede trasladarse a otra factura.");
-        order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id,
+        order = await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id,
             new CreateSupplierPaymentRequest(Guid.NewGuid(), 136m, SupplierPaymentMethod.BankTransfer, "TR-IT-002",
                 SupplierInvoiceId: firstInvoice.Id));
         Assert.AreEqual(354m, order.BalanceDue);
-        order = await repository.RecordSupplierPaymentAsync(order.Id, user.Id,
+        order = await purchaseRepository.RecordSupplierPaymentAsync(order.Id, user.Id,
             new CreateSupplierPaymentRequest(Guid.NewGuid(), 354m, SupplierPaymentMethod.BankTransfer, "TR-IT-003",
                 SupplierInvoiceId: secondInvoice.Id));
         Assert.AreEqual(0m, order.BalanceDue);
-        overdueOrder = await repository.RecordSupplierPaymentAsync(overdueOrder.Id, user.Id,
+        overdueOrder = await purchaseRepository.RecordSupplierPaymentAsync(overdueOrder.Id, user.Id,
             new CreateSupplierPaymentRequest(Guid.NewGuid(), 20m, SupplierPaymentMethod.BankTransfer, "TR-IT-004",
                 SupplierInvoiceId: overdueInvoice.Id));
         agingSummary = (await payablesRepository.GetOpenPayablesPageAsync(date, page: 1, pageSize: 25)).Summary;

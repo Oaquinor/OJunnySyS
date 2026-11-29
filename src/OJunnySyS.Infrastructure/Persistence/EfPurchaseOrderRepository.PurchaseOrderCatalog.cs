@@ -19,8 +19,24 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed partial class EfStoreRepository
+public sealed partial class EfPurchaseOrderRepository(IDbContextFactory<StoreDbContext> contextFactory, ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock businessClock, ILogger<EfPurchaseOrderRepository> logger) : IPurchaseOrderRepository
 {
+    private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        return db;
+    }
+
+    private static int SumQuantities(IEnumerable<int> quantities)
+    {
+        try { return quantities.Aggregate(0, (sum, quantity) => checked(sum + quantity)); }
+        catch (OverflowException) { throw new DomainException("La cantidad total supera el límite permitido."); }
+    }
+
     public async Task<PurchaseOrderPageData> GetPurchaseOrdersPageAsync(string? search, PurchaseStatus? status, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);

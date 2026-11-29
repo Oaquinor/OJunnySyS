@@ -7,7 +7,7 @@ using OJunnySyS.Domain.Cash;
 
 namespace OJunnySyS.Application.Services;
 
-public sealed class StoreService(IStoreRepository repository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
+public sealed class StoreService(IStoreRepository repository, IPurchaseOrderRepository purchaseOrderRepository, IProductCatalogRepository productCatalogRepository, ICustomerRepository customerRepository, IBusinessClock clock)
 {
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
         (await repository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
@@ -47,21 +47,21 @@ public sealed class StoreService(IStoreRepository repository, IProductCatalogRep
     public async Task<PurchaseOrderCatalogPage> GetPurchaseOrdersPageAsync(string? search = null, PurchaseStatus? status = null, int page = 1, int pageSize = 25, CancellationToken ct = default)
     {
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var result = await repository.GetPurchaseOrdersPageAsync(search, status, page, pageSize, ct);
+        var result = await purchaseOrderRepository.GetPurchaseOrdersPageAsync(search, status, page, pageSize, ct);
         return new PurchaseOrderCatalogPage(result.Items.Select(Map).ToArray(), result.TotalItems, result.Page, result.PageSize,
             result.OpenOrders, result.PendingUnits, result.OutstandingBalance);
     }
 
     public async Task<PurchaseOrderDto> CreatePurchaseOrderAsync(CreatePurchaseOrderRequest request, CancellationToken ct = default) =>
-        Map(await repository.CreatePurchaseOrderAsync(request, ct));
+        Map(await purchaseOrderRepository.CreatePurchaseOrderAsync(request, ct));
 
     public async Task<PurchaseOrderDto> ReceivePurchaseOrderAsync(Guid id, Guid actorId, ReceivePurchaseOrderRequest request, CancellationToken ct = default) =>
-        Map(await repository.ReceivePurchaseOrderAsync(id, actorId, request, ct));
+        Map(await purchaseOrderRepository.ReceivePurchaseOrderAsync(id, actorId, request, ct));
 
     public async Task<PurchaseOrderDto> RecordSupplierPaymentAsync(Guid id, Guid actorId, CreateSupplierPaymentRequest request, CancellationToken ct = default) =>
-        Map(await repository.RecordSupplierPaymentAsync(id, actorId, request, ct));
+        Map(await purchaseOrderRepository.RecordSupplierPaymentAsync(id, actorId, request, ct));
 
-    public async Task<PurchaseOrderDto> CancelPurchaseOrderAsync(Guid id, CancellationToken ct = default) => Map(await repository.CancelPurchaseOrderAsync(id, ct));
+    public async Task<PurchaseOrderDto> CancelPurchaseOrderAsync(Guid id, CancellationToken ct = default) => Map(await purchaseOrderRepository.CancelPurchaseOrderAsync(id, ct));
 
     public async Task<SaleDto> RecordCustomerReceiptAsync(Guid saleId, Guid actorId, CustomerReceiptRequest request, CancellationToken ct = default) =>
         SaleDtoMapper.ToDto(await repository.RecordCustomerReceiptAsync(saleId, actorId, request, ct));
