@@ -38,6 +38,17 @@ public sealed class StoreService(IStoreRepository repository, IBusinessClock clo
     public async Task<IReadOnlyList<CustomerDto>> SearchCustomersAsync(string? query, CancellationToken ct = default) =>
         (await repository.SearchCustomersAsync(query, ct)).Select(Map).ToArray();
 
+    public async Task<PagedResult<CustomerDto>> GetCustomersPageAsync(string? query, int page, int pageSize = 25, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var total = await repository.CountCustomersAsync(query, ct);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        page = Math.Min(page, totalPages);
+        var customers = await repository.GetCustomersPageAsync(query, page, pageSize, ct);
+        return new PagedResult<CustomerDto>(customers.Select(Map).ToArray(), page, pageSize, total);
+    }
+
     public async Task<CustomerDto?> GetCustomerAsync(Guid id, CancellationToken ct = default)
     {
         var customer = await repository.GetCustomerAsync(id, ct);

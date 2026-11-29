@@ -1,0 +1,81 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Customers;
+using OJunnySyS.Domain.Tenancy;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Persistence;
+
+namespace OJunnySyS.Infrastructure.IntegrationTests;
+
+[TestClass]
+public sealed class CustomerCatalogIntegrationTests
+{
+    [TestMethod]
+    public async Task CustomerCatalog_PaginatesSearchesAndDoesNotReturnAnotherTenant()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa clientes " + suffix, "customer-catalog-" + suffix, "catalog-" + suffix + "@example.test", "America/Santo_Domingo");
+        var otherTenant = new Tenant("Otra empresa " + suffix, "customer-catalog-other-" + suffix, "other-" + suffix + "@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador de catálogo",
+            UserName = "catalog-user-" + suffix + "@example.test", NormalizedUserName = ("catalog-user-" + suffix + "@example.test").ToUpperInvariant(),
+            Email = "catalog-user-" + suffix + "@example.test", NormalizedEmail = ("catalog-user-" + suffix + "@example.test").ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.Tenants.AddRange(tenant, otherTenant);
+            db.Users.Add(user);
+            db.Customers.AddRange(Enumerable.Range(1, 31).Select(number => new Customer(tenant.Id, $"Cliente {number:00}", "Prueba",
+                $"customer-{number:00}-{suffix}@example.test", $"809555{number:04}")));
+            db.Customers.Add(new Customer(otherTenant.Id, "Cliente privado", "Ajeno", "private-" + suffix + "@example.test", "8095559999"));
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new CustomerCatalogTestClock();
+        var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
+        var factory = new CustomerCatalogTestContextFactory(options);
+        var repository = new EfStoreRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock, NullLogger<EfStoreRepository>.Instance);
+
+        var firstPage = await repository.GetCustomersPageAsync(null, page: 1, pageSize: 25);
+        var secondPage = await repository.GetCustomersPageAsync(null, page: 2, pageSize: 25);
+        Assert.AreEqual(31, await repository.CountCustomersAsync(null));
+        Assert.AreEqual(25, firstPage.Count);
+        Assert.AreEqual(6, secondPage.Count);
+        Assert.AreEqual(31, firstPage.Concat(secondPage).Select(x => x.Id).Distinct().Count());
+        Assert.AreEqual(1, await repository.CountCustomersAsync("Cliente 30 Prueba"));
+        Assert.AreEqual(0, await repository.CountCustomersAsync("Cliente privado"), "El catálogo no debe revelar datos de otra empresa.");
+    }
+
+    private sealed class CustomerCatalogTestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>
+    {
+        public StoreDbContext CreateDbContext() => new(options);
+        public Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
+    }
+
+    private sealed class CustomerCatalogTestTenantContext(Guid tenantId, Guid userId) : ITenantContext
+    {
+        public Guid? CurrentTenantId { get; private set; } = tenantId;
+        public Guid? CurrentUserId => userId;
+        public Guid GetRequiredTenantId() => CurrentTenantId ?? throw new TenantAccessException("Test tenant missing.");
+        public void SetTenantId(Guid? value) => CurrentTenantId = value;
+    }
+
+    private sealed class CustomerCatalogTestClock : IBusinessClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+        public DateTimeOffset ToBusinessTime(DateTimeOffset instant) => instant;
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) CurrentBusinessDayUtc => GetUtcRange(DateOnly.FromDateTime(DateTime.UtcNow), DateOnly.FromDateTime(DateTime.UtcNow));
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRange(DateOnly from, DateOnly to) =>
+            (from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+    }
+}

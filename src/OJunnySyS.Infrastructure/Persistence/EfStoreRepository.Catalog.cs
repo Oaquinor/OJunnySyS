@@ -93,9 +93,34 @@ public sealed partial class EfStoreRepository
     public async Task<IReadOnlyList<Customer>> SearchCustomersAsync(string? query, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
-        var customers = db.Customers.AsNoTracking().Where(x => x.IsActive);
-        if (!string.IsNullOrWhiteSpace(query)) customers = customers.Where(x => x.FirstName.Contains(query) || x.LastName.Contains(query) || x.Email.Contains(query) || (x.Company != null && x.Company.Contains(query)));
-        return await customers.OrderBy(x => x.FirstName).ThenBy(x => x.LastName).Take(100).ToListAsync(cancellationToken);
+        return await FilterCustomers(db.Customers.AsNoTracking(), query).OrderBy(x => x.FirstName).ThenBy(x => x.LastName).Take(100).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Customer>> GetCustomersPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var size = Math.Clamp(pageSize, 1, 100);
+        return await FilterCustomers(db.Customers.AsNoTracking(), query).OrderBy(x => x.FirstName).ThenBy(x => x.LastName).ThenBy(x => x.Id)
+            .Skip((Math.Max(1, page) - 1) * size).Take(size).ToListAsync(cancellationToken);
+    }
+
+    public async Task<int> CountCustomersAsync(string? query, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        return await FilterCustomers(db.Customers.AsNoTracking(), query).CountAsync(cancellationToken);
+    }
+
+    private static IQueryable<Customer> FilterCustomers(IQueryable<Customer> customers, string? query)
+    {
+        customers = customers.Where(x => x.IsActive);
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            customers = customers.Where(x => x.FirstName.Contains(term) || x.LastName.Contains(term)
+                || (x.FirstName + " " + x.LastName).Contains(term) || x.Email.Contains(term)
+                || x.Phone.Contains(term) || (x.Company != null && x.Company.Contains(term)));
+        }
+        return customers;
     }
 
     public async Task<Customer?> GetCustomerAsync(Guid customerId, CancellationToken cancellationToken = default)

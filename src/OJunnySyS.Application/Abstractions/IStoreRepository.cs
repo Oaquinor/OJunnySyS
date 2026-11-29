@@ -16,6 +16,8 @@ public interface IStoreRepository
     Task<InventoryValuationDto> GetInventoryValuationAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Customer>> SearchCustomersAsync(string? query, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Customer>> GetCustomersPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<int> CountCustomersAsync(string? query, CancellationToken cancellationToken = default);
     Task<Customer?> GetCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Sale>> GetCustomerSalesAsync(Guid customerId, int count = 100, CancellationToken cancellationToken = default);
     Task<CustomerStatementData> GetCustomerStatementDataAsync(Guid customerId, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken = default);

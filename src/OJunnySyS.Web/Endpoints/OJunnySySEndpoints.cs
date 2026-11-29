@@ -75,6 +75,8 @@ api.MapDelete("/customers/{id:guid}", async (Guid id, long expectedRevision, Sto
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerManage");
+api.MapGet("/customers/catalog", async (string? search, int? page, int? pageSize, StoreService store, CancellationToken ct) =>
+    Results.Ok(await store.GetCustomersPageAsync(search, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("CustomerManage");
 api.MapGet("/product-categories", async (bool? includeInactive, ProductCategoryService service, CancellationToken ct) => Results.Ok(await service.GetAsync(includeInactive ?? false, ct))).RequireAuthorization("CatalogWrite");
 api.MapPost("/product-categories", async (CreateProductCategoryRequest request, ProductCategoryService service, CancellationToken ct) =>
 {
