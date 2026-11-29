@@ -20,15 +20,15 @@
 }
 else
 {
-    @if (_notice is not null) { <div class="success-banner inventory-adjustment-notice" role="status">✓ @_notice</div> }
-    @if (_error is not null) { <div class="inline-error inventory-adjustment-notice" role="alert">@_error</div> }
+    @if (_notice is not null) { <div class="success-banner mb-4" role="status">✓ @_notice</div> }
+    @if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
 
-    <div class="inventory-adjustment-layout">
-        <section class="panel inventory-adjustment-form">
-            <div class="panel-heading"><div><span class="eyebrow">CONTROL DE EXISTENCIAS</span><h2>Nuevo ajuste</h2><p>Los movimientos no se borran. Cada operación queda ligada al usuario y la cuenta elegida.</p></div></div>
+    <div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(20rem,.82fr)_minmax(0,1.45fr)]">
+        <section class="panel min-w-0 p-4 sm:p-5">
+            <div class="panel-heading mb-4 p-0"><div><span class="eyebrow">CONTROL DE EXISTENCIAS</span><h2 class="my-1.5 font-display text-lg font-bold text-ink">Nuevo ajuste</h2><p class="m-0 text-[.8125rem] leading-6 text-muted">Los movimientos no se borran. Cada operación queda ligada al usuario y la cuenta elegida.</p></div></div>
             @if (_warehouses.Count == 0 || _accounts.Count == 0)
             {
-                <div class="inventory-adjustment-setup">
+                <div class="grid gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[.8125rem] text-amber-900">
                     @if (_warehouses.Count == 0) { <p>Primero configura un almacén activo.</p> }
                     @if (_accounts.Count == 0) { <p>No hay cuentas contables activas para registrar la contrapartida.</p> }
                     <a class="button button-secondary" href="/app/accounting">Revisar contabilidad</a>
@@ -38,42 +38,42 @@ else
             {
                 <EditForm Model="_form" OnValidSubmit="SubmitAsync">
                     <DataAnnotationsValidator />
-                    <div class="inventory-adjustment-fields">
-                        <label>Movimiento<InputSelect @bind-Value="_form.Direction" @bind:after="OnDirectionChanged"><option value="1">Aumentar sobrante</option><option value="-1">Disminuir pérdida / merma</option><option value="0">Conciliar conteo físico</option></InputSelect></label>
-                        <label>Almacén<InputSelect @bind-Value="_form.WarehouseId" @bind:after="LoadWarehouseProductsAsync"><option value="@Guid.Empty">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name · @warehouse.Code</option> }</InputSelect></label>
-                        <label class="inventory-field-wide">Producto<InputSelect @bind-Value="_form.ProductId"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var item in _warehouseProducts) { <option value="@item.Id">@item.Name · @item.Sku</option> }</InputSelect></label>
+                    <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Movimiento<InputSelect class="w-full min-w-0" @bind-Value="_form.Direction" @bind:after="OnDirectionChanged"><option value="1">Aumentar sobrante</option><option value="-1">Disminuir pérdida / merma</option><option value="0">Conciliar conteo físico</option></InputSelect></label>
+                        <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Almacén<InputSelect class="w-full min-w-0" @bind-Value="_form.WarehouseId" @bind:after="LoadWarehouseProductsAsync"><option value="@Guid.Empty">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name · @warehouse.Code</option> }</InputSelect></label>
+                        <label class="col-span-full grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Producto<InputSelect class="w-full min-w-0" @bind-Value="_form.ProductId"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var item in _warehouseProducts) { <option value="@item.Id">@item.Name · @item.Sku</option> }</InputSelect></label>
                         @if (SelectedProduct is { } product)
                         {
-                            <div class="inventory-balance-preview"><span>Saldo actual del almacén</span><strong>@product.StockOnHand unidades</strong><small>SKU @product.Sku</small></div>
+                            <div class="grid min-h-16 content-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-3"><span class="text-xs text-slate-500">Saldo actual del almacén</span><strong class="font-display text-sm font-bold text-brand-700">@product.StockOnHand unidades</strong><small class="text-xs text-slate-500">SKU @product.Sku</small></div>
                         }
                         @if (_form.Direction == 0)
                         {
-                            <label>Cantidad contada físicamente<NumericInput @bind-Value="_form.CountedQuantity" min="0" step="1" /><small class="inventory-field-help">Si difiere, se calcula la variación con el saldo bloqueado del almacén. El sobrante usa el costo promedio vigente.</small></label>
-                            <div class="inventory-cost-note"><span>Saldo del sistema</span><strong>@(SelectedProduct?.StockOnHand ?? 0) unidades</strong><small>La cantidad final será el conteo que ingreses.</small></div>
+                            <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad contada físicamente<NumericInput @bind-Value="_form.CountedQuantity" min="0" step="1" /><small class="text-xs font-normal leading-5 text-slate-500">Si difiere, se calcula la variación con el saldo bloqueado del almacén. El sobrante usa el costo promedio vigente.</small></label>
+                            <div class="grid content-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-3"><span class="text-xs text-slate-500">Saldo del sistema</span><strong class="font-display text-sm font-bold text-brand-700">@(SelectedProduct?.StockOnHand ?? 0) unidades</strong><small class="text-xs text-slate-500">La cantidad final será el conteo que ingreses.</small></div>
                         }
                         else
                         {
-                            <label>Cantidad @(_form.Direction > 0 ? "a agregar" : "a retirar")<NumericInput @bind-Value="_form.Quantity" min="1" step="1" /></label>
+                            <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad @(_form.Direction > 0 ? "a agregar" : "a retirar")<NumericInput @bind-Value="_form.Quantity" min="1" step="1" /></label>
                             @if (_form.Direction > 0)
                             {
-                                <label>Costo unitario de entrada<NumericInput @bind-Value="_form.UnitCost" min="0" step="0.0001" /><small class="inventory-field-help">Se usa para recalcular el costo promedio del producto. RD$0 agrega unidades sin costo conocido.</small></label>
+                                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Costo unitario de entrada<NumericInput @bind-Value="_form.UnitCost" min="0" step="0.0001" /><small class="text-xs font-normal leading-5 text-slate-500">Se usa para recalcular el costo promedio del producto. RD$0 agrega unidades sin costo conocido.</small></label>
                             }
                             else
                             {
-                                <div class="inventory-cost-note"><span>Costo de salida</span><strong>Costo promedio del producto</strong><small>El servidor toma el costo vigente y retira primero las unidades sin costo conocido.</small></div>
+                                <div class="grid content-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-3"><span class="text-xs text-slate-500">Costo de salida</span><strong class="font-display text-sm font-bold text-brand-700">Costo promedio del producto</strong><small class="text-xs text-slate-500">El servidor toma el costo vigente y retira primero las unidades sin costo conocido.</small></div>
                             }
                         }
-                        <label class="inventory-field-wide">Cuenta de contrapartida<InputSelect @bind-Value="_form.CounterAccountId"><option value="@Guid.Empty">Selecciona cuenta</option>@foreach (var account in EligibleAccounts) { <option value="@account.Id">@account.Code · @account.Name</option> }</InputSelect><small class="inventory-field-help">@(_form.Direction > 0 ? "El sobrante acredita ingreso u otro resultado." : _form.Direction < 0 ? "La pérdida se carga a gasto u otro resultado." : "El servidor valida la cuenta según la diferencia encontrada; si coincide el conteo, no crea asiento.")</small></label>
-                        <label class="inventory-field-wide">Motivo<InputTextArea @bind-Value="_form.Reason" maxlength="240" placeholder="Conteo físico, merma, daño, pérdida u otra causa documentada" /></label>
+                        <label class="col-span-full grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cuenta de contrapartida<InputSelect class="w-full min-w-0" @bind-Value="_form.CounterAccountId"><option value="@Guid.Empty">Selecciona cuenta</option>@foreach (var account in EligibleAccounts) { <option value="@account.Id">@account.Code · @account.Name</option> }</InputSelect><small class="text-xs font-normal leading-5 text-slate-500">@(_form.Direction > 0 ? "El sobrante acredita ingreso u otro resultado." : _form.Direction < 0 ? "La pérdida se carga a gasto u otro resultado." : "El servidor valida la cuenta según la diferencia encontrada; si coincide el conteo, no crea asiento.")</small></label>
+                        <label class="col-span-full grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Motivo<InputTextArea class="min-h-20 resize-y" @bind-Value="_form.Reason" maxlength="240" placeholder="Conteo físico, merma, daño, pérdida u otra causa documentada" /></label>
                     </div>
-                    <div class="inventory-accounting-hint">La valoración y el asiento se calculan en el servidor. El historial conserva el costo, la cuenta y los saldos usados.</div>
-                        <div class="inventory-adjustment-actions"><button class="button button-primary" type="submit" disabled="@(_saving || _form.ProductId == Guid.Empty || _form.WarehouseId == Guid.Empty || _form.CounterAccountId == Guid.Empty)">@(_saving ? "Registrando…" : _form.Direction > 0 ? "Registrar sobrante" : _form.Direction < 0 ? "Registrar pérdida" : "Conciliar conteo")</button></div>
+                    <div class="mt-4 rounded-lg border-l-[3px] border-brand-500 bg-brand-50 p-3 text-[.8125rem] leading-6 text-slate-600">La valoración y el asiento se calculan en el servidor. El historial conserva el costo, la cuenta y los saldos usados.</div>
+                        <div class="mt-4 flex justify-end"><button class="button button-primary max-sm:w-full" type="submit" disabled="@(_saving || _form.ProductId == Guid.Empty || _form.WarehouseId == Guid.Empty || _form.CounterAccountId == Guid.Empty)">@(_saving ? "Registrando…" : _form.Direction > 0 ? "Registrar sobrante" : _form.Direction < 0 ? "Registrar pérdida" : "Conciliar conteo")</button></div>
                 </EditForm>
             }
         </section>
 
-        <section class="panel inventory-adjustment-history">
-            <div class="panel-heading"><div><span class="eyebrow">TRAZABILIDAD</span><h2>Ajustes recientes</h2><p>@_adjustments.Count registro(s) · el historial es de solo lectura.</p></div></div>
+        <section class="panel min-w-0 p-4 sm:p-5">
+            <div class="panel-heading mb-4 p-0"><div><span class="eyebrow">TRAZABILIDAD</span><h2 class="my-1.5 font-display text-lg font-bold text-ink">Ajustes recientes</h2><p class="m-0 text-[.8125rem] leading-6 text-muted">@_adjustments.Count registro(s) · el historial es de solo lectura.</p></div></div>
             @if (_adjustments.Count == 0)
             {
                 <EmptyState Icon="↕" Title="No hay ajustes registrados" Description="Los saldos cambian mediante recepción, venta, devolución, traslado o un ajuste autorizado y documentado." />
@@ -83,7 +83,7 @@ else
                 <div class="table-wrap"><table><thead><tr><th>DOCUMENTO / PRODUCTO</th><th>ALMACÉN / USUARIO</th><th>CAMBIO</th><th>VALORACIÓN</th><th>ASIENTO / MOTIVO</th></tr></thead><tbody>
                     @foreach (var item in _adjustments)
                     {
-                        <tr><td><strong class="mono">@item.Number</strong><small class="inventory-history-sub">@item.ProductName · @item.ProductSku</small></td><td>@item.WarehouseName<small class="inventory-history-sub">@item.ActorName · @ClockDate(item.CreatedAtUtc)</small></td><td><strong class="@(item.QuantityDelta > 0 ? "inventory-increase" : item.QuantityDelta < 0 ? "inventory-decrease" : "")">@(item.QuantityDelta > 0 ? "+" : "")@item.QuantityDelta</strong><small class="inventory-history-sub">@(item.CountedQuantity is null ? $"{item.BalanceBefore} → {item.BalanceAfter}" : $"Conteo: {item.CountedQuantity} · {item.BalanceBefore} → {item.BalanceAfter}")</small></td><td>@Money(item.ValuationAmount)<small class="inventory-history-sub">@item.CounterAccountCode · @item.CounterAccountName</small></td><td>@(item.JournalEntryNumber ?? "Sin asiento · valor cero")<small class="inventory-history-sub">@item.Reason</small></td></tr>
+                        <tr><td><strong class="mono">@item.Number</strong><small class="mt-1 block max-w-64 whitespace-normal text-xs leading-5 text-slate-500">@item.ProductName · @item.ProductSku</small></td><td>@item.WarehouseName<small class="mt-1 block max-w-64 whitespace-normal text-xs leading-5 text-slate-500">@item.ActorName · @ClockDate(item.CreatedAtUtc)</small></td><td><strong class="@(item.QuantityDelta > 0 ? "text-emerald-700" : item.QuantityDelta < 0 ? "text-rose-700" : "")">@(item.QuantityDelta > 0 ? "+" : "")@item.QuantityDelta</strong><small class="mt-1 block max-w-64 whitespace-normal text-xs leading-5 text-slate-500">@(item.CountedQuantity is null ? $"{item.BalanceBefore} → {item.BalanceAfter}" : $"Conteo: {item.CountedQuantity} · {item.BalanceBefore} → {item.BalanceAfter}")</small></td><td>@Money(item.ValuationAmount)<small class="mt-1 block max-w-64 whitespace-normal text-xs leading-5 text-slate-500">@item.CounterAccountCode · @item.CounterAccountName</small></td><td>@(item.JournalEntryNumber ?? "Sin asiento · valor cero")<small class="mt-1 block max-w-64 whitespace-normal text-xs leading-5 text-slate-500">@item.Reason</small></td></tr>
                     }
                 </tbody></table></div>
             }
