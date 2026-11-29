@@ -22,11 +22,13 @@ dotnet test OJunnySyS.slnx --no-restore
 
 La suite de infraestructura verificó persistencia y flujos MySQL, incluidos caja, conciliación bancaria, aislamiento de clientes/proveedores, paginación del catálogo, ajustes de inventario, cotizaciones, impuestos POS, recepción/pagos de proveedores, solicitudes de compra, permisos y traducción de consultas SQL.
 
-## Condición de repetición
+## Aislamiento de ejecuciones
 
-Las pruebas de infraestructura crean registros con slugs y nombres globales fijos. Por ello cada ejecución completa requiere un esquema vacío. Repetirlas sobre el esquema que ya utilizó una ejecución aprobada produjo conflictos por claves únicas (`Tenants.Slug` y `AspNetRoles.RoleNameIndex`); no es una regresión de la ejecución limpia. El workflow CI proporciona una instancia MySQL efímera por job, por lo que conserva esta condición de aislamiento.
+La primera reejecución manual sobre un esquema ya poblado encontró colisiones en `Tenants.Slug` y `AspNetRoles.RoleNameIndex`, porque algunos fixtures conservan nombres globales fijos. Se corrigió el harness de integración: ahora deriva un esquema `OJunnySyS_IT_<GUID>` en cada ejecución, redirige todos los contextos a ese esquema y lo elimina al cerrar el assembly. El nombre de la base configurada se valida para incluir `Test`, `Tests` o `Integration` antes de crear el esquema temporal.
 
-El proceso MySQL temporal se apagó después de las pruebas. La eliminación automática del directorio de datos temporal fue rechazada por la política del entorno; quedó fuera del repositorio y no tiene un servidor activo.
+Después del cambio, se comprobó que una reejecución puede crear/eliminar el esquema sin colisiones y que la suite de infraestructura pasa dos ejecuciones consecutivas con la misma variable `OJUNNYSYS_TEST_CONNECTION` (12/12 en cada una). Se deshabilitó el paralelismo de ese assembly porque cada caso vuelve a invocar migraciones sobre el mismo esquema. La validación final `dotnet test OJunnySyS.slnx --no-restore` pasó con 67/67 pruebas usando MySQL 8.4. El workflow CI conserva una instancia MySQL efímera por job.
+
+El proceso MySQL temporal se apagó después de las verificaciones. El entorno bloqueó la eliminación recursiva de su directorio de datos temporal, que quedó fuera del repositorio y sin un servidor activo.
 
 ## Límites
 

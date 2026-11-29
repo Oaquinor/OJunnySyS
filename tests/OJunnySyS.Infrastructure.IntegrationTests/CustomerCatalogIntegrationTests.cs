@@ -21,7 +21,7 @@ public sealed class CustomerCatalogIntegrationTests
     [TestMethod]
     public async Task CustomerRepository_PaginatesSearchesMaintainsRecordsAndEnforcesTenantIsolation()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var suffix = Guid.NewGuid().ToString("N");
@@ -81,7 +81,7 @@ public sealed class CustomerCatalogIntegrationTests
     [TestMethod]
     public async Task ProductCatalogAndDashboard_PaginateMaintainAndCountTenantRecords()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var suffix = Guid.NewGuid().ToString("N");
@@ -154,7 +154,7 @@ public sealed class CustomerCatalogIntegrationTests
     [TestMethod]
     public async Task SupplierRepository_PaginatesMaintainsRecordsAndEnforcesTenantIsolation()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var suffix = Guid.NewGuid().ToString("N");

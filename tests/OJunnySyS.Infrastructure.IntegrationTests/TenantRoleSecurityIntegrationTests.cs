@@ -17,7 +17,7 @@ public sealed class TenantRoleSecurityIntegrationTests
     [TestMethod]
     public async Task EditingCustomRole_UpdatesClaimsAndInvalidatesMemberSessions()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString))
             Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
 

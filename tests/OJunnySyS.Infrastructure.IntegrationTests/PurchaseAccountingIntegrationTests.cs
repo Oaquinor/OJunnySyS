@@ -26,7 +26,7 @@ public sealed class PurchaseAccountingIntegrationTests
     [TestMethod]
     public async Task InventoryAdjustments_AreIdempotentValuedAndPostedWithBalancedLedgerEntries()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var date = new DateOnly(2026, 11, 27);
@@ -134,7 +134,7 @@ public sealed class PurchaseAccountingIntegrationTests
     [TestMethod]
     public async Task AcceptedSalesQuote_ConvertsAtomicallyToCreditSaleAndReplayDoesNotDoubleInventory()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -228,7 +228,7 @@ public sealed class PurchaseAccountingIntegrationTests
     [TestMethod]
     public async Task ProductTaxProfile_IsAppliedByPosAndHistoricalSaleKeepsRateSnapshot()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var date = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -377,7 +377,7 @@ public sealed class PurchaseAccountingIntegrationTests
     [TestMethod]
     public async Task PartialReceiptsAndSupplierPayments_PostBalancedEntriesAndUpdateInventoryAndPayables()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var date = DateOnly.FromDateTime(DateTime.UtcNow);

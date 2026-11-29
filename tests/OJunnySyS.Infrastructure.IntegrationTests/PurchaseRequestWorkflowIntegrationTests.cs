@@ -18,7 +18,7 @@ public sealed class PurchaseRequestWorkflowIntegrationTests
     [TestMethod]
     public async Task Approved_request_converts_once_into_a_linked_order_with_its_requested_quantities()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var suffix = Guid.NewGuid().ToString("N");

@@ -22,7 +22,7 @@ public sealed class BankReconciliationIntegrationTests
     [TestMethod]
     public async Task CashMovement_IsIdempotent_AndClosingVariancePostsBalancedEntry()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -86,7 +86,7 @@ public sealed class BankReconciliationIntegrationTests
     [TestMethod]
     public async Task ImportedStatement_MatchesLedgerMovement_AndClosesOnlyWhenBalancesAgree()
     {
-        var connectionString = Environment.GetEnvironmentVariable("OJUNNYSYS_TEST_CONNECTION");
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
         var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
