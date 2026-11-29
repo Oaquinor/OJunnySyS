@@ -103,3 +103,9 @@ Este registro documenta los bloques implementados y verificados hasta la fecha. 
 | Hallazgo | Causa raíz | Cambio | Validación | Estado |
 |---|---|---|---|---|
 | `app.css` aún definía `.page-heading`, `.breadcrumb` y sus variantes responsive aunque el componente compartido `PageHeader` y sus páginas ya renderizan utilidades Tailwind. | La migración visual dejó reglas globales sin consumidores, que podían confundir futuras correcciones del encabezado. | Se confirmó que no hay usos Razor de esas clases y se retiraron las reglas obsoletas del CSS global. | CSS Tailwind generado; build completo de Web y referencias 0 advertencias/errores; smoke HTTP: `/` 200, `/manifest.webmanifest` 200 y `/app` redirige al login (302); diff limpio. | Limpieza completada. `app.css` mantiene reglas activas de otros módulos y requiere migración por partes. |
+
+## 2026-11-29 — Navegación compacta para el POS móvil
+
+| Hallazgo | Causa raíz | Cambio | Validación | Estado |
+|---|---|---|---|---|
+| En un teléfono, la navegación completa ocupaba gran parte de la primera pantalla del punto de venta. | El menú aparecía expandido en una cuadrícula de dos columnas, desplazando terminal, productos y cobro hacia abajo. | Se convirtió la navegación móvil en un disclosure HTML `<details>/<summary>` nativo, colapsado inicialmente y accesible por teclado; la navegación completa se mantiene visible como columna en escritorio. Se conserva una sola lista de rutas y permisos. | CSS Tailwind generado; build completo Web 0 advertencias/errores; suite MySQL 68/68; HTTP local: landing y manifiesto 200, ruta POS protegida 302. La pestaña del browser de pruebas devolvió la pantalla PWA sin conexión y no permitió confirmar el click del disclosure en ese navegador. | Integrado; requiere verificación visual en el navegador local del equipo cuando la pestaña tenga conexión. |
