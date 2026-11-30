@@ -1563,6 +1563,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
+                    b.Property<Guid?>("DefaultSellerUserId")
+                        .HasColumnType("char(36)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
@@ -1587,6 +1590,10 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(36)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DefaultSellerUserId");
+
+                    b.HasIndex("TenantId", "DefaultSellerUserId");
 
                     b.HasIndex("TenantId", "Name")
                         .IsUnique();
@@ -4082,6 +4089,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegister", b =>
                 {
+                    b.HasOne("OJunnySyS.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultSellerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")

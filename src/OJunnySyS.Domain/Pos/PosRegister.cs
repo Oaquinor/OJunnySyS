@@ -9,18 +9,21 @@ public sealed class PosRegister : TenantEntity
 {
     private PosRegister() { }
 
-    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId) : base(tenantId)
+    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null) : base(tenantId)
     {
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén del terminal es obligatorio.");
         Code = NormalizeCode(code);
         Name = NormalizeName(name);
         WarehouseId = warehouseId;
+        if (defaultSellerUserId == Guid.Empty) throw new DomainException("El vendedor predeterminado no es válido.");
+        DefaultSellerUserId = defaultSellerUserId;
         IsActive = true;
     }
 
     public string Code { get; private set; } = "";
     public string Name { get; private set; } = "";
     public Guid WarehouseId { get; private set; }
+    public Guid? DefaultSellerUserId { get; private set; }
     public bool IsActive { get; private set; }
     public long Revision { get; private set; }
 
@@ -37,6 +40,15 @@ public sealed class PosRegister : TenantEntity
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén del terminal es obligatorio.");
         if (WarehouseId == warehouseId) return;
         WarehouseId = warehouseId;
+        AdvanceRevision();
+    }
+
+    public void SetDefaultSeller(Guid? sellerUserId, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        if (sellerUserId == Guid.Empty) throw new DomainException("El vendedor predeterminado no es válido.");
+        if (DefaultSellerUserId == sellerUserId) return;
+        DefaultSellerUserId = sellerUserId;
         AdvanceRevision();
     }
 

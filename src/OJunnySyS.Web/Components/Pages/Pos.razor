@@ -209,6 +209,7 @@ else
             _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList();
             _salespeople = (await TenantUsers.GetActiveSalespeopleAsync()).ToList();
             if (_registers.All(x => x.Code != _registerCode)) _registerCode = _registers.FirstOrDefault()?.Code ?? "";
+            _sellerUserId = DefaultSellerFor(_registerCode);
             _warehouseId = _registers.FirstOrDefault(x => x.Code == _registerCode)?.WarehouseId ?? Guid.Empty;
             _paymentMethods = await PaymentMethods.GetAsync(false);
             _priceLists = await PriceLists.GetAsync(false);
@@ -231,7 +232,7 @@ else
             _loading = false;
         }
     }
-    private async Task OnRegisterChangedAsync() { ResetCartState(); _error = null; _warehouseId = _registers.FirstOrDefault(x => x.Code == _registerCode)?.WarehouseId ?? Guid.Empty; _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode); await RefreshParkedSalesAsync(); await LoadProductsAsync(); }
+    private async Task OnRegisterChangedAsync() { ResetCartState(); _sellerUserId = DefaultSellerFor(_registerCode); _error = null; _warehouseId = _registers.FirstOrDefault(x => x.Code == _registerCode)?.WarehouseId ?? Guid.Empty; _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode); await RefreshParkedSalesAsync(); await LoadProductsAsync(); }
     private async Task OnPriceListChangedAsync() { ResetCheckoutKey(); await LoadProductsAsync(); }
     private async Task LoadProductsAsync() => _products = _warehouseId == Guid.Empty ? [] : (await ProductCatalog.SearchInWarehouseAsync(_search, _warehouseId, _priceListId)).ToList();
     private void ResetCheckoutKey() { _checkoutKey = Guid.NewGuid(); _parkKey = Guid.NewGuid(); if (_tenders.Count == 1) _tenders[0].Amount = Total; }
@@ -241,7 +242,7 @@ else
     private void RemoveTender(TenderForm tender) { _tenders.Remove(tender); ResetCheckoutKey(); }
     private void Add(ProductDto product) { if (_cart.GetValueOrDefault(product.Id) < product.StockOnHand) { _cart[product.Id] = _cart.GetValueOrDefault(product.Id) + 1; _discounts.TryAdd(product.Id, new()); ResetCheckoutKey(); } _error = null; }
     private void ChangeQuantity(ProductDto product, int delta) { var quantity = _cart.GetValueOrDefault(product.Id) + delta; if (quantity <= 0) { _cart.Remove(product.Id); _discounts.Remove(product.Id); ResetCheckoutKey(); } else if (quantity <= product.StockOnHand) { _cart[product.Id] = quantity; ResetCheckoutKey(); } }
-    private void ResetCartState() { _cart.Clear(); _discounts.Clear(); _parkedSaleId = null; _parkedSaleRevision = 0; _isCredit = false; _customerId = null; _sellerUserId = null; ResetCheckoutKey(); _error = null; }
+    private void ResetCartState() { _cart.Clear(); _discounts.Clear(); _parkedSaleId = null; _parkedSaleRevision = 0; _isCredit = false; _customerId = null; _sellerUserId = DefaultSellerFor(_registerCode); ResetCheckoutKey(); _error = null; }
     private async Task ClearCartAsync()
     {
         if (_parkedSaleId is { } parkedId)
@@ -358,6 +359,7 @@ else
     private string CategoryClass(string? value) => $"rounded-full border px-3 py-2 text-xs font-semibold whitespace-nowrap transition {(_category == value ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700")}";
     private string SubcategoryClass(string? value) => $"rounded-full border px-3 py-2 text-xs font-semibold whitespace-nowrap transition {(_subcategory == value ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700")}";
     private static string ProductGroup(string category) => category.Split(" / ", 2)[0];
+    private Guid? DefaultSellerFor(string registerCode) { var sellerId = _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultSellerUserId; return sellerId is { } id && _salespeople.Any(x => x.Id == id) ? id : null; }
     private static string ProductSubgroup(string category) { var parts = category.Split(" / ", 2); return parts.Length > 1 ? parts[1] : ""; }
     private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
     private string TaxLabel(ProductDto product) => product.TaxRateOverride is { } rate ? rate == 0 ? "Exento" : $"Impuesto {rate * 100m:0.##}%" : $"Impuesto general {_taxRate * 100m:0.##}%";

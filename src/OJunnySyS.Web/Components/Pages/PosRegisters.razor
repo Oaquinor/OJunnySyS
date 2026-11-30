@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "PosConfigure")]
 @inject PosRegisterService Registers
 @inject WarehouseService WarehouseService
+@inject TenantUserService TenantUsers
 @inject ILogger<PosRegisters> Logger
 
 <PageTitle>Terminales POS · OJunnySyS</PageTitle>
@@ -28,11 +29,11 @@ else
             }
             else
             {
-                <div class="table-wrap"><table><thead><tr><th>TERMINAL</th><th>CÓDIGO</th><th>ALMACÉN</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>TERMINAL</th><th>CÓDIGO</th><th>ALMACÉN</th><th>VENDEDOR PREDETERMINADO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
                     @foreach (var register in _registers)
                     {
                         <tr>
-                            <td><strong>@register.Name</strong></td><td><span class="mono">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td>
+                            <td><strong>@register.Name</strong></td><td><span class="mono">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td><td>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</td>
                             <td><span class="status-pill @(register.IsActive ? "" : "status-warning")"><i></i>@(register.IsActive ? "Activo" : "Inactivo")</span></td>
                             <td class="pos-register-actions"><button class="button button-secondary" @onclick="() => Select(register)">Editar nombre</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)">@((register.IsActive ? "Desactivar" : "Activar"))</button></td>
                         </tr>
@@ -45,7 +46,8 @@ else
             <div class="panel-heading"><div><span class="eyebrow">NUEVO PUNTO DE ATENCIÓN</span><h2>Crear terminal</h2><p>Asigna un código corto para usarlo al abrir caja y vender.</p></div></div>
             <EditForm Model="_createForm" OnValidSubmit="CreateAsync">
                 <DataAnnotationsValidator />
-                <div class="form-grid"><label>Código<InputText @bind-Value="_createForm.Code" maxlength="40" placeholder="SUCURSAL-02" /></label><label>Nombre visible<InputText @bind-Value="_createForm.Name" maxlength="120" placeholder="Sucursal Norte" /></label><label class="full-span">Almacén<select @bind="_createForm.WarehouseId"><option value="">Selecciona el almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label></div>
+                <div class="form-grid"><label>Código<InputText @bind-Value="_createForm.Code" maxlength="40" placeholder="SUCURSAL-02" /></label><label>Nombre visible<InputText @bind-Value="_createForm.Name" maxlength="120" placeholder="Sucursal Norte" /></label><label>Almacén<select @bind="_createForm.WarehouseId"><option value="">Selecciona el almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_createForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label></div>
+                <p class="muted-foot">El vendedor se preselecciona en cada venta y el cajero puede cambiarlo.</p>
                 <ValidationSummary />
                 <button class="button button-primary" type="submit" disabled="@(_saving || _warehouses.Count == 0)">@(_saving ? "Creando…" : "Crear terminal")</button>
             </EditForm>
@@ -56,7 +58,7 @@ else
                 <div class="panel-heading"><div><span class="eyebrow">EDITAR TERMINAL</span><h2>@_editForm.Code</h2></div></div>
                 <EditForm Model="_editForm" OnValidSubmit="SaveNameAsync">
                     <DataAnnotationsValidator />
-                    <div class="form-grid"><label>Nombre visible<InputText @bind-Value="_editForm.Name" maxlength="120" /></label><label>Almacén<select @bind="_editForm.WarehouseId">@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label></div>
+                    <div class="form-grid"><label>Nombre visible<InputText @bind-Value="_editForm.Name" maxlength="120" /></label><label>Almacén<select @bind="_editForm.WarehouseId">@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_editForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label></div>
                     <ValidationSummary />
                     <div class="modal-actions"><button class="button button-secondary" type="button" @onclick="CancelEdit">Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar nombre")</button></div>
                 </EditForm>
@@ -70,6 +72,7 @@ else
 @code {
     private List<PosRegisterDto> _registers = [];
     private List<WarehouseDto> _warehouses = [];
+    private IReadOnlyList<TenantMemberDto> _salespeople = [];
     private CreateForm _createForm = new();
     private EditFormModel? _editForm;
     private bool _loading = true;
@@ -81,7 +84,7 @@ else
 
     private async Task LoadAsync()
     {
-        try { _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList(); _registers = (await Registers.GetRegistersAsync(includeInactive: true)).ToList(); if (_createForm.WarehouseId == Guid.Empty) _createForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty; }
+        try { _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList(); _registers = (await Registers.GetRegistersAsync(includeInactive: true)).ToList(); _salespeople = await TenantUsers.GetActiveSalespeopleAsync(); if (_createForm.WarehouseId == Guid.Empty) _createForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los terminales POS."); _error = "No se pudieron cargar los terminales."; }
         finally { _loading = false; }
     }
@@ -89,20 +92,20 @@ else
     private async Task CreateAsync()
     {
         _saving = true; _error = null; _notice = null;
-        try { var register = await Registers.CreateAsync(new CreatePosRegisterRequest(_createForm.Code, _createForm.Name, _createForm.WarehouseId)); _createForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; _notice = $"Terminal {register.Name} creado."; await LoadAsync(); }
+        try { var register = await Registers.CreateAsync(new CreatePosRegisterRequest(_createForm.Code, _createForm.Name, _createForm.WarehouseId, _createForm.DefaultSellerUserId)); _createForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; _notice = $"Terminal {register.Name} creado."; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo crear un terminal POS."); _error = "No se pudo crear el terminal."; }
         finally { _saving = false; }
     }
 
-    private void Select(PosRegisterDto register) => _editForm = new EditFormModel { Id = register.Id, Code = register.Code, Name = register.Name, WarehouseId = register.WarehouseId, Revision = register.Revision };
+    private void Select(PosRegisterDto register) => _editForm = new EditFormModel { Id = register.Id, Code = register.Code, Name = register.Name, WarehouseId = register.WarehouseId, DefaultSellerUserId = register.DefaultSellerUserId, Revision = register.Revision };
     private void CancelEdit() => _editForm = null;
 
     private async Task SaveNameAsync()
     {
         if (_editForm is null) return;
         _saving = true; _error = null; _notice = null;
-        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
+        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo actualizar el terminal POS."); _error = "No se pudo actualizar el terminal."; }
@@ -125,6 +128,7 @@ else
         public string Code { get; set; } = "";
         [Required, StringLength(120, MinimumLength = 2)] public string Name { get; set; } = "";
         public Guid WarehouseId { get; set; }
+        public Guid? DefaultSellerUserId { get; set; }
     }
 
     private sealed class EditFormModel
@@ -132,6 +136,7 @@ else
         public Guid Id { get; set; }
         public string Code { get; set; } = "";
         public Guid WarehouseId { get; set; }
+        public Guid? DefaultSellerUserId { get; set; }
         [Required, StringLength(120, MinimumLength = 2)] public string Name { get; set; } = "";
         public long Revision { get; set; }
     }

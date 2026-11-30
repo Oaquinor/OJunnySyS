@@ -254,6 +254,7 @@
             else if (_paymentOptions.FirstOrDefault() is { } firstMethod)
                 _tenders.Add(new TenderForm(firstMethod.Id, 0m));
             _registerCode = _registers.FirstOrDefault(x => x.Code == _offlineDraft?.RegisterCode)?.Code ?? _registers.FirstOrDefault()?.Code ?? string.Empty;
+        _sellerId = DefaultSellerFor(_registerCode);
             await LoadRegisterAsync();
             RestoreDraft(_offlineDraft);
         }
@@ -277,6 +278,7 @@
         if (_busy || _pendingCheckoutRequest is not null) return;
         _registerCode = args.Value?.ToString() ?? string.Empty;
         ResetCartState(); _error = null;
+        _sellerId = DefaultSellerFor(_registerCode);
         await ClearOfflineDraftAsync();
         await LoadRegisterAsync();
     }
@@ -603,12 +605,13 @@
     {
         _pendingCheckoutRequest = null;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear(); _parkedSaleId = null; _isCredit = false;
-        _customerId = null; _sellerId = null; _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
+        _customerId = null; _sellerId = DefaultSellerFor(_registerCode); _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
         foreach (var tender in _tenders) tender.Amount = 0m;
         ResetOrderKeys();
     }
 
     private decimal DiscountPercent(Guid productId) => _canApplyDiscount ? _discounts.GetValueOrDefault(productId) : 0m;
+    private Guid? DefaultSellerFor(string registerCode) { var sellerId = _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultSellerUserId; return sellerId is { } id && _sellers.Any(x => x.Id == id) ? id : null; }
     private decimal LineTotal(ProductDto product, int quantity)
     {
         var gross = decimal.Round(product.UnitPrice * quantity, 2, MidpointRounding.AwayFromZero);
