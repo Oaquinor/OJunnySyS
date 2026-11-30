@@ -3,6 +3,7 @@ using OJunnySyS.Domain.Customers;
 using OJunnySyS.Domain.Cash;
 using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Inventory;
+using OJunnySyS.Domain.Catalog;
 
 namespace OJunnySyS.Domain.Sales;
 
@@ -17,7 +18,7 @@ public sealed class Sale : TenantEntity
     private readonly List<CustomerReceipt> _receipts = [];
     private readonly List<SaleReturn> _returns = [];
 
-    public Sale(Guid tenantId, string number, Customer? customer, PaymentMethod paymentMethod, IEnumerable<SaleLine> lines, Guid? cashSessionId, Guid cashierUserId, decimal taxRate = 0.18m, Guid? idempotencyKey = null, string registerCode = "MAIN", Guid warehouseId = default, DateOnly? dueDate = null, Guid? salesQuoteId = null, Guid? parkedSaleId = null) : base(tenantId)
+    public Sale(Guid tenantId, string number, Customer? customer, PaymentMethod paymentMethod, IEnumerable<SaleLine> lines, Guid? cashSessionId, Guid cashierUserId, decimal taxRate = 0.18m, Guid? idempotencyKey = null, string registerCode = "MAIN", Guid warehouseId = default, DateOnly? dueDate = null, Guid? salesQuoteId = null, Guid? parkedSaleId = null, Guid? priceListId = null, string? priceListName = null) : base(tenantId)
     {
         if (string.IsNullOrWhiteSpace(number)) throw new DomainException("El número de venta es obligatorio.");
         if (number.Length > 64) throw new DomainException("El número de venta no puede superar 64 caracteres.");
@@ -36,6 +37,11 @@ public sealed class Sale : TenantEntity
         if (salesQuoteId is not null && parkedSaleId is not null) throw new DomainException("Una venta no puede convertir una cotización y una venta en espera al mismo tiempo.");
         if (parkedSaleId == Guid.Empty) throw new DomainException("La venta en espera asociada no es válida.");
         ParkedSaleId = parkedSaleId;
+        if (priceListId == Guid.Empty || (priceListId is null) != string.IsNullOrWhiteSpace(priceListName))
+            throw new DomainException("La lista de precios de la venta no es válida.");
+        PriceListId = priceListId;
+        PriceListName = priceListName?.Trim();
+        if (PriceListName?.Length > 80) throw new DomainException("El nombre de la lista de precios excede el límite permitido.");
         Number = number; CustomerId = customer?.Id; CustomerName = customer?.FullName ?? "Consumidor final";
         CashSessionId = cashSessionId; CashierUserId = cashierUserId; DueDate = dueDate;
         PaymentMethod = paymentMethod; TaxRate = taxRate; IdempotencyKey = idempotencyKey;
@@ -51,6 +57,8 @@ public sealed class Sale : TenantEntity
     public Guid WarehouseId { get; private set; }
     public Guid? SalesQuoteId { get; private set; }
     public Guid? ParkedSaleId { get; private set; }
+    public Guid? PriceListId { get; private set; }
+    public string? PriceListName { get; private set; }
     public Guid? CashierUserId { get; private set; }
     public Guid? SellerUserId { get; private set; }
     public string? SellerName { get; private set; }

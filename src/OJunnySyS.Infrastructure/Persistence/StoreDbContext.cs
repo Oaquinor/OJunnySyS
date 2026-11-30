@@ -25,6 +25,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<PriceList> PriceLists => Set<PriceList>();
+    public DbSet<ProductPrice> ProductPrices => Set<ProductPrice>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<ReportTemplate> ReportTemplates => Set<ReportTemplate>();
     public DbSet<TaxProfile> TaxProfiles => Set<TaxProfile>();
@@ -219,6 +221,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(StoreDbContext).Assembly);
         ApplyTenantQueryFilter<Product>(modelBuilder);
+        ApplyTenantQueryFilter<PriceList>(modelBuilder);
+        ApplyTenantQueryFilter<ProductPrice>(modelBuilder);
         ApplyTenantQueryFilter<ProductCategory>(modelBuilder);
         ApplyTenantQueryFilter<TaxProfile>(modelBuilder);
         ApplyTenantQueryFilter<ReportTemplate>(modelBuilder);
@@ -371,6 +375,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SalesQuote>().WithMany().HasForeignKey(x => new { x.TenantId, x.SalesQuoteId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ParkedSale>().WithMany().HasForeignKey(x => new { x.TenantId, x.ParkedSaleId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PriceList>().WithMany().HasForeignKey(x => new { x.TenantId, x.PriceListId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
             entity.Property(x => x.RegisterCode).HasMaxLength(40).IsRequired();
@@ -378,6 +383,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.IdempotencyKey).IsRequired(false);
             entity.Property(x => x.CustomerName).HasMaxLength(220).IsRequired();
             entity.Property(x => x.SellerName).HasMaxLength(160);
+            entity.Property(x => x.PriceListName).HasMaxLength(80);
             entity.HasIndex(x => new { x.TenantId, x.SellerUserId, x.CreatedAtUtc });
             entity.Property(x => x.Subtotal).HasPrecision(14, 2);
             entity.Ignore(x => x.GrossSubtotal);

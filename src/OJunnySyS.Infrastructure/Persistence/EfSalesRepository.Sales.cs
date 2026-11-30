@@ -33,6 +33,8 @@ public sealed partial class EfSalesRepository
         if (cashierUserId == Guid.Empty) throw new DomainException("No se pudo identificar al cajero.");
         if (request.SalesQuoteId is not null && request.ParkedSaleId is not null)
             throw new DomainException("Una venta no puede convertir una cotización y una venta en espera al mismo tiempo.");
+        if (request.SalesQuoteId is not null && request.PriceListId is not null)
+            throw new DomainException("La conversión de una cotización conserva los precios aceptados y no admite otra lista de precios.");
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -122,6 +124,10 @@ public sealed partial class EfSalesRepository
             : null;
         if (request.CustomerId is not null && customer is null) throw new DomainException("El cliente seleccionado no existe o está inactivo.");
         var sellerName = await ResolveSellerNameAsync(db, tenantId, request.SellerUserId, cancellationToken);
+        var selectedPriceList = request.PriceListId is { } selectedListId
+            ? await db.PriceLists.SingleOrDefaultAsync(x => x.Id == selectedListId && x.IsActive, cancellationToken)
+                ?? throw new DomainException("La lista de precios no existe o está inactiva en esta empresa.")
+            : null;
 
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("No se encontró la empresa activa.");
@@ -145,13 +151,16 @@ public sealed partial class EfSalesRepository
             var taxRate = quoteLine?.TaxRate ?? (product.TaxProfileId is not null
                 ? taxProfilesById.GetValueOrDefault(product.TaxProfileId.Value)?.Rate ?? throw new DomainException("El perfil de impuesto del producto no está disponible.")
                 : product.TaxRateOverride ?? tenant.DefaultTaxRate);
-            var unitPrice = quoteLine?.UnitPrice ?? product.UnitPrice;
+            var listPrice = selectedPriceList is null ? null : await db.ProductPrices.AsNoTracking()
+                .Where(x => x.PriceListId == selectedPriceList.Id && x.ProductId == product.Id)
+                .Select(x => (decimal?)x.UnitPrice).SingleOrDefaultAsync(cancellationToken);
+            var unitPrice = quoteLine?.UnitPrice ?? listPrice ?? product.UnitPrice;
             lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.Name, unitPrice, quantity,
                 taxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0]));
         }
 
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
-        var sale = new Sale(tenantId, $"V-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}", customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id);
+        var sale = new Sale(tenantId, $"V-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}", customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, request, sale.Total, cancellationToken));
         salesQuote?.MarkConverted(sale.Id);
@@ -282,7 +291,7 @@ public sealed partial class EfSalesRepository
             x => (Quantity: SumQuantities(x.Select(line => line.Quantity)), DiscountPercent: x.Select(line => line.DiscountPercent).Distinct().Single()));
         var storedLines = sale.Lines.ToDictionary(x => x.ProductId, x => (x.Quantity, x.DiscountPercent));
         if (sale.CashierUserId != cashierUserId || sale.CustomerId != request.CustomerId || sale.SellerUserId != request.SellerUserId || sale.ParkedSaleId != request.ParkedSaleId || sale.PaymentMethod != request.PaymentMethod
-            || (request.PaymentMethod == PaymentMethod.Credit && sale.DueDate != request.DueDate) || sale.RegisterCode != registerCode
+            || (request.PaymentMethod == PaymentMethod.Credit && sale.DueDate != request.DueDate) || sale.RegisterCode != registerCode || sale.PriceListId != request.PriceListId
             || requestedLines.Count != storedLines.Count || requestedLines.Any(x => !storedLines.TryGetValue(x.Key, out var stored) || stored != x.Value))
             throw new DomainException("La clave de idempotencia ya se utilizó con otros datos de cobro.");
         if (request.Payments is not null)
@@ -316,7 +325,7 @@ public sealed partial class EfSalesRepository
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount)).ToArray())).ToArray(), sale.BalanceDue, sale.DiscountAmount);
+                    line.DiscountPercent, line.DiscountAmount)).ToArray())).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName);
     }
 
 }

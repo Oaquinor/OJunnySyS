@@ -22,11 +22,13 @@ public sealed class EfProductCatalogRepository(
         return await products.OrderBy(x => x.Name).Take(100).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, Guid? priceListId = null, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
             throw new DomainException("El almacén del terminal no existe o está inactivo.");
+        if (priceListId is { } selectedPriceListId && !await db.PriceLists.AnyAsync(x => x.Id == selectedPriceListId && x.IsActive, cancellationToken))
+            throw new DomainException("La lista de precios no existe o está inactiva en esta empresa.");
         var products = from stock in db.WarehouseStocks.AsNoTracking()
                        join product in db.Products.AsNoTracking().WithTaxProfile()
                            on new { stock.TenantId, stock.ProductId } equals new { product.TenantId, ProductId = product.Id }
@@ -38,8 +40,14 @@ public sealed class EfProductCatalogRepository(
             products = products.Where(item => item.Product.Name.Contains(term) || item.Product.Sku.Contains(term)
                 || (item.Product.Barcode != null && item.Product.Barcode.Contains(term)));
         }
-        return await products.OrderBy(item => item.Product.Name).Take(100)
+        var page = await products.OrderBy(item => item.Product.Name).Take(100)
             .Select(item => new ProductStockSnapshot(item.Product, item.Quantity)).ToListAsync(cancellationToken);
+        if (priceListId is not { } listId || page.Count == 0) return page;
+        var productIds = page.Select(x => x.Product.Id).ToArray();
+        var overrides = await db.ProductPrices.AsNoTracking().Where(x => x.PriceListId == listId && productIds.Contains(x.ProductId))
+            .ToDictionaryAsync(x => x.ProductId, x => x.UnitPrice, cancellationToken);
+        return page.Select(item => overrides.TryGetValue(item.Product.Id, out var price)
+            ? item with { EffectivePrice = price } : item).ToArray();
     }
 
     public async Task<Product> CreateProductAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode,

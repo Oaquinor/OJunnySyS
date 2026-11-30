@@ -9,7 +9,7 @@
     <span class="hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:block md:pt-0">GENERAL</span>
     <NavItem Href="/app" Icon="⌂" Match="NavLinkMatch.All">Resumen</NavItem>
     <AuthorizeView Policy="CustomerManage"><NavItem Href="/app/customers" Icon="♧">Clientes <span class="ml-auto rounded bg-brand-100 px-1.5 py-0.5 text-xs font-bold text-brand-500">CRM</span></NavItem></AuthorizeView>
-    <AuthorizeView Policy="CatalogWrite"><NavItem Href="/app/products" Icon="▦">Productos</NavItem></AuthorizeView>
+    <AuthorizeView Policy="CatalogWrite"><NavItem Href="/app/products" Icon="▦">Productos</NavItem><NavItem Href="/app/products/prices" Icon="＄">Listas de precios</NavItem></AuthorizeView>
     <AuthorizeView Policy="CrmWrite">
         <NavItem Href="/app/crm" Icon="↗">Oportunidades y tareas</NavItem>
     </AuthorizeView>

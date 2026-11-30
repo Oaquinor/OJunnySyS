@@ -19,6 +19,8 @@ posClientApi.MapGet("/sellers", async (TenantUserService service, CancellationTo
     Results.Ok(await service.GetActiveSalespeopleAsync(ct)));
 posClientApi.MapGet("/business-settings", async (TenantSettingsService service, CancellationToken ct) =>
     Results.Ok(await service.GetAsync(ct)));
+posClientApi.MapGet("/price-lists", async (PriceListService service, CancellationToken ct) =>
+    Results.Ok(await service.GetAsync(includeInactive: false, ct)));
 posClientApi.MapGet("/devices", async (PosOfflineDeviceService service, CancellationToken ct) =>
     Results.Ok(await service.GetMineAsync(ct)));
 posClientApi.MapPost("/devices", async (RegisterPosOfflineDeviceRequest request, PosOfflineDeviceService service, CancellationToken ct) =>
@@ -37,8 +39,8 @@ posClientApi.MapPost("/offline-checkout", async (OfflineCheckoutRequest request,
     try { return Results.Ok(await service.CheckoutAsync(request, store, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["checkout"] = [ex.Message] }); }
 });
-posClientApi.MapGet("/warehouses/{warehouseId:guid}/products", async (Guid warehouseId, string? search, ProductCatalogService products, CancellationToken ct) =>
-    Results.Ok(await products.SearchInWarehouseAsync(search, warehouseId, ct)));
+posClientApi.MapGet("/warehouses/{warehouseId:guid}/products", async (Guid warehouseId, string? search, Guid? priceListId, ProductCatalogService products, CancellationToken ct) =>
+    Results.Ok(await products.SearchInWarehouseAsync(search, warehouseId, priceListId, ct)));
 
     }
 }

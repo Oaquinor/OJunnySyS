@@ -18,11 +18,20 @@ public sealed class PosApiClient(HttpClient http)
     public Task<TenantBusinessSettingsDto> GetBusinessSettingsAsync(CancellationToken ct = default) =>
         GetAsync<TenantBusinessSettingsDto>("api/v1/pos/client/business-settings", ct);
 
-    public Task<IReadOnlyList<ProductDto>> SearchProductsAsync(Guid warehouseId, string? search, CancellationToken ct = default)
+    public Task<IReadOnlyList<PriceListDto>> GetPriceListsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<PriceListDto>>("api/v1/pos/client/price-lists", ct);
+
+    public Task<IReadOnlyList<ProductDto>> SearchProductsAsync(Guid warehouseId, string? search, Guid? priceListId = null, CancellationToken ct = default)
     {
-        var query = string.IsNullOrWhiteSpace(search) ? string.Empty : $"?search={Uri.EscapeDataString(search.Trim())}";
+        var parameters = new List<string>();
+        if (!string.IsNullOrWhiteSpace(search)) parameters.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        if (priceListId is { } listId) parameters.Add($"priceListId={listId:D}");
+        var query = parameters.Count == 0 ? string.Empty : $"?{string.Join("&", parameters)}";
         return GetAsync<IReadOnlyList<ProductDto>>($"api/v1/pos/client/warehouses/{warehouseId:D}/products{query}", ct);
     }
+
+    public Task<IReadOnlyList<ProductDto>> SearchProductsAsync(Guid warehouseId, string? search, CancellationToken ct) =>
+        SearchProductsAsync(warehouseId, search, null, ct);
 
     public Task<IReadOnlyList<CustomerDto>> SearchCustomersAsync(string? search = null, CancellationToken ct = default)
     {

@@ -91,6 +91,7 @@
                     </div>
                 }
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cliente<select id="customer" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_customerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Consumidor final</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Lista de precios<select class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_priceListId" @bind:after="OnPriceListChangedAsync" disabled="@(_cart.Count > 0 || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Precio general</option>@foreach (var priceList in _priceLists) { <option value="@priceList.Id">@priceList.Name</option> }</select></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vendedor<select id="seller" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_sellerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Forma de venta<select id="sale-mode" class="min-h-11 rounded-xl border border-slate-200 bg-white px-3" @bind="_isCredit" @bind:after="OnSaleModeChanged" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="false">Cobro inmediato</option><option value="true">A crédito</option></select></label>
                 @if (_isCredit)
@@ -127,6 +128,7 @@
     private IReadOnlyList<CustomerDto> _customers = [];
     private IReadOnlyList<TenantMemberDto> _sellers = [];
     private IReadOnlyList<TenantPaymentMethodDto> _paymentOptions = [];
+    private IReadOnlyList<PriceListDto> _priceLists = [];
     private IReadOnlyList<ParkedSaleDto> _parkedSales = [];
     private TenantBusinessSettingsDto? _settings;
     private CashSessionDto? _cashSession;
@@ -135,7 +137,7 @@
     private readonly Dictionary<Guid, decimal> _discounts = [];
     private readonly List<TenderForm> _tenders = [];
     private string _registerCode = string.Empty, _search = string.Empty;
-    private Guid? _customerId, _sellerId, _parkedSaleId;
+    private Guid? _customerId, _sellerId, _parkedSaleId, _priceListId;
     private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
     private bool _loading = true, _busy, _online = true, _isCredit, _canApplyDiscount;
     private string? _error, _notice;
@@ -218,6 +220,7 @@
                         _registerCode = cachedCatalog.Register.Code;
                         _currencyCode = cachedCatalog.CurrencyCode;
                         _defaultTaxRate = cachedCatalog.DefaultTaxRate;
+                        _priceListId = cachedCatalog.PriceListId;
                     }
                 }
                 else _offlineStorageError = "No se guardará una orden sin asociarla a la empresa y usuario de la sesión.";
@@ -227,13 +230,16 @@
             var methodsTask = PosApi.GetPaymentOptionsAsync();
             var sellersTask = PosApi.GetSellersAsync();
             var settingsTask = PosApi.GetBusinessSettingsAsync();
+            var priceListsTask = PosApi.GetPriceListsAsync();
             var customersTask = PosApi.SearchCustomersAsync();
-            await Task.WhenAll(registersTask, methodsTask, sellersTask, settingsTask, customersTask);
+            await Task.WhenAll(registersTask, methodsTask, sellersTask, settingsTask, customersTask, priceListsTask);
             _registers = await registersTask;
             _paymentOptions = await methodsTask;
             _sellers = await sellersTask;
             _settings = await settingsTask;
             _customers = await customersTask;
+            _priceLists = await priceListsTask;
+            if (_priceListId is { } cachedListId && _priceLists.All(x => x.Id != cachedListId)) _priceListId = null;
             if (_offlineModule is not null)
             {
                 try
@@ -279,7 +285,7 @@
     {
         if (string.IsNullOrWhiteSpace(_registerCode)) { _products = []; _cashSession = null; _parkedSales = []; return; }
         var register = _registers.First(x => x.Code == _registerCode);
-        var productsTask = PosApi.SearchProductsAsync(register.WarehouseId, _search);
+        var productsTask = PosApi.SearchProductsAsync(register.WarehouseId, _search, _priceListId);
         var cashTask = PosApi.GetCashSessionAsync(_registerCode);
         var parkedTask = PosApi.GetParkedSalesAsync(_registerCode);
         await Task.WhenAll(productsTask, cashTask, parkedTask);
@@ -290,8 +296,8 @@
         {
             try
             {
-                var cachedProducts = string.IsNullOrWhiteSpace(_search) ? _products : await PosApi.SearchProductsAsync(selectedRegister.WarehouseId, null);
-                await _offlineModule.InvokeVoidAsync("saveCatalog", new OfflineCatalog(selectedRegister, cachedProducts, _currencyCode, _settings?.DefaultTaxRate ?? _defaultTaxRate));
+                var cachedProducts = string.IsNullOrWhiteSpace(_search) ? _products : await PosApi.SearchProductsAsync(selectedRegister.WarehouseId, null, _priceListId);
+                await _offlineModule.InvokeVoidAsync("saveCatalog", new OfflineCatalog(selectedRegister, cachedProducts, _currencyCode, _settings?.DefaultTaxRate ?? _defaultTaxRate, _priceListId));
             }
             catch (JSException) { _offlineStorageError = "No se pudo actualizar el catálogo cifrado sin conexión."; }
         }
@@ -300,6 +306,15 @@
     private async Task SearchAsync()
     {
         _error = null;
+        try { await LoadRegisterAsync(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task OnPriceListChangedAsync()
+    {
+        if (_cart.Count > 0 || _pendingCheckoutRequest is not null) return;
+        ResetCheckoutKey();
+        await PersistOfflineDraftAsync();
         try { await LoadRegisterAsync(); }
         catch (Exception ex) { _error = ex.Message; }
     }
@@ -420,7 +435,7 @@
             var request = _pendingCheckoutRequest ?? new CheckoutRequest(_customerId, SummaryPaymentMethod,
                 _cart.Select(item => new CheckoutLine(item.Key, item.Value, DiscountPercent(item.Key))).ToArray(), _checkoutKey, _registerCode,
                 _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, decimal.Round(x.Amount, 2, MidpointRounding.AwayFromZero))).ToArray(),
-                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId);
+                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId);
             _pendingCheckoutRequest = request;
             await PersistOfflineDraftAsync();
             if (_offlineModule is not null && !_offlineDraftSaved)
@@ -632,8 +647,9 @@
                 var sellersTask = PosApi.GetSellersAsync();
                 var settingsTask = PosApi.GetBusinessSettingsAsync();
                 var customersTask = PosApi.SearchCustomersAsync();
-                await Task.WhenAll(methodsTask, sellersTask, settingsTask, customersTask);
-                _paymentOptions = await methodsTask; _sellers = await sellersTask; _settings = await settingsTask; _customers = await customersTask;
+                var priceListsTask = PosApi.GetPriceListsAsync();
+                await Task.WhenAll(methodsTask, sellersTask, settingsTask, customersTask, priceListsTask);
+                _paymentOptions = await methodsTask; _sellers = await sellersTask; _settings = await settingsTask; _customers = await customersTask; _priceLists = await priceListsTask;
                 if (_offlineModule is not null) await RefreshOfflineDevicesAsync();
                 if (_tenders.Count == 0 && _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cashMethod)
                     _tenders.Add(new TenderForm(cashMethod.Id, 0m));
@@ -679,6 +695,7 @@
         if (!string.IsNullOrWhiteSpace(_registerCode) && !string.Equals(draft.RegisterCode, _registerCode, StringComparison.OrdinalIgnoreCase)) return;
         _activeDraftId = draft.DraftId == Guid.Empty ? Guid.NewGuid() : draft.DraftId;
         _registerCode = draft.RegisterCode;
+        _priceListId = draft.PendingCheckout?.PriceListId ?? draft.PriceListId;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear();
         foreach (var line in draft.Lines.Where(x => x.Product.Id != Guid.Empty && x.Quantity is > 0 and <= 10000).Take(200))
         {
@@ -723,7 +740,7 @@
         {
             var lines = _cart.Select(item => new OfflineDraftLine(_cartProducts[item.Key], item.Value, DiscountPercent(item.Key))).ToArray();
             var draft = new OfflineDraft(_registerCode, lines, DateTimeOffset.UtcNow, _pendingCheckoutRequest, _activeDraftId,
-                _customerId, _sellerId, _isCredit, _dueDate, _tenders.Select(x => new OfflineTender(x.PaymentMethodId, x.Amount)).ToArray());
+                _customerId, _sellerId, _isCredit, _dueDate, _tenders.Select(x => new OfflineTender(x.PaymentMethodId, x.Amount)).ToArray(), _priceListId);
             await _offlineModule.InvokeVoidAsync("saveDraft", draft);
             _offlineDraftSaved = true; _offlineStorageError = null;
             _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
@@ -783,9 +800,9 @@
 
     private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
         CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? CustomerId = null, Guid? SellerId = null,
-        bool IsCredit = false, DateOnly? DueDate = null, IReadOnlyList<OfflineTender>? Tenders = null);
+        bool IsCredit = false, DateOnly? DueDate = null, IReadOnlyList<OfflineTender>? Tenders = null, Guid? PriceListId = null);
     private sealed record OfflineTender(Guid PaymentMethodId, decimal Amount);
     private sealed record OfflineDraftLine(ProductDto Product, int Quantity, decimal DiscountPercent);
-    private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate);
+    private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate, Guid? PriceListId = null);
     private sealed record LocalDeviceIdentity(Guid DeviceId, string PublicKey);
 }
