@@ -10,7 +10,7 @@ public sealed class PosRegister : TenantEntity
     private PosRegister() { }
     private readonly List<PosRegisterUser> _authorizedUsers = [];
 
-    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null) : base(tenantId)
+    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, Guid? defaultPriceListId = null) : base(tenantId)
     {
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén del terminal es obligatorio.");
         Code = NormalizeCode(code);
@@ -18,6 +18,8 @@ public sealed class PosRegister : TenantEntity
         WarehouseId = warehouseId;
         if (defaultSellerUserId == Guid.Empty) throw new DomainException("El vendedor predeterminado no es válido.");
         DefaultSellerUserId = defaultSellerUserId;
+        if (defaultPriceListId == Guid.Empty) throw new DomainException("La lista de precios predeterminada no es válida.");
+        DefaultPriceListId = defaultPriceListId;
         IsActive = true;
     }
 
@@ -25,6 +27,7 @@ public sealed class PosRegister : TenantEntity
     public string Name { get; private set; } = "";
     public Guid WarehouseId { get; private set; }
     public Guid? DefaultSellerUserId { get; private set; }
+    public Guid? DefaultPriceListId { get; private set; }
     public IReadOnlyCollection<PosRegisterUser> AuthorizedUsers => _authorizedUsers;
     public bool IsActive { get; private set; }
     public long Revision { get; private set; }
@@ -51,6 +54,15 @@ public sealed class PosRegister : TenantEntity
         if (sellerUserId == Guid.Empty) throw new DomainException("El vendedor predeterminado no es válido.");
         if (DefaultSellerUserId == sellerUserId) return;
         DefaultSellerUserId = sellerUserId;
+        AdvanceRevision();
+    }
+
+    public void SetDefaultPriceList(Guid? priceListId, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        if (priceListId == Guid.Empty) throw new DomainException("La lista de precios predeterminada no es válida.");
+        if (DefaultPriceListId == priceListId) return;
+        DefaultPriceListId = priceListId;
         AdvanceRevision();
     }
 

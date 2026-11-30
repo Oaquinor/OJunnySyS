@@ -842,10 +842,12 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.DefaultSellerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PriceList>().WithMany().HasForeignKey(x => new { x.TenantId, x.DefaultPriceListId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Code).HasMaxLength(40).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
             entity.HasIndex(x => new { x.TenantId, x.DefaultSellerUserId });
+            entity.HasIndex(x => new { x.TenantId, x.DefaultPriceListId });
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
             entity.Navigation(x => x.AuthorizedUsers).HasField("_authorizedUsers").UsePropertyAccessMode(PropertyAccessMode.Field);
         });

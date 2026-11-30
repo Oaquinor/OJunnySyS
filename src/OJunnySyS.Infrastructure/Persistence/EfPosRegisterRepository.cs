@@ -30,15 +30,19 @@ public sealed class EfPosRegisterRepository(
             .OrderBy(x => x.Name).ToListAsync(cancellationToken);
     }
 
-    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("La empresa activa no existe.");
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
             throw new DomainException("Selecciona un almacén activo de esta empresa.");
         await ValidateDefaultSellerAsync(db, tenantId, defaultSellerUserId, cancellationToken);
         await ValidateAllowedUsersAsync(db, tenantId, allowedUserIds, cancellationToken);
-        var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId);
+        await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
+        var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId, defaultPriceListId);
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
         if (defaultSellerUserId is { } sellerId && allowedUserIds is { Count: > 0 } && !allowedUserIds.Contains(sellerId))
             throw new DomainException("El vendedor predeterminado debe estar habilitado en este terminal.");
@@ -47,10 +51,11 @@ public sealed class EfPosRegisterRepository(
         db.PosRegisters.Add(register);
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException) { throw new DomainException("Ya existe un terminal con ese código o nombre."); }
+        await transaction.CommitAsync(cancellationToken);
         return register;
     }
 
-    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -63,6 +68,7 @@ public sealed class EfPosRegisterRepository(
             throw new ConcurrencyConflictException("El terminal cambió en otra sesión. Recarga la página antes de guardar.");
         await ValidateDefaultSellerAsync(db, tenantId, defaultSellerUserId, cancellationToken);
         await ValidateAllowedUsersAsync(db, tenantId, allowedUserIds, cancellationToken);
+        await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
         if (defaultSellerUserId is { } sellerId && allowedUserIds is { Count: > 0 } && !allowedUserIds.Contains(sellerId))
             throw new DomainException("El vendedor predeterminado debe estar habilitado en este terminal.");
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
@@ -73,6 +79,7 @@ public sealed class EfPosRegisterRepository(
         register.ChangeWarehouse(warehouseId, register.Revision);
         register.SetDefaultSeller(defaultSellerUserId, register.Revision);
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
+        register.SetDefaultPriceList(defaultPriceListId, register.Revision);
         if (await db.PosRegisters.AnyAsync(x => x.Id != id && x.Name == register.Name, cancellationToken))
             throw new DomainException("Ya existe un terminal con ese nombre.");
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -129,5 +136,12 @@ public sealed class EfPosRegisterRepository(
             throw new DomainException("La lista de usuarios permitidos no es válida.");
         var tenantUsers = await db.Users.CountAsync(x => x.TenantId == tenantId && userIds.Contains(x.Id), cancellationToken);
         if (tenantUsers != userIds.Count) throw new DomainException("Todos los usuarios asignados deben pertenecer a esta empresa.");
+    }
+
+    private static async Task ValidateDefaultPriceListAsync(StoreDbContext db, Guid? priceListId, CancellationToken cancellationToken)
+    {
+        if (priceListId is null) return;
+        if (!await db.PriceLists.AnyAsync(x => x.Id == priceListId && x.IsActive, cancellationToken))
+            throw new DomainException("La lista de precios predeterminada debe estar activa en esta empresa.");
     }
 }

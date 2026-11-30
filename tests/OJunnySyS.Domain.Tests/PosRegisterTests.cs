@@ -51,4 +51,22 @@ public sealed class PosRegisterTests
         Assert.Throws<DomainException>(() => register.SetAuthorizedUsers([userId, userId], register.Revision));
         Assert.AreEqual(0, register.Revision);
     }
+
+    [TestMethod]
+    public void DefaultPriceList_UsesOptimisticRevisionAndCanReturnToGeneralPrice()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());
+        var priceListId = Guid.NewGuid();
+
+        register.SetDefaultPriceList(priceListId, register.Revision);
+
+        Assert.AreEqual(priceListId, register.DefaultPriceListId);
+        Assert.AreEqual(1, register.Revision);
+        Assert.Throws<ConcurrencyConflictException>(() => register.SetDefaultPriceList(Guid.NewGuid(), 0));
+        Assert.Throws<DomainException>(() => register.SetDefaultPriceList(Guid.Empty, register.Revision));
+
+        register.SetDefaultPriceList(null, register.Revision);
+        Assert.IsNull(register.DefaultPriceListId);
+        Assert.AreEqual(2, register.Revision);
+    }
 }

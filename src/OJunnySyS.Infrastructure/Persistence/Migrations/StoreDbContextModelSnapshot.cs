@@ -1563,6 +1563,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
+                    b.Property<Guid?>("DefaultPriceListId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid?>("DefaultSellerUserId")
                         .HasColumnType("char(36)");
 
@@ -1592,6 +1595,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DefaultSellerUserId");
+
+                    b.HasIndex("TenantId", "DefaultPriceListId");
 
                     b.HasIndex("TenantId", "DefaultSellerUserId");
 
@@ -4134,6 +4139,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Catalog.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DefaultPriceListId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OJunnySyS.Domain.Inventory.Warehouse", null)
                         .WithMany()

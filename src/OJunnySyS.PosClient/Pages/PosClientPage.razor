@@ -254,7 +254,8 @@
             else if (_paymentOptions.FirstOrDefault() is { } firstMethod)
                 _tenders.Add(new TenderForm(firstMethod.Id, 0m));
             _registerCode = _registers.FirstOrDefault(x => x.Code == _offlineDraft?.RegisterCode)?.Code ?? _registers.FirstOrDefault()?.Code ?? string.Empty;
-        _sellerId = DefaultSellerFor(_registerCode);
+            _sellerId = DefaultSellerFor(_registerCode);
+            _priceListId = DefaultPriceListFor(_registerCode);
             await LoadRegisterAsync();
             RestoreDraft(_offlineDraft);
         }
@@ -279,6 +280,7 @@
         _registerCode = args.Value?.ToString() ?? string.Empty;
         ResetCartState(); _error = null;
         _sellerId = DefaultSellerFor(_registerCode);
+        _priceListId = DefaultPriceListFor(_registerCode);
         await ClearOfflineDraftAsync();
         await LoadRegisterAsync();
     }
@@ -304,6 +306,9 @@
             catch (JSException) { _offlineStorageError = "No se pudo actualizar el catálogo cifrado sin conexión."; }
         }
     }
+
+    private Guid? DefaultPriceListFor(string registerCode) =>
+        _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultPriceListId is { } listId && _priceLists.Any(x => x.Id == listId) ? listId : null;
 
     private async Task SearchAsync()
     {

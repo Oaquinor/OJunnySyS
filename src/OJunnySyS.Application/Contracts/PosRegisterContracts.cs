@@ -2,14 +2,14 @@ using OJunnySyS.Domain.Pos;
 
 namespace OJunnySyS.Application.Contracts;
 
-public sealed record PosRegisterDto(Guid Id, string Code, string Name, Guid WarehouseId, bool IsActive, long Revision, DateTimeOffset CreatedAtUtc, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null);
-public sealed record CreatePosRegisterRequest(string Code, string Name, Guid WarehouseId, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null);
-public sealed record UpdatePosRegisterRequest(string Name, Guid WarehouseId, long ExpectedRevision, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null);
+public sealed record PosRegisterDto(Guid Id, string Code, string Name, Guid WarehouseId, bool IsActive, long Revision, DateTimeOffset CreatedAtUtc, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null);
+public sealed record CreatePosRegisterRequest(string Code, string Name, Guid WarehouseId, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null);
+public sealed record UpdatePosRegisterRequest(string Name, Guid WarehouseId, long ExpectedRevision, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null);
 public sealed record SetPosRegisterActiveRequest(bool IsActive, long ExpectedRevision);
 
 public static class PosRegisterMappings
 {
     public static PosRegisterDto ToDto(this PosRegister register) =>
         new(register.Id, register.Code, register.Name, register.WarehouseId, register.IsActive, register.Revision, register.CreatedAtUtc, register.DefaultSellerUserId,
-            register.AuthorizedUsers.Select(x => x.UserId).Order().ToArray());
+            register.AuthorizedUsers.Select(x => x.UserId).Order().ToArray(), register.DefaultPriceListId);
 }

@@ -72,11 +72,18 @@ public sealed class EfPriceListRepository(
 
     public async Task<PriceListDto> SetActiveAsync(Guid id, SetPriceListActiveRequest request, CancellationToken cancellationToken = default)
     {
+        var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("La empresa activa no existe.");
         var list = await db.PriceLists.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new DomainException("La lista de precios no existe en esta empresa.");
+        if (!request.IsActive && await db.PosRegisters.AnyAsync(x => x.DefaultPriceListId == id, cancellationToken))
+            throw new DomainException("Asigna otra lista o precio general a los terminales antes de desactivar esta lista.");
         list.SetActive(request.IsActive, request.ExpectedRevision);
         await SaveWithConcurrencyAsync(db, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await MapAsync(db, list, cancellationToken);
     }
 
