@@ -35,6 +35,20 @@ api.MapGet("/reports/cash-flow.csv", async (DateOnly from, DateOnly to, Accounti
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
+api.MapGet("/reports/cost-centers", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+{
+    try { return Results.Ok(await accounting.GetCostCenterSalesAsync(from, to, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
+}).RequireAuthorization("ReportsRead");
+api.MapGet("/reports/cost-centers.csv", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+{
+    try
+    {
+        var report = await accounting.GetCostCenterSalesAsync(from, to, ct);
+        return Results.File(CostCenterSalesCsvWriter.Write(report), "text/csv; charset=utf-8", $"ojunny-ventas-centros-costo-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
+}).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, CancellationToken ct) =>
 {
     try { return Results.Ok(await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct)); }

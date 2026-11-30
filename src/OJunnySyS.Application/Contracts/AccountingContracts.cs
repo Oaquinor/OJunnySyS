@@ -27,3 +27,7 @@ public sealed record CashFlowAccountDto(string Code, string Name, decimal Openin
 public sealed record CashFlowDayDto(DateOnly Date, decimal Inflows, decimal Outflows, decimal ClosingBalance);
 public sealed record CashFlowDto(DateOnly From, DateOnly To, decimal OpeningBalance, decimal TotalInflows, decimal TotalOutflows,
     decimal ClosingBalance, IReadOnlyList<CashFlowAccountDto> Accounts, IReadOnlyList<CashFlowDayDto> Days);
+public sealed record CostCenterSalesSummaryDto(Guid? CostCenterId, string Code, string Name, int SalesCount,
+    decimal Revenue, decimal CostOfGoods, decimal GrossProfit);
+public sealed record CostCenterSalesReportDto(DateOnly From, DateOnly To, IReadOnlyList<CostCenterSalesSummaryDto> Centers,
+    decimal TotalRevenue, decimal TotalCostOfGoods, decimal GrossProfit);

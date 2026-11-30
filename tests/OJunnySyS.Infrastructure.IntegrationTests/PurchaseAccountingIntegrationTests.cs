@@ -425,12 +425,25 @@ public sealed class PurchaseAccountingIntegrationTests
         var returnJournal = await verify.JournalEntries.Include(x => x.Lines)
             .SingleAsync(x => x.SourceType == "SALERETURN" && x.SourceId == persistedReturn.Id);
         Assert.AreEqual(returnJournal.Lines.Sum(x => x.Debit), returnJournal.Lines.Sum(x => x.Credit), "El asiento de devolución queda cuadrado.");
+        Assert.IsTrue(returnJournal.Lines.All(x => x.CostCenterId == costCenter.Id && x.CostCenterCode == costCenter.Code && x.CostCenterName == costCenter.Name),
+            "La nota de crédito conserva el centro de costo de la venta original en cada línea.");
         Assert.AreEqual(90m, returnJournal.Lines.Single(x => x.AccountCode == "4000").Debit);
         Assert.AreEqual(9m, returnJournal.Lines.Single(x => x.AccountCode == "2100").Debit);
         Assert.AreEqual(99m, returnJournal.Lines.Single(x => x.AccountCode == "1000").Credit);
         var persistedParked = await verify.ParkedSales.SingleAsync(x => x.Id == parkedSale.Id);
         Assert.AreEqual(ParkedSaleStatus.Completed, persistedParked.Status);
         Assert.AreEqual(completedParkedSale.Id, persistedParked.ConvertedSaleId);
+
+        var report = await new EfAccountingRepository(factory, tenantContext).GetCostCenterSalesAsync(date, date);
+        var centerSummary = report.Centers.Single();
+        Assert.AreEqual(costCenter.Id, centerSummary.CostCenterId);
+        Assert.AreEqual(4, centerSummary.SalesCount, "El reporte cuenta las cuatro ventas publicadas, sin contar la nota de crédito como venta nueva.");
+        Assert.AreEqual(300m, centerSummary.Revenue, "El informe netea el ingreso de la devolución contra las ventas.");
+        Assert.AreEqual(60m, centerSummary.CostOfGoods, "El informe netea el costo del inventario devuelto.");
+        Assert.AreEqual(240m, centerSummary.GrossProfit);
+        Assert.AreEqual(300m, report.TotalRevenue);
+        Assert.AreEqual(60m, report.TotalCostOfGoods);
+        Assert.AreEqual(240m, report.GrossProfit);
     }
 
     private static async Task<int> GetWarehouseQuantityAsync(DbContextOptions<StoreDbContext> options, Guid tenantId, Guid warehouseId, Guid productId)

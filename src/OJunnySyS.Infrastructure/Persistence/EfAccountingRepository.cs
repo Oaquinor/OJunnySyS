@@ -124,6 +124,38 @@ public sealed class EfAccountingRepository(
         }).Where(x => x.Debit != 0 || x.Credit != 0).ToArray();
     }
 
+    public async Task<CostCenterSalesReportDto> GetCostCenterSalesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var movements = from line in db.JournalEntryLines.AsNoTracking()
+                        join entry in db.JournalEntries.AsNoTracking()
+                            on new { line.TenantId, line.JournalEntryId } equals new { entry.TenantId, JournalEntryId = entry.Id }
+                        where entry.Status == JournalEntryStatus.Posted && entry.EntryDate >= @from && entry.EntryDate <= to &&
+                              (entry.SourceType == "SALE" || entry.SourceType == "SALERETURN") &&
+                              (line.AccountCode == "4000" || line.AccountCode == "5000")
+                        select new { line, entry };
+        var grouped = await movements.GroupBy(x => new { x.line.CostCenterId, x.line.CostCenterCode })
+            .Select(group => new
+            {
+                group.Key.CostCenterId,
+                group.Key.CostCenterCode,
+                SnapshotName = group.Max(x => x.line.CostCenterName),
+                SalesCount = group.Sum(x => x.entry.SourceType == "SALE" && x.line.AccountCode == "4000" ? 1 : 0),
+                Revenue = group.Sum(x => x.line.AccountCode == "4000" ? x.line.Credit - x.line.Debit : 0m),
+                CostOfGoods = group.Sum(x => x.line.AccountCode == "5000" ? x.line.Debit - x.line.Credit : 0m)
+            }).ToArrayAsync(cancellationToken);
+
+        var centerIds = grouped.Where(x => x.CostCenterId.HasValue).Select(x => x.CostCenterId!.Value).Distinct().ToArray();
+        var centerNames = await db.CostCenters.AsNoTracking().Where(x => centerIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.Name }).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+        var centers = grouped.Select(x => new CostCenterSalesSummaryDto(x.CostCenterId, x.CostCenterCode ?? "—",
+                x.CostCenterId is { } id && centerNames.TryGetValue(id, out var currentName) ? currentName : x.SnapshotName ?? "Sin centro asignado",
+                x.SalesCount, x.Revenue, x.CostOfGoods, x.Revenue - x.CostOfGoods))
+            .Where(x => x.SalesCount != 0 || x.Revenue != 0 || x.CostOfGoods != 0)
+            .OrderBy(x => x.CostCenterId is null ? 1 : 0).ThenBy(x => x.Code).ToArray();
+        return new CostCenterSalesReportDto(from, to, centers, centers.Sum(x => x.Revenue), centers.Sum(x => x.CostOfGoods), centers.Sum(x => x.GrossProfit));
+    }
+
     public async Task<CashFlowDto> GetCashFlowAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);

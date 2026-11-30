@@ -128,23 +128,28 @@ public sealed partial class EfSalesRepository
         if (new[] { "1100", "1200", "2100", "4000", "5000" }.Except(byCode.Keys).Any() ||
             (creditNote.LedgerAccountId is { } refundAccountId && !byId.ContainsKey(refundAccountId)))
             throw new DomainException("Faltan las cuentas contables necesarias para emitir la nota de crédito.");
+        var costCenter = await (from line in db.JournalEntryLines.AsNoTracking()
+                                join entry in db.JournalEntries.AsNoTracking() on new { line.TenantId, line.JournalEntryId } equals new { entry.TenantId, JournalEntryId = entry.Id }
+                                where entry.SourceType == "SALE" && entry.SourceId == sale.Id
+                                orderby line.AccountCode, line.Id
+                                select new { line.CostCenterId, line.CostCenterCode, line.CostCenterName }).FirstOrDefaultAsync(ct);
         var lines = new List<JournalEntryLine>();
         if (creditNote.ReceivableCredit > 0)
-            lines.Add(new JournalEntryLine(tenantId, byCode["1100"].Id, byCode["1100"].Code, byCode["1100"].Name, 0, creditNote.ReceivableCredit, $"Nota de crédito · {sale.CustomerName}"));
+            lines.Add(new JournalEntryLine(tenantId, byCode["1100"].Id, byCode["1100"].Code, byCode["1100"].Name, 0, creditNote.ReceivableCredit, $"Nota de crédito · {sale.CustomerName}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
         if (creditNote.RefundAmount > 0 && creditNote.LedgerAccountId is { } ledgerId)
         {
             var account = byId[ledgerId];
-            lines.Add(new JournalEntryLine(tenantId, account.Id, account.Code, account.Name, 0, creditNote.RefundAmount, $"Reembolso · {creditNote.PaymentMethodName}"));
+            lines.Add(new JournalEntryLine(tenantId, account.Id, account.Code, account.Name, 0, creditNote.RefundAmount, $"Reembolso · {creditNote.PaymentMethodName}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
         }
         if (creditNote.Subtotal > 0)
-            lines.Add(new JournalEntryLine(tenantId, byCode["4000"].Id, byCode["4000"].Code, byCode["4000"].Name, creditNote.Subtotal, 0, $"Devolución de venta · {sale.Number}"));
+            lines.Add(new JournalEntryLine(tenantId, byCode["4000"].Id, byCode["4000"].Code, byCode["4000"].Name, creditNote.Subtotal, 0, $"Devolución de venta · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
         if (creditNote.TaxAmount > 0)
-            lines.Add(new JournalEntryLine(tenantId, byCode["2100"].Id, byCode["2100"].Code, byCode["2100"].Name, creditNote.TaxAmount, 0, $"Impuesto reversado · {sale.Number}"));
+            lines.Add(new JournalEntryLine(tenantId, byCode["2100"].Id, byCode["2100"].Code, byCode["2100"].Name, creditNote.TaxAmount, 0, $"Impuesto reversado · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
         var cost = creditNote.Lines.Sum(x => x.CostTotal);
         if (cost > 0)
         {
-            lines.Add(new JournalEntryLine(tenantId, byCode["1200"].Id, byCode["1200"].Code, byCode["1200"].Name, cost, 0, $"Inventario reintegrado · {sale.Number}"));
-            lines.Add(new JournalEntryLine(tenantId, byCode["5000"].Id, byCode["5000"].Code, byCode["5000"].Name, 0, cost, $"Reverso de costo · {sale.Number}"));
+            lines.Add(new JournalEntryLine(tenantId, byCode["1200"].Id, byCode["1200"].Code, byCode["1200"].Name, cost, 0, $"Inventario reintegrado · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
+            lines.Add(new JournalEntryLine(tenantId, byCode["5000"].Id, byCode["5000"].Code, byCode["5000"].Name, 0, cost, $"Reverso de costo · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
         }
         var entryDate = DateOnly.FromDateTime(businessClock.ToBusinessTime(creditNote.CreatedAtUtc).DateTime);
         var number = $"AUTO-{entryDate:yyyyMMdd}-{creditNote.Id:N}"[..36];

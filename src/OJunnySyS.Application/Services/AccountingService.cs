@@ -74,4 +74,12 @@ public sealed class AccountingService(IAccountingRepository repository, IBusines
             throw new DomainException("El período del flujo de efectivo debe ser válido y no superar 366 días.");
         return await repository.GetCashFlowAsync(from, to, ct);
     }
+
+    public async Task<CostCenterSalesReportDto> GetCostCenterSalesAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
+        if (from > to || to > today || to.DayNumber - from.DayNumber > 365)
+            throw new DomainException("El período del informe por centro de costo debe ser válido y no superar 366 días.");
+        return await repository.GetCostCenterSalesAsync(from, to, ct);
+    }
 }
