@@ -12,6 +12,15 @@ public sealed class StoreService(ISalesRepository salesRepository, ICashSessionR
     public async Task<IReadOnlyList<SaleDto>> GetRecentSalesAsync(int count, CancellationToken ct = default) =>
         (await salesRepository.GetRecentSalesAsync(count, ct)).Select(SaleDtoMapper.ToDto).ToArray();
 
+    public async Task<PagedResult<SaleDto>> GetSalesPageAsync(string? search, SaleStatus? status, int page, int pageSize = 25, CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        if (search?.Trim().Length > 100) throw new OJunnySyS.Domain.Common.DomainException("La búsqueda de ventas no puede superar 100 caracteres.");
+        var result = await salesRepository.GetPageAsync(search, status, page, pageSize, ct);
+        return new PagedResult<SaleDto>(result.Items.Select(SaleDtoMapper.ToDto).ToArray(), result.Page, result.PageSize, result.TotalCount);
+    }
+
     public async Task<SalesReport> GetSalesReportAsync(DateOnly from, DateOnly to, Guid? warehouseId = null, Guid? sellerUserId = null, string? documentNumber = null, CancellationToken ct = default)
     {
         if (from > to) throw new OJunnySyS.Domain.Common.DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");

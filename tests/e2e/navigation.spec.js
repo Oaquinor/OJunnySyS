@@ -78,6 +78,23 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await expect(page.locator('table tbody tr').first()).toContainText('Cerrada');
 });
 
+test('el historial de ventas conserva, busca y filtra la venta completada', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/sales');
+
+  const row = page.locator('table tbody tr').filter({ hasText: 'Consumidor final' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Completada');
+  await page.locator('#sales-search').fill('Consumidor final');
+  await expect(row).toBeVisible();
+  await page.getByLabel('Filtrar por estado').selectOption('Completed');
+  await expect(row).toBeVisible();
+  await page.getByLabel('Filtrar por estado').selectOption('Voided');
+  await expect(page.getByText('No hay ventas para estos filtros')).toBeVisible();
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+  await expect(row).toBeVisible();
+});
+
 async function signIn(page) {
   await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');

@@ -3,16 +3,67 @@
 @attribute [Authorize(Policy = "SalesRead")]
 @inject StoreService Store
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+@inject ILogger<Sales> Logger
 
-<PageTitle>Ventas · OjunnySyS</PageTitle>
-<PageHeader Eyebrow="VENTAS / HISTORIAL" Title="Historial de ventas" Description="Consulta las transacciones recientes de tu punto de venta.">
+<PageTitle>Ventas · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="VENTAS / HISTORIAL" Title="Historial de ventas" Description="Consulta, filtra y localiza las ventas de tu empresa, incluidas sus devoluciones y saldos.">
     <Actions><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a><a class="button button-secondary" href="/app/cash">Caja y arqueo</a><a class="button button-primary" href="/app/pos"><span>＋</span> Nueva venta</a></Actions>
 </PageHeader>
-<div class="panel list-panel"><div class="list-toolbar"><span class="result-count">Últimas @_sales.Count ventas</span><span class="payment-pill">Actualizado ahora</span></div>@if (_sales.Count == 0) { <EmptyState Icon="↗" Title="Aún no hay ventas" Description="Las ventas completadas aparecerán en este historial."><ChildContent><a class="button button-secondary" href="/app/pos">Abrir punto de venta</a></ChildContent></EmptyState> } else { <div class="table-wrap"><table><thead><tr><th>REFERENCIA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FECHA</th><th>MÉTODO DE PAGO</th><th>ESTADO</th><th>RECIBO</th><th class="align-right">TOTAL</th><th class="align-right">SALDO</th></tr></thead><tbody>@foreach (var sale in _sales) { <tr><td class="mono">@sale.Number</td><td>@sale.CustomerName</td><td>@(sale.SellerName ?? "—")</td><td>@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd MMM yyyy, HH:mm")</td><td>@(sale.PaymentSummary ?? DisplayFormat.PaymentLabel(sale.PaymentMethod))</td><td><span class="status-pill @(sale.BalanceDue > 0 ? "status-warning" : "")"><i></i>@(sale.BalanceDue > 0 ? "Pendiente" : "Completada")</span></td><td><a href="/app/receipts/@sale.Id">Ver recibo ↗</a></td><td class="align-right amount">@Money(sale.Total)</td><td class="align-right">@Money(sale.BalanceDue)</td></tr> }</tbody></table></div> }</div>
+
+@if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
+<section class="panel min-w-0 overflow-hidden" aria-label="Historial de ventas">
+    <div class="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(11rem,0.45fr)_auto_auto] sm:items-center">
+        <SearchField InputId="sales-search" @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Número, cliente, vendedor o devolución…" />
+        <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_status" @bind-Value:after="SearchAsync" aria-label="Filtrar por estado">
+            <option value="">Todos los estados</option><option value="Completed">Completadas</option><option value="Voided">Anuladas</option>
+        </InputSelect>
+        <span class="whitespace-nowrap text-sm text-muted">@_total ventas</span>
+        @if (!string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_status)) { <button class="button button-secondary button-small" @onclick="ClearFiltersAsync">Limpiar filtros</button> }
+    </div>
+    @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando ventas…</div> }
+    else if (_sales.Count == 0) { <EmptyState Icon="↗" Title="No hay ventas para estos filtros" Description="Ajusta la búsqueda o registra una venta desde el punto de venta."><ChildContent><a class="button button-secondary" href="/app/pos">Abrir punto de venta</a></ChildContent></EmptyState> }
+    else
+    {
+        <div class="overflow-x-auto"><table class="w-full min-w-[68rem]"><thead><tr><th>REFERENCIA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FECHA</th><th>MÉTODO DE PAGO</th><th>ESTADO</th><th>RECIBO / MOVIMIENTOS</th><th class="text-right">TOTAL</th><th class="text-right">SALDO</th></tr></thead><tbody>
+            @foreach (var sale in _sales)
+            {
+                <tr><td class="mono">@sale.Number</td><td>@sale.CustomerName</td><td>@(sale.SellerName ?? "—")</td><td class="whitespace-nowrap">@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd MMM yyyy, HH:mm")</td><td>@(sale.PaymentSummary ?? DisplayFormat.PaymentLabel(sale.PaymentMethod))</td><td><span class="status-pill @(sale.Status == SaleStatus.Voided ? "status-warning" : sale.BalanceDue > 0 ? "status-warning" : "")"><i></i>@(sale.Status == SaleStatus.Voided ? "Anulada" : sale.ReturnHistory?.Count > 0 ? "Con devolución" : sale.BalanceDue > 0 ? "Pendiente" : "Completada")</span></td><td><a class="font-semibold text-brand-700 underline" href="/app/receipts/@sale.Id">Ver recibo</a>@if ((sale.ReceiptHistory?.Count ?? 0) + (sale.ReturnHistory?.Count ?? 0) > 0) { <small class="mt-1 block text-xs text-muted">@(sale.ReceiptHistory?.Count ?? 0) cobro(s) · @(sale.ReturnHistory?.Count ?? 0) devolución(es)</small> }</td><td class="whitespace-nowrap text-right font-semibold">@Money(sale.Total)</td><td class="whitespace-nowrap text-right">@Money(sale.BalanceDue)</td></tr>
+            }
+        </tbody></table></div>
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de ventas"><span class="text-sm text-muted">Mostrando @FirstItem–@LastItem de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)">Siguiente</button></div></nav>
+    }
+</section>
+
 @code {
-    private List<SaleDto> _sales = [];
-    protected override async Task OnInitializedAsync() => _sales = (await Store.GetRecentSalesAsync(100)).ToList();
+    private const int PageSize = 25;
+    private IReadOnlyList<SaleDto> _sales = [];
+    private string _search = string.Empty;
+    private string _status = string.Empty;
+    private int _page = 1, _total;
+    private bool _loading;
+    private string? _error;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+    private int FirstItem => _total == 0 ? 0 : (_page - 1) * PageSize + 1;
+    private int LastItem => Math.Min(_page * PageSize, _total);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            var state = Enum.TryParse<SaleStatus>(_status, out var parsed) ? parsed : (SaleStatus?)null;
+            var result = await Store.GetSalesPageAsync(_search, state, _page, PageSize);
+            _sales = result.Items; _page = result.Page; _total = result.TotalCount;
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el historial paginado de ventas."); _error = "No se pudo cargar el historial de ventas. Actualiza la pantalla e inténtalo de nuevo."; }
+        finally { _loading = false; }
+    }
+
+    private Task SearchAsync() { _page = 1; return LoadAsync(); }
+    private Task ClearFiltersAsync() { _search = string.Empty; _status = string.Empty; return SearchAsync(); }
+    private Task PreviousPageAsync() { if (_page > 1) _page--; return LoadAsync(); }
+    private Task NextPageAsync() { if (_page < TotalPages) _page++; return LoadAsync(); }
     private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
 }
-
-

@@ -6,6 +6,7 @@ namespace OJunnySyS.Application.Abstractions;
 public interface ISalesRepository
 {
     Task<IReadOnlyList<Sale>> GetRecentSalesAsync(int count, CancellationToken cancellationToken = default);
+    Task<PagedResult<Sale>> GetPageAsync(string? search, SaleStatus? status, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Sale>> GetSalesInPeriodAsync(DateTimeOffset from, DateTimeOffset to, Guid? warehouseId = null, Guid? sellerUserId = null, string? documentNumber = null, CancellationToken cancellationToken = default);
     Task<Sale> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken cancellationToken = default);
     Task<SaleReceiptDto?> GetSaleReceiptAsync(Guid saleId, CancellationToken cancellationToken = default);
