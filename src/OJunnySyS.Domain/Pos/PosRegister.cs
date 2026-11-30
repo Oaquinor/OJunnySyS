@@ -17,6 +17,10 @@ public sealed class PosRegister : TenantEntity
         Code = NormalizeCode(code);
         Name = NormalizeName(name);
         WarehouseId = warehouseId;
+        SaleNumberPrefix = $"V-{Code}-";
+        ReturnNumberPrefix = $"NC-{Code}-";
+        CashReceiptNumberPrefix = $"RC-{Code}-";
+        CashExpenseNumberPrefix = $"G-{Code}-";
         if (defaultSellerUserId == Guid.Empty) throw new DomainException("El vendedor predeterminado no es válido.");
         DefaultSellerUserId = defaultSellerUserId;
         if (defaultPriceListId == Guid.Empty) throw new DomainException("La lista de precios predeterminada no es válida.");
@@ -27,6 +31,15 @@ public sealed class PosRegister : TenantEntity
     public string Code { get; private set; } = "";
     public string Name { get; private set; } = "";
     public Guid WarehouseId { get; private set; }
+    public string SaleNumberPrefix { get; private set; } = "V-MAIN-";
+    public long SaleNextNumber { get; private set; } = 1;
+    public string ReturnNumberPrefix { get; private set; } = "NC-MAIN-";
+    public long ReturnNextNumber { get; private set; } = 1;
+    public string CashReceiptNumberPrefix { get; private set; } = "RC-MAIN-";
+    public long CashReceiptNextNumber { get; private set; } = 1;
+    public string CashExpenseNumberPrefix { get; private set; } = "G-MAIN-";
+    public long CashExpenseNextNumber { get; private set; } = 1;
+    public int NumberWidth { get; private set; } = 6;
     public Guid? DefaultSellerUserId { get; private set; }
     public Guid? DefaultPriceListId { get; private set; }
     public IReadOnlyCollection<PosRegisterUser> AuthorizedUsers => _authorizedUsers;
@@ -66,6 +79,36 @@ public sealed class PosRegister : TenantEntity
         if (DefaultPriceListId == priceListId) return;
         DefaultPriceListId = priceListId;
         AdvanceRevision();
+    }
+
+    public void ConfigureDocumentNumbering(string salePrefix, string returnPrefix, string cashReceiptPrefix,
+        string cashExpensePrefix, int numberWidth, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        if (numberWidth is < 1 or > 12) throw new DomainException("La longitud de las secuencias debe estar entre 1 y 12 dígitos.");
+        var sales = NormalizePrefix(salePrefix, "ventas");
+        var returns = NormalizePrefix(returnPrefix, "devoluciones");
+        var receipts = NormalizePrefix(cashReceiptPrefix, "recibos de caja");
+        var expenses = NormalizePrefix(cashExpensePrefix, "gastos de caja");
+        if (receipts == expenses) throw new DomainException("Los recibos y gastos de caja requieren prefijos diferentes.");
+        if ((sales, returns, receipts, expenses, numberWidth) == (SaleNumberPrefix, ReturnNumberPrefix, CashReceiptNumberPrefix, CashExpenseNumberPrefix, NumberWidth)) return;
+        SaleNumberPrefix = sales;
+        ReturnNumberPrefix = returns;
+        CashReceiptNumberPrefix = receipts;
+        CashExpenseNumberPrefix = expenses;
+        NumberWidth = numberWidth;
+        AdvanceRevision();
+    }
+
+    public string NextSaleNumber() { EnsureSequence(SaleNextNumber); var number = SaleNextNumber; SaleNextNumber = checked(number + 1); return FormatNext(SaleNumberPrefix, number); }
+    public string NextReturnNumber() { EnsureSequence(ReturnNextNumber); var number = ReturnNextNumber; ReturnNextNumber = checked(number + 1); return FormatNext(ReturnNumberPrefix, number); }
+    public string NextCashReceiptNumber() { EnsureSequence(CashReceiptNextNumber); var number = CashReceiptNextNumber; CashReceiptNextNumber = checked(number + 1); return FormatNext(CashReceiptNumberPrefix, number); }
+    public string NextCashExpenseNumber() { EnsureSequence(CashExpenseNextNumber); var number = CashExpenseNextNumber; CashExpenseNextNumber = checked(number + 1); return FormatNext(CashExpenseNumberPrefix, number); }
+
+    private string FormatNext(string prefix, long number) => prefix + number.ToString("D" + NumberWidth, System.Globalization.CultureInfo.InvariantCulture);
+    private static void EnsureSequence(long nextNumber)
+    {
+        if (nextNumber < 1 || nextNumber == long.MaxValue) throw new DomainException("La secuencia documental alcanzó su límite; contacta a soporte antes de continuar facturando.");
     }
 
     public void SetAuthorizedUsers(IEnumerable<Guid>? userIds, long expectedRevision)
@@ -119,6 +162,14 @@ public sealed class PosRegister : TenantEntity
         var normalized = name?.Trim() ?? "";
         if (normalized.Length is < 2 or > 120) throw new DomainException("El nombre del terminal debe tener entre 2 y 120 caracteres.");
         return normalized;
+    }
+
+    private static string NormalizePrefix(string? prefix, string label)
+    {
+        var value = prefix?.Trim().ToUpperInvariant() ?? "";
+        if (value.Length is < 1 or > 48 || !Regex.IsMatch(value, "^[A-Z0-9][A-Z0-9_-]*$"))
+            throw new DomainException($"El prefijo de {label} debe contener de 1 a 48 letras, números, guiones o guiones bajos.");
+        return value;
     }
 
     private void EnsureRevision(long expectedRevision)

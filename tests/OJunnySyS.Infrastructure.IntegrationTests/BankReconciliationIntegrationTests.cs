@@ -127,6 +127,8 @@ public sealed class BankReconciliationIntegrationTests
         var replay = await cashRepository.RecordCashMovementAsync(session.Id, user.Id, request);
         Assert.AreEqual(125m, first.ExpectedCash);
         Assert.AreEqual(125m, replay.ExpectedCash);
+        Assert.AreEqual("RC-MAIN-000001", first.Movements.Single().Number);
+        Assert.AreEqual(first.Movements.Single().Number, replay.Movements.Single().Number, "El reintento devuelve el mismo número de recibo.");
 
         var closed = await cashRepository.CloseCashSessionAsync(session.Id, user.Id,
             new CloseCashSessionRequest(128m, paymentMethod.Id, incomeAccount.Id));
@@ -135,6 +137,7 @@ public sealed class BankReconciliationIntegrationTests
         verify.CurrentTenantId = tenant.Id;
         var movements = await verify.CashMovements.Where(x => x.SessionId == session.Id).ToListAsync();
         Assert.AreEqual(1, movements.Count, "El reintento con la misma clave no duplica el movimiento.");
+        Assert.AreEqual("RC-MAIN-000001", movements[0].Number);
         var movementEntry = await verify.JournalEntries.Include(x => x.Lines)
             .SingleAsync(x => x.SourceType == "CASHMOVEMENT" && x.SourceId == movements[0].Id);
         Assert.AreEqual(25m, movementEntry.Lines.Sum(x => x.Debit));

@@ -86,4 +86,33 @@ public sealed class PosRegisterTests
         Assert.Throws<ConcurrencyConflictException>(() => register.SetPaymentDestinations([], 0));
         Assert.AreEqual(1, register.Revision);
     }
+
+    [TestMethod]
+    public void DocumentNumbering_UsesIndependentSequencesAndKeepsCountersWhenPrefixesChange()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "NORTE", "Caja Norte", Guid.NewGuid());
+
+        Assert.AreEqual("V-NORTE-000001", register.NextSaleNumber());
+        Assert.AreEqual("V-NORTE-000002", register.NextSaleNumber());
+        Assert.AreEqual("NC-NORTE-000001", register.NextReturnNumber());
+        Assert.AreEqual("RC-NORTE-000001", register.NextCashReceiptNumber());
+        Assert.AreEqual("G-NORTE-000001", register.NextCashExpenseNumber());
+
+        register.ConfigureDocumentNumbering("FAC", "DEV", "REC", "GAS", 4, register.Revision);
+
+        Assert.AreEqual("FAC0003", register.NextSaleNumber());
+        Assert.AreEqual("DEV0002", register.NextReturnNumber());
+        Assert.AreEqual("REC0002", register.NextCashReceiptNumber());
+        Assert.AreEqual("GAS0002", register.NextCashExpenseNumber());
+    }
+
+    [TestMethod]
+    public void DocumentNumbering_RejectsInvalidOrAmbiguousPrefixes()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());
+        Assert.Throws<DomainException>(() => register.ConfigureDocumentNumbering("VENTAS!", "NC", "REC", "GAS", 6, register.Revision));
+        Assert.Throws<DomainException>(() => register.ConfigureDocumentNumbering("V", "NC", "REC", "REC", 6, register.Revision));
+        Assert.Throws<DomainException>(() => register.ConfigureDocumentNumbering("V", "NC", "REC", "GAS", 0, register.Revision));
+        Assert.AreEqual(0, register.Revision);
+    }
 }

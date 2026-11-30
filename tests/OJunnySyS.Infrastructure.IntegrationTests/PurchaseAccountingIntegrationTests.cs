@@ -316,6 +316,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var discountedRequest = new CheckoutRequest(null, PaymentMethod.Cash,
             [new CheckoutLine(product.Id, 1, 10m)], checkoutKey, register.Code);
         var first = await repository.CheckoutAsync(discountedRequest, user.Id);
+        Assert.AreEqual("V-MAIN-000001", first.Number, "La venta consume la secuencia configurada en el terminal.");
         Assert.AreEqual(10m, first.DiscountAmount);
         Assert.AreEqual(90m, first.Subtotal);
         Assert.AreEqual(9m, first.TaxAmount);
@@ -350,11 +351,13 @@ public sealed class PurchaseAccountingIntegrationTests
         await profileRepository.UpdateAsync(profile.Id, new UpdateTaxProfileRequest("Tasa reducida actualizada", .05m, profile.Revision));
         var second = await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Cash,
             [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), user.Id);
+        Assert.AreEqual("V-MAIN-000002", second.Number);
         Assert.AreEqual(5m, second.TaxAmount);
 
         var returnRequest = new CreateSaleReturnRequest(Guid.NewGuid(),
             [new SaleReturnLineRequest(first.Lines.Single().Id, 1)], cash.Id, register.Code);
         var returned = await repository.ReturnSaleAsync(first.Id, user.Id, returnRequest);
+        Assert.AreEqual("NC-MAIN-000001", returned.Returns.Single().Number, "La devolución usa su serie independiente del terminal.");
         Assert.AreEqual(1, returned.Returns.Count);
         Assert.AreEqual(90m, returned.Returns.Single().Subtotal, "La nota conserva la base neta de la venta histórica.");
         Assert.AreEqual(9m, returned.Returns.Single().TaxAmount, "La nota revierte el impuesto histórico, aunque cambie la tasa actual.");
@@ -405,6 +408,8 @@ public sealed class PurchaseAccountingIntegrationTests
         var persistedReturn = await verify.SaleReturns.Include(x => x.Lines).SingleAsync(x => x.IdempotencyKey == returnRequest.IdempotencyKey);
         Assert.AreEqual(1, await verify.CashMovements.CountAsync(x => x.SessionId == cashSession.Id && x.Kind == CashMovementKind.CashOut && x.Amount == 99m),
             "El reembolso se registra una sola vez como salida de caja.");
+        Assert.AreEqual("G-MAIN-000001", (await verify.CashMovements.SingleAsync(x => x.SessionId == cashSession.Id && x.Amount == 99m)).Number,
+            "El reembolso en efectivo consume la serie de gastos del terminal.");
         var returnJournal = await verify.JournalEntries.Include(x => x.Lines)
             .SingleAsync(x => x.SourceType == "SALERETURN" && x.SourceId == persistedReturn.Id);
         Assert.AreEqual(returnJournal.Lines.Sum(x => x.Debit), returnJournal.Lines.Sum(x => x.Credit), "El asiento de devolución queda cuadrado.");

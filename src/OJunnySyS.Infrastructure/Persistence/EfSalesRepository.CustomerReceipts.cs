@@ -105,7 +105,7 @@ public sealed partial class EfSalesRepository
         }
 
         var creditNote = new SaleReturn(tenantId, returnId, sale.Id,
-            $"NC-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..40], request.IdempotencyKey, returnLines,
+            register.NextReturnNumber(), request.IdempotencyKey, returnLines,
             receivableCredit, refundAmount, refundMethod?.Id, refundMethod?.Name, refundMethod?.LedgerAccountId,
             refundMethod?.Type, cashSession?.Id);
         sale.RecordReturn(creditNote);
@@ -113,7 +113,7 @@ public sealed partial class EfSalesRepository
         if (creditNote.Total > 0 || creditNote.Lines.Sum(x => x.CostTotal) > 0)
             await PostSaleReturnJournalEntryAsync(db, tenantId, sale, creditNote, actorId, cancellationToken);
         if (cashSession is not null) db.CashMovements.Add(new CashMovement(tenantId, cashSession.Id, actorId, CashMovementKind.CashOut,
-            refundAmount, $"Reembolso · {creditNote.Number}"));
+            refundAmount, $"Reembolso · {creditNote.Number}", number: register.NextCashExpenseNumber()));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return sale;

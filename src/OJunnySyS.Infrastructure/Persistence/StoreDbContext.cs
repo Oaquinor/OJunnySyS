@@ -515,6 +515,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         {
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.CreatedAtUtc });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
@@ -526,6 +527,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.MethodName).HasMaxLength(80).IsRequired();
             entity.Property(x => x.MethodType).HasConversion<int>();
             entity.Property(x => x.Reference).HasMaxLength(120);
+            entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
         });
 
         modelBuilder.Entity<SaleLine>(entity =>
@@ -849,6 +851,15 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Code).HasMaxLength(40).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.SaleNumberPrefix).HasMaxLength(48).IsRequired();
+            entity.Property(x => x.ReturnNumberPrefix).HasMaxLength(48).IsRequired();
+            entity.Property(x => x.CashReceiptNumberPrefix).HasMaxLength(48).IsRequired();
+            entity.Property(x => x.CashExpenseNumberPrefix).HasMaxLength(48).IsRequired();
+            entity.Property(x => x.SaleNextNumber).HasDefaultValue(1L);
+            entity.Property(x => x.ReturnNextNumber).HasDefaultValue(1L);
+            entity.Property(x => x.CashReceiptNextNumber).HasDefaultValue(1L);
+            entity.Property(x => x.CashExpenseNextNumber).HasDefaultValue(1L);
+            entity.Property(x => x.NumberWidth).HasDefaultValue(6);
             entity.HasIndex(x => new { x.TenantId, x.DefaultSellerUserId });
             entity.HasIndex(x => new { x.TenantId, x.DefaultPriceListId });
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
@@ -1057,6 +1068,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.TenantId, x.SessionId, x.CreatedAtUtc });
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<CashSession>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<TenantPaymentMethod>().WithMany().HasForeignKey(x => new { x.TenantId, x.CashPaymentMethodId })
@@ -1066,6 +1078,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Amount).HasPrecision(14, 2);
             entity.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
         });
 
         modelBuilder.Entity<Opportunity>(entity =>

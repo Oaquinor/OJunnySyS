@@ -160,7 +160,7 @@ public sealed record PayablesAgingReport(DateOnly AsOfDate, int OpenItems, decim
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(OpenItems / (double)PageSize));
 }
 public sealed record CashSessionDto(Guid Id, string RegisterCode, CashSessionStatus Status, decimal OpeningFloat, Guid OpenedByUserId, DateTimeOffset OpenedAtUtc, decimal CashSales, decimal CashIn, decimal CashOut, decimal ExpectedCash, DateTimeOffset? ClosedAtUtc, decimal? CountedCash, decimal? Difference, IReadOnlyList<CashMovementDto> Movements);
-public sealed record CashMovementDto(Guid Id, CashMovementKind Kind, decimal Amount, string Description, Guid UserId, DateTimeOffset CreatedAtUtc);
+public sealed record CashMovementDto(Guid Id, string Number, CashMovementKind Kind, decimal Amount, string Description, Guid UserId, DateTimeOffset CreatedAtUtc);
 public sealed record OpenCashSessionRequest(string RegisterCode, decimal OpeningFloat);
 public sealed record CashMovementRequest(CashMovementKind Kind, decimal Amount, string Description,
     Guid CashPaymentMethodId, Guid CounterAccountId, Guid IdempotencyKey);

@@ -56,7 +56,7 @@ else
 
 @if (_current is not null && _current.Movements.Count > 0)
 {
-    <section class="panel mt-5 overflow-hidden rounded-2xl"><div class="grid gap-1 p-5"><span class="eyebrow">@_current.RegisterCode</span><h2 class="m-0 font-display text-lg font-bold text-ink">Movimientos recientes</h2></div><div class="table-wrap"><table><thead><tr><th>FECHA</th><th>TIPO</th><th>DESCRIPCIÓN</th><th class="align-right">IMPORTE</th></tr></thead><tbody>@foreach (var movement in _current.Movements) { <tr><td>@Clock.ToBusinessTime(movement.CreatedAtUtc).ToString("dd MMM, HH:mm")</td><td>@(movement.Kind == CashMovementKind.CashIn ? "Entrada" : "Retiro")</td><td>@movement.Description</td><td class="align-right amount">@(movement.Kind == CashMovementKind.CashIn ? "+" : "−")@Money(movement.Amount)</td></tr> }</tbody></table></div></section>
+    <section class="panel mt-5 overflow-hidden rounded-2xl"><div class="grid gap-1 p-5"><span class="eyebrow">@_current.RegisterCode</span><h2 class="m-0 font-display text-lg font-bold text-ink">Movimientos recientes</h2></div><div class="table-wrap"><table><thead><tr><th>FECHA</th><th>NÚMERO</th><th>TIPO</th><th>DESCRIPCIÓN</th><th class="align-right">IMPORTE</th></tr></thead><tbody>@foreach (var movement in _current.Movements) { <tr><td>@Clock.ToBusinessTime(movement.CreatedAtUtc).ToString("dd MMM, HH:mm")</td><td><span class="mono">@movement.Number</span></td><td>@(movement.Kind == CashMovementKind.CashIn ? "Entrada" : "Retiro")</td><td>@movement.Description</td><td class="align-right amount">@(movement.Kind == CashMovementKind.CashIn ? "+" : "−")@Money(movement.Amount)</td></tr> }</tbody></table></div></section>
 }
 
 @code {

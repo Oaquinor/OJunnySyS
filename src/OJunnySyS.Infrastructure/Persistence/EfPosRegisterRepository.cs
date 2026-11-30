@@ -33,7 +33,7 @@ public sealed class EfPosRegisterRepository(
             .OrderBy(x => x.Name).ToListAsync(cancellationToken);
     }
 
-    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -47,6 +47,11 @@ public sealed class EfPosRegisterRepository(
         await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
         await ValidatePaymentDestinationsAsync(db, tenantId, paymentDestinations, cancellationToken);
         var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId, defaultPriceListId);
+        if (saleNumberPrefix is not null || returnNumberPrefix is not null || cashReceiptNumberPrefix is not null || cashExpenseNumberPrefix is not null || numberWidth is not null)
+            register.ConfigureDocumentNumbering(saleNumberPrefix ?? register.SaleNumberPrefix, returnNumberPrefix ?? register.ReturnNumberPrefix,
+                cashReceiptNumberPrefix ?? register.CashReceiptNumberPrefix, cashExpenseNumberPrefix ?? register.CashExpenseNumberPrefix,
+                numberWidth ?? register.NumberWidth, register.Revision);
+        await ValidateNumberingPrefixesAsync(db, register, cancellationToken);
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
         register.SetPaymentDestinations(paymentDestinations?.Select(x => (x.PaymentMethodId, x.BankAccountId)), register.Revision);
         if (defaultSellerUserId is { } sellerId && allowedUserIds is { Count: > 0 } && !allowedUserIds.Contains(sellerId))
@@ -60,7 +65,7 @@ public sealed class EfPosRegisterRepository(
         return register;
     }
 
-    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -87,6 +92,11 @@ public sealed class EfPosRegisterRepository(
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
         register.SetDefaultPriceList(defaultPriceListId, register.Revision);
         register.SetPaymentDestinations(paymentDestinations?.Select(x => (x.PaymentMethodId, x.BankAccountId)), register.Revision);
+        if (saleNumberPrefix is not null || returnNumberPrefix is not null || cashReceiptNumberPrefix is not null || cashExpenseNumberPrefix is not null || numberWidth is not null)
+            register.ConfigureDocumentNumbering(saleNumberPrefix ?? register.SaleNumberPrefix, returnNumberPrefix ?? register.ReturnNumberPrefix,
+                cashReceiptNumberPrefix ?? register.CashReceiptNumberPrefix, cashExpenseNumberPrefix ?? register.CashExpenseNumberPrefix,
+                numberWidth ?? register.NumberWidth, register.Revision);
+        await ValidateNumberingPrefixesAsync(db, register, cancellationToken);
         if (await db.PosRegisters.AnyAsync(x => x.Id != id && x.Name == register.Name, cancellationToken))
             throw new DomainException("Ya existe un terminal con ese nombre.");
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -172,5 +182,18 @@ public sealed class EfPosRegisterRepository(
         var validLedgerIds = await db.ChartAccounts.Where(x => x.IsActive && x.Type == AccountType.Asset && x.Code.StartsWith("10") && ledgerIds.Contains(x.Id))
             .Select(x => x.Id).ToListAsync(ct);
         if (validLedgerIds.Count != ledgerIds.Length) throw new DomainException("Cada cuenta bancaria debe vincularse a una cuenta contable activa de efectivo o banco.");
+    }
+
+    private static async Task ValidateNumberingPrefixesAsync(StoreDbContext db, PosRegister register, CancellationToken ct)
+    {
+        var otherRegisters = await db.PosRegisters.AsNoTracking().Where(x => x.Id != register.Id)
+            .Select(x => new { x.SaleNumberPrefix, x.ReturnNumberPrefix, x.CashReceiptNumberPrefix, x.CashExpenseNumberPrefix }).ToListAsync(ct);
+        var cashPrefixes = otherRegisters.SelectMany(x => new[] { x.CashReceiptNumberPrefix, x.CashExpenseNumberPrefix })
+            .Append(register.CashReceiptNumberPrefix).Append(register.CashExpenseNumberPrefix).ToArray();
+        var documentPrefixes = otherRegisters.SelectMany(x => new[] { x.SaleNumberPrefix, x.ReturnNumberPrefix })
+            .Append(register.SaleNumberPrefix).Append(register.ReturnNumberPrefix).ToArray();
+        if (cashPrefixes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != cashPrefixes.Length ||
+            documentPrefixes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != documentPrefixes.Length)
+            throw new DomainException("Los prefijos de ventas/devoluciones y de recibos/gastos deben ser únicos entre terminales.");
     }
 }

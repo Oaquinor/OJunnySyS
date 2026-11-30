@@ -107,10 +107,11 @@ public sealed class EfSupplierAdvanceRepository(
         var supplier = await db.Suppliers.SingleOrDefaultAsync(x => x.Id == request.SupplierId && x.IsActive, cancellationToken)
             ?? throw new DomainException("El proveedor no existe o está inactivo.");
         CashSession? cashSession = null;
+        PosRegister? register = null;
         if (request.Method == SupplierPaymentMethod.Cash)
         {
-            if (!await db.PosRegisters.AnyAsync(x => x.Code == registerCode && x.IsActive, cancellationToken))
-                throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+            register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
             cashSession = await db.CashSessions.FromSqlInterpolated(
                     $"SELECT * FROM CashSessions WHERE TenantId = {tenantId} AND RegisterCode = {registerCode} AND Status = {(int)CashSessionStatus.Open} FOR UPDATE")
                 .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("Para pagar en efectivo debe estar abierto el turno del terminal seleccionado.");
@@ -141,7 +142,7 @@ public sealed class EfSupplierAdvanceRepository(
                  $"Salida {request.Method} · anticipo {advance.Number}")], "SUPPLIERADVANCE", advance.Id));
         if (cashSession is not null)
             db.CashMovements.Add(new CashMovement(tenantId, cashSession.Id, actorId, CashMovementKind.CashOut,
-                request.Amount, $"Anticipo a proveedor · {advance.Number}"));
+                request.Amount, $"Anticipo a proveedor · {advance.Number}", number: register!.NextCashExpenseNumber()));
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException ex)
         {

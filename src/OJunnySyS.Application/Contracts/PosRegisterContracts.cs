@@ -3,9 +3,9 @@ using OJunnySyS.Domain.Pos;
 namespace OJunnySyS.Application.Contracts;
 
 public sealed record PosRegisterPaymentDestinationDto(Guid PaymentMethodId, Guid BankAccountId);
-public sealed record PosRegisterDto(Guid Id, string Code, string Name, Guid WarehouseId, bool IsActive, long Revision, DateTimeOffset CreatedAtUtc, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null, IReadOnlyList<PosRegisterPaymentDestinationDto>? PaymentDestinations = null);
-public sealed record CreatePosRegisterRequest(string Code, string Name, Guid WarehouseId, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null, IReadOnlyList<PosRegisterPaymentDestinationDto>? PaymentDestinations = null);
-public sealed record UpdatePosRegisterRequest(string Name, Guid WarehouseId, long ExpectedRevision, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null, IReadOnlyList<PosRegisterPaymentDestinationDto>? PaymentDestinations = null);
+public sealed record PosRegisterDto(Guid Id, string Code, string Name, Guid WarehouseId, bool IsActive, long Revision, DateTimeOffset CreatedAtUtc, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null, IReadOnlyList<PosRegisterPaymentDestinationDto>? PaymentDestinations = null, string? SaleNumberPrefix = null, string? ReturnNumberPrefix = null, string? CashReceiptNumberPrefix = null, string? CashExpenseNumberPrefix = null, int NumberWidth = 6, long SaleNextNumber = 1, long ReturnNextNumber = 1, long CashReceiptNextNumber = 1, long CashExpenseNextNumber = 1);
+public sealed record CreatePosRegisterRequest(string Code, string Name, Guid WarehouseId, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null, IReadOnlyList<PosRegisterPaymentDestinationDto>? PaymentDestinations = null, string? SaleNumberPrefix = null, string? ReturnNumberPrefix = null, string? CashReceiptNumberPrefix = null, string? CashExpenseNumberPrefix = null, int? NumberWidth = null);
+public sealed record UpdatePosRegisterRequest(string Name, Guid WarehouseId, long ExpectedRevision, Guid? DefaultSellerUserId = null, IReadOnlyList<Guid>? AllowedUserIds = null, Guid? DefaultPriceListId = null, IReadOnlyList<PosRegisterPaymentDestinationDto>? PaymentDestinations = null, string? SaleNumberPrefix = null, string? ReturnNumberPrefix = null, string? CashReceiptNumberPrefix = null, string? CashExpenseNumberPrefix = null, int? NumberWidth = null);
 public sealed record SetPosRegisterActiveRequest(bool IsActive, long ExpectedRevision);
 
 public static class PosRegisterMappings
@@ -13,5 +13,7 @@ public static class PosRegisterMappings
     public static PosRegisterDto ToDto(this PosRegister register) =>
         new(register.Id, register.Code, register.Name, register.WarehouseId, register.IsActive, register.Revision, register.CreatedAtUtc, register.DefaultSellerUserId,
             register.AuthorizedUsers.Select(x => x.UserId).Order().ToArray(), register.DefaultPriceListId,
-            register.PaymentDestinations.Select(x => new PosRegisterPaymentDestinationDto(x.PaymentMethodId, x.BankAccountId)).ToArray());
+            register.PaymentDestinations.Select(x => new PosRegisterPaymentDestinationDto(x.PaymentMethodId, x.BankAccountId)).ToArray(),
+            register.SaleNumberPrefix, register.ReturnNumberPrefix, register.CashReceiptNumberPrefix, register.CashExpenseNumberPrefix,
+            register.NumberWidth, register.SaleNextNumber, register.ReturnNextNumber, register.CashReceiptNextNumber, register.CashExpenseNextNumber);
 }

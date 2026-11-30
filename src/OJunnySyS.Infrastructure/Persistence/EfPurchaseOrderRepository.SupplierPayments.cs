@@ -70,10 +70,11 @@ public sealed partial class EfPurchaseOrderRepository
             throw new DomainException("El pago supera el saldo pendiente de la factura del proveedor.");
 
         CashSession? cashSession = null;
+        PosRegister? register = null;
         if (request.Method == SupplierPaymentMethod.Cash)
         {
-            if (!await db.PosRegisters.AnyAsync(x => x.Code == registerCode && x.IsActive, cancellationToken))
-                throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+            register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
             cashSession = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE TenantId = {tenantId} AND RegisterCode = {registerCode} AND Status = {(int)CashSessionStatus.Open} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("Para pagar en efectivo debe estar abierto el turno del terminal seleccionado.");
         }
@@ -102,7 +103,7 @@ public sealed partial class EfPurchaseOrderRepository
         db.JournalEntries.Add(paymentEntry);
         if (cashSession is not null)
             db.CashMovements.Add(new CashMovement(tenantId, cashSession.Id, paidByUserId, CashMovementKind.CashOut,
-                payment.Amount, $"Pago a proveedor · {order.Number}"));
+                payment.Amount, $"Pago a proveedor · {order.Number}", number: register!.NextCashExpenseNumber()));
 
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException ex)

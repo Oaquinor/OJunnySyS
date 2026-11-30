@@ -41,16 +41,19 @@ public sealed partial class EfReceivablesRepository
             return sale;
         }
         if (sale.PaymentMethod != PaymentMethod.Credit || sale.CustomerId is null) throw new DomainException("La venta no tiene saldo a crédito.");
+        var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
+        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, actorId, cancellationToken);
         var method = await db.TenantPaymentMethods.SingleOrDefaultAsync(x => x.Id == request.PaymentMethodId && x.IsActive, cancellationToken)
             ?? throw new DomainException("El medio de pago no existe o está inactivo.");
         if (method.LedgerAccountId is null) throw new DomainException("Configura la cuenta contable del medio de pago antes de cobrar.");
         CashSession? cashSession = null;
-        var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
         if (method.Type == PaymentMethodType.Cash)
             cashSession = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE TenantId = {tenantId} AND RegisterCode = {registerCode} AND Status = {(int)CashSessionStatus.Open} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("Abre el turno de caja para registrar un cobro en efectivo.");
         var receipt = new CustomerReceipt(tenantId, sale.Id, sale.CustomerId.Value, actorId, request.IdempotencyKey, method.Id, request.Amount,
-            method.Name, method.Type, request.Reference, method.LedgerAccountId.Value, cashSession?.Id);
+            method.Name, method.Type, request.Reference, method.LedgerAccountId.Value, cashSession?.Id, register.NextCashReceiptNumber());
         sale.RecordReceivablePayment(receipt);
         db.CustomerReceipts.Add(receipt);
         var accounts = await db.ChartAccounts.Where(x => (x.Id == method.LedgerAccountId || x.Code == "1100") && x.IsActive).ToListAsync(cancellationToken);
@@ -63,7 +66,7 @@ public sealed partial class EfReceivablesRepository
              new JournalEntryLine(tenantId, receivableAccount.Id, receivableAccount.Code, receivableAccount.Name, 0, receipt.Amount, $"Abono a {sale.Number}")],
             "CUSTOMERRECEIPT", receipt.Id);
         db.JournalEntries.Add(entry);
-        if (cashSession is not null) db.CashMovements.Add(new CashMovement(tenantId, cashSession.Id, actorId, CashMovementKind.CashIn, receipt.Amount, $"Cobro a cliente · {sale.Number}"));
+        if (cashSession is not null) db.CashMovements.Add(new CashMovement(tenantId, cashSession.Id, actorId, CashMovementKind.CashIn, receipt.Amount, $"Cobro a cliente · {sale.Number}", number: receipt.Number));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return sale;

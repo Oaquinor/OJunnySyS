@@ -10,7 +10,7 @@ public sealed class CustomerReceipt : TenantEntity
 
     public CustomerReceipt(Guid tenantId, Guid saleId, Guid customerId, Guid receivedByUserId, Guid idempotencyKey, Guid paymentMethodId,
         decimal amount, string methodName, PaymentMethodType methodType, string? reference, Guid ledgerAccountId,
-        Guid? cashSessionId = null) : base(tenantId)
+        Guid? cashSessionId = null, string? number = null) : base(tenantId)
     {
         if (saleId == Guid.Empty || customerId == Guid.Empty || receivedByUserId == Guid.Empty || idempotencyKey == Guid.Empty || paymentMethodId == Guid.Empty)
             throw new DomainException("La venta, cliente, usuario y clave de idempotencia son obligatorios.");
@@ -23,6 +23,8 @@ public sealed class CustomerReceipt : TenantEntity
         SaleId = saleId; CustomerId = customerId; ReceivedByUserId = receivedByUserId; IdempotencyKey = idempotencyKey;
         Amount = amount; MethodName = methodName.Trim(); MethodType = methodType; Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         LedgerAccountId = ledgerAccountId; CashSessionId = cashSessionId; PaymentMethodId = paymentMethodId;
+        Number = string.IsNullOrWhiteSpace(number) ? $"RC-{Id:N}"[..35] : number.Trim();
+        if (Number.Length > 64) throw new DomainException("El número del recibo no puede superar 64 caracteres.");
     }
 
     public Guid SaleId { get; private set; }
@@ -36,5 +38,6 @@ public sealed class CustomerReceipt : TenantEntity
     public Guid LedgerAccountId { get; private set; }
     public Guid PaymentMethodId { get; private set; }
     public Guid? CashSessionId { get; private set; }
+    public string Number { get; private set; } = "";
 }
 

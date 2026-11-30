@@ -90,7 +90,7 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var session = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE Id = {sessionId} AND TenantId = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La sesión de caja no existe.");
-        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == session.RegisterCode && x.IsActive, cancellationToken)
+        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {session.RegisterCode} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("El terminal de la sesión ya no está disponible.");
         await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, userId, cancellationToken);
         if (request.IdempotencyKey == Guid.Empty) throw new DomainException("La clave del movimiento de caja es obligatoria.");
@@ -117,7 +117,8 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         ValidateCashLedgerAccount(cashAccount);
         if (cashAccount.Id == counterAccount.Id) throw new DomainException("La contrapartida debe ser distinta de la cuenta de efectivo.");
         var movement = new CashMovement(tenantId, session.Id, userId, request.Kind, request.Amount, request.Description,
-            request.IdempotencyKey, paymentMethod.Id, counterAccount.Id);
+            request.IdempotencyKey, paymentMethod.Id, counterAccount.Id,
+            request.Kind == CashMovementKind.CashIn ? register.NextCashReceiptNumber() : register.NextCashExpenseNumber());
         db.CashMovements.Add(movement);
         var entryDate = DateOnly.FromDateTime(businessClock.ToBusinessTime(movement.CreatedAtUtc).DateTime);
         var debitAccount = request.Kind == CashMovementKind.CashIn ? cashAccount : counterAccount;
@@ -196,7 +197,7 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         var expected = session.ExpectedCash ?? decimal.Round(session.OpeningFloat + sales + cashIn - cashOut, 2);
         return new CashSessionDto(session.Id, session.RegisterCode, session.Status, session.OpeningFloat, session.OpenedByUserId, session.OpenedAtUtc,
             sales, cashIn, cashOut, expected, session.ClosedAtUtc, session.CountedCash, session.Difference,
-            movements.Select(x => new CashMovementDto(x.Id, x.Kind, x.Amount, x.Description, x.UserId, x.CreatedAtUtc)).ToArray());
+            movements.Select(x => new CashMovementDto(x.Id, x.Number, x.Kind, x.Amount, x.Description, x.UserId, x.CreatedAtUtc)).ToArray());
     }
 
     private static async Task<decimal> GetCashTenderSalesAsync(StoreDbContext db, Guid sessionId, CancellationToken ct) =>
