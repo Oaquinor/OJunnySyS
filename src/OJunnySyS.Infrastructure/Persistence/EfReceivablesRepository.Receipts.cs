@@ -32,6 +32,8 @@ public sealed partial class EfReceivablesRepository
         var sale = await db.Sales.FromSqlInterpolated($"SELECT * FROM Sales WHERE TenantId = {tenantId} AND Id = {saleId} FOR UPDATE")
             .AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns).SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La cuenta por cobrar no existe.");
+        var advanceCredits = await db.CustomerAdvanceApplications.AsNoTracking().Where(x => x.SaleId == sale.Id)
+            .Select(x => (decimal?)x.Amount).SumAsync(cancellationToken) ?? 0m;
         var racedReceipt = await db.CustomerReceipts.FromSqlInterpolated($"SELECT * FROM CustomerReceipts WHERE TenantId = {tenantId} AND IdempotencyKey = {request.IdempotencyKey} FOR UPDATE").AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (racedReceipt is not null)
         {
@@ -54,7 +56,7 @@ public sealed partial class EfReceivablesRepository
                 ?? throw new DomainException("Abre el turno de caja para registrar un cobro en efectivo.");
         var receipt = new CustomerReceipt(tenantId, sale.Id, sale.CustomerId.Value, actorId, request.IdempotencyKey, method.Id, request.Amount,
             method.Name, method.Type, request.Reference, method.LedgerAccountId.Value, cashSession?.Id, register.NextCashReceiptNumber());
-        sale.RecordReceivablePayment(receipt);
+        sale.RecordReceivablePayment(receipt, advanceCredits);
         db.CustomerReceipts.Add(receipt);
         var accounts = await db.ChartAccounts.Where(x => (x.Id == method.LedgerAccountId || x.Code == "1100") && x.IsActive).ToListAsync(cancellationToken);
         var paymentAccount = accounts.SingleOrDefault(x => x.Id == method.LedgerAccountId && x.CanReceivePayments);

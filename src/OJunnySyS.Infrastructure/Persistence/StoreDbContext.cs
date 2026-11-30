@@ -42,6 +42,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<ParkedSaleLine> ParkedSaleLines => Set<ParkedSaleLine>();
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
     public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
+    public DbSet<CustomerAdvance> CustomerAdvances => Set<CustomerAdvance>();
+    public DbSet<CustomerAdvanceApplication> CustomerAdvanceApplications => Set<CustomerAdvanceApplication>();
     public DbSet<SaleReturn> SaleReturns => Set<SaleReturn>();
     public DbSet<SaleReturnLine> SaleReturnLines => Set<SaleReturnLine>();
     public DbSet<TenantPaymentMethod> TenantPaymentMethods => Set<TenantPaymentMethod>();
@@ -545,6 +547,49 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.MethodType).HasConversion<int>();
             entity.Property(x => x.Reference).HasMaxLength(120);
             entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
+        });
+
+        modelBuilder.Entity<CustomerAdvance>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.IssuedOn });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Customer>().WithMany().HasForeignKey(x => new { x.TenantId, x.CustomerId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ChartAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.LedgerAccountId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TenantPaymentMethod>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentMethodId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CashSession>().WithMany().HasForeignKey(x => x.CashSessionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.CustomerName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Number).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.MethodName).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.MethodType).HasConversion<int>();
+            entity.Property(x => x.Amount).HasPrecision(14, 2);
+            entity.Property(x => x.Reference).HasMaxLength(120);
+            entity.Property(x => x.RegisterCode).HasMaxLength(40).IsRequired();
+        });
+
+        modelBuilder.Entity<CustomerAdvanceApplication>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.CustomerAdvanceId });
+            entity.HasIndex(x => new { x.TenantId, x.SaleId });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CustomerAdvance>().WithMany().HasForeignKey(x => new { x.TenantId, x.CustomerAdvanceId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Customer>().WithMany().HasForeignKey(x => new { x.TenantId, x.CustomerId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.Amount).HasPrecision(14, 2);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(256).IsRequired();
         });
 
         modelBuilder.Entity<SaleLine>(entity =>

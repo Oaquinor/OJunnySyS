@@ -73,7 +73,9 @@ public sealed partial class EfSalesRepository
         var subtotal = returnLines.Sum(x => x.LineTotal);
         var taxes = returnLines.Sum(x => x.TaxAmount);
         var returnTotal = decimal.Round(subtotal + taxes, 2, MidpointRounding.AwayFromZero);
-        var receivableCredit = Math.Min(returnTotal, sale.BalanceDue);
+        var advanceCredits = await db.CustomerAdvanceApplications.AsNoTracking().Where(x => x.SaleId == sale.Id)
+            .Select(x => (decimal?)x.Amount).SumAsync(cancellationToken) ?? 0m;
+        var receivableCredit = Math.Min(returnTotal, sale.BalanceDue - advanceCredits);
         var refundAmount = decimal.Round(returnTotal - receivableCredit, 2, MidpointRounding.AwayFromZero);
 
         TenantPaymentMethod? refundMethod = null;
@@ -108,7 +110,7 @@ public sealed partial class EfSalesRepository
             register.NextReturnNumber(), request.IdempotencyKey, returnLines,
             receivableCredit, refundAmount, refundMethod?.Id, refundMethod?.Name, refundMethod?.LedgerAccountId,
             refundMethod?.Type, cashSession?.Id);
-        sale.RecordReturn(creditNote);
+        sale.RecordReturn(creditNote, advanceCredits);
         db.SaleReturns.Add(creditNote);
         if (creditNote.Total > 0 || creditNote.Lines.Sum(x => x.CostTotal) > 0)
             await PostSaleReturnJournalEntryAsync(db, tenantId, sale, creditNote, actorId, cancellationToken);

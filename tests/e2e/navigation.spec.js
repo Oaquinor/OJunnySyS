@@ -88,3 +88,13 @@ async function signIn(page) {
   await expect(page).toHaveURL(/\/app\/pos$/);
   await blazorConnected;
 }
+
+
+test('anticipos de clientes abre su formulario y cartera', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/customer-advances');
+  await expect(page.getByRole('heading', { name: 'Anticipos de clientes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registrar anticipo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aplicar a una cuenta de crédito' })).toBeVisible();
+  await expect(page.getByText('No hay anticipos pendientes')).toBeVisible();
+});

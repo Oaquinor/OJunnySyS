@@ -39,10 +39,12 @@ public sealed partial class EfReceivablesRepository(
                     .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m)
                     + (db.CustomerReceipts.AsNoTracking().Where(receipt => receipt.SaleId == sale.Id)
                         .Select(receipt => (decimal?)receipt.Amount).Sum() ?? 0m),
+                AdvanceApplied = db.CustomerAdvanceApplications.AsNoTracking().Where(application => application.SaleId == sale.Id)
+                    .Select(application => (decimal?)application.Amount).Sum() ?? 0m,
                 ReturnedTotal = db.SaleReturns.AsNoTracking().Where(returned => returned.SaleId == sale.Id)
                     .Select(returned => (decimal?)returned.Total).Sum() ?? 0m
             })
-            .Where(item => item.Sale.Total - item.AmountPaid - item.ReturnedTotal > 0m)
+            .Where(item => item.Sale.Total - item.AmountPaid - item.AdvanceApplied - item.ReturnedTotal > 0m)
             .Select(item => new
             {
                 SaleId = item.Sale.Id,
@@ -53,7 +55,7 @@ public sealed partial class EfReceivablesRepository(
                 IssuedAtUtc = item.Sale.CreatedAtUtc,
                 Total = item.Sale.Total,
                 item.AmountPaid,
-                BalanceDue = item.Sale.Total - item.AmountPaid - item.ReturnedTotal
+                BalanceDue = item.Sale.Total - item.AmountPaid - item.AdvanceApplied - item.ReturnedTotal
             });
         var groupedBands = await receivables.Select(item => new
         {

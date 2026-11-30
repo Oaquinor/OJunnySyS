@@ -179,6 +179,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<SupplierInvoiceService>();
         services.AddScoped<SupplierCreditNoteService>();
         services.AddScoped<SupplierAdvanceService>();
+        services.AddScoped<CustomerAdvanceService>();
         services.AddScoped<CrmService>();
         services.AddScoped<PlatformManagementService>();
         services.AddScoped<TenantSettingsService>();

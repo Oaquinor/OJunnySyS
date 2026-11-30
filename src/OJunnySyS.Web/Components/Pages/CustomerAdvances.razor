@@ -1,0 +1,117 @@
+@page "/app/customer-advances"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ReceivablesRead")]
+@inject CustomerAdvanceService Advances
+@inject CustomerService Customers
+@inject PosPaymentMethodService PaymentMethods
+@inject PosRegisterService Registers
+@inject AuthenticationStateProvider AuthenticationState
+@inject ILogger<CustomerAdvances> Logger
+
+<PageTitle>Anticipos de clientes · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="VENTAS / CARTERA" Title="Anticipos de clientes" Description="Registra fondos recibidos antes de una venta a crédito y aplícalos después a la cuenta del mismo cliente.">
+    <Actions><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a><a class="button button-secondary" href="/app/customers">Clientes</a></Actions>
+</PageHeader>
+@if (_notice is not null) { <div class="toast" role="status">✓ @_notice</div> }
+@if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
+
+<div class="grid items-start gap-4 xl:grid-cols-[minmax(20rem,.8fr)_minmax(0,1.3fr)]">
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="border-b border-line p-4"><span class="eyebrow">NUEVO DOCUMENTO</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Registrar anticipo</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">El ingreso queda como obligación con el cliente hasta aplicarlo a una cuenta abierta.</p></div>
+        <EditForm Model="_registerForm" OnValidSubmit="RegisterAsync"><div class="grid gap-4 p-4">
+            <PagedSearchLookup TItem="CustomerDto" InputId="customer-advance-customer" EntityName="clientes" SelectionLabel="Cliente" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadCustomersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Name} · {x.TaxIdentifier ?? x.Email}")" @bind-SelectedId="_customerId" PageSize="25" />
+            <div class="grid gap-3 sm:grid-cols-2"><label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto<InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_registerForm.Amount" min="0.01" step="0.01" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Medio de cobro<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_paymentMethodId"><option value="">Selecciona medio</option>@foreach (var method in _methods) { <option value="@method.Id">@method.Name</option> }</select></label></div>
+            @if (_methods.SingleOrDefault(x => x.Id == _paymentMethodId)?.Type == PaymentMethodType.Cash) { <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Terminal de caja<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_registerCode"><option value="">Selecciona terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label> }
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="120" placeholder="Transferencia, depósito o comprobante" /></label>
+            <button type="submit" class="button button-primary w-full" disabled="@(_saving || _customerId == Guid.Empty || _paymentMethodId == Guid.Empty || _registerForm.Amount <= 0 || (_methods.SingleOrDefault(x => x.Id == _paymentMethodId)?.Type == PaymentMethodType.Cash && string.IsNullOrWhiteSpace(_registerCode)))">@(_saving ? "Registrando…" : "Registrar y contabilizar")</button>
+        </div></EditForm>
+    </section>
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="border-b border-line p-4"><span class="eyebrow">SALDOS DISPONIBLES</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Anticipos pendientes</h2></div>
+        @if (_balances.Count == 0) { <EmptyState Icon="✓" Title="No hay anticipos pendientes" Description="Los saldos no aplicados aparecerán aquí." /> }
+        else { <div class="overflow-x-auto"><table class="w-full min-w-[38rem]"><thead><tr><th>DOCUMENTO / FECHA</th><th>CLIENTE</th><th>MEDIO</th><th class="text-right">ORIGINAL</th><th class="text-right">APLICADO</th><th class="text-right">DISPONIBLE</th></tr></thead><tbody>@foreach (var item in _balances) { <tr><td><strong class="mono">@item.Number</strong><small class="mt-1 block text-xs text-muted">@item.IssuedOn.ToString("dd/MM/yyyy")</small></td><td>@item.CustomerName</td><td>@item.MethodName</td><td class="text-right">@Money(item.Amount)</td><td class="text-right">@Money(item.AppliedAmount)</td><td class="text-right font-bold">@Money(item.RemainingAmount)</td></tr> }</tbody></table></div> }
+    </section>
+</div>
+
+<section class="panel mt-5 grid gap-4 p-4 sm:p-5"><div><span class="eyebrow">APLICAR SALDO</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Aplicar a una cuenta de crédito</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Solo permite ventas abiertas del mismo cliente. La aplicación reduce el pasivo de anticipos y la cuenta por cobrar sin generar otro movimiento de caja.</p></div>
+    <div class="grid items-end gap-4 md:grid-cols-2 xl:grid-cols-[minmax(15rem,1fr)_minmax(15rem,1fr)_10rem_auto]">
+        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Anticipo<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@_advanceId" @onchange="AdvanceChangedAsync"><option value="">Selecciona saldo disponible</option>@foreach (var item in _balances) { <option value="@item.Id">@item.Number · @item.CustomerName · @Money(item.RemainingAmount)</option> }</select></label>
+        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cuenta abierta<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_saleId" disabled="@_loadingSales"><option value="">@(_loadingSales ? "Buscando…" : "Selecciona cuenta")</option>@foreach (var sale in _openSales) { <option value="@sale.SaleId">@sale.Number · vence @sale.DueDate?.ToString("dd/MM/yyyy") · saldo @Money(sale.BalanceDue)</option> }</select></label>
+        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto<InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_applyAmount" min="0.01" step="0.01" max="@MaxApplyAmount" /></label>
+        <button class="button button-primary" @onclick="ApplyAsync" disabled="@(_applying || _advanceId == Guid.Empty || _saleId == Guid.Empty || _applyAmount <= 0 || _applyAmount > MaxApplyAmount)">@(_applying ? "Aplicando…" : "Aplicar anticipo")</button>
+    </div>
+    @if (_advanceId != Guid.Empty && _openSales.Count == 0 && !_loadingSales) { <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Este cliente aún no tiene cuentas de crédito abiertas.</p> }
+</section>
+<section class="panel mt-5 overflow-hidden"><div class="border-b border-line p-4"><span class="eyebrow">TRAZABILIDAD</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Aplicaciones recientes</h2></div>
+    @if (_history.Count == 0) { <EmptyState Icon="↗" Title="Sin aplicaciones registradas" Description="El historial de aplicación de anticipos aparecerá aquí." /> }
+    else { <div class="overflow-x-auto"><table class="w-full min-w-[36rem]"><thead><tr><th>FECHA</th><th>ANTICIPO / CLIENTE</th><th>CUENTA</th><th class="text-right">MONTO</th></tr></thead><tbody>@foreach (var row in _history) { <tr><td>@row.AppliedOn.ToString("dd/MM/yyyy")</td><td><strong class="mono">@row.AdvanceNumber</strong><small class="mt-1 block text-xs text-muted">@row.CustomerName</small></td><td><a href="/app/receipts/@row.SaleId">@row.SaleNumber</a></td><td class="text-right font-bold">@Money(row.Amount)</td></tr> }</tbody></table></div> }
+</section>
+
+@code {
+    private IReadOnlyList<CustomerAdvanceBalanceDto> _balances = [];
+    private IReadOnlyList<CustomerAdvanceApplicationHistoryDto> _history = [];
+    private IReadOnlyList<CustomerAdvanceInvoiceOptionDto> _openSales = [];
+    private IReadOnlyList<TenantPaymentMethodDto> _methods = [];
+    private IReadOnlyList<PosRegisterDto> _registers = [];
+    private Guid _actorId, _customerId, _paymentMethodId, _advanceId, _saleId;
+    private Guid _advanceKey = Guid.NewGuid(), _applicationKey = Guid.NewGuid();
+    private decimal _applyAmount;
+    private RegisterFormModel _registerForm = new();
+    private string? _reference, _notice, _error;
+    private string _registerCode = "MAIN";
+    private bool _saving, _applying, _loadingSales;
+    private decimal MaxApplyAmount => Math.Min(_balances.SingleOrDefault(x => x.Id == _advanceId)?.RemainingAmount ?? 0m, _openSales.SingleOrDefault(x => x.SaleId == _saleId)?.BalanceDue ?? 0m);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
+        _methods = await PaymentMethods.GetAsync(false);
+        _registers = await Registers.GetRegistersAsync(includeInactive: false);
+        _paymentMethodId = _methods.FirstOrDefault(x => x.Type == PaymentMethodType.Cash)?.Id ?? _methods.FirstOrDefault()?.Id ?? Guid.Empty;
+        await LoadAsync();
+    }
+    private Task<PagedResult<CustomerDto>> LoadCustomersAsync(string? search, int page, int size, CancellationToken ct) => Customers.GetPageAsync(search, page, size, ct);
+    private async Task LoadAsync()
+    {
+        try { _balances = await Advances.GetAvailableAsync(null); _history = await Advances.GetRecentApplicationsAsync(50); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la cartera de anticipos de clientes."); _error = "No se pudo cargar la información de anticipos."; }
+    }
+    private async Task RegisterAsync()
+    {
+        _saving = true; _error = _notice = null;
+        try
+        {
+            var advance = await Advances.RegisterAsync(new(_advanceKey, _customerId, _registerForm.Amount, _paymentMethodId, _reference, _registerCode), _actorId);
+            _notice = $"Anticipo {advance.Number} registrado por {Money(advance.Amount)}. Caja, bancos y contabilidad quedaron actualizados.";
+            _advanceKey = Guid.NewGuid(); _customerId = Guid.Empty; _registerForm.Amount = 0; _reference = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar el anticipo del cliente."); _error = ex is DomainException ? ex.Message : "No se pudo registrar el anticipo; puedes reintentar de forma segura."; }
+        finally { _saving = false; }
+    }
+    private async Task AdvanceChangedAsync(ChangeEventArgs args)
+    {
+        _advanceId = Guid.TryParse(args.Value?.ToString(), out var id) ? id : Guid.Empty; _saleId = Guid.Empty; _applyAmount = 0; _openSales = [];
+        var advance = _balances.SingleOrDefault(x => x.Id == _advanceId); if (advance is null) return;
+        _loadingSales = true;
+        try { _openSales = await Advances.GetOpenSalesAsync(advance.CustomerId); }
+        catch (Exception ex) { Logger.LogError(ex, "No se cargaron las cuentas abiertas del cliente."); _error = "No se pudieron cargar las cuentas de crédito."; }
+        finally { _loadingSales = false; }
+    }
+    private async Task ApplyAsync()
+    {
+        _applying = true; _error = _notice = null;
+        try
+        {
+            var applied = await Advances.ApplyAsync(new(_applicationKey, _advanceId, _saleId, _applyAmount), _actorId);
+            _notice = $"Se aplicaron {Money(applied.Amount)} a la cuenta. CxC y contabilidad quedaron actualizadas.";
+            _advanceId = _saleId = Guid.Empty; _applyAmount = 0; _openSales = []; _applicationKey = Guid.NewGuid(); await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo aplicar el anticipo del cliente."); _error = ex is DomainException ? ex.Message : "No se pudo aplicar el anticipo; vuelve a verificar el saldo."; }
+        finally { _applying = false; }
+    }
+    private sealed class RegisterFormModel { public decimal Amount { get; set; } }
+    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+}

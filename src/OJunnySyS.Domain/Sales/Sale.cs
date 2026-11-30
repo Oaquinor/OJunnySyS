@@ -82,7 +82,7 @@ public sealed class Sale : TenantEntity
     public decimal ReturnedTotal => decimal.Round(_returns.Sum(x => x.Total), 2);
     public decimal BalanceDue => Status == SaleStatus.Voided ? 0m : Math.Max(0m, decimal.Round(Total - AmountPaid - ReturnedTotal, 2));
 
-    public void RecordReturn(SaleReturn saleReturn)
+    public void RecordReturn(SaleReturn saleReturn, decimal receivableCreditsOutsideSale = 0m)
     {
         if (Status == SaleStatus.Voided) throw new DomainException("No se puede devolver una venta anulada.");
         if (saleReturn.TenantId != TenantId || saleReturn.SaleId != Id) throw new DomainException("La devolución no pertenece a esta venta.");
@@ -103,21 +103,27 @@ public sealed class Sale : TenantEntity
             if (cumulativeLines.Sum(x => x.LineTotal) != expectedSubtotal || cumulativeLines.Sum(x => x.TaxAmount) != expectedTax)
                 throw new DomainException("Los importes de la devolución deben conservar el valor histórico de la línea y su descuento.");
         }
-        var expectedReceivableCredit = Math.Min(saleReturn.Total, BalanceDue);
+        var expectedReceivableCredit = Math.Min(saleReturn.Total, RemainingReceivableAfterExternalCredits(receivableCreditsOutsideSale));
         if (saleReturn.ReceivableCredit != expectedReceivableCredit || saleReturn.RefundAmount != saleReturn.Total - expectedReceivableCredit)
             throw new DomainException("El importe debe aplicarse primero al saldo pendiente y reembolsarse solo después de cubrirlo.");
         _returns.Add(saleReturn);
         MarkUpdated();
     }
 
-    public void RecordReceivablePayment(CustomerReceipt receipt)
+    public void RecordReceivablePayment(CustomerReceipt receipt, decimal receivableCreditsOutsideSale = 0m)
     {
         if (PaymentMethod != PaymentMethod.Credit || CustomerId is null) throw new DomainException("Esta venta no tiene una cuenta por cobrar.");
         if (Status == SaleStatus.Voided) throw new DomainException("No se puede cobrar una venta anulada.");
         if (receipt.TenantId != TenantId || receipt.SaleId != Id) throw new DomainException("El recibo no pertenece a esta venta.");
-        if (receipt.Amount > BalanceDue) throw new DomainException("El abono supera el saldo pendiente.");
+        if (receipt.Amount > RemainingReceivableAfterExternalCredits(receivableCreditsOutsideSale)) throw new DomainException("El abono supera el saldo pendiente.");
         if (_receipts.Any(x => x.IdempotencyKey == receipt.IdempotencyKey)) throw new DomainException("Este recibo ya fue registrado.");
         _receipts.Add(receipt); MarkUpdated();
+    }
+
+    private decimal RemainingReceivableAfterExternalCredits(decimal credits)
+    {
+        if (credits < 0m || credits > BalanceDue) throw new DomainException("Los anticipos aplicados superan el saldo de la cuenta.");
+        return decimal.Round(BalanceDue - credits, 2, MidpointRounding.AwayFromZero);
     }
 
     public void AssignSeller(Guid? sellerUserId, string? sellerName)
