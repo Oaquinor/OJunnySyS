@@ -79,7 +79,7 @@ else
         </div>
         <div class="grid gap-2 py-2 text-xs"><div class="flex justify-between text-slate-600"><span>Subtotal</span><strong>@Money(GrossSubtotal)</strong></div>@if (DiscountTotal > 0) { <div class="flex justify-between text-amber-700"><span>Descuento</span><strong>−@Money(DiscountTotal)</strong></div> }<div class="flex justify-between text-slate-600"><span>Base imponible</span><strong>@Money(Subtotal)</strong></div><div class="flex justify-between text-slate-600"><span>Impuesto</span><strong>@Money(Tax)</strong></div><div class="flex items-center justify-between border-t border-slate-100 pt-2 text-sm font-bold text-ink"><span>Total</span><strong class="font-display text-2xl">@Money(Total)</strong></div></div>
         <div class="grid gap-3">
-            <label class="grid gap-1 text-xs font-semibold text-slate-600" for="sale-mode">Forma de venta<select id="sale-mode" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_isCredit" @bind:after="OnSaleModeChanged"><option value="false">Cobro inmediato</option><option value="true">A crédito</option></select></label>
+            <label class="grid gap-1 text-xs font-semibold text-slate-600" for="sale-mode">Forma de venta<select id="sale-mode" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_saleMode" @bind:after="OnSaleModeChanged"><option value="cash">Cobro inmediato</option><option value="credit">A crédito</option></select></label>
             @if (_isCredit)
             {
                 <label class="grid gap-1 text-xs font-semibold text-slate-600">Vencimiento<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="_dueDate" @bind-Value:after="ResetCheckoutKey" /></label>
@@ -138,7 +138,8 @@ else
     private string _search = "";
     private string? _category, _subcategory, _error, _notice;
     private Guid? _customerId;
-    private bool _isCredit;
+    private string _saleMode = "cash";
+    private bool _isCredit => _saleMode == "credit";
     private bool _canApplyDiscount;
     private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
     private Guid? _sellerUserId;
@@ -252,7 +253,7 @@ else
     private void RemoveTender(TenderForm tender) { _tenders.Remove(tender); ResetCheckoutKey(); }
     private void Add(ProductDto product) { if (_cart.GetValueOrDefault(product.Id) < product.StockOnHand) { _cart[product.Id] = _cart.GetValueOrDefault(product.Id) + 1; _discounts.TryAdd(product.Id, new()); ResetCheckoutKey(); } _error = null; }
     private void ChangeQuantity(ProductDto product, int delta) { var quantity = _cart.GetValueOrDefault(product.Id) + delta; if (quantity <= 0) { _cart.Remove(product.Id); _discounts.Remove(product.Id); ResetCheckoutKey(); } else if (quantity <= product.StockOnHand) { _cart[product.Id] = quantity; ResetCheckoutKey(); } }
-    private void ResetCartState() { _cart.Clear(); _discounts.Clear(); _parkedSaleId = null; _parkedSaleRevision = 0; _isCredit = false; _customerId = null; _sellerUserId = DefaultSellerFor(_registerCode); ResetCheckoutKey(); _error = null; }
+    private void ResetCartState() { _cart.Clear(); _discounts.Clear(); _parkedSaleId = null; _parkedSaleRevision = 0; _saleMode = "cash"; _customerId = null; _sellerUserId = DefaultSellerFor(_registerCode); ResetCheckoutKey(); _error = null; }
     private async Task ClearCartAsync()
     {
         if (_parkedSaleId is { } parkedId)

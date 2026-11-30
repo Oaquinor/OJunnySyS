@@ -103,6 +103,33 @@ test('el historial conserva, busca y filtra la venta con devolución', async ({ 
   await expect(row).toBeVisible();
 });
 
+test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+
+  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  await page.getByLabel('Cliente').selectOption({ label: 'Carlos Méndez' });
+  await page.getByLabel('Forma de venta').selectOption({ label: 'A crédito' });
+  await expect(page.getByLabel('Forma de venta')).toHaveValue('credit');
+  await expect(page.getByLabel('Vencimiento')).toBeVisible();
+  await page.getByLabel('Vencimiento').fill('2026-12-30');
+  await expect(page.locator('#pos-checkout')).toBeEnabled();
+  await page.locator('#pos-checkout').click();
+  await expect(page.getByRole('status')).toContainText(/Cuenta .* creada/);
+  await page.getByRole('link', { name: 'Ver recibo' }).click();
+  await expect(page.locator('article.receipt-paper')).toContainText('RD$566.40');
+  await expect(page.getByText('Saldo por cobrar:')).toContainText('RD$566.40');
+
+  await navigateMenu(page, 'Cuentas por cobrar', /\/app\/receivables$/);
+  const receivable = page.locator('table tbody tr').filter({ hasText: 'Carlos Méndez' });
+  await expect(receivable).toBeVisible();
+  await expect(receivable).toContainText('RD$566.40');
+  await receivable.getByLabel('Medio de cobro').selectOption({ label: 'Transferencia' });
+  await receivable.getByRole('button', { name: 'Abonar' }).click();
+  await expect(page.getByText(/Abono registrado para .* Saldo actualizado\./)).toBeVisible();
+  await expect(page.getByText('Cartera al día')).toBeVisible();
+});
+
 test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
