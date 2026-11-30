@@ -309,6 +309,12 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.Email).HasMaxLength(254).IsRequired();
             entity.Property(x => x.Phone).HasMaxLength(40);
             entity.Property(x => x.Company).HasMaxLength(160);
+            entity.Property(x => x.TaxIdentifier).HasMaxLength(30);
+            entity.Property(x => x.BillingAddress).HasMaxLength(240);
+            entity.Property(x => x.City).HasMaxLength(100);
+            entity.Property(x => x.Province).HasMaxLength(100);
+            entity.Property(x => x.PostalCode).HasMaxLength(20);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
             entity.Property(x => x.LifetimeValue).HasPrecision(14, 2);
             entity.Property(x => x.Revision).IsConcurrencyToken();
         });

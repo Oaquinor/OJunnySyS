@@ -20,7 +20,7 @@ else {
         <section class="panel customer-profile-card">
             <span class="eyebrow">INFORMACIÓN DE CONTACTO</span>
             <div class="customer-profile-person"><span class="profile-large-avatar">@DisplayFormat.Initials(_customer.Name)</span><div><h2>@_customer.Name</h2><span>@(_customer.Company ?? "Cliente particular")</span></div></div>
-            <dl class="customer-contact-list"><div><dt>CORREO</dt><dd><a href="mailto:@_customer.Email">@_customer.Email</a></dd></div><div><dt>TELÉFONO</dt><dd><a href="tel:@_customer.Phone">@_customer.Phone</a></dd></div><div><dt>CLIENTE DESDE</dt><dd>@Clock.ToBusinessTime(_customer.CreatedAtUtc).ToString("dd MMM yyyy")</dd></div></dl>
+            <dl class="customer-contact-list"><div><dt>CORREO</dt><dd><a href="mailto:@_customer.Email">@_customer.Email</a></dd></div><div><dt>TELÉFONO</dt><dd><a href="tel:@_customer.Phone">@_customer.Phone</a></dd></div>@if (!string.IsNullOrWhiteSpace(_customer.TaxIdentifier)) { <div><dt>RNC / CÉDULA</dt><dd>@_customer.TaxIdentifier</dd></div> }@if (!string.IsNullOrWhiteSpace(_customer.BillingAddress)) { <div><dt>DIRECCIÓN DE FACTURACIÓN</dt><dd>@_customer.BillingAddress@if (!string.IsNullOrWhiteSpace(_customer.City) || !string.IsNullOrWhiteSpace(_customer.Province)) { <span> · @_customer.City@(!string.IsNullOrWhiteSpace(_customer.City) && !string.IsNullOrWhiteSpace(_customer.Province) ? ", " : "")@_customer.Province</span> }@if (!string.IsNullOrWhiteSpace(_customer.PostalCode)) { <span> · @_customer.PostalCode</span> }</dd></div> }<div><dt>CLIENTE DESDE</dt><dd>@Clock.ToBusinessTime(_customer.CreatedAtUtc).ToString("dd MMM yyyy")</dd></div></dl>
         </section>
         <section class="panel customer-tags-card">
             <div class="panel-heading"><div><span class="eyebrow">CRM · SEGMENTACIÓN</span><h2>Etiquetas</h2><p>Organiza a este cliente con etiquetas de la empresa.</p></div></div>
@@ -30,6 +30,7 @@ else {
         </section>
         <section class="customer-profile-metrics"><article class="panel"><span>VALOR HISTÓRICO</span><strong>@DisplayFormat.Money(_customer.LifetimeValue)</strong><small>Ventas asociadas a este cliente</small></article><article class="panel"><span>OPORTUNIDADES</span><strong>@_opportunities.Count</strong><small>@DisplayFormat.Money(_opportunities.Where(x => x.Stage is not (OpportunityStage.Won or OpportunityStage.Lost)).Sum(x => x.ExpectedValue)) abiertas</small></article><article class="panel"><span>ACTIVIDADES</span><strong>@_activities.Count</strong><small>@_activities.Count(x => x.Kind == CrmActivityKind.Task && !x.IsCompleted) tareas pendientes</small></article></section>
     </div>
+    @if (!string.IsNullOrWhiteSpace(_customer.Notes)) { <section class="panel mb-5 grid gap-2 p-4 sm:p-6"><span class="eyebrow">NOTAS INTERNAS</span><p class="m-0 whitespace-pre-line text-sm leading-6 text-slate-700">@_customer.Notes</p></section> }
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
     <section class="panel customer-timeline-panel">
         <div class="panel-heading"><div><span class="eyebrow">RELACIÓN COMERCIAL</span><h2>Cronología completa</h2><p>Ventas, oportunidades, tareas y actividades asociadas al cliente.</p></div><span class="result-count">@_timeline.Count eventos</span></div>

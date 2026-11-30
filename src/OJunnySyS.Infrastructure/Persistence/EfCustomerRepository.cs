@@ -91,10 +91,12 @@ public sealed class EfCustomerRepository(
         return new CustomerStatementData(opening, movements);
     }
 
-    public async Task<Customer> CreateCustomerAsync(string firstName, string lastName, string email, string phone, string? company, CancellationToken cancellationToken = default)
+    public async Task<Customer> CreateCustomerAsync(string firstName, string lastName, string email, string phone, string? company,
+        string? taxIdentifier = null, string? billingAddress = null, string? city = null, string? province = null,
+        string? postalCode = null, string? notes = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
-        var customer = new Customer(tenantId, firstName, lastName, email, phone, company);
+        var customer = new Customer(tenantId, firstName, lastName, email, phone, company, taxIdentifier, billingAddress, city, province, postalCode, notes);
         await using var db = await CreateDbContextAsync(cancellationToken);
         if (await db.Customers.AnyAsync(x => x.Email == customer.Email, cancellationToken))
             throw new DomainException("Ya existe un cliente con ese correo.");
@@ -110,7 +112,8 @@ public sealed class EfCustomerRepository(
             ?? throw new DomainException("El cliente no existe o está inactivo.");
         if (customer.Revision != request.ExpectedRevision)
             throw new ConcurrencyConflictException("El cliente fue modificado por otra persona. Recarga la lista y vuelve a intentarlo.");
-        customer.UpdateContact(request.FirstName, request.LastName, request.Email, request.Phone, request.Company);
+        customer.UpdateContact(request.FirstName, request.LastName, request.Email, request.Phone, request.Company,
+            request.TaxIdentifier, request.BillingAddress, request.City, request.Province, request.PostalCode, request.Notes);
         if (await db.Customers.AnyAsync(x => x.Id != customerId && x.Email == customer.Email, cancellationToken))
             throw new DomainException("Ya existe un cliente con ese correo.");
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -152,7 +155,8 @@ internal static class CustomerQueries
             var term = query.Trim();
             customers = customers.Where(x => x.FirstName.Contains(term) || x.LastName.Contains(term)
                 || (x.FirstName + " " + x.LastName).Contains(term) || x.Email.Contains(term)
-                || x.Phone.Contains(term) || (x.Company != null && x.Company.Contains(term)));
+                || x.Phone.Contains(term) || (x.Company != null && x.Company.Contains(term))
+                || (x.TaxIdentifier != null && x.TaxIdentifier.Contains(term)));
         }
         return customers;
     }

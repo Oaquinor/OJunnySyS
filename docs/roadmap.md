@@ -13,7 +13,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 - [x] Inicio local con Laragon y configuración fuera del repositorio.
 - [x] Autenticación, roles de plataforma y negocio, bloqueo de acceso y cambio de contraseña inicial.
 - [x] Separación de datos y autorización por empresa en CRM, ventas, compras, caja e inventario.
-- [x] CRM de clientes, historial de actividad, oportunidades, tareas, etiquetas y segmentos.
+- [x] CRM de clientes, historial de actividad, oportunidades, tareas, etiquetas y segmentos; fichas de cliente con RNC/cédula, dirección de facturación, ciudad, provincia, código postal y notas internas, búsquedas por identificación fiscal y migración compatible con registros existentes.
 - [x] Catálogo de productos, precios, código de barras y movimientos de inventario.
 - [x] Paginación de productos y agregados globales para los indicadores de catálogo/dashboard; la vista previa del diseñador usa solo filas de muestra y muestra el conteo real del tenant.
 - [x] Lecturas paginadas, métricas y valoración del catálogo aisladas detrás de un repositorio y servicio especializados; Productos, compras, solicitudes, cotizaciones, reportes y la ruta paginada de API usan el servicio de catálogo.

@@ -42,8 +42,10 @@ public sealed class CustomerService(ICustomerRepository repository, IBusinessClo
         return CustomerStatementBuilder.Build(customerId, customer.FullName, from, to, data);
     }
 
-    public async Task<CustomerDto> CreateAsync(string firstName, string lastName, string email, string phone, string? company, CancellationToken cancellationToken = default) =>
-        Map(await repository.CreateCustomerAsync(firstName, lastName, email, phone, company, cancellationToken));
+    public async Task<CustomerDto> CreateAsync(string firstName, string lastName, string email, string phone, string? company,
+        string? taxIdentifier = null, string? billingAddress = null, string? city = null, string? province = null,
+        string? postalCode = null, string? notes = null, CancellationToken cancellationToken = default) =>
+        Map(await repository.CreateCustomerAsync(firstName, lastName, email, phone, company, taxIdentifier, billingAddress, city, province, postalCode, notes, cancellationToken));
 
     public async Task<CustomerDto> UpdateAsync(Guid id, UpdateCustomerRequest request, CancellationToken cancellationToken = default) =>
         Map(await repository.UpdateCustomerAsync(id, request, cancellationToken));
@@ -52,5 +54,6 @@ public sealed class CustomerService(ICustomerRepository repository, IBusinessClo
         Map(await repository.DeactivateCustomerAsync(id, expectedRevision, cancellationToken));
 
     private static CustomerDto Map(Customer customer) => new(customer.Id, customer.FullName, customer.Email, customer.Phone,
-        customer.Company, customer.LifetimeValue, customer.Revision, customer.FirstName, customer.LastName, customer.CreatedAtUtc);
+        customer.Company, customer.LifetimeValue, customer.Revision, customer.FirstName, customer.LastName, customer.CreatedAtUtc,
+        customer.TaxIdentifier, customer.BillingAddress, customer.City, customer.Province, customer.PostalCode, customer.Notes);
 }

@@ -24,8 +24,10 @@ public sealed record CreateTaxProfileRequest(string Code, string Name, decimal R
 public sealed record UpdateTaxProfileRequest(string Name, decimal Rate, long ExpectedRevision);
 public sealed record SetTaxProfileActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record SetProductActiveRequest(bool IsActive, long ExpectedRevision);
-public sealed record CustomerDto(Guid Id, string Name, string Email, string Phone, string? Company, decimal LifetimeValue, long Revision, string FirstName, string LastName, DateTimeOffset CreatedAtUtc = default);
-public sealed record UpdateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company, long ExpectedRevision);
+public sealed record CustomerDto(Guid Id, string Name, string Email, string Phone, string? Company, decimal LifetimeValue, long Revision, string FirstName, string LastName, DateTimeOffset CreatedAtUtc = default,
+    string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null, string? PostalCode = null, string? Notes = null);
+public sealed record UpdateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company, long ExpectedRevision,
+    string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null, string? PostalCode = null, string? Notes = null);
 public sealed record DeactivateCustomerRequest(long ExpectedRevision);
 public sealed record SaleDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, DateTimeOffset CreatedAtUtc, SaleStatus Status = SaleStatus.Completed, string? PaymentSummary = null, string? SellerName = null, DateOnly? DueDate = null, decimal AmountPaid = 0m, decimal BalanceDue = 0m);
 public sealed record SalesQuoteLineRequest(Guid ProductId, int Quantity, decimal? UnitPrice = null);

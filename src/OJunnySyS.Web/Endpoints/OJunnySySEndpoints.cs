@@ -13,7 +13,9 @@ using OJunnySyS.Web.Presentation;
 
 namespace OJunnySyS.Web.Endpoints;
 
-public sealed record CreateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company);
+public sealed record CreateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company,
+    string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null,
+    string? PostalCode = null, string? Notes = null);
 public sealed record CreateProductRequest(string Sku, string Name, string Category, decimal UnitPrice, int StockOnHand, string? Barcode, decimal? TaxRateOverride = null, decimal? InitialUnitCost = null, Guid? TaxProfileId = null, string? ImageUrl = null, Guid? InitialWarehouseId = null, Guid? ProductCategoryId = null);
 
 public static class OJunnySySEndpointExtensions
@@ -69,7 +71,8 @@ api.MapPost("/sales/{id:guid}/returns", async (Guid id, CreateSaleReturnRequest 
 }).RequireAuthorization("SalesReturn");
 api.MapPost("/customers", async (CreateCustomerRequest request, CustomerService customers, CancellationToken ct) =>
 {
-    try { return Results.Created("/api/v1/customers", await customers.CreateAsync(request.FirstName, request.LastName, request.Email, request.Phone, request.Company, ct)); }
+    try { return Results.Created("/api/v1/customers", await customers.CreateAsync(request.FirstName, request.LastName, request.Email, request.Phone, request.Company,
+        request.TaxIdentifier, request.BillingAddress, request.City, request.Province, request.PostalCode, request.Notes, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["customer"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerManage");
 api.MapPut("/customers/{id:guid}", async (Guid id, UpdateCustomerRequest request, CustomerService customers, CancellationToken ct) =>
