@@ -11,7 +11,7 @@
 
 <PageTitle>Productos · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="INVENTARIO / PRODUCTOS" Title="Productos" Description="Administra el catálogo sin perder las referencias del historial de ventas.">
-    <Actions><button class="button button-primary" @onclick="OpenCreate"><span>＋</span> Nuevo producto</button></Actions>
+    <Actions><a class="button button-secondary" href="/app/products/import">Importar CSV</a><button class="button button-primary" @onclick="OpenCreate"><span>＋</span> Nuevo producto</button></Actions>
 </PageHeader>
 <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">PRODUCTOS ACTIVOS</span><strong class="text-xl font-bold text-ink">@_summary.ActiveProducts</strong></article>

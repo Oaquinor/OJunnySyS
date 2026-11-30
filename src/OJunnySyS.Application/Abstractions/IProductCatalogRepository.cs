@@ -16,4 +16,6 @@ public interface IProductCatalogRepository
         Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default);
     Task<Product> UpdateProductAsync(Guid productId, UpdateProductRequest request, CancellationToken cancellationToken = default);
     Task<Product> SetProductActiveAsync(Guid productId, SetProductActiveRequest request, CancellationToken cancellationToken = default);
+    Task<ProductImportPreview> PreviewProductImportAsync(IReadOnlyList<ProductImportRow> rows, CancellationToken cancellationToken = default);
+    Task<ProductImportResult> ImportProductsAsync(IReadOnlyList<ProductImportRow> rows, CancellationToken cancellationToken = default);
 }

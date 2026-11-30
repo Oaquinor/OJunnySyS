@@ -1,6 +1,7 @@
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Catalog;
+using OJunnySyS.Domain.Common;
 
 namespace OJunnySyS.Application.Services;
 
@@ -41,6 +42,24 @@ public sealed class ProductCatalogService(IProductCatalogRepository repository)
 
     public async Task<ProductDto> SetActiveAsync(Guid id, SetProductActiveRequest request, CancellationToken cancellationToken = default) =>
         Map(await repository.SetProductActiveAsync(id, request, cancellationToken));
+
+    public async Task<ProductImportPreview> PreviewCsvAsync(string csv, CancellationToken cancellationToken = default)
+    {
+        var (rows, parseIssues) = ProductCsvImportParser.Parse(csv);
+        var preview = await repository.PreviewProductImportAsync(rows, cancellationToken);
+        if (parseIssues.Count == 0) return preview;
+        var parseRows = parseIssues.GroupBy(x => x.SourceLine).Select(group => new ProductImportRowPreview(group.Key,
+            group.First().Sku, group.First().Name, "", 0m, "No válido", group.Select(x => x.Message).ToArray()));
+        return preview with { TotalRows = preview.TotalRows + parseRows.Count(), Rows = preview.Rows.Concat(parseRows).OrderBy(x => x.SourceLine).ToArray(),
+            Issues = preview.Issues.Concat(parseIssues).ToArray() };
+    }
+
+    public async Task<ProductImportResult> ImportCsvAsync(string csv, CancellationToken cancellationToken = default)
+    {
+        var (rows, parseIssues) = ProductCsvImportParser.Parse(csv);
+        if (parseIssues.Count > 0) throw new DomainException(string.Join(" ", parseIssues.Select(x => $"Línea {x.SourceLine}: {x.Message}")));
+        return await repository.ImportProductsAsync(rows, cancellationToken);
+    }
 
     private static ProductDto Map(Product product) => new(product.Id, product.Sku, product.Name, product.Category,
         product.UnitPrice, product.StockOnHand, product.Barcode, product.IsActive, product.Revision,

@@ -147,6 +147,30 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.AreEqual("Producto actualizado", updatedProduct.Name);
         await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => productCatalog.UpdateProductAsync(createdProduct.Id,
             new UpdateProductRequest(createdProduct.Sku, "Edición obsoleta", "General", 130m, null, createdProduct.Revision)));
+        ProductImportRow[] importRows =
+        [
+            new(2, createdProduct.Sku, "Producto importado", "Bebidas", "Café", 150m, null, null),
+            new(3, $"SKU-BULK-{suffix[..6]}", "Producto en lote", "Bebidas", "Té", 80m, $"BAR-BULK-{suffix[..6]}", .18m)
+        ];
+        var importPreview = await productCatalog.PreviewProductImportAsync(importRows);
+        Assert.AreEqual(1, importPreview.UpdateCount);
+        Assert.AreEqual(1, importPreview.CreateCount);
+        Assert.IsTrue(importPreview.CanImport);
+        var importResult = await productCatalog.ImportProductsAsync(importRows);
+        Assert.AreEqual(1, importResult.Created);
+        Assert.AreEqual(1, importResult.Updated);
+        var bulkCreated = (await productCatalog.SearchProductsAsync($"SKU-BULK-{suffix[..6]}")).Single();
+        Assert.AreEqual("Bebidas / Té", bulkCreated.Category);
+        Assert.AreEqual(0, bulkCreated.StockOnHand);
+        var importedExisting = (await productCatalog.SearchProductsAsync(createdProduct.Sku)).Single();
+        Assert.AreEqual("Producto importado", importedExisting.Name);
+        Assert.AreEqual(150m, importedExisting.UnitPrice);
+        Assert.AreEqual(3, importedExisting.StockOnHand);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => productCatalog.ImportProductsAsync([
+            new(2, $"SKU-ROLLBACK-{suffix[..6]}", "No debe guardarse", "General", null, 10m, null, null),
+            new(3, $"SKU-ROLLBACK-{suffix[..6]}", "Duplicado", "General", null, 11m, null, null)
+        ]));
+        Assert.AreEqual(0, await productCatalog.CountProductsAsync($"SKU-ROLLBACK-{suffix[..6]}", includeInactive: true));
         var deactivatedProduct = await productCatalog.SetProductActiveAsync(updatedProduct.Id,
             new SetProductActiveRequest(false, updatedProduct.Revision));
         Assert.IsFalse(deactivatedProduct.IsActive);

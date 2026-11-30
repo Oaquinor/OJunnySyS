@@ -24,6 +24,17 @@ public sealed record CreateTaxProfileRequest(string Code, string Name, decimal R
 public sealed record UpdateTaxProfileRequest(string Name, decimal Rate, long ExpectedRevision);
 public sealed record SetTaxProfileActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record SetProductActiveRequest(bool IsActive, long ExpectedRevision);
+public sealed record ProductImportRow(int SourceLine, string Sku, string Name, string Group, string? Subgroup,
+    decimal UnitPrice, string? Barcode, decimal? TaxRateOverride);
+public sealed record ProductImportIssue(int SourceLine, string Sku, string Name, string Message);
+public sealed record ProductImportRowPreview(int SourceLine, string Sku, string Name, string Category, decimal UnitPrice,
+    string Action, IReadOnlyList<string> Errors);
+public sealed record ProductImportPreview(int TotalRows, int CreateCount, int UpdateCount,
+    IReadOnlyList<ProductImportRowPreview> Rows, IReadOnlyList<ProductImportIssue> Issues)
+{
+    public bool CanImport => TotalRows > 0 && Issues.Count == 0;
+}
+public sealed record ProductImportResult(int Created, int Updated);
 public sealed record CustomerDto(Guid Id, string Name, string Email, string Phone, string? Company, decimal LifetimeValue, long Revision, string FirstName, string LastName, DateTimeOffset CreatedAtUtc = default,
     string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null, string? PostalCode = null, string? Notes = null);
 public sealed record UpdateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company, long ExpectedRevision,

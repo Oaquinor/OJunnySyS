@@ -150,6 +150,143 @@ public sealed class EfProductCatalogRepository(
         return product;
     }
 
+    public async Task<ProductImportPreview> PreviewProductImportAsync(IReadOnlyList<ProductImportRow> rows, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        return await BuildProductImportPreviewAsync(db, rows, cancellationToken);
+    }
+
+    public async Task<ProductImportResult> ImportProductsAsync(IReadOnlyList<ProductImportRow> rows, CancellationToken cancellationToken = default)
+    {
+        if (rows.Count is 0 or > 500) throw new DomainException("La importación debe incluir entre 1 y 500 productos.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("La empresa activa no existe.");
+
+        var preview = await BuildProductImportPreviewAsync(db, rows, cancellationToken);
+        if (preview.Issues.Count > 0)
+            throw new DomainException(string.Join(" ", preview.Issues.Take(8).Select(x => $"Línea {x.SourceLine}: {x.Message}")));
+
+        var importSkus = rows.Select(r => r.Sku.Trim().ToUpperInvariant()).Distinct().ToArray();
+        var skuMap = await db.Products.Where(x => importSkus.Contains(x.Sku))
+            .ToDictionaryAsync(x => x.Sku, StringComparer.Ordinal, cancellationToken);
+        var categories = await db.ProductCategories.Include(x => x.ParentCategory).ToListAsync(cancellationToken);
+        var warehouses = await db.Warehouses.Where(x => x.IsActive).ToListAsync(cancellationToken);
+        if (warehouses.Count == 0) throw new DomainException("Configura un almacén activo antes de importar productos.");
+        var created = 0; var updated = 0;
+        foreach (var row in rows.OrderBy(x => x.SourceLine))
+        {
+            var category = ResolveImportCategory(row.Group, row.Subgroup, tenantId, categories, db);
+            var displayCategory = string.IsNullOrWhiteSpace(row.Subgroup) ? category.Name : $"{category.ParentCategory?.Name ?? row.Group.Trim()} / {category.Name}";
+            if (skuMap.TryGetValue(row.Sku.Trim().ToUpperInvariant(), out var product))
+            {
+                var taxRateOverride = row.TaxRateOverride ?? product.TaxRateOverride;
+                var taxProfileId = row.TaxRateOverride is null ? product.TaxProfileId : null;
+                product.UpdateCatalog(row.Sku, row.Name, displayCategory, row.UnitPrice, row.Barcode, taxRateOverride,
+                    taxProfileId, product.ImageUrl, category.Id);
+                updated++;
+            }
+            else
+            {
+                product = new Product(tenantId, row.Sku, row.Name, displayCategory, row.UnitPrice, 0, row.Barcode,
+                    row.TaxRateOverride, null, null, null, category.Id);
+                db.Products.Add(product);
+                foreach (var warehouse in warehouses) db.WarehouseStocks.Add(new WarehouseStock(tenantId, warehouse.Id, product.Id, 0));
+                skuMap.Add(product.Sku, product);
+                created++;
+            }
+        }
+
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "La importación de productos fue revertida por una clave duplicada.");
+            throw new DomainException("La importación se canceló porque el SKU o código de barras ya existe. Actualiza la vista previa e inténtalo otra vez.");
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return new ProductImportResult(created, updated);
+    }
+
+    private static async Task<ProductImportPreview> BuildProductImportPreviewAsync(StoreDbContext db,
+        IReadOnlyList<ProductImportRow> rows, CancellationToken cancellationToken)
+    {
+        if (rows.Count > 500) throw new DomainException("El límite es de 500 productos por importación.");
+        var issues = new List<ProductImportIssue>();
+        var duplicateSkus = rows.GroupBy(x => x.Sku.Trim(), StringComparer.OrdinalIgnoreCase).Where(x => x.Count() > 1)
+            .Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var duplicateBarcodes = rows.Where(x => !string.IsNullOrWhiteSpace(x.Barcode)).GroupBy(x => x.Barcode!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var skus = rows.Select(x => x.Sku.Trim().ToUpperInvariant()).Where(x => x.Length > 0).Distinct().ToArray();
+        var barcodes = rows.Select(x => x.Barcode?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToArray();
+        var matches = await db.Products.AsNoTracking().Where(x => skus.Contains(x.Sku) || (x.Barcode != null && barcodes.Contains(x.Barcode)))
+            .Select(x => new { x.Sku, x.Barcode }).ToListAsync(cancellationToken);
+        var existingBySku = matches.ToDictionary(x => x.Sku, StringComparer.OrdinalIgnoreCase);
+        var existingByBarcode = matches.Where(x => x.Barcode is not null).ToDictionary(x => x.Barcode!, StringComparer.OrdinalIgnoreCase);
+        var resultRows = new List<ProductImportRowPreview>(rows.Count);
+        foreach (var row in rows)
+        {
+            var rowErrors = new List<string>();
+            if (row.Sku.Trim().Length is 0 or > 40) rowErrors.Add("El SKU es obligatorio y admite hasta 40 caracteres.");
+            if (row.Name.Trim().Length is 0 or > 160) rowErrors.Add("El nombre es obligatorio y admite hasta 160 caracteres.");
+            if (row.UnitPrice is < 0 or > 999999999999.99m) rowErrors.Add("El precio debe estar entre 0 y 999,999,999,999.99.");
+            else if (row.UnitPrice != decimal.Round(row.UnitPrice, 2)) rowErrors.Add("El precio admite hasta dos decimales.");
+            if (row.Barcode?.Trim().Length > 64) rowErrors.Add("El código de barras admite hasta 64 caracteres.");
+            if (row.TaxRateOverride is < 0 or > 1) rowErrors.Add("El impuesto debe estar entre 0 y 100 %.");
+            else if (row.TaxRateOverride is { } taxRate && taxRate != decimal.Round(taxRate, 4)) rowErrors.Add("El impuesto admite hasta dos decimales porcentuales.");
+            if (row.Group.Trim().Length is < 2 or > 80 || row.Group.Contains(" / ", StringComparison.Ordinal)) rowErrors.Add("El grupo debe tener entre 2 y 80 caracteres y no incluir « / ».");
+            if (row.Subgroup?.Trim().Length > 80 || row.Subgroup?.Contains(" / ", StringComparison.Ordinal) == true) rowErrors.Add("El subgrupo admite hasta 80 caracteres y no puede incluir « / ».");
+            if (($"{row.Group.Trim()}{(string.IsNullOrWhiteSpace(row.Subgroup) ? "" : $" / {row.Subgroup.Trim()}")}").Length > 80) rowErrors.Add("La ruta completa del grupo y subgrupo no puede superar 80 caracteres.");
+            if (duplicateSkus.Contains(row.Sku.Trim())) rowErrors.Add("El SKU está repetido en el archivo.");
+            if (row.Barcode is { Length: > 0 } barcode && duplicateBarcodes.Contains(barcode.Trim())) rowErrors.Add("El código de barras está repetido en el archivo.");
+            if (row.Barcode is { Length: > 0 } checkedBarcode && existingByBarcode.TryGetValue(checkedBarcode.Trim(), out var barcodeOwner)
+                && !barcodeOwner.Sku.Equals(row.Sku.Trim(), StringComparison.OrdinalIgnoreCase))
+                rowErrors.Add("El código de barras ya pertenece a otro SKU en esta empresa.");
+            var categoryValidation = ValidateImportCategory(row.Group, row.Subgroup);
+            if (categoryValidation is not null) rowErrors.Add(categoryValidation);
+            if (rowErrors.Count > 0)
+                issues.AddRange(rowErrors.Select(message => new ProductImportIssue(row.SourceLine, row.Sku, row.Name, message)));
+            resultRows.Add(new ProductImportRowPreview(row.SourceLine, row.Sku, row.Name,
+                string.IsNullOrWhiteSpace(row.Subgroup) ? row.Group : $"{row.Group} / {row.Subgroup}", row.UnitPrice,
+                existingBySku.ContainsKey(row.Sku.Trim()) ? "Actualizar" : "Crear", rowErrors));
+        }
+        return new ProductImportPreview(rows.Count, resultRows.Count(x => x.Action == "Crear" && x.Errors.Count == 0),
+            resultRows.Count(x => x.Action == "Actualizar" && x.Errors.Count == 0), resultRows, issues);
+    }
+
+    private static string? ValidateImportCategory(string groupName, string? subgroupName)
+    {
+        try
+        {
+            _ = new ProductCategory(Guid.NewGuid(), groupName);
+            if (!string.IsNullOrWhiteSpace(subgroupName)) _ = new ProductCategory(Guid.NewGuid(), subgroupName, Guid.NewGuid());
+            return null;
+        }
+        catch (DomainException ex) { return ex.Message; }
+    }
+
+    private static ProductCategory ResolveImportCategory(string groupName, string? subgroupName, Guid tenantId,
+        List<ProductCategory> categories, StoreDbContext db)
+    {
+        var group = categories.FirstOrDefault(x => x.ParentCategoryId is null && x.Name.Equals(groupName.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (group is null)
+        {
+            group = new ProductCategory(tenantId, groupName);
+            categories.Add(group); db.ProductCategories.Add(group);
+        }
+        else if (!group.IsActive) group.Reactivate();
+        if (string.IsNullOrWhiteSpace(subgroupName)) return group;
+        var subgroup = categories.FirstOrDefault(x => x.ParentCategoryId == group.Id && x.Name.Equals(subgroupName.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (subgroup is null)
+        {
+            subgroup = new ProductCategory(tenantId, subgroupName, group.Id);
+            categories.Add(subgroup); db.ProductCategories.Add(subgroup);
+        }
+        else if (!subgroup.IsActive) subgroup.Reactivate();
+        return subgroup;
+    }
+
     public async Task<IReadOnlyList<Product>> GetProductsPageAsync(string? query, bool includeInactive, int page,
         int pageSize, CancellationToken cancellationToken = default)
     {
