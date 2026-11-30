@@ -352,6 +352,18 @@
   .print-quick-options label {
     @apply flex items-center gap-2 text-sm text-slate-700;
   }
+
+  .print-quick-preview {
+    @apply grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4;
+  }
+
+  .print-quick-preview summary {
+    @apply cursor-pointer text-sm font-semibold text-slate-700;
+  }
+
+  .print-quick-preview .receipt-paper {
+    @apply my-0 max-w-full;
+  }
 }
 
 @media (max-width: 40rem) {
