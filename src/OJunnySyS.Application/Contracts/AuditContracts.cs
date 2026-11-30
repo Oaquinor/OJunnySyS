@@ -13,3 +13,7 @@ public sealed record AuditLogEntryDto(Guid Id, Guid? ActorUserId, string ActorNa
 public sealed record AuditFieldChangeDto(string Field, string? Before, string? After, bool Redacted);
 
 public sealed record AuditLogPageDto(IReadOnlyList<AuditLogEntryDto> Items, int Page, int PageSize, int TotalCount);
+
+public enum ReportExportType { Sales, FinancialStatements, CashFlow, CostCenterSales, CustomerStatement }
+public sealed record ReportExportRequest(ReportExportType Type, DateOnly From, DateOnly To,
+    bool HasWarehouseFilter = false, bool HasSellerFilter = false, bool HasDocumentFilter = false, bool HasCustomerFilter = false);

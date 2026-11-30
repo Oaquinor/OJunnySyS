@@ -1,4 +1,5 @@
 using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Web.Presentation;
@@ -9,7 +10,10 @@ public static class ReportEndpoints
 {
     public static void MapReportEndpoints(this WebApplication app)
     {
-        var api = app.MapGroup("/api/v1").RequireAuthorization();api.MapGet("/reports/financial-statements.csv", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+        var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGet("/reports/exports", async (int? page, int? pageSize, AuditLogService audit, CancellationToken ct) =>
+    Results.Ok(await audit.GetReportExportPageAsync(page ?? 1, pageSize ?? 50, ct))).RequireAuthorization("ReportsRead");
+api.MapGet("/reports/financial-statements.csv", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
@@ -21,17 +25,21 @@ public static class ReportEndpoints
         var comparisonProfit = await accounting.GetProfitAndLossAsync(previousFrom, previousTo, ct);
         var comparisonPosition = await accounting.GetFinancialPositionAsync(to.AddYears(-1), ct);
         var fileName = $"ojunny-estados-financieros-{from:yyyyMMdd}-{to:yyyyMMdd}.csv";
-        return Results.File(FinancialStatementsCsvWriter.Write(profit, position, comparisonProfit, comparisonPosition),
+        var content = FinancialStatementsCsvWriter.Write(profit, position, comparisonProfit, comparisonPosition);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.FinancialStatements, from, to), ct);
+        return Results.File(content,
             "text/csv; charset=utf-8", fileName);
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/cash-flow.csv", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+api.MapGet("/reports/cash-flow.csv", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
         var report = await accounting.GetCashFlowAsync(from, to, ct);
-        return Results.File(CashFlowCsvWriter.Write(report), "text/csv; charset=utf-8", $"ojunny-flujo-efectivo-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+        var content = CashFlowCsvWriter.Write(report);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.CashFlow, from, to), ct);
+        return Results.File(content, "text/csv; charset=utf-8", $"ojunny-flujo-efectivo-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
@@ -40,12 +48,14 @@ api.MapGet("/reports/cost-centers", async (DateOnly from, DateOnly to, Accountin
     try { return Results.Ok(await accounting.GetCostCenterSalesAsync(from, to, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/cost-centers.csv", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+api.MapGet("/reports/cost-centers.csv", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
         var report = await accounting.GetCostCenterSalesAsync(from, to, ct);
-        return Results.File(CostCenterSalesCsvWriter.Write(report), "text/csv; charset=utf-8", $"ojunny-ventas-centros-costo-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+        var content = CostCenterSalesCsvWriter.Write(report);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.CostCenterSales, from, to), ct);
+        return Results.File(content, "text/csv; charset=utf-8", $"ojunny-ventas-centros-costo-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
@@ -54,13 +64,16 @@ api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseI
     try { return Results.Ok(await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, CancellationToken ct) =>
+api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
         var report = await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct);
         var fileName = $"ojunny-ventas-{from:yyyyMMdd}-{to:yyyyMMdd}.csv";
-        return Results.File(SalesReportCsvWriter.Write(report), "text/csv; charset=utf-8", fileName);
+        var content = SalesReportCsvWriter.Write(report);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.Sales, from, to,
+            warehouseId is not null, sellerUserId is not null, !string.IsNullOrWhiteSpace(documentNumber)), ct);
+        return Results.File(content, "text/csv; charset=utf-8", fileName);
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
@@ -75,12 +88,14 @@ api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, Date
     try { return Results.Ok(await customers.GetStatementAsync(id, from, to, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerStatementRead");
-api.MapGet("/customers/{id:guid}/statement.csv", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, IBusinessClock clock, CancellationToken ct) =>
+api.MapGet("/customers/{id:guid}/statement.csv", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, IBusinessClock clock, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
         var statement = await customers.GetStatementAsync(id, from, to, ct);
-        return Results.File(CustomerStatementCsvWriter.Write(statement, clock), "text/csv; charset=utf-8", $"ojunny-estado-cuenta-{to:yyyyMMdd}.csv");
+        var content = CustomerStatementCsvWriter.Write(statement, clock);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.CustomerStatement, from, to, HasCustomerFilter: true), ct);
+        return Results.File(content, "text/csv; charset=utf-8", $"ojunny-estado-cuenta-{to:yyyyMMdd}.csv");
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerStatementRead");

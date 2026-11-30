@@ -1,0 +1,58 @@
+@page "/app/reports/history"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ReportsRead")]
+@inject AuditLogService Audit
+@inject IBusinessClock Clock
+@inject ILogger<ReportExportHistory> Logger
+
+<PageTitle>Exportaciones · Reportes · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="REPORTES / CONTROL" Title="Historial de exportaciones" Description="Revisa qué reportes CSV se prepararon, quién los generó y con qué período y filtros.">
+    <Actions><a class="button button-secondary" href="/app/reports">Volver a reportes</a><button class="button button-primary" @onclick="LoadAsync" disabled="@_loading">Actualizar</button></Actions>
+</PageHeader>
+
+<section class="grid gap-4">
+    @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+    <div class="overflow-hidden rounded-2xl border border-line bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><div><h2 class="m-0 text-base font-bold text-ink">Archivos preparados</h2><p class="m-0 mt-1 text-xs text-muted">@(_page?.TotalCount ?? 0) exportación(es) registradas en esta empresa.</p></div>@if (_page is not null) { <span class="text-xs font-semibold text-muted">Página @_page.Page de @PageCount</span> }</div>
+        @if (_loading) { <div class="p-8 text-center text-sm text-muted" role="status">Cargando historial…</div> }
+        else if (_page is null || _page.Items.Count == 0) { <EmptyState Icon="↓" Title="Aún no hay exportaciones" Description="Cuando descargues un reporte CSV, quedará registrado aquí junto al usuario, período y filtros usados." /> }
+        else
+        {
+            <div class="overflow-x-auto"><table class="w-full min-w-[42rem] border-collapse text-left text-sm"><thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">FECHA DEL NEGOCIO</th><th class="px-4 py-3">USUARIO</th><th class="px-4 py-3">REPORTE</th><th class="px-4 py-3">PERÍODO</th><th class="px-4 py-3">FILTROS</th></tr></thead><tbody>
+                @foreach (var item in _page.Items)
+                {
+                    var values = item.ChangedValues.ToDictionary(x => x.Field, x => x.After ?? "—", StringComparer.OrdinalIgnoreCase);
+                    <tr @key="item.Id" class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">@Clock.ToBusinessTime(item.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</td><td class="px-4 py-3 font-semibold text-slate-700">@item.ActorName</td><td class="px-4 py-3"><strong>@ReportName(item.EventCode)</strong><small class="mt-1 block text-xs text-slate-500">@item.Result</small></td><td class="whitespace-nowrap px-4 py-3 text-slate-700">@values.GetValueOrDefault("Desde", "—") — @values.GetValueOrDefault("Hasta", "—")</td><td class="px-4 py-3 text-xs text-slate-600">Almacén: @values.GetValueOrDefault("Almacén", "—") · Vendedor: @values.GetValueOrDefault("Vendedor", "—") · Documento: @values.GetValueOrDefault("Documento", "—")@if (values.TryGetValue("Cliente", out var customerFilter) && customerFilter == "Filtrado") { <span> · Cliente filtrado</span> }</td></tr>
+                }
+            </tbody></table></div>
+            <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3"><span class="text-xs text-muted">Se muestran hasta @_page.PageSize eventos por página.</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)">Siguiente</button></div></div>
+        }
+    </div>
+</section>
+
+@code {
+    private AuditLogPageDto? _page;
+    private bool _loading = true;
+    private string? _error;
+    private int _pageNumber = 1;
+    private const int PageSize = 50;
+    private int PageCount => Math.Max(1, (int)Math.Ceiling((_page?.TotalCount ?? 0) / (double)PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private Task PreviousAsync() { if (_pageNumber > 1) _pageNumber--; return LoadAsync(); }
+    private Task NextAsync() { if (_pageNumber < PageCount) _pageNumber++; return LoadAsync(); }
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try { _page = await Audit.GetReportExportPageAsync(_pageNumber, PageSize); if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Audit.GetReportExportPageAsync(_pageNumber, PageSize); } }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el historial de exportaciones."); _error = "No se pudo cargar el historial de reportes."; }
+        finally { _loading = false; }
+    }
+
+    private static string ReportName(string? code) => code switch
+    {
+        nameof(ReportExportType.Sales) => "Ventas generales", nameof(ReportExportType.FinancialStatements) => "Estados financieros",
+        nameof(ReportExportType.CashFlow) => "Flujo de efectivo", nameof(ReportExportType.CostCenterSales) => "Ventas por centro de costo",
+        nameof(ReportExportType.CustomerStatement) => "Estado de cuenta del cliente", _ => "Reporte CSV"
+    };
+}

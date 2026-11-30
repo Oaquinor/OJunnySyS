@@ -5,4 +5,6 @@ namespace OJunnySyS.Application.Abstractions;
 public interface IAuditLogRepository
 {
     Task<AuditLogPageDto> GetPageAsync(AuditLogFilter filter, CancellationToken cancellationToken = default);
+    Task RecordReportExportAsync(ReportExportRequest request, CancellationToken cancellationToken = default);
+    Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 }

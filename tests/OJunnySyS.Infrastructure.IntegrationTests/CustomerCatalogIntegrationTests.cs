@@ -176,6 +176,16 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.IsFalse(deactivatedProduct.IsActive);
         Assert.AreEqual(0, await productCatalog.CountProductsAsync(createdProduct.Sku, includeInactive: false));
         Assert.AreEqual(1, await productCatalog.CountProductsAsync(createdProduct.Sku, includeInactive: true));
+
+        var auditRepository = new EfAuditLogRepository(factory, tenantContext, accessGuard);
+        await auditRepository.RecordReportExportAsync(new ReportExportRequest(ReportExportType.Sales,
+            new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), HasWarehouseFilter: true, HasDocumentFilter: true));
+        var exports = await auditRepository.GetReportExportPageAsync(1, 10);
+        var export = exports.Items.Single(x => x.EventCode == nameof(ReportExportType.Sales));
+        Assert.AreEqual("Operador dashboard", export.ActorName);
+        Assert.AreEqual("2026-11-01", export.ChangedValues.Single(x => x.Field == "Desde").After);
+        Assert.AreEqual("Filtrado", export.ChangedValues.Single(x => x.Field == "Almacén").After);
+        Assert.AreEqual("Todos", export.ChangedValues.Single(x => x.Field == "Vendedor").After);
     }
 
     [TestMethod]

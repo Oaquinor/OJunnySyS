@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Audit;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
@@ -10,6 +11,54 @@ public sealed class EfAuditLogRepository(
     ITenantContext tenantContext,
     ITenantAccessGuard tenantAccess) : IAuditLogRepository
 {
+    public async Task RecordReportExportAsync(ReportExportRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        var fields = new[] { "from", "to", "warehouseFilter", "sellerFilter", "documentFilter", "customerFilter" };
+        var values = new[]
+        {
+            new AuditFieldChangeDto("Desde", null, request.From.ToString("yyyy-MM-dd"), false),
+            new AuditFieldChangeDto("Hasta", null, request.To.ToString("yyyy-MM-dd"), false),
+            new AuditFieldChangeDto("Almacén", null, request.HasWarehouseFilter ? "Filtrado" : "Todos", false),
+            new AuditFieldChangeDto("Vendedor", null, request.HasSellerFilter ? "Filtrado" : "Todos", false),
+            new AuditFieldChangeDto("Documento", null, request.HasDocumentFilter ? "Filtrado" : "Todos", false),
+            new AuditFieldChangeDto("Cliente", null, request.HasCustomerFilter ? "Filtrado" : "Todos", false)
+        };
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
+            AuditAction.Created, "Reportes", request.Type.ToString(), "ReportExport", Guid.NewGuid(),
+            DateTimeOffset.UtcNow, "CSV preparado", null, request.Type.ToString(), null,
+            JsonSerializer.Serialize(fields), JsonSerializer.Serialize(values)));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        var query = db.TenantAuditEvents.AsNoTracking().Where(x => x.TenantId == tenantId
+            && x.Module == "Reportes" && x.EntityType == "ReportExport");
+        var total = await query.CountAsync(cancellationToken);
+        var skip = (int)Math.Min(int.MaxValue, (long)(page - 1) * pageSize);
+        var rows = await query.OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id).Skip(skip).Take(pageSize)
+            .Select(x => new { x.Id, x.ActorUserId, x.Screen, x.EntityId, x.OccurredAtUtc, x.Result, x.EventCode, x.CorrelationId, x.ChangedFieldsJson, x.ChangedValuesJson })
+            .ToListAsync(cancellationToken);
+        var actorIds = rows.Where(x => x.ActorUserId.HasValue).Select(x => x.ActorUserId!.Value).Distinct().ToArray();
+        var actorNames = actorIds.Length == 0 ? new Dictionary<Guid, string>()
+            : await db.Users.AsNoTracking().Where(x => x.TenantId == tenantId && actorIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.DisplayName, cancellationToken);
+        return new AuditLogPageDto(rows.Select(x => new AuditLogEntryDto(x.Id, x.ActorUserId,
+            x.ActorUserId is { } actorId ? actorNames.GetValueOrDefault(actorId, "Usuario no disponible") : "Sistema",
+            AuditAction.Created, "Reportes", x.Screen, "ReportExport", x.EntityId, x.OccurredAtUtc,
+            x.Result, x.EventCode, x.CorrelationId, DeserializeFields(x.ChangedFieldsJson), DeserializeValues(x.ChangedValuesJson))).ToArray(), page, pageSize, total);
+    }
+
     public async Task<AuditLogPageDto> GetPageAsync(AuditLogFilter filter, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
