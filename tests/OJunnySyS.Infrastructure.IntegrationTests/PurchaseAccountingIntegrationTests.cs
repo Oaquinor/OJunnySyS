@@ -265,12 +265,20 @@ public sealed class PurchaseAccountingIntegrationTests
             Email = "tax-pos-cashier-it@example.test", NormalizedEmail = "TAX-POS-CASHIER-IT@EXAMPLE.TEST",
             SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
         };
+        var unassignedCashier = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Cajero no asignado a la terminal",
+            UserName = "tax-pos-unassigned-it@example.test", NormalizedUserName = "TAX-POS-UNASSIGNED-IT@EXAMPLE.TEST",
+            Email = "tax-pos-unassigned-it@example.test", NormalizedEmail = "TAX-POS-UNASSIGNED-IT@EXAMPLE.TEST",
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
         var managerRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() };
         var cashierRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Cashier, NormalizedName = AppRoles.Cashier.ToUpperInvariant() };
         var profile = new TaxProfile(tenant.Id, "TAX-REDUCED", "Tasa reducida", .10m);
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id);
+        register.SetAuthorizedUsers([user.Id, cashier.Id], register.Revision);
         var cashSession = new CashSession(tenant.Id, register.Code, 500m, user.Id);
         var accounts = new[]
         {
@@ -286,7 +294,7 @@ public sealed class PurchaseAccountingIntegrationTests
         {
             await db.Database.MigrateAsync();
             db.CurrentTenantId = tenant.Id;
-            db.Tenants.Add(tenant); db.Users.AddRange(user, cashier); db.Roles.AddRange(managerRole, cashierRole);
+            db.Tenants.Add(tenant); db.Users.AddRange(user, cashier, unassignedCashier); db.Roles.AddRange(managerRole, cashierRole);
             db.UserRoles.AddRange(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = managerRole.Id },
                 new IdentityUserRole<Guid> { UserId = cashier.Id, RoleId = cashierRole.Id });
             db.TaxProfiles.Add(profile); db.Warehouses.Add(warehouse);
@@ -311,6 +319,14 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(.10m, first.Lines.Single().TaxRate);
         Assert.AreEqual(10m, first.Lines.Single().DiscountAmount);
         Assert.AreEqual(first.Id, (await repository.CheckoutAsync(discountedRequest, user.Id)).Id, "El reintento conserva un solo cobro descontado.");
+        var unauthorizedCheckoutRejected = false;
+        try
+        {
+            await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Cash,
+                [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), unassignedCashier.Id);
+        }
+        catch (DomainException ex) { unauthorizedCheckoutRejected = ex.Message.Contains("no está habilitado", StringComparison.OrdinalIgnoreCase); }
+        Assert.IsTrue(unauthorizedCheckoutRejected, "Un usuario no asignado a la terminal no puede cobrar aunque invoque directamente el repositorio.");
         var changedDiscountReplayRejected = false;
         try
         {

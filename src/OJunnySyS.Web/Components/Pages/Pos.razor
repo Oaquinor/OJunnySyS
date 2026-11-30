@@ -205,7 +205,7 @@ else
             if (!Guid.TryParse(principal.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out _cashierUserId))
                 throw new InvalidOperationException("No se pudo identificar al cajero.");
 
-            _registers = (await PosRegisters.GetRegistersAsync(includeInactive: false)).ToList();
+            _registers = (await PosRegisters.GetAccessibleRegistersAsync()).ToList();
             _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList();
             _salespeople = (await TenantUsers.GetActiveSalespeopleAsync()).ToList();
             if (_registers.All(x => x.Code != _registerCode)) _registerCode = _registers.FirstOrDefault()?.Code ?? "";

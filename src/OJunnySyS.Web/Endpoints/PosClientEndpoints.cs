@@ -12,7 +12,7 @@ public static class PosClientEndpoints
         var api = app.MapGroup("/api/v1").RequireAuthorization();
         var posClientApi = api.MapGroup("/pos/client").RequireAuthorization("Checkout");
 posClientApi.MapGet("/terminals", async (PosRegisterService service, CancellationToken ct) =>
-    Results.Ok(await service.GetRegistersAsync(includeInactive: false, ct)));
+    Results.Ok(await service.GetAccessibleRegistersAsync(ct)));
 posClientApi.MapGet("/payment-options", async (PosPaymentMethodService service, CancellationToken ct) =>
     Results.Ok(await service.GetAsync(includeInactive: false, ct)));
 posClientApi.MapGet("/sellers", async (TenantUserService service, CancellationToken ct) =>

@@ -65,6 +65,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<CrmActivity> CrmActivities => Set<CrmActivity>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<PosRegister> PosRegisters => Set<PosRegister>();
+    public DbSet<PosRegisterUser> PosRegisterUsers => Set<PosRegisterUser>();
     public DbSet<PosOfflineDevice> PosOfflineDevices => Set<PosOfflineDevice>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<WarehouseStock> WarehouseStocks => Set<WarehouseStock>();
@@ -836,6 +837,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         {
             entity.HasKey(x => x.Id);
             entity.HasAlternateKey(x => new { x.TenantId, x.Code });
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -845,6 +847,20 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
             entity.HasIndex(x => new { x.TenantId, x.DefaultSellerUserId });
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
+            entity.Navigation(x => x.AuthorizedUsers).HasField("_authorizedUsers").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<PosRegisterUser>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.RegisterId, x.UserId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.RegisterId });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PosRegister>().WithMany(x => x.AuthorizedUsers)
+                .HasForeignKey(x => new { x.TenantId, x.RegisterId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
         });
 
         modelBuilder.Entity<PosOfflineDevice>(entity =>

@@ -34,6 +34,10 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         registerCode = PosRegister.NormalizeCode(registerCode);
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken);
+        var userId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para consultar el turno POS.");
+        if (register is not null)
+            await PosRegisterAccess.EnsureUserCanUseAsync(db, register.TenantId, register.Id, userId, cancellationToken);
         var session = await db.CashSessions.AsNoTracking()
             .Where(x => x.RegisterCode == registerCode && x.Status == CashSessionStatus.Open)
             .OrderByDescending(x => x.CreatedAtUtc).FirstOrDefaultAsync(cancellationToken);
@@ -67,8 +71,9 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");
         var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
-        if (!await db.PosRegisters.AnyAsync(x => x.Code == registerCode && x.IsActive, cancellationToken))
-            throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, userId, cancellationToken);
         if (await db.CashSessions.AnyAsync(x => x.RegisterCode == registerCode && x.Status == CashSessionStatus.Open, cancellationToken))
             throw new DomainException("Este terminal ya tiene un turno abierto.");
         var session = new CashSession(tenantId, registerCode, request.OpeningFloat, userId);
@@ -85,6 +90,9 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var session = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE Id = {sessionId} AND TenantId = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La sesión de caja no existe.");
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == session.RegisterCode && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El terminal de la sesión ya no está disponible.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, userId, cancellationToken);
         if (request.IdempotencyKey == Guid.Empty) throw new DomainException("La clave del movimiento de caja es obligatoria.");
         var previous = await db.CashMovements.SingleOrDefaultAsync(x => x.IdempotencyKey == request.IdempotencyKey, cancellationToken);
         if (previous is not null)
@@ -132,6 +140,9 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var session = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE Id = {sessionId} AND TenantId = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La sesión de caja no existe.");
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == session.RegisterCode && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El terminal de la sesión ya no está disponible.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, userId, cancellationToken);
         if (session.Status != CashSessionStatus.Open) throw new DomainException("La caja ya está cerrada.");
         var sales = await GetCashTenderSalesAsync(db, session.Id, cancellationToken);
         var cashIn = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashIn).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;

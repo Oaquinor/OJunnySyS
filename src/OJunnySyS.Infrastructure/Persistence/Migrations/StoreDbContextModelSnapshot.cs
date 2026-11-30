@@ -1603,6 +1603,41 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("PosRegisters");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "RegisterId", "UserId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "UserId", "RegisterId");
+
+                    b.ToTable("PosRegisterUsers");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.InventoryMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4108,6 +4143,28 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterUser", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Pos.PosRegister", null)
+                        .WithMany("AuthorizedUsers")
+                        .HasForeignKey("TenantId", "RegisterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.InventoryMovement", b =>
                 {
                     b.HasOne("OJunnySyS.Domain.Catalog.Product", null)
@@ -4746,6 +4803,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("OJunnySyS.Domain.Banking.BankReconciliation", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegister", b =>
+                {
+                    b.Navigation("AuthorizedUsers");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.PurchaseOrder", b =>

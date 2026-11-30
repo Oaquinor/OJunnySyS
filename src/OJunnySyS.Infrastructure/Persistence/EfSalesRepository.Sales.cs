@@ -38,6 +38,9 @@ public sealed partial class EfSalesRepository
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE")
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, cashierUserId, cancellationToken);
         if (request.OfflineDeviceId is { } offlineDeviceId)
         {
             var offlineDevice = await db.PosOfflineDevices.FromSqlInterpolated($"SELECT * FROM PosOfflineDevices WHERE TenantId = {tenantId} AND UserId = {cashierUserId} AND DeviceId = {offlineDeviceId} FOR UPDATE")
@@ -103,8 +106,6 @@ public sealed partial class EfSalesRepository
                                      select role.Id).AnyAsync(cancellationToken);
             if (!canDiscount) throw new DomainException("Solo un administrador o gerente puede autorizar descuentos.");
         }
-        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken)
-            ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
         var warehouseId = register.WarehouseId;
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
             throw new DomainException("El almacén asignado al terminal no existe o está inactivo.");

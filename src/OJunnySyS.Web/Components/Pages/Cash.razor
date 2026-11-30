@@ -77,7 +77,7 @@ else
     {
         var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(principal.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out _userId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
-        _registers = (await PosRegisters.GetRegistersAsync(includeInactive: false)).ToList();
+        _registers = (await PosRegisters.GetAccessibleRegistersAsync()).ToList();
         _paymentMethods = await PaymentMethods.GetAsync(includeInactive: true);
         _chartAccounts = await Accounting.GetChartOfAccountsAsync();
         _movementForm.CashPaymentMethodId = CashMethods.FirstOrDefault()?.Id ?? Guid.Empty;

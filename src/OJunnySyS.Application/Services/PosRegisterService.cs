@@ -9,17 +9,20 @@ public sealed class PosRegisterService(IPosRegisterRepository repository)
     public async Task<IReadOnlyList<PosRegisterDto>> GetRegistersAsync(bool includeInactive = true, CancellationToken ct = default) =>
         (await repository.GetRegistersAsync(includeInactive, ct)).Select(x => x.ToDto()).ToArray();
 
+    public async Task<IReadOnlyList<PosRegisterDto>> GetAccessibleRegistersAsync(CancellationToken ct = default) =>
+        (await repository.GetAccessibleRegistersAsync(ct)).Select(x => x.ToDto()).ToArray();
+
     public async Task<PosRegisterDto> CreateAsync(CreatePosRegisterRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return (await repository.CreateRegisterAsync(request.Code, request.Name, request.WarehouseId, request.DefaultSellerUserId, ct)).ToDto();
+        return (await repository.CreateRegisterAsync(request.Code, request.Name, request.WarehouseId, request.DefaultSellerUserId, request.AllowedUserIds, ct)).ToDto();
     }
 
     public async Task<PosRegisterDto> UpdateAsync(Guid id, UpdatePosRegisterRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (id == Guid.Empty) throw new DomainException("Selecciona un terminal válido.");
-        return (await repository.UpdateRegisterAsync(id, request.Name, request.WarehouseId, request.ExpectedRevision, request.DefaultSellerUserId, ct)).ToDto();
+        return (await repository.UpdateRegisterAsync(id, request.Name, request.WarehouseId, request.ExpectedRevision, request.DefaultSellerUserId, request.AllowedUserIds, ct)).ToDto();
     }
 
     public async Task<PosRegisterDto> SetActiveAsync(Guid id, SetPosRegisterActiveRequest request, CancellationToken ct = default)

@@ -15,6 +15,10 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         registerCode = PosRegister.NormalizeCode(registerCode);
+        var userId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para consultar las ventas pendientes.");
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantContext.GetRequiredTenantId(), register.Id, userId, cancellationToken);
         return await db.ParkedSales.AsNoTracking().Include(x => x.Lines)
             .Where(x => x.RegisterCode == registerCode && x.Status == ParkedSaleStatus.Parked)
             .OrderBy(x => x.CreatedAtUtc).Take(100).ToListAsync(cancellationToken);
@@ -31,6 +35,9 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE")
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, cashierUserId, cancellationToken);
         var existing = await db.ParkedSales.AsNoTracking().Include(x => x.Lines)
             .SingleOrDefaultAsync(x => x.IdempotencyKey == request.IdempotencyKey, cancellationToken);
         if (existing is not null)
@@ -43,8 +50,6 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         var cashier = await db.Users.SingleOrDefaultAsync(x => x.Id == cashierUserId && x.TenantId == tenantId &&
             (x.LockoutEnd == null || x.LockoutEnd <= DateTimeOffset.UtcNow), cancellationToken)
             ?? throw new DomainException("El cajero no está activo en esta empresa.");
-        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken)
-            ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
         string customerName = "Consumidor final";
         if (request.CustomerId is { } customerId)
         {
@@ -108,6 +113,9 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         var parked = await db.ParkedSales.FromSqlInterpolated($"SELECT * FROM ParkedSales WHERE TenantId = {tenantId} AND Id = {id} FOR UPDATE")
             .Include(x => x.Lines).SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La venta en espera no existe en esta empresa.");
+        var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == parked.RegisterCode && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El terminal de esta venta pendiente ya no está disponible.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, actorUserId, cancellationToken);
         parked.Cancel(actorUserId, request.ExpectedRevision);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
