@@ -51,6 +51,7 @@ public sealed class PosRegister : TenantEntity
     public string? ReceiptBusinessAddress { get; private set; }
     public string? ReceiptHeader { get; private set; }
     public string? ReceiptFooter { get; private set; }
+    public PosReceiptLayout? ReceiptLayout { get; private set; }
     public IReadOnlyCollection<PosRegisterUser> AuthorizedUsers => _authorizedUsers;
     public IReadOnlyCollection<PosRegisterPaymentDestination> PaymentDestinations => _paymentDestinations;
     public bool IsActive { get; private set; }
@@ -108,6 +109,14 @@ public sealed class PosRegister : TenantEntity
             OptionalText(header, 500, "encabezado"), OptionalText(footer, 500, "pie"));
         if (normalized == (ReceiptLegalName, ReceiptTaxIdentifier, ReceiptBusinessPhone, ReceiptBusinessAddress, ReceiptHeader, ReceiptFooter)) return;
         (ReceiptLegalName, ReceiptTaxIdentifier, ReceiptBusinessPhone, ReceiptBusinessAddress, ReceiptHeader, ReceiptFooter) = normalized;
+        AdvanceRevision();
+    }
+
+    public void SetReceiptLayout(PosReceiptLayout? layout, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        if (Equals(ReceiptLayout, layout)) return;
+        ReceiptLayout = layout;
         AdvanceRevision();
     }
 

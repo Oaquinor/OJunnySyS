@@ -33,7 +33,7 @@ public sealed class EfPosRegisterRepository(
             .OrderBy(x => x.Name).ToListAsync(cancellationToken);
     }
 
-    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, Guid? defaultCostCenterId = null, string? receiptLegalName = null, string? receiptTaxIdentifier = null, string? receiptBusinessPhone = null, string? receiptBusinessAddress = null, string? receiptHeader = null, string? receiptFooter = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, Guid? defaultCostCenterId = null, string? receiptLegalName = null, string? receiptTaxIdentifier = null, string? receiptBusinessPhone = null, string? receiptBusinessAddress = null, string? receiptHeader = null, string? receiptFooter = null, PosReceiptLayoutDto? receiptLayout = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -49,6 +49,7 @@ public sealed class EfPosRegisterRepository(
         await ValidatePaymentDestinationsAsync(db, tenantId, paymentDestinations, cancellationToken);
         var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId, defaultPriceListId, defaultCostCenterId);
         register.SetReceiptDetails(receiptLegalName, receiptTaxIdentifier, receiptBusinessPhone, receiptBusinessAddress, receiptHeader, receiptFooter, register.Revision);
+        register.SetReceiptLayout(MapReceiptLayout(receiptLayout), register.Revision);
         if (saleNumberPrefix is not null || returnNumberPrefix is not null || cashReceiptNumberPrefix is not null || cashExpenseNumberPrefix is not null || numberWidth is not null)
             register.ConfigureDocumentNumbering(saleNumberPrefix ?? register.SaleNumberPrefix, returnNumberPrefix ?? register.ReturnNumberPrefix,
                 cashReceiptNumberPrefix ?? register.CashReceiptNumberPrefix, cashExpenseNumberPrefix ?? register.CashExpenseNumberPrefix,
@@ -67,7 +68,7 @@ public sealed class EfPosRegisterRepository(
         return register;
     }
 
-    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, Guid? defaultCostCenterId = null, string? receiptLegalName = null, string? receiptTaxIdentifier = null, string? receiptBusinessPhone = null, string? receiptBusinessAddress = null, string? receiptHeader = null, string? receiptFooter = null, bool updateReceiptDetails = false, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, Guid? defaultCostCenterId = null, string? receiptLegalName = null, string? receiptTaxIdentifier = null, string? receiptBusinessPhone = null, string? receiptBusinessAddress = null, string? receiptHeader = null, string? receiptFooter = null, bool updateReceiptDetails = false, PosReceiptLayoutDto? receiptLayout = null, bool updateReceiptLayout = false, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -97,6 +98,8 @@ public sealed class EfPosRegisterRepository(
         register.SetDefaultCostCenter(defaultCostCenterId, register.Revision);
         if (updateReceiptDetails)
             register.SetReceiptDetails(receiptLegalName, receiptTaxIdentifier, receiptBusinessPhone, receiptBusinessAddress, receiptHeader, receiptFooter, register.Revision);
+        if (updateReceiptLayout)
+            register.SetReceiptLayout(MapReceiptLayout(receiptLayout), register.Revision);
         register.SetPaymentDestinations(paymentDestinations?.Select(x => (x.PaymentMethodId, x.BankAccountId)), register.Revision);
         if (saleNumberPrefix is not null || returnNumberPrefix is not null || cashReceiptNumberPrefix is not null || cashExpenseNumberPrefix is not null || numberWidth is not null)
             register.ConfigureDocumentNumbering(saleNumberPrefix ?? register.SaleNumberPrefix, returnNumberPrefix ?? register.ReturnNumberPrefix,
@@ -174,6 +177,11 @@ public sealed class EfPosRegisterRepository(
         if (!await db.CostCenters.AnyAsync(x => x.Id == costCenterId && x.IsActive, cancellationToken))
             throw new DomainException("El centro de costo predeterminado debe estar activo en esta empresa.");
     }
+
+    private static PosReceiptLayout? MapReceiptLayout(PosReceiptLayoutDto? layout) => layout is null ? null : new PosReceiptLayout(
+        layout.PaperWidthMm, layout.Design, layout.CompactLineSpacing, layout.FontFamily, layout.FontSize,
+        layout.MarginLeftMm, layout.MarginRightMm, layout.ShowCustomer, layout.ShowSku, layout.ShowTax,
+        layout.ShowUnitPrice, layout.ShowLineTotals);
 
     private static async Task ValidatePaymentDestinationsAsync(StoreDbContext db, Guid tenantId,
         IReadOnlyCollection<PosRegisterPaymentDestinationDto>? destinations, CancellationToken ct)

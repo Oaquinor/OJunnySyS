@@ -863,6 +863,22 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ReceiptBusinessAddress).HasMaxLength(240);
             entity.Property(x => x.ReceiptHeader).HasMaxLength(500);
             entity.Property(x => x.ReceiptFooter).HasMaxLength(500);
+            entity.OwnsOne(x => x.ReceiptLayout, layout =>
+            {
+                layout.Property(x => x.PaperWidthMm).HasColumnName("ReceiptLayoutPaperWidthMm");
+                layout.Property(x => x.Design).HasColumnName("ReceiptLayoutDesign").HasMaxLength(16);
+                layout.Property(x => x.CompactLineSpacing).HasColumnName("ReceiptLayoutCompactLineSpacing");
+                layout.Property(x => x.FontFamily).HasColumnName("ReceiptLayoutFontFamily").HasMaxLength(16);
+                layout.Property(x => x.FontSize).HasColumnName("ReceiptLayoutFontSize");
+                layout.Property(x => x.MarginLeftMm).HasColumnName("ReceiptLayoutMarginLeftMm");
+                layout.Property(x => x.MarginRightMm).HasColumnName("ReceiptLayoutMarginRightMm");
+                layout.Property(x => x.ShowCustomer).HasColumnName("ReceiptLayoutShowCustomer");
+                layout.Property(x => x.ShowSku).HasColumnName("ReceiptLayoutShowSku");
+                layout.Property(x => x.ShowTax).HasColumnName("ReceiptLayoutShowTax");
+                layout.Property(x => x.ShowUnitPrice).HasColumnName("ReceiptLayoutShowUnitPrice");
+                layout.Property(x => x.ShowLineTotals).HasColumnName("ReceiptLayoutShowLineTotals");
+            });
+            entity.Navigation(x => x.ReceiptLayout).IsRequired(false);
             entity.Property(x => x.SaleNextNumber).HasDefaultValue(1L);
             entity.Property(x => x.ReturnNextNumber).HasDefaultValue(1L);
             entity.Property(x => x.CashReceiptNextNumber).HasDefaultValue(1L);

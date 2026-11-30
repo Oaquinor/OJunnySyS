@@ -108,6 +108,26 @@ public sealed class PosRegisterTests
     }
 
     [TestMethod]
+    public void ReceiptLayout_ValidatesOverridesAndCanInheritCompanySettings()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());
+        var layout = new PosReceiptLayout(58, "minimal", true, "compact", 11, 1, 2, false, true, false, false, true);
+
+        register.SetReceiptLayout(layout, register.Revision);
+
+        Assert.AreEqual(58, register.ReceiptLayout?.PaperWidthMm);
+        Assert.AreEqual("minimal", register.ReceiptLayout?.Design);
+        Assert.AreEqual(false, register.ReceiptLayout?.ShowCustomer);
+        Assert.AreEqual(1, register.Revision);
+        Assert.Throws<DomainException>(() => new PosReceiptLayout(75, null, null, null, null, null, null, null, null, null, null, null));
+        Assert.Throws<DomainException>(() => new PosReceiptLayout(null, "unknown", null, null, null, null, null, null, null, null, null, null));
+
+        register.SetReceiptLayout(null, register.Revision);
+        Assert.IsNull(register.ReceiptLayout);
+        Assert.AreEqual(2, register.Revision);
+    }
+
+    [TestMethod]
     public void DocumentNumbering_UsesIndependentSequencesAndKeepsCountersWhenPrefixesChange()
     {
         var register = new PosRegister(Guid.NewGuid(), "NORTE", "Caja Norte", Guid.NewGuid());

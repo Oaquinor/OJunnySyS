@@ -117,6 +117,26 @@ else
                         <a class="button button-secondary w-fit" href="/app/settings">Diseño, márgenes y tipografía generales</a>
                     </fieldset>
                     <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
+                        <legend class="px-2 font-semibold">Formato de impresión de esta caja</legend>
+                        <p class="muted-foot">Elige “Heredar de la empresa” para mantener un solo formato; cualquier ajuste seleccionado se aplica solo a esta terminal.</p>
+                        <div class="form-grid">
+                            <label>Ancho de papel<InputSelect @bind-Value="_editForm.LayoutPaperWidthMm"><option value="">Heredar de la empresa</option><option value="58">58 mm · compacto</option><option value="80">80 mm · estándar</option><option value="210">A4</option></InputSelect></label>
+                            <label>Diseño<InputSelect @bind-Value="_editForm.LayoutDesign"><option value="">Heredar de la empresa</option><option value="classic">Clásico</option><option value="minimal">Minimalista</option><option value="detailed">Detallado</option></InputSelect></label>
+                            <label>Tipografía<InputSelect @bind-Value="_editForm.LayoutFontFamily"><option value="">Heredar de la empresa</option><option value="classic">Clásica</option><option value="modern">Moderna</option><option value="compact">Compacta</option></InputSelect></label>
+                            <label>Tamaño de letra<InputSelect @bind-Value="_editForm.LayoutFontSize"><option value="">Heredar de la empresa</option><option value="11">Pequeña · 11 pt</option><option value="12">Mediana · 12 pt</option><option value="13">Grande · 13 pt</option></InputSelect></label>
+                            <label>Margen izquierdo<InputSelect @bind-Value="_editForm.LayoutMarginLeftMm"><option value="">Heredar de la empresa</option>@for (var margin = 0; margin <= 20; margin++) { <option value="@margin">@margin mm</option> }</InputSelect></label>
+                            <label>Margen derecho<InputSelect @bind-Value="_editForm.LayoutMarginRightMm"><option value="">Heredar de la empresa</option>@for (var margin = 0; margin <= 20; margin++) { <option value="@margin">@margin mm</option> }</InputSelect></label>
+                        </div>
+                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                            <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">Cliente<InputSelect @bind-Value="_editForm.LayoutShowCustomer"><option value="">Empresa</option><option value="true">Mostrar</option><option value="false">Ocultar</option></InputSelect></label>
+                            <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">SKU<InputSelect @bind-Value="_editForm.LayoutShowSku"><option value="">Empresa</option><option value="true">Mostrar</option><option value="false">Ocultar</option></InputSelect></label>
+                            <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">Impuestos<InputSelect @bind-Value="_editForm.LayoutShowTax"><option value="">Empresa</option><option value="true">Mostrar</option><option value="false">Ocultar</option></InputSelect></label>
+                            <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">Precio unitario<InputSelect @bind-Value="_editForm.LayoutShowUnitPrice"><option value="">Empresa</option><option value="true">Mostrar</option><option value="false">Ocultar</option></InputSelect></label>
+                            <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">Importe por artículo<InputSelect @bind-Value="_editForm.LayoutShowLineTotals"><option value="">Empresa</option><option value="true">Mostrar</option><option value="false">Ocultar</option></InputSelect></label>
+                            <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">Interlineado compacto<InputSelect @bind-Value="_editForm.LayoutCompactLineSpacing"><option value="">Empresa</option><option value="true">Compacto</option><option value="false">Estándar</option></InputSelect></label>
+                        </div>
+                    </fieldset>
+                    <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
                         <legend class="px-2 font-semibold">Cuentas de destino por medio de pago</legend>
                         <p class="muted-foot">El cobro se contabilizará en la cuenta bancaria elegida. Los medios sin asignación usan su cuenta contable habitual.</p>
                         @foreach (var method in _paymentMethods.Where(x => x.Type != PaymentMethodType.Cash))
@@ -178,7 +198,7 @@ else
     {
         var allowed = register.AllowedUserIds ?? [];
         _editForm = new EditFormModel { Id = register.Id, Code = register.Code, Name = register.Name, WarehouseId = register.WarehouseId,
-            DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, DefaultCostCenterId = register.DefaultCostCenterId, ReceiptLegalName = register.ReceiptLegalName ?? "", ReceiptTaxIdentifier = register.ReceiptTaxIdentifier ?? "", ReceiptBusinessPhone = register.ReceiptBusinessPhone ?? "", ReceiptBusinessAddress = register.ReceiptBusinessAddress ?? "", ReceiptHeader = register.ReceiptHeader ?? "", ReceiptFooter = register.ReceiptFooter ?? "", Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
+            DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, DefaultCostCenterId = register.DefaultCostCenterId, ReceiptLegalName = register.ReceiptLegalName ?? "", ReceiptTaxIdentifier = register.ReceiptTaxIdentifier ?? "", ReceiptBusinessPhone = register.ReceiptBusinessPhone ?? "", ReceiptBusinessAddress = register.ReceiptBusinessAddress ?? "", ReceiptHeader = register.ReceiptHeader ?? "", ReceiptFooter = register.ReceiptFooter ?? "", LayoutPaperWidthMm = register.ReceiptLayout?.PaperWidthMm, LayoutDesign = register.ReceiptLayout?.Design, LayoutCompactLineSpacing = register.ReceiptLayout?.CompactLineSpacing, LayoutFontFamily = register.ReceiptLayout?.FontFamily, LayoutFontSize = register.ReceiptLayout?.FontSize, LayoutMarginLeftMm = register.ReceiptLayout?.MarginLeftMm, LayoutMarginRightMm = register.ReceiptLayout?.MarginRightMm, LayoutShowCustomer = register.ReceiptLayout?.ShowCustomer, LayoutShowSku = register.ReceiptLayout?.ShowSku, LayoutShowTax = register.ReceiptLayout?.ShowTax, LayoutShowUnitPrice = register.ReceiptLayout?.ShowUnitPrice, LayoutShowLineTotals = register.ReceiptLayout?.ShowLineTotals, Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
             SaleNumberPrefix = register.SaleNumberPrefix ?? $"V-{register.Code}-", ReturnNumberPrefix = register.ReturnNumberPrefix ?? $"NC-{register.Code}-", CashReceiptNumberPrefix = register.CashReceiptNumberPrefix ?? $"RC-{register.Code}-", CashExpenseNumberPrefix = register.CashExpenseNumberPrefix ?? $"G-{register.Code}-", NumberWidth = register.NumberWidth, SaleNextNumber = register.SaleNextNumber, ReturnNextNumber = register.ReturnNextNumber, CashReceiptNextNumber = register.CashReceiptNextNumber, CashExpenseNextNumber = register.CashExpenseNextNumber };
     }
     private void CancelEdit() => _editForm = null;
@@ -192,7 +212,7 @@ else
     {
         if (_editForm is null) return;
         _saving = true; _error = null; _notice = null;
-        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId, _editForm.ReceiptLegalName, _editForm.ReceiptTaxIdentifier, _editForm.ReceiptBusinessPhone, _editForm.ReceiptBusinessAddress, _editForm.ReceiptHeader, _editForm.ReceiptFooter, UpdateReceiptDetails: true)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
+        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId, _editForm.ReceiptLegalName, _editForm.ReceiptTaxIdentifier, _editForm.ReceiptBusinessPhone, _editForm.ReceiptBusinessAddress, _editForm.ReceiptHeader, _editForm.ReceiptFooter, UpdateReceiptDetails: true, ReceiptLayout: ReceiptLayoutFromForm(_editForm), UpdateReceiptLayout: true)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo actualizar el terminal POS."); _error = "No se pudo actualizar el terminal."; }
@@ -210,6 +230,13 @@ else
     }
 
     private static IReadOnlyList<Guid> GetAllowedUserIds(bool allUsers, HashSet<Guid> selectedUserIds) => allUsers ? [] : selectedUserIds.Order().ToArray();
+    private static PosReceiptLayoutDto? ReceiptLayoutFromForm(EditFormModel form)
+    {
+        if (form.LayoutPaperWidthMm is null && form.LayoutDesign is null && form.LayoutCompactLineSpacing is null && form.LayoutFontFamily is null && form.LayoutFontSize is null && form.LayoutMarginLeftMm is null && form.LayoutMarginRightMm is null && form.LayoutShowCustomer is null && form.LayoutShowSku is null && form.LayoutShowTax is null && form.LayoutShowUnitPrice is null && form.LayoutShowLineTotals is null) return null;
+        return new(form.LayoutPaperWidthMm, form.LayoutDesign, form.LayoutCompactLineSpacing, form.LayoutFontFamily,
+            form.LayoutFontSize, form.LayoutMarginLeftMm, form.LayoutMarginRightMm, form.LayoutShowCustomer,
+            form.LayoutShowSku, form.LayoutShowTax, form.LayoutShowUnitPrice, form.LayoutShowLineTotals);
+    }
     private void SetCreateAllUsers(ChangeEventArgs e)
     {
         _createForm.AllUsers = e.Value is true;
@@ -273,6 +300,18 @@ else
         public string ReceiptBusinessAddress { get; set; } = "";
         public string ReceiptHeader { get; set; } = "";
         public string ReceiptFooter { get; set; } = "";
+        public int? LayoutPaperWidthMm { get; set; }
+        public string? LayoutDesign { get; set; }
+        public bool? LayoutCompactLineSpacing { get; set; }
+        public string? LayoutFontFamily { get; set; }
+        public int? LayoutFontSize { get; set; }
+        public int? LayoutMarginLeftMm { get; set; }
+        public int? LayoutMarginRightMm { get; set; }
+        public bool? LayoutShowCustomer { get; set; }
+        public bool? LayoutShowSku { get; set; }
+        public bool? LayoutShowTax { get; set; }
+        public bool? LayoutShowUnitPrice { get; set; }
+        public bool? LayoutShowLineTotals { get; set; }
         public bool AllUsers { get; set; } = true;
         public HashSet<Guid> SelectedUserIds { get; set; } = [];
         public Dictionary<Guid, Guid?> PaymentDestinationIds { get; set; } = [];

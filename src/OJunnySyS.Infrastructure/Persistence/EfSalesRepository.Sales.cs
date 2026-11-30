@@ -324,9 +324,13 @@ public sealed partial class EfSalesRepository
             .Include(x => x.Returns).ThenInclude(x => x.Lines).SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken);
         if (sale is null) return null;
         var registerCode = sale.RegisterCode;
-        var branch = await db.PosRegisters.AsNoTracking().Where(x => x.Code == registerCode)
-            .Select(x => new ReceiptBranchPrintDetailsDto(x.ReceiptLegalName, x.ReceiptTaxIdentifier, x.ReceiptBusinessPhone,
-                x.ReceiptBusinessAddress, x.ReceiptHeader, x.ReceiptFooter)).SingleOrDefaultAsync(cancellationToken);
+        var register = await db.PosRegisters.AsNoTracking().SingleOrDefaultAsync(x => x.Code == registerCode, cancellationToken);
+        var branch = register is null ? null : new ReceiptBranchPrintDetailsDto(register.ReceiptLegalName,
+            register.ReceiptTaxIdentifier, register.ReceiptBusinessPhone, register.ReceiptBusinessAddress,
+            register.ReceiptHeader, register.ReceiptFooter, register.ReceiptLayout is { } layout ? new PosReceiptLayoutDto(
+                layout.PaperWidthMm, layout.Design, layout.CompactLineSpacing, layout.FontFamily, layout.FontSize,
+                layout.MarginLeftMm, layout.MarginRightMm, layout.ShowCustomer, layout.ShowSku, layout.ShowTax,
+                layout.ShowUnitPrice, layout.ShowLineTotals) : null);
         var receiptLines = sale.Lines.Select(x => new ReceiptLineDto(x.Id, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.LineTotal,
             x.TaxRate, x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray();
         var unallocatedTax = sale.TaxAmount - receiptLines.Sum(x => x.TaxAmount);

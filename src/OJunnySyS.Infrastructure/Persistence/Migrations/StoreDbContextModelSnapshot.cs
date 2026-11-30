@@ -4369,6 +4369,71 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.OwnsOne("OJunnySyS.Domain.Pos.PosReceiptLayout", "ReceiptLayout", b1 =>
+                        {
+                            b1.Property<Guid>("PosRegisterId")
+                                .HasColumnType("char(36)");
+
+                            b1.Property<bool?>("CompactLineSpacing")
+                                .HasColumnType("tinyint(1)")
+                                .HasColumnName("ReceiptLayoutCompactLineSpacing");
+
+                            b1.Property<string>("Design")
+                                .HasMaxLength(16)
+                                .HasColumnType("varchar(16)")
+                                .HasColumnName("ReceiptLayoutDesign");
+
+                            b1.Property<string>("FontFamily")
+                                .HasMaxLength(16)
+                                .HasColumnType("varchar(16)")
+                                .HasColumnName("ReceiptLayoutFontFamily");
+
+                            b1.Property<int?>("FontSize")
+                                .HasColumnType("int")
+                                .HasColumnName("ReceiptLayoutFontSize");
+
+                            b1.Property<int?>("MarginLeftMm")
+                                .HasColumnType("int")
+                                .HasColumnName("ReceiptLayoutMarginLeftMm");
+
+                            b1.Property<int?>("MarginRightMm")
+                                .HasColumnType("int")
+                                .HasColumnName("ReceiptLayoutMarginRightMm");
+
+                            b1.Property<int?>("PaperWidthMm")
+                                .HasColumnType("int")
+                                .HasColumnName("ReceiptLayoutPaperWidthMm");
+
+                            b1.Property<bool?>("ShowCustomer")
+                                .HasColumnType("tinyint(1)")
+                                .HasColumnName("ReceiptLayoutShowCustomer");
+
+                            b1.Property<bool?>("ShowLineTotals")
+                                .HasColumnType("tinyint(1)")
+                                .HasColumnName("ReceiptLayoutShowLineTotals");
+
+                            b1.Property<bool?>("ShowSku")
+                                .HasColumnType("tinyint(1)")
+                                .HasColumnName("ReceiptLayoutShowSku");
+
+                            b1.Property<bool?>("ShowTax")
+                                .HasColumnType("tinyint(1)")
+                                .HasColumnName("ReceiptLayoutShowTax");
+
+                            b1.Property<bool?>("ShowUnitPrice")
+                                .HasColumnType("tinyint(1)")
+                                .HasColumnName("ReceiptLayoutShowUnitPrice");
+
+                            b1.HasKey("PosRegisterId");
+
+                            b1.ToTable("PosRegisters");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PosRegisterId");
+                        });
+
+                    b.Navigation("ReceiptLayout");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterPaymentDestination", b =>

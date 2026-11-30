@@ -280,6 +280,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id, defaultCostCenterId: costCenter.Id);
         register.SetReceiptDetails("Sucursal Norte", "132456789", "809-555-0101", "Av. Norte 123", "Gracias por visitarnos", "Vuelve pronto", register.Revision);
+        register.SetReceiptLayout(new PosReceiptLayout(58, "minimal", true, "compact", 11, 1, 1, false, true, true, false, true), register.Revision);
         register.SetAuthorizedUsers([user.Id, cashier.Id], register.Revision);
         var cashSession = new CashSession(tenant.Id, register.Code, 500m, user.Id);
         var accounts = new[]
@@ -397,6 +398,9 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(register.Code, cardReceipt?.RegisterCode, "El recibo identifica la terminal también cuando el cobro no usa efectivo.");
         Assert.AreEqual("Sucursal Norte", cardReceipt?.BranchPrintDetails?.LegalName);
         Assert.AreEqual("Gracias por visitarnos", cardReceipt?.BranchPrintDetails?.Header);
+        Assert.AreEqual(58, cardReceipt?.BranchPrintDetails?.Layout?.PaperWidthMm);
+        Assert.AreEqual("minimal", cardReceipt?.BranchPrintDetails?.Layout?.Design);
+        Assert.AreEqual(false, cardReceipt?.BranchPrintDetails?.Layout?.ShowCustomer);
 
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;
