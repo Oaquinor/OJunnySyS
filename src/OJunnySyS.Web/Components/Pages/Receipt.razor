@@ -33,6 +33,7 @@ else
         }
         <div class="receipt-rule"></div>
         <div class="receipt-meta"><div><span>RECIBO</span><strong class="mono">@_receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(_receipt.RegisterCode ?? "—")</strong></div></div>
+        @if (!string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) { <div class="receipt-customer"><span>NCF · @_receipt.FiscalNcfType</span><strong class="mono">@_receipt.FiscalNcf</strong><small>Comprobante fiscal en papel</small></div> }
         @if ((layout?.ShowCustomer ?? _settings?.ReceiptShowCustomer ?? true)) { <div class="receipt-customer"><span>CLIENTE</span><strong>@_receipt.CustomerName</strong></div> }
         @if (!string.IsNullOrWhiteSpace(_receipt.SellerName)) { <div class="receipt-customer"><span>VENDEDOR</span><strong>@_receipt.SellerName</strong></div> }
         @if (!string.IsNullOrWhiteSpace(_receipt.PriceListName)) { <div class="receipt-customer"><span>LISTA DE PRECIOS</span><strong>@_receipt.PriceListName</strong></div> }
@@ -68,7 +69,7 @@ else
             </div>
             @if (_receipt.Returns is { Count: > 0 })
             {
-                <div class="grid gap-2 border-t border-slate-100 pt-4"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>@foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc)) { <p class="m-0 border-b border-slate-100 py-2 text-sm text-slate-600"><strong class="mono text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> }</p> }</div>
+                <div class="grid gap-2 border-t border-slate-100 pt-4"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>@foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc)) { <p class="m-0 border-b border-slate-100 py-2 text-sm text-slate-600"><strong class="mono text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.FiscalNcf is not null) { <span class="block">NCF @item.FiscalNcf · modifica @item.ModifiedFiscalNcf</span> } @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> }</p> }</div>
             }
         </section>
     }

@@ -183,6 +183,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<CrmService>();
         services.AddScoped<PlatformManagementService>();
         services.AddScoped<TenantSettingsService>();
+        services.AddScoped<NcfSequenceService>();
         services.AddScoped<TenantWorkspaceService>();
         services.AddScoped<TenantUserService>();
         services.AddScoped<TenantRoleService>();

@@ -28,6 +28,8 @@ public sealed partial class EfSalesRepository
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
         if (request.Lines.Any(x => x.DiscountPercent is < 0 or > 100)) throw new DomainException("Cada descuento debe estar entre 0 y 100 por ciento.");
         if (request.IdempotencyKey == Guid.Empty) throw new DomainException("La clave de idempotencia del cobro es obligatoria.");
+        var fiscalNcfType = string.IsNullOrWhiteSpace(request.FiscalNcfType) ? null : request.FiscalNcfType.Trim().ToUpperInvariant();
+        if (fiscalNcfType is not null and not ("B01" or "B02")) throw new DomainException("En una venta POS solo se puede emitir NCF B01 o B02.");
         var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
         if (request.Payments is null && request.PaymentMethod == PaymentMethod.Credit) throw new DomainException("Las ventas a crédito aún no están habilitadas.");
         if (cashierUserId == Guid.Empty) throw new DomainException("No se pudo identificar al cajero.");
@@ -120,6 +122,8 @@ public sealed partial class EfSalesRepository
             await transaction.CommitAsync(cancellationToken);
             return priorSale;
         }
+        var fiscalNcf = fiscalNcfType is null ? null : await FiscalSequenceAllocator.IssueNcfAsync(db, tenantId,
+            fiscalNcfType, DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime), cancellationToken);
         var customer = request.CustomerId is { } id
             ? await db.Customers.FromSqlInterpolated($"SELECT * FROM Customers WHERE Id = {id} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             : null;
@@ -162,6 +166,7 @@ public sealed partial class EfSalesRepository
 
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
         var sale = new Sale(tenantId, register.NextSaleNumber(), customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name);
+        if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
         salesQuote?.MarkConverted(sale.Id);
@@ -305,6 +310,7 @@ public sealed partial class EfSalesRepository
         var storedLines = sale.Lines.ToDictionary(x => x.ProductId, x => (x.Quantity, x.DiscountPercent));
         if (sale.CashierUserId != cashierUserId || sale.CustomerId != request.CustomerId || sale.SellerUserId != request.SellerUserId || sale.ParkedSaleId != request.ParkedSaleId || sale.PaymentMethod != request.PaymentMethod
             || (request.PaymentMethod == PaymentMethod.Credit && sale.DueDate != request.DueDate) || sale.RegisterCode != registerCode || sale.PriceListId != request.PriceListId
+            || !string.Equals(sale.FiscalNcfType, string.IsNullOrWhiteSpace(request.FiscalNcfType) ? null : request.FiscalNcfType.Trim().ToUpperInvariant(), StringComparison.Ordinal)
             || requestedLines.Count != storedLines.Count || requestedLines.Any(x => !storedLines.TryGetValue(x.Key, out var stored) || stored != x.Value))
             throw new DomainException("La clave de idempotencia ya se utilizó con otros datos de cobro.");
         if (request.Payments is not null)
@@ -343,7 +349,8 @@ public sealed partial class EfSalesRepository
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount)).ToArray())).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch);
+                    line.DiscountPercent, line.DiscountAmount)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
+            sale.FiscalNcfType, sale.FiscalNcf);
     }
 
 }

@@ -73,6 +73,8 @@ public sealed partial class EfSalesRepository
         var subtotal = returnLines.Sum(x => x.LineTotal);
         var taxes = returnLines.Sum(x => x.TaxAmount);
         var returnTotal = decimal.Round(subtotal + taxes, 2, MidpointRounding.AwayFromZero);
+        var fiscalCreditNoteNcf = sale.FiscalNcf is null ? null : await FiscalSequenceAllocator.IssueNcfAsync(db, tenantId, "B04",
+            DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime), cancellationToken);
         var advanceCredits = await db.CustomerAdvanceApplications.AsNoTracking().Where(x => x.SaleId == sale.Id)
             .Select(x => (decimal?)x.Amount).SumAsync(cancellationToken) ?? 0m;
         var receivableCredit = Math.Min(returnTotal, sale.BalanceDue - advanceCredits);
@@ -109,7 +111,7 @@ public sealed partial class EfSalesRepository
         var creditNote = new SaleReturn(tenantId, returnId, sale.Id,
             register.NextReturnNumber(), request.IdempotencyKey, returnLines,
             receivableCredit, refundAmount, refundMethod?.Id, refundMethod?.Name, refundMethod?.LedgerAccountId,
-            refundMethod?.Type, cashSession?.Id);
+            refundMethod?.Type, cashSession?.Id, fiscalCreditNoteNcf, fiscalCreditNoteNcf is null ? null : sale.FiscalNcf);
         sale.RecordReturn(creditNote, advanceCredits);
         db.SaleReturns.Add(creditNote);
         if (creditNote.Total > 0 || creditNote.Lines.Sum(x => x.CostTotal) > 0)

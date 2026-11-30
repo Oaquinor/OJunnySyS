@@ -12,5 +12,6 @@ internal static class SaleDtoMapper
         sale.SellerName, sale.DueDate, sale.AmountPaid, sale.BalanceDue,
         sale.Payments.Select(x => new SalePaymentHistoryDto(x.MethodName, x.Amount, x.CreatedAtUtc)).ToArray(),
         sale.Receipts.Select(x => new CustomerReceiptHistoryDto(x.Number, x.MethodName, x.Amount, x.Reference, x.CreatedAtUtc)).ToArray(),
-        sale.Returns.Select(x => new SaleReturnHistoryDto(x.Number, x.Total, x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc)).ToArray());
+        sale.Returns.Select(x => new SaleReturnHistoryDto(x.Number, x.Total, x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc)).ToArray(),
+        sale.FiscalNcfType, sale.FiscalNcf);
 }

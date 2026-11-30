@@ -17,6 +17,7 @@ using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Banking;
 using OJunnySyS.Domain.Reporting;
 using OJunnySyS.Domain.Audit;
+using OJunnySyS.Domain.Fiscal;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -82,6 +83,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
+    public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
@@ -232,6 +234,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<ProductCategory>(modelBuilder);
         ApplyTenantQueryFilter<TaxProfile>(modelBuilder);
         ApplyTenantQueryFilter<ReportTemplate>(modelBuilder);
+        ApplyTenantQueryFilter<NcfSequence>(modelBuilder);
         modelBuilder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<ApplicationUser>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
 
@@ -304,6 +307,23 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ChangedFieldsJson).HasMaxLength(4000);
             entity.Property(x => x.ChangedValuesJson).HasMaxLength(8000);
             entity.Property(x => x.OccurredAtUtc).IsRequired();
+        });
+
+        modelBuilder.Entity<NcfSequence>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.Type, x.IsActive, x.ValidThrough });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.Type).HasMaxLength(3).IsRequired();
+            entity.Property(x => x.FirstNumber).HasColumnType("bigint");
+            entity.Property(x => x.LastNumber).HasColumnType("bigint");
+            entity.Property(x => x.NextNumber).HasColumnType("bigint");
+            entity.Property(x => x.ValidThrough).HasColumnType("date");
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Ignore(x => x.IsExhausted);
+            entity.Ignore(x => x.Remaining);
         });
 
         modelBuilder.Entity<Customer>(entity =>
@@ -387,6 +407,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasKey(x => x.Id);
             entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.FiscalNcf }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
             entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.CreatedAtUtc });
             entity.HasIndex(x => new { x.TenantId, x.WarehouseId, x.CreatedAtUtc });
@@ -399,6 +420,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<PriceList>().WithMany().HasForeignKey(x => new { x.TenantId, x.PriceListId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.FiscalNcfType).HasMaxLength(3);
+            entity.Property(x => x.FiscalNcf).HasMaxLength(11);
             entity.Property(x => x.RegisterCode).HasMaxLength(40).IsRequired();
             entity.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.Property(x => x.IdempotencyKey).IsRequired(false);
@@ -494,6 +517,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasKey(x => x.Id);
             entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.FiscalNcf }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.SaleId, x.CreatedAtUtc });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
@@ -502,6 +526,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<CashSession>().WithMany().HasForeignKey(x => x.CashSessionId).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.FiscalNcf).HasMaxLength(11);
+            entity.Property(x => x.ModifiedFiscalNcf).HasMaxLength(11);
             entity.Property(x => x.PaymentMethodName).HasMaxLength(80);
             entity.Property(x => x.Subtotal).HasPrecision(14, 2);
             entity.Property(x => x.TaxAmount).HasPrecision(14, 2);

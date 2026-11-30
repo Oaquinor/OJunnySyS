@@ -11,7 +11,7 @@ public sealed class SaleReturn : TenantEntity
 
     public SaleReturn(Guid tenantId, Guid id, Guid saleId, string number, Guid idempotencyKey, IEnumerable<SaleReturnLine> lines,
         decimal receivableCredit, decimal refundAmount, Guid? paymentMethodId, string? paymentMethodName,
-        Guid? ledgerAccountId, PaymentMethodType? paymentMethodType, Guid? cashSessionId) : base(tenantId)
+        Guid? ledgerAccountId, PaymentMethodType? paymentMethodType, Guid? cashSessionId, string? fiscalNcf = null, string? modifiedFiscalNcf = null) : base(tenantId)
     {
         if (id == Guid.Empty || saleId == Guid.Empty || idempotencyKey == Guid.Empty) throw new DomainException("La venta, devolución y clave son obligatorias.");
         if (string.IsNullOrWhiteSpace(number) || number.Length > 64) throw new DomainException("El número de nota de crédito no es válido.");
@@ -31,11 +31,15 @@ public sealed class SaleReturn : TenantEntity
         if (paymentMethodId == Guid.Empty || ledgerAccountId == Guid.Empty) throw new DomainException("La forma de pago del reembolso no es válida.");
         if (refundAmount == 0 && (paymentMethodId is not null || ledgerAccountId is not null || paymentMethodType is not null || cashSessionId is not null))
             throw new DomainException("No se debe registrar un pago cuando toda la nota reduce la cuenta por cobrar.");
+        if ((fiscalNcf is null) != (modifiedFiscalNcf is null) ||
+            (fiscalNcf is not null && (!System.Text.RegularExpressions.Regex.IsMatch(fiscalNcf, "^B04\\d{8}$") ||
+                                       !System.Text.RegularExpressions.Regex.IsMatch(modifiedFiscalNcf!, "^B(?:01|02|03|04|11|12|13|14|15|16|17)\\d{8}$"))))
+            throw new DomainException("La nota de crédito fiscal y el NCF modificado no son válidos.");
         if (paymentMethodType == PaymentMethodType.Cash && refundAmount > 0 && cashSessionId is null)
             throw new DomainException("Abre la caja para devolver efectivo.");
         SaleId = saleId; Number = number; IdempotencyKey = idempotencyKey; ReceivableCredit = receivableCredit; RefundAmount = refundAmount;
         PaymentMethodId = paymentMethodId; PaymentMethodName = paymentMethodName; LedgerAccountId = ledgerAccountId;
-        RefundMethodType = paymentMethodType; CashSessionId = cashSessionId;
+        RefundMethodType = paymentMethodType; CashSessionId = cashSessionId; FiscalNcf = fiscalNcf; ModifiedFiscalNcf = modifiedFiscalNcf;
     }
 
     public Guid SaleId { get; private set; }
@@ -51,6 +55,8 @@ public sealed class SaleReturn : TenantEntity
     public Guid? LedgerAccountId { get; private set; }
     public PaymentMethodType? RefundMethodType { get; private set; }
     public Guid? CashSessionId { get; private set; }
+    public string? FiscalNcf { get; private set; }
+    public string? ModifiedFiscalNcf { get; private set; }
     public IReadOnlyCollection<SaleReturnLine> Lines => _lines;
 }
 

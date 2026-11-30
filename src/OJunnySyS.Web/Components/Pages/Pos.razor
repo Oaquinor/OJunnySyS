@@ -8,9 +8,11 @@
 @inject CustomerService CustomersService
 @inject ParkedSaleService ParkedSales
 @inject TenantSettingsService TenantSettings
+@inject OJunnySyS.Application.Abstractions.IBusinessClock BusinessClock
 @inject PosRegisterService PosRegisters
 @inject WarehouseService WarehouseService
 @inject PosPaymentMethodService PaymentMethods
+@inject NcfSequenceService NcfSequences
 @inject TenantUserService TenantUsers
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<Pos> Logger
@@ -87,6 +89,8 @@ else
             }
             else
             {
+                <label class="grid gap-1 text-xs font-semibold text-slate-600" for="pos-fiscal-ncf">Comprobante fiscal<select id="pos-fiscal-ncf" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_fiscalNcfType" @bind:after="ResetCheckoutKey"><option value="">Comprobante interno (sin NCF)</option>@foreach (var sequence in _availableNcfSequences) { <option value="@sequence.Type">@sequence.Type · disponibles @sequence.Remaining · hasta @sequence.ValidThrough.ToString("dd/MM/yyyy")</option> }</select></label>
+                <small class="text-xs leading-5 text-muted">Usa únicamente secuencias de papel autorizadas y registradas por tu empresa. e-CF requiere integración y certificación DGII aparte.</small>
                 <div class="grid gap-2">
                     <div class="flex items-center justify-between gap-2"><strong class="text-xs font-semibold text-slate-600">Distribución de pago</strong><button type="button" class="button button-secondary button-small" @onclick="AddTender" disabled="@(_tenders.Count >= 10 || _tenders.Count >= _paymentMethods.Count)">＋ Dividir pago</button></div>
                     @foreach (var tender in _tenders)
@@ -147,6 +151,8 @@ else
     private Guid _warehouseId;
     private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
     private IReadOnlyList<PriceListDto> _priceLists = [];
+    private IReadOnlyList<NcfSequenceDto> _availableNcfSequences = [];
+    private string? _fiscalNcfType;
     private Guid? _priceListId;
     private readonly List<TenderForm> _tenders = [];
     private bool _saving, _loading = true;
@@ -217,6 +223,8 @@ else
             _priceListId = DefaultPriceListFor(_registerCode);
             SelectDefaultTender(_registerCode);
             _taxRate = (await TenantSettings.GetAsync()).DefaultTaxRate;
+            var businessDate = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+            _availableNcfSequences = (await NcfSequences.GetAsync()).Where(x => x.IsActive && !x.IsExhausted && x.ValidThrough >= businessDate && (x.Type is "B01" or "B02")).ToArray();
             _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode);
             await RefreshParkedSalesAsync();
             await LoadProductsAsync();
@@ -253,7 +261,7 @@ else
     private void RemoveTender(TenderForm tender) { _tenders.Remove(tender); ResetCheckoutKey(); }
     private void Add(ProductDto product) { if (_cart.GetValueOrDefault(product.Id) < product.StockOnHand) { _cart[product.Id] = _cart.GetValueOrDefault(product.Id) + 1; _discounts.TryAdd(product.Id, new()); ResetCheckoutKey(); } _error = null; }
     private void ChangeQuantity(ProductDto product, int delta) { var quantity = _cart.GetValueOrDefault(product.Id) + delta; if (quantity <= 0) { _cart.Remove(product.Id); _discounts.Remove(product.Id); ResetCheckoutKey(); } else if (quantity <= product.StockOnHand) { _cart[product.Id] = quantity; ResetCheckoutKey(); } }
-    private void ResetCartState() { _cart.Clear(); _discounts.Clear(); _parkedSaleId = null; _parkedSaleRevision = 0; _saleMode = "cash"; _customerId = null; _sellerUserId = DefaultSellerFor(_registerCode); ResetCheckoutKey(); _error = null; }
+    private void ResetCartState() { _cart.Clear(); _discounts.Clear(); _parkedSaleId = null; _parkedSaleRevision = 0; _saleMode = "cash"; _fiscalNcfType = null; _customerId = null; _sellerUserId = DefaultSellerFor(_registerCode); ResetCheckoutKey(); _error = null; }
     private async Task ClearCartAsync()
     {
         if (_parkedSaleId is { } parkedId)
@@ -361,7 +369,7 @@ else
     private decimal DiscountPercent(Guid productId) => _discounts.GetValueOrDefault(productId)?.Percent ?? 0m;
     private decimal LineDiscount(ProductDto product, int quantity) => decimal.Round(decimal.Round(product.UnitPrice * quantity, 2, MidpointRounding.AwayFromZero) * DiscountPercent(product.Id) / 100m, 2, MidpointRounding.AwayFromZero);
     private decimal NetLineTotal(ProductDto product, int quantity) => decimal.Round(product.UnitPrice * quantity, 2, MidpointRounding.AwayFromZero) - LineDiscount(product, quantity);
-    private async Task CheckoutAsync() { _saving = true; _error = null; try { var sale = await Store.CheckoutAsync(new CheckoutRequest(_customerId, SummaryPaymentMethod, _cart.Select(x => new CheckoutLine(x.Key, x.Value, DiscountPercent(x.Key))).ToArray(), _checkoutKey, _registerCode, _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, x.Amount, x.Reference)).ToArray(), _sellerUserId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId), _cashierUserId); _notice = _isCredit ? $"Cuenta {sale.Number} creada · vence {sale.DueDate:dd/MM/yyyy}" : $"Venta {sale.Number} completada · {Money(sale.Total)}"; _lastSaleId = sale.Id; ResetCartState(); await RefreshParkedSalesAsync(); _cashSession = await Store.GetCurrentCashSessionAsync(_registerCode); await LoadProductsAsync(); } catch (DomainException ex) { _error = ex.Message; await LoadProductsAsync(); } catch (Exception ex) { Logger.LogError(ex, "No se pudo completar el checkout."); _error = "No se pudo completar la operación. Revisa la caja y el inventario e inténtalo de nuevo; el mismo intento se reconocerá al reintentar."; await LoadProductsAsync(); } finally { _saving = false; } }
+    private async Task CheckoutAsync() { _saving = true; _error = null; try { var sale = await Store.CheckoutAsync(new CheckoutRequest(_customerId, SummaryPaymentMethod, _cart.Select(x => new CheckoutLine(x.Key, x.Value, DiscountPercent(x.Key))).ToArray(), _checkoutKey, _registerCode, _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, x.Amount, x.Reference)).ToArray(), _sellerUserId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId, FiscalNcfType: _isCredit ? null : _fiscalNcfType), _cashierUserId); _notice = _isCredit ? $"Cuenta {sale.Number} creada · vence {sale.DueDate:dd/MM/yyyy}" : $"Venta {sale.Number} completada · {Money(sale.Total)}"; _lastSaleId = sale.Id; ResetCartState(); var businessDate = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime); _availableNcfSequences = (await NcfSequences.GetAsync()).Where(x => x.IsActive && !x.IsExhausted && x.ValidThrough >= businessDate && (x.Type is "B01" or "B02")).ToArray(); await RefreshParkedSalesAsync(); _cashSession = await Store.GetCurrentCashSessionAsync(_registerCode); await LoadProductsAsync(); } catch (DomainException ex) { _error = ex.Message; await LoadProductsAsync(); } catch (Exception ex) { Logger.LogError(ex, "No se pudo completar el checkout."); _error = "No se pudo completar la operación. Revisa la caja y el inventario e inténtalo de nuevo; el mismo intento se reconocerá al reintentar."; await LoadProductsAsync(); } finally { _saving = false; } }
     private PaymentMethod SummaryPaymentMethod => _isCredit ? PaymentMethod.Credit : _tenders.Count > 1 ? PaymentMethod.Other : _paymentMethods.FirstOrDefault(x => x.Id == _tenders.FirstOrDefault()?.PaymentMethodId)?.Type switch { PaymentMethodType.Cash => PaymentMethod.Cash, PaymentMethodType.Card => PaymentMethod.Card, PaymentMethodType.Transfer => PaymentMethod.Transfer, _ => PaymentMethod.Other };
     private void OnSaleModeChanged() { if (!_isCredit && _tenders.Count == 0 && _paymentMethods.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cash) _tenders.Add(new(cash.Id, Total)); ResetCheckoutKey(); }
     private sealed class TenderForm(Guid paymentMethodId, decimal amount) { public Guid PaymentMethodId { get; set; } = paymentMethodId; public decimal Amount { get; set; } = amount; public string? Reference { get; set; } }

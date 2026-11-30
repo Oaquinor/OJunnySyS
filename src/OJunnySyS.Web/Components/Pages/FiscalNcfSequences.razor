@@ -1,0 +1,100 @@
+@page "/app/settings/fiscal-sequences"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CompanyManage")]
+@inject NcfSequenceService Sequences
+@inject ILogger<FiscalNcfSequences> Logger
+
+<PageTitle>Secuencias NCF · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONFIGURACIÓN / FISCAL" Title="Secuencias NCF" Description="Controla rangos de comprobantes en papel que tu empresa ya tiene autorizados.">
+    <Actions><a class="button button-secondary" href="/app/settings">Volver a empresa</a></Actions>
+</PageHeader>
+
+<section class="mb-5 grid gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+    <strong>Usa únicamente rangos aprobados para el RNC de esta empresa.</strong>
+    <p class="m-0">OJunnySyS reserva cada NCF en una transacción y conserva los folios consumidos. Esta pantalla administra NCF de papel; no habilita ni certifica e-CF. El comprobante impreso sigue sujeto a los requisitos y validación de la DGII.</p>
+</section>
+
+<section class="panel grid gap-4 p-4 sm:p-6">
+    <div class="grid gap-1"><span class="eyebrow">RANGOS AUTORIZADOS</span><h2 class="m-0 font-display text-lg font-bold text-ink">Registrar una secuencia</h2><p class="m-0 text-sm leading-6 text-muted">Los rangos del mismo tipo no pueden solaparse ni reutilizar números ya registrados.</p></div>
+    <EditForm Model="_form" OnValidSubmit="CreateAsync" class="grid gap-4">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de NCF
+                <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_form.Type">
+                    <option value="B01">B01 · Crédito fiscal</option><option value="B02">B02 · Consumo</option><option value="B03">B03 · Nota de débito</option><option value="B04">B04 · Nota de crédito</option>
+                    <option value="B11">B11 · Compras</option><option value="B12">B12 · Registro único de ingresos</option><option value="B13">B13 · Gastos menores</option><option value="B14">B14 · Regímenes especiales</option><option value="B15">B15 · Gubernamental</option><option value="B16">B16 · Exportaciones</option><option value="B17">B17 · Pagos al exterior</option>
+                </InputSelect>
+            </label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Primer secuencial<NumericInput class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.FirstNumber" min="1" max="99999999" step="1" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Último secuencial<NumericInput class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.LastNumber" min="1" max="99999999" step="1" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Válido hasta<InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.ValidThrough" /></label>
+        </div>
+        @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+        @if (_notice is not null) { <div class="toast" role="status">✓ @_notice</div> }
+        <div><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Registrar rango autorizado")</button></div>
+    </EditForm>
+</section>
+
+<section class="panel mt-5 grid gap-3 overflow-hidden p-4 sm:p-6">
+    <div class="panel-heading"><div><span class="eyebrow">CONTROL DE FOLIOS</span><h2>Rangos registrados</h2><p>Los folios asignados y las secuencias vencidas se conservan para auditoría.</p></div><span class="result-count">@_sequences.Count secuencia(s)</span></div>
+    @if (_loading) { <div class="loading-panel">Cargando secuencias…</div> }
+    else if (_sequences.Count == 0) { <EmptyState Icon="▤" Title="No hay rangos fiscales" Description="Registra la autorización emitida a nombre de tu empresa antes de seleccionar NCF en una venta." /> }
+    else
+    {
+        <div class="table-wrap"><table><thead><tr><th>TIPO</th><th>RANGO</th><th>PRÓXIMO NCF</th><th>VIGENCIA</th><th>DISPONIBLES</th><th>ESTADO</th><th></th></tr></thead><tbody>
+            @foreach (var item in _sequences)
+            {
+                var state = !item.IsActive ? "Inactiva" : item.IsExhausted ? "Agotada" : item.ValidThrough < DateOnly.FromDateTime(DateTime.Today) ? "Vencida" : "Activa";
+                <tr><td><strong>@item.Type</strong></td><td class="mono">@item.FirstNumber.ToString("D8") – @item.LastNumber.ToString("D8")</td><td class="mono">@(item.IsExhausted ? "—" : $"{item.Type}{item.NextNumber:D8}")</td><td>@item.ValidThrough.ToString("dd/MM/yyyy")</td><td>@item.Remaining.ToString("N0")</td><td><span class="status-pill @(state == "Activa" ? "" : "status-warning")"><i></i>@state</span></td><td>@if (item.IsActive && !item.IsExhausted) { <button class="button button-quiet button-small" @onclick="() => DeactivateAsync(item.Id)">Desactivar</button> }</td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+
+@code {
+    private readonly NcfForm _form = new() { Type = "B02", FirstNumber = 1, LastNumber = 1, ValidThrough = DateOnly.FromDateTime(DateTime.Today).AddYears(1) };
+    private IReadOnlyList<NcfSequenceDto> _sequences = [];
+    private bool _loading = true, _saving;
+    private string? _error, _notice;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _sequences = await Sequences.GetAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los rangos NCF."); _error = "No se pudieron cargar las secuencias fiscales."; }
+        finally { _loading = false; }
+    }
+
+    private async Task CreateAsync()
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            var created = await Sequences.CreateAsync(new CreateNcfSequenceRequest(_form.Type, _form.FirstNumber, _form.LastNumber, _form.ValidThrough));
+            _notice = $"Rango {created.Type} registrado. Próximo NCF: {created.Type}{created.NextNumber:D8}.";
+            _form.FirstNumber = created.LastNumber + 1;
+            _form.LastNumber = created.LastNumber + 1;
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar el rango NCF."); _error = "No se pudo guardar el rango. Verifica los datos e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeactivateAsync(Guid id)
+    {
+        _error = null; _notice = null;
+        try { var result = await Sequences.DeactivateAsync(id); _notice = $"La secuencia {result.Type} quedó inactiva; sus números permanecen reservados."; await LoadAsync(); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo desactivar el rango NCF {SequenceId}.", id); _error = "No se pudo desactivar la secuencia fiscal."; }
+    }
+
+    private sealed class NcfForm
+    {
+        public string Type { get; set; } = "B02";
+        public long FirstNumber { get; set; }
+        public long LastNumber { get; set; }
+        public DateOnly ValidThrough { get; set; }
+    }
+}

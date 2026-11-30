@@ -52,6 +52,8 @@ public sealed class Sale : TenantEntity
     }
 
     public string Number { get; private set; } = "";
+    public string? FiscalNcfType { get; private set; }
+    public string? FiscalNcf { get; private set; }
     public Guid? CashSessionId { get; private set; }
     public string RegisterCode { get; private set; } = "MAIN";
     public Guid WarehouseId { get; private set; }
@@ -81,6 +83,17 @@ public sealed class Sale : TenantEntity
     public decimal AmountPaid => decimal.Round(_payments.Sum(x => x.Amount) + _receipts.Sum(x => x.Amount), 2);
     public decimal ReturnedTotal => decimal.Round(_returns.Sum(x => x.Total), 2);
     public decimal BalanceDue => Status == SaleStatus.Voided ? 0m : Math.Max(0m, decimal.Round(Total - AmountPaid - ReturnedTotal, 2));
+
+    public void AssignFiscalNcf(string type, string number)
+    {
+        if (FiscalNcf is not null) throw new DomainException("La venta ya tiene un NCF asignado y no se puede reemplazar.");
+        var normalizedType = type?.Trim().ToUpperInvariant();
+        if (normalizedType is null || !System.Text.RegularExpressions.Regex.IsMatch(normalizedType, "^B(?:01|02|03|04|11|12|13|14|15|16|17)$") ||
+            number is null || !System.Text.RegularExpressions.Regex.IsMatch(number, "^B(?:01|02|03|04|11|12|13|14|15|16|17)\\d{8}$") || !number.StartsWith(normalizedType, StringComparison.Ordinal))
+            throw new DomainException("El número NCF en papel no coincide con el tipo fiscal de la venta.");
+        FiscalNcfType = normalizedType;
+        FiscalNcf = number;
+    }
 
     public void RecordReturn(SaleReturn saleReturn, decimal receivableCreditsOutsideSale = 0m)
     {
