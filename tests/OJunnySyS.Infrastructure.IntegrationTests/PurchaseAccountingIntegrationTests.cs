@@ -422,7 +422,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual("Banco POS", cardPayment.BankAccountName);
         Assert.AreEqual(accounts[1].Id, cardPayment.LedgerAccountId);
         var cardJournal = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == cardSale.Id);
-        Assert.AreEqual(99m, cardJournal.Lines.Single(x => x.AccountId == accounts[1].Id).Debit,
+        Assert.AreEqual(cardSale.Total, cardJournal.Lines.Single(x => x.AccountId == accounts[1].Id).Debit,
             "El asiento de tarjeta contabiliza el cobro en la cuenta bancaria asignada al terminal.");
         Assert.IsTrue(cardJournal.Lines.All(x => x.CostCenterId == costCenter.Id && x.CostCenterCode == costCenter.Code && x.CostCenterName == costCenter.Name),
             "Todas las líneas contables de la venta conservan el centro de costo predeterminado del terminal.");

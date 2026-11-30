@@ -171,8 +171,8 @@ public sealed class CustomerCatalogIntegrationTests
             new(3, $"SKU-ROLLBACK-{suffix[..6]}", "Duplicado", "General", null, 11m, null, null)
         ]));
         Assert.AreEqual(0, await productCatalog.CountProductsAsync($"SKU-ROLLBACK-{suffix[..6]}", includeInactive: true));
-        var deactivatedProduct = await productCatalog.SetProductActiveAsync(updatedProduct.Id,
-            new SetProductActiveRequest(false, updatedProduct.Revision));
+        var deactivatedProduct = await productCatalog.SetProductActiveAsync(importedExisting.Id,
+            new SetProductActiveRequest(false, importedExisting.Revision));
         Assert.IsFalse(deactivatedProduct.IsActive);
         Assert.AreEqual(0, await productCatalog.CountProductsAsync(createdProduct.Sku, includeInactive: false));
         Assert.AreEqual(1, await productCatalog.CountProductsAsync(createdProduct.Sku, includeInactive: true));
