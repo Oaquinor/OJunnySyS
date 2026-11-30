@@ -53,7 +53,19 @@ public sealed class CustomerService(ICustomerRepository repository, IBusinessClo
     public async Task<CustomerDto> DeactivateAsync(Guid id, long expectedRevision, CancellationToken cancellationToken = default) =>
         Map(await repository.DeactivateCustomerAsync(id, expectedRevision, cancellationToken));
 
+    public async Task<IReadOnlyList<CustomerContactDto>> GetContactsAsync(Guid customerId, CancellationToken cancellationToken = default) =>
+        (await repository.GetCustomerContactsAsync(customerId, cancellationToken)).Select(MapContact).ToArray();
+
+    public async Task<CustomerContactDto> SaveContactAsync(Guid customerId, Guid? contactId, SaveCustomerContactRequest request, CancellationToken cancellationToken = default) =>
+        MapContact(await repository.SaveCustomerContactAsync(customerId, contactId, request, cancellationToken));
+
+    public Task DeactivateContactAsync(Guid customerId, Guid contactId, long expectedRevision, CancellationToken cancellationToken = default) =>
+        repository.DeactivateCustomerContactAsync(customerId, contactId, expectedRevision, cancellationToken);
+
     private static CustomerDto Map(Customer customer) => new(customer.Id, customer.FullName, customer.Email, customer.Phone,
         customer.Company, customer.LifetimeValue, customer.Revision, customer.FirstName, customer.LastName, customer.CreatedAtUtc,
         customer.TaxIdentifier, customer.BillingAddress, customer.City, customer.Province, customer.PostalCode, customer.Notes);
+
+    private static CustomerContactDto MapContact(CustomerContact contact) =>
+        new(contact.Id, contact.Name, contact.Role, contact.Email, contact.Phone, contact.IsPrimary, contact.IsActive, contact.Revision);
 }

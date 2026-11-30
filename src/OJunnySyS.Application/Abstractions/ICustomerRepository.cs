@@ -17,4 +17,7 @@ public interface ICustomerRepository
         string? postalCode = null, string? notes = null, CancellationToken cancellationToken = default);
     Task<Customer> UpdateCustomerAsync(Guid customerId, UpdateCustomerRequest request, CancellationToken cancellationToken = default);
     Task<Customer> DeactivateCustomerAsync(Guid customerId, long expectedRevision, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CustomerContact>> GetCustomerContactsAsync(Guid customerId, CancellationToken cancellationToken = default);
+    Task<CustomerContact> SaveCustomerContactAsync(Guid customerId, Guid? contactId, SaveCustomerContactRequest request, CancellationToken cancellationToken = default);
+    Task DeactivateCustomerContactAsync(Guid customerId, Guid contactId, long expectedRevision, CancellationToken cancellationToken = default);
 }

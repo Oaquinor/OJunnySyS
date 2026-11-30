@@ -134,6 +134,61 @@ public sealed class EfCustomerRepository(
         return customer;
     }
 
+    public async Task<IReadOnlyList<CustomerContact>> GetCustomerContactsAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        if (!await db.Customers.AnyAsync(x => x.Id == customerId, cancellationToken)) return [];
+        return await db.CustomerContacts.AsNoTracking().Where(x => x.CustomerId == customerId)
+            .OrderByDescending(x => x.IsActive).ThenByDescending(x => x.IsPrimary).ThenBy(x => x.Name).ToListAsync(cancellationToken);
+    }
+
+    public async Task<CustomerContact> SaveCustomerContactAsync(Guid customerId, Guid? contactId, SaveCustomerContactRequest request, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        if (!await db.Customers.AnyAsync(x => x.Id == customerId && x.IsActive, cancellationToken))
+            throw new DomainException("El cliente no existe o está inactivo.");
+
+        CustomerContact contact;
+        if (contactId is { } existingId)
+        {
+            contact = await db.CustomerContacts.SingleOrDefaultAsync(x => x.Id == existingId && x.CustomerId == customerId && x.IsActive, cancellationToken)
+                ?? throw new DomainException("El contacto no existe o está inactivo.");
+            if (request.ExpectedRevision is null || contact.Revision != request.ExpectedRevision)
+                throw new ConcurrencyConflictException("El contacto cambió. Recarga la ficha e inténtalo otra vez.");
+            contact.Update(request.Name, request.Role, request.Email, request.Phone, request.IsPrimary);
+        }
+        else
+        {
+            contact = new CustomerContact(tenantContext.GetRequiredTenantId(), customerId, request.Name, request.Role, request.Email, request.Phone, request.IsPrimary);
+            db.CustomerContacts.Add(contact);
+        }
+
+        if (request.IsPrimary)
+        {
+            var others = await db.CustomerContacts.Where(x => x.CustomerId == customerId && x.Id != contact.Id && x.IsActive && x.IsPrimary).ToListAsync(cancellationToken);
+            foreach (var other in others) other.SetPrimary(false);
+        }
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El contacto cambió. Recarga la ficha e inténtalo otra vez."); }
+        return contact;
+    }
+
+    public async Task DeactivateCustomerContactAsync(Guid customerId, Guid contactId, long expectedRevision, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var contact = await db.CustomerContacts.SingleOrDefaultAsync(x => x.Id == contactId && x.CustomerId == customerId && x.IsActive, cancellationToken)
+            ?? throw new DomainException("El contacto no existe o ya está inactivo.");
+        if (contact.Revision != expectedRevision) throw new ConcurrencyConflictException("El contacto cambió. Recarga la ficha e inténtalo otra vez.");
+        contact.Deactivate();
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El contacto cambió. Recarga la ficha e inténtalo otra vez."); }
+    }
+
     private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
     {
         var tenantId = tenantContext.GetRequiredTenantId();

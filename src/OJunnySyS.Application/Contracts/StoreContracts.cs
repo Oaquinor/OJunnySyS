@@ -29,6 +29,8 @@ public sealed record CustomerDto(Guid Id, string Name, string Email, string Phon
 public sealed record UpdateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company, long ExpectedRevision,
     string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null, string? PostalCode = null, string? Notes = null);
 public sealed record DeactivateCustomerRequest(long ExpectedRevision);
+public sealed record CustomerContactDto(Guid Id, string Name, string? Role, string? Email, string? Phone, bool IsPrimary, bool IsActive, long Revision);
+public sealed record SaveCustomerContactRequest(string Name, string? Role, string? Email, string? Phone, bool IsPrimary, long? ExpectedRevision = null);
 public sealed record SaleDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, DateTimeOffset CreatedAtUtc, SaleStatus Status = SaleStatus.Completed, string? PaymentSummary = null, string? SellerName = null, DateOnly? DueDate = null, decimal AmountPaid = 0m, decimal BalanceDue = 0m);
 public sealed record SalesQuoteLineRequest(Guid ProductId, int Quantity, decimal? UnitPrice = null);
 public sealed record CreateSalesQuoteRequest(Guid CustomerId, DateOnly ValidUntil, string? Notes, IReadOnlyCollection<SalesQuoteLineRequest> Lines);
