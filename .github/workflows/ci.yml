@@ -54,8 +54,22 @@ jobs:
       - name: Restore
         run: dotnet restore OJunnySyS.slnx
 
+      - name: Restore local .NET tools
+        run: dotnet tool restore
+
       - name: Build
         run: dotnet build OJunnySyS.slnx --configuration Release --no-restore
+
+      - name: Generate idempotent MySQL migration script
+        run: |
+          mkdir -p artifacts
+          dotnet ef migrations script --idempotent --configuration Release \
+            --project src/OJunnySyS.Infrastructure/OJunnySyS.Infrastructure.csproj \
+            --startup-project src/OJunnySyS.Web/OJunnySyS.Web.csproj \
+            --output artifacts/mysql-migrations.sql
+
+      - name: Publish web application
+        run: dotnet publish src/OJunnySyS.Web/OJunnySyS.Web.csproj --configuration Release --no-build --output artifacts/publish
 
       - name: Test
         run: dotnet test OJunnySyS.slnx --configuration Release --no-build --logger "trx;LogFileName=ojunnysy-tests.trx"
@@ -76,3 +90,12 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+
+      - name: Upload reviewed deployment inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ojunnysys-release-inputs
+          path: |
+            artifacts/mysql-migrations.sql
+            artifacts/publish/
+          if-no-files-found: error

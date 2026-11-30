@@ -121,3 +121,9 @@ Este registro documenta los bloques implementados y verificados hasta la fecha. 
 | Hallazgo | Causa raíz | Cambio | Validación | Estado |
 |---|---|---|---|---|
 | La hoja de ruta no tenía un mecanismo ejecutable para respaldar y recuperar MySQL. | No existían scripts operativos ni una restauración verificable. | Se agregó `scripts/mysql-backup.ps1`: dump en streaming sin SQL temporal en disco, cifrado AES-256-CBC, HMAC-SHA256 Encrypt-then-MAC y claves derivadas por HKDF-SHA256. La restauración valida autenticidad antes de importar y solo permite un esquema destino nuevo; se documentaron requisitos, custodia de llave y operación. | PowerShell parser OK. Con Laragon/MySQL 8.4 y esquema dedicado E2E se generó respaldo y restauró a esquema nuevo; ambos quedaron con 59 tablas. Una copia alterada falló HMAC y no creó esquema destino. | Implementado y practicado en base de prueba aislada; retención, programación y ejercicio periódico en infraestructura productiva siguen siendo tareas operativas. |
+
+## 2026-11-29 — Artefactos reproducibles y migración controlada
+
+| Hallazgo | Causa raíz | Cambio | Validación | Estado |
+|---|---|---|---|---|
+| El CI compilaba y probaba, pero no dejaba un paquete de aplicación ni SQL de migraciones versionado para el operador. | La aplicación productiva no debe ejecutar DDL automáticamente y no existía un procedimiento de release con recuperación. | El workflow restaura `dotnet-ef`, emite SQL MySQL idempotente y publica el Web; carga ambos como artefactos de release. Se documentaron preflight, copia cifrada, prueba en restauración, aplicación en ventana, health checks y recuperación; producción conserva migraciones automáticas desactivadas. | Generación local del script: 161,445 bytes; publicación Release del Web completada; build anterior 0 advertencias/errores; `git diff --check`. | Artefactos y procedimiento listos; despliegue productivo automatizado pendiente de definir hosting/ambiente y credenciales. |
