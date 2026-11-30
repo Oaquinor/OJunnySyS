@@ -8,7 +8,6 @@
 
 <PageTitle>Proveedores · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ABASTECIMIENTO / DIRECTORIO" Title="Proveedores" Description="Mantén la información de tus proveedores y consulta su actividad sin mezclarla con la creación de órdenes.">
-    <Actions><button class="button button-primary" @onclick="OpenCreate">＋ Nuevo proveedor</button></Actions>
 </PageHeader>
 
 <div class="mb-4 grid gap-3 sm:grid-cols-2">
@@ -17,10 +16,11 @@
 </div>
 
 <section class="panel min-w-0 overflow-hidden rounded-2xl">
-    <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+    <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <SearchField @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Buscar por nombre, RNC, correo o teléfono…" />
         <label class="flex items-center gap-2 text-sm font-medium text-slate-600"><InputCheckbox @bind-Value="_includeInactive" @bind-Value:after="SearchAsync" /> Incluir inactivos</label>
         <span class="text-sm text-muted">@_total proveedores</span>
+        <button type="button" class="button button-primary" @onclick="OpenCreate">＋ Nuevo proveedor</button>
     </div>
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4">@_error</div> }
     @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="m-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">✓ @_notice</div> }
@@ -147,9 +147,9 @@
         try
         {
             if (_form.Id is { } id)
-                await SuppliersService.UpdateAsync(id, new UpdateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email, _form.Phone, _form.Notes, _form.ExpectedRevision));
+                await SuppliersService.UpdateAsync(id, new UpdateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email ?? "", _form.Phone, _form.Notes, _form.ExpectedRevision));
             else
-                await SuppliersService.CreateAsync(new CreateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email, _form.Phone, _form.Notes));
+                await SuppliersService.CreateAsync(new CreateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email ?? "", _form.Phone, _form.Notes));
             _showForm = false;
             _notice = _form.Id is null ? "Proveedor creado y disponible para compras." : "Proveedor actualizado.";
             await LoadAsync();
@@ -195,7 +195,12 @@
         public string? TaxIdentifier { get; set; }
         [EmailAddress(ErrorMessage = "El correo no es válido.")]
         [StringLength(254, ErrorMessage = "El correo no puede superar 254 caracteres.")]
-        public string Email { get; set; } = "";
+        public string? Email
+        {
+            get => _email;
+            set => _email = string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+        private string? _email;
         [StringLength(40, ErrorMessage = "El teléfono no puede superar 40 caracteres.")]
         public string Phone { get; set; } = "";
         [StringLength(1000, ErrorMessage = "Las notas no pueden superar 1000 caracteres.")]
