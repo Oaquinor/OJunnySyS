@@ -10,6 +10,7 @@ using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Domain.Cash;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Customers;
+using OJunnySyS.Domain.Fiscal;
 using OJunnySyS.Domain.Inventory;
 using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Purchasing;
@@ -275,6 +276,8 @@ public sealed class PurchaseAccountingIntegrationTests
         var managerRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() };
         var cashierRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Cashier, NormalizedName = AppRoles.Cashier.ToUpperInvariant() };
         var profile = new TaxProfile(tenant.Id, "TAX-REDUCED", "Tasa reducida", .10m);
+        var salesNcfSequence = new NcfSequence(tenant.Id, "B02", 1000, 1005, date.AddDays(60));
+        var creditNcfSequence = new NcfSequence(tenant.Id, "B04", 2000, 2005, date.AddDays(60));
         var costCenter = new CostCenter(tenant.Id, "SUCURSAL-01", "Sucursal principal");
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
@@ -305,7 +308,7 @@ public sealed class PurchaseAccountingIntegrationTests
             db.Tenants.Add(tenant); db.Users.AddRange(user, cashier, unassignedCashier); db.Roles.AddRange(managerRole, cashierRole);
             db.UserRoles.AddRange(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = managerRole.Id },
                 new IdentityUserRole<Guid> { UserId = cashier.Id, RoleId = cashierRole.Id });
-            db.TaxProfiles.Add(profile); db.CostCenters.Add(costCenter); db.Warehouses.Add(warehouse);
+            db.TaxProfiles.Add(profile); db.NcfSequences.AddRange(salesNcfSequence, creditNcfSequence); db.CostCenters.Add(costCenter); db.Warehouses.Add(warehouse);
             db.Products.Add(product); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.ChartAccounts.AddRange(accounts); db.TenantPaymentMethods.AddRange(cash, card); db.BankAccounts.Add(bank);
@@ -318,7 +321,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var repository = new EfSalesRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         var checkoutKey = Guid.NewGuid();
         var discountedRequest = new CheckoutRequest(null, PaymentMethod.Cash,
-            [new CheckoutLine(product.Id, 1, 10m)], checkoutKey, register.Code);
+            [new CheckoutLine(product.Id, 1, 10m)], checkoutKey, register.Code, FiscalNcfType: "B02");
         var first = await repository.CheckoutAsync(discountedRequest, user.Id);
         Assert.AreEqual("V-MAIN-000001", first.Number, "La venta consume la secuencia configurada en el terminal.");
         Assert.AreEqual(10m, first.DiscountAmount);
@@ -327,6 +330,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(99m, first.Total);
         Assert.AreEqual(.10m, first.Lines.Single().TaxRate);
         Assert.AreEqual(10m, first.Lines.Single().DiscountAmount);
+        Assert.AreEqual("B0200001000", first.FiscalNcf, "El POS consume el próximo folio autorizado en el cobro transaccional.");
         Assert.AreEqual(first.Id, (await repository.CheckoutAsync(discountedRequest, user.Id)).Id, "El reintento conserva un solo cobro descontado.");
         var unauthorizedCheckoutRejected = false;
         try
@@ -375,6 +379,8 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(9m, returned.Returns.Single().TaxAmount, "La nota revierte el impuesto histórico, aunque cambie la tasa actual.");
         Assert.AreEqual(99m, returned.Returns.Single().RefundAmount);
         Assert.AreEqual(10m, returned.Returns.Single().Lines.Single().DiscountAmount);
+        Assert.AreEqual("B0400002000", returned.Returns.Single().FiscalNcf, "La devolución usa su secuencia de nota de crédito.");
+        Assert.AreEqual(first.FiscalNcf, returned.Returns.Single().ModifiedFiscalNcf, "La nota de crédito referencia el comprobante original.");
         var replayedReturn = await repository.ReturnSaleAsync(first.Id, user.Id, returnRequest);
         Assert.AreEqual(1, replayedReturn.Returns.Count, "Repetir la devolución no duplica la nota ni el reembolso.");
 
@@ -415,6 +421,8 @@ public sealed class PurchaseAccountingIntegrationTests
         verify.CurrentTenantId = tenant.Id;
         var historicalSale = await verify.Sales.Include(x => x.Lines).SingleAsync(x => x.Id == first.Id);
         Assert.AreEqual(.10m, historicalSale.Lines.Single().TaxRate, "Cambiar el catálogo no modifica el impuesto de ventas pasadas.");
+        Assert.AreEqual(1001, (await verify.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber);
+        Assert.AreEqual(2001, (await verify.NcfSequences.SingleAsync(x => x.Id == creditNcfSequence.Id)).NextNumber);
         Assert.AreEqual(7, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity,
             "La devolución repone su unidad y cada cobro (incluido el de tarjeta) consume inventario una vez.");
         var cardPayment = await verify.SalePayments.SingleAsync(x => x.SaleId == cardSale.Id);
