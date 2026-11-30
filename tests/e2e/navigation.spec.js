@@ -95,6 +95,76 @@ test('el historial de ventas conserva, busca y filtra la venta completada', asyn
   await expect(row).toBeVisible();
 });
 
+test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const supplierName = 'Proveedor E2E de extremo a extremo';
+  const invoiceNumber = 'E2E-FACTURA-001';
+
+  await navigateMenu(page, 'Proveedores', /\/app\/suppliers$/);
+  await page.getByRole('button', { name: /Nuevo proveedor/ }).click();
+  const supplierDialog = page.getByRole('dialog', { name: 'Nuevo proveedor' });
+  await expect(supplierDialog).toBeVisible();
+  await supplierDialog.getByLabel('Nombre comercial').fill(supplierName);
+  await supplierDialog.getByRole('button', { name: 'Guardar proveedor' }).click();
+  await expect(page.getByRole('status')).toContainText('Proveedor creado y disponible para compras');
+
+  await navigateMenu(page, 'Solicitudes de compra', /\/app\/purchase-requests$/);
+  const product = page.getByRole('combobox', { name: 'Producto' });
+  await product.selectOption({ label: 'Café de origen · 250 g · CAF-001' });
+  await page.getByLabel('Cantidad').fill('2');
+  await page.getByLabel('Costo estimado').fill('240');
+  await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+  await page.getByLabel('Justificación Opcional').fill('Reposición validada por la prueba E2E');
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  const request = page.locator('table tbody tr').filter({ hasText: 'Reposición validada por la prueba E2E' });
+  await expect(request).toBeVisible();
+  await request.getByRole('button', { name: 'Enviar' }).click();
+  await expect(request).toContainText('Pendiente');
+  await request.getByRole('button', { name: 'Aprobar' }).click();
+  await expect(request).toContainText('Aprobada');
+  await request.getByRole('button', { name: 'Crear orden' }).click();
+  const conversion = page.getByRole('dialog', { name: /Convertir .* en orden/ });
+  const supplier = conversion.getByRole('combobox', { name: 'Proveedor' });
+  await expect(supplier).toBeEnabled();
+  await supplier.selectOption({ label: supplierName });
+  await expect(conversion.getByRole('button', { name: 'Crear orden de compra' })).toBeEnabled();
+  await conversion.getByRole('button', { name: 'Crear orden de compra' }).click();
+  await expect(page.getByText(/convertida en orden de compra/)).toBeVisible();
+
+  await navigateMenu(page, 'Órdenes de compra', /\/app\/purchases$/);
+  const order = page.locator('table tbody tr').filter({ hasText: supplierName });
+  await expect(order).toContainText('Café de origen');
+  await order.getByRole('button', { name: 'Recibir' }).click();
+  await expect(page.getByText(/Recepción guardada y existencias actualizadas/)).toBeVisible();
+  await expect(order).toContainText('2/2');
+
+  await navigateMenu(page, 'Facturas de proveedores', /\/app\/purchase-invoices$/);
+  const invoiceOrder = page.getByRole('combobox', { name: 'Orden recibida' });
+  await expect(invoiceOrder).toBeEnabled();
+  const invoiceOrderOption = invoiceOrder.locator('option').filter({ hasText: supplierName });
+  const invoiceOrderId = await invoiceOrderOption.getAttribute('value');
+  await invoiceOrder.selectOption(invoiceOrderId);
+  await expect(invoiceOrder).toHaveValue(invoiceOrderId);
+  await expect(page.getByText('CANTIDADES RECIBIDAS AÚN NO FACTURADAS')).toBeVisible();
+  await page.getByLabel('Facturar').fill('2');
+  await page.getByLabel('Número de factura del proveedor').fill(invoiceNumber);
+  const registerInvoice = page.getByRole('button', { name: 'Registrar factura' });
+  await expect(registerInvoice).toBeEnabled();
+  await registerInvoice.click();
+  await expect(page.getByText(`✓ Factura ${invoiceNumber} conciliada por RD$ 566.40.`)).toBeVisible();
+
+  await navigateMenu(page, 'Cuentas por pagar', /\/app\/payables$/);
+  const payable = page.locator('table tbody tr').filter({ hasText: invoiceNumber });
+  await expect(payable).toBeVisible();
+  await payable.getByRole('button', { name: 'Registrar pago' }).click();
+  const payment = page.getByRole('dialog', { name: 'Registrar pago' });
+  await payment.getByLabel('Referencia Opcional').fill('E2E-TRANSFERENCIA');
+  await payment.getByRole('button', { name: 'Confirmar pago' }).click();
+  await expect(page.getByText(`Pago aplicado a la factura ${invoiceNumber}.`)).toBeVisible();
+  await expect(page.getByText('Cartera al día')).toBeVisible();
+});
+
 async function signIn(page) {
   await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
@@ -104,6 +174,35 @@ async function signIn(page) {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
   await blazorConnected;
+}
+
+async function navigateMenu(page, linkName, expectedUrl) {
+  const link = page.getByRole('navigation', { name: 'Navegación principal' })
+    .getByRole('link', { name: new RegExp(linkName) });
+  const href = await link.getAttribute('href');
+  const interactive = waitForInteractiveRender(page);
+  await page.goto(href);
+  await expect(page).toHaveURL(expectedUrl);
+  await interactive;
+}
+
+function waitForInteractiveRender(page) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(new Error('Blazor no completó el render interactivo.')), 15_000);
+    const onWebSocket = socket => {
+      if (!socket.url().includes('/_blazor')) return;
+      socket.on('framereceived', frame => {
+        if (String(frame.payload).includes('JS.EndUpdateRootComponents')) finish();
+      });
+    };
+    const finish = error => {
+      clearTimeout(timeout);
+      page.off('websocket', onWebSocket);
+      if (error) reject(error);
+      else resolve();
+    };
+    page.on('websocket', onWebSocket);
+  });
 }
 
 

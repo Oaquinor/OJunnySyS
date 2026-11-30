@@ -4,7 +4,7 @@
 
 <div class="grid min-w-0 gap-2">
     <label for="@InputId" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar @EntityName</label>
-    <SearchField InputId="@InputId" Value="_search" ValueChanged="SearchChangedAsync" Placeholder="@Placeholder" />
+    <SearchField InputId="@InputId" Value="@_search" ValueChanged="SearchChangedAsync" Placeholder="@Placeholder" />
     @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@_loading">Reintentar</button></div> }
     <label class="grid gap-1.5 text-sm font-semibold text-slate-700">
         @SelectionLabel
