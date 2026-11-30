@@ -30,7 +30,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 - [x] Proveedores, compras, recepciones parciales y completas, cuentas por pagar y antigüedad de saldos.
 - [x] Contabilización de cada recepción de compra con inventario, impuesto acreditable y cuentas por pagar; abonos idempotentes reducen la cuenta por pagar y acreditan la cuenta de pago correspondiente.
 - [x] Recepciones de compra con clave idempotente por lote, huella de líneas, protección contra reenvíos y vínculo tenant del asiento contable.
-- [x] Reportes por empresa y vendedor, con exportación autorizada; detalle de ventas y notas de crédito por numeración, desglose de subtotales/impuestos/cobros/saldos y CSV coherente con filtros.
+- [x] Reportes por empresa y vendedor, con exportación autorizada; detalle de ventas y notas de crédito por numeración, desglose de subtotales/impuestos/cobros/saldos y CSV coherente con filtros. Incluye flujo de efectivo calculado con asientos publicados en cuentas 10xx, saldo inicial/final, entradas/salidas por cuenta y día y CSV dedicado.
 - [x] Diseñador Blazor de documentos portado desde la maqueta entregada: centro de reportes con búsqueda/favoritos, paleta de componentes/campos, edición de propiedades y orden, deshacer/rehacer, duplicado/bloqueo, vista previa, impresión y exportación CSV; plantillas versionadas por empresa en MySQL conectadas al catálogo y a los indicadores de ventas.
 - [x] Estados financieros con comparación del período/corte anterior, análisis vertical por cuenta y vistas gráficas basadas en asientos publicados.
 - [x] Administración inicial de tenants, planes, límites y facturación manual.

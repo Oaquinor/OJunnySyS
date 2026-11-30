@@ -20,6 +20,68 @@ namespace OJunnySyS.Infrastructure.IntegrationTests;
 public sealed class BankReconciliationIntegrationTests
 {
     [TestMethod]
+    public async Task CashFlow_UsesPostedCashAccountsAndCarriesOpeningBalance()
+    {
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var yesterday = today.AddDays(-1);
+        var tenant = new Tenant("Empresa de prueba de flujo", "cashflow-test", "cashflow-test@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador de prueba",
+            UserName = "cashflow-test@example.test", NormalizedUserName = "CASHFLOW-TEST@EXAMPLE.TEST",
+            Email = "cashflow-test@example.test", NormalizedEmail = "CASHFLOW-TEST@EXAMPLE.TEST",
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        var cash = new ChartAccount(tenant.Id, "1000", "Caja de prueba", AccountType.Asset);
+        var receivable = new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset);
+        var equity = new ChartAccount(tenant.Id, "3000", "Patrimonio", AccountType.Equity);
+        var revenue = new ChartAccount(tenant.Id, "4100", "Ingresos de prueba", AccountType.Revenue);
+        var expense = new ChartAccount(tenant.Id, "6000", "Gastos de prueba", AccountType.Expense);
+        JournalEntry Entry(string number, DateOnly date, string description, params JournalEntryLine[] lines) =>
+            new(tenant.Id, number, date, description, user.Id, lines);
+        var opening = Entry("CF-OPEN", yesterday, "Apertura de caja",
+            new JournalEntryLine(tenant.Id, cash.Id, cash.Code, cash.Name, 100m, 0m),
+            new JournalEntryLine(tenant.Id, equity.Id, equity.Code, equity.Name, 0m, 100m));
+        var inflow = Entry("CF-IN", today, "Entrada de efectivo",
+            new JournalEntryLine(tenant.Id, cash.Id, cash.Code, cash.Name, 50m, 0m),
+            new JournalEntryLine(tenant.Id, revenue.Id, revenue.Code, revenue.Name, 0m, 50m));
+        var outflow = Entry("CF-OUT", today, "Salida de efectivo",
+            new JournalEntryLine(tenant.Id, expense.Id, expense.Code, expense.Name, 20m, 0m),
+            new JournalEntryLine(tenant.Id, cash.Id, cash.Code, cash.Name, 0m, 20m));
+        var nonCashAsset = Entry("CF-NONCASH", today, "Cuenta por cobrar sin movimiento de caja",
+            new JournalEntryLine(tenant.Id, receivable.Id, receivable.Code, receivable.Name, 900m, 0m),
+            new JournalEntryLine(tenant.Id, revenue.Id, revenue.Code, revenue.Name, 0m, 900m));
+
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.CurrentTenantId = tenant.Id;
+            db.Tenants.Add(tenant);
+            db.Users.Add(user);
+            db.ChartAccounts.AddRange(cash, receivable, equity, revenue, expense);
+            db.JournalEntries.AddRange(opening, inflow, outflow, nonCashAsset);
+            await db.SaveChangesAsync();
+        }
+
+        var tenantContext = new CashTestTenantContext(tenant.Id, user.Id);
+        var repository = new EfAccountingRepository(new TestContextFactory(options), tenantContext);
+        var report = await repository.GetCashFlowAsync(today, today);
+
+        Assert.AreEqual(100m, report.OpeningBalance);
+        Assert.AreEqual(50m, report.TotalInflows);
+        Assert.AreEqual(20m, report.TotalOutflows);
+        Assert.AreEqual(130m, report.ClosingBalance);
+        Assert.AreEqual(1, report.Days.Count);
+        Assert.AreEqual(today, report.Days[0].Date);
+        Assert.AreEqual(130m, report.Days[0].ClosingBalance);
+        Assert.AreEqual(1, report.Accounts.Count);
+        Assert.AreEqual("1000", report.Accounts[0].Code);
+    }
+
+    [TestMethod]
     public async Task CashMovement_IsIdempotent_AndClosingVariancePostsBalancedEntry()
     {
         var connectionString = IntegrationTestDatabase.GetConnectionString();

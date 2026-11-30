@@ -1,0 +1,82 @@
+@page "/app/reports/cash-flow"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ReportsRead")]
+@inject AccountingService Accounting
+@inject TenantSettingsService TenantSettings
+@inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+
+<PageTitle>Flujo de efectivo · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="ANÁLISIS / FINANZAS" Title="Flujo de efectivo" Description="Consulta entradas, salidas y saldos de las cuentas de caja y bancos según los asientos publicados.">
+    <Actions><a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a><a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a></Actions>
+</PageHeader>
+
+<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
+    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Generando…" : "Actualizar flujo")</button>
+    <small class="text-xs leading-5 text-muted sm:col-span-3">El flujo se calcula con las cuentas de activo cuyo código empieza por 10 (caja, bancos y medios por liquidar). El saldo inicial incluye asientos anteriores al período y el saldo final cuadra con el movimiento neto del período.</small>
+</section>
+@if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+@if (_report is not null)
+{
+    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard Label="SALDO INICIAL" Value="@Money(_report.OpeningBalance)" Icon="◷" Tone="blue" />
+        <MetricCard Label="ENTRADAS" Value="@Money(_report.TotalInflows)" Icon="↗" Tone="green" />
+        <MetricCard Label="SALIDAS" Value="@Money(_report.TotalOutflows)" Icon="↘" Tone="amber" />
+        <MetricCard Label="SALDO FINAL" Value="@Money(_report.ClosingBalance)" Icon="▤" Tone="lilac" />
+    </div>
+    <section class="panel mb-5 grid min-w-0 gap-4 p-4 sm:p-6">
+        <div><span class="eyebrow">SALDOS POR CUENTA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Caja y bancos</h2></div>
+        @if (_report.Accounts.Count == 0) { <EmptyState Icon="＄" Title="Sin cuentas de caja o banco" Description="El plan contable no tiene cuentas de activo con código iniciado en 10." /> }
+        else
+        {
+            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CUENTA</th><th class="align-right">SALDO INICIAL</th><th class="align-right">ENTRADAS</th><th class="align-right">SALIDAS</th><th class="align-right">SALDO FINAL</th></tr></thead><tbody>
+            @foreach (var account in _report.Accounts)
+            {
+                <tr><td><strong class="mono">@account.Code</strong><small class="bank-subline">@account.Name</small></td><td class="align-right">@Money(account.OpeningBalance)</td><td class="align-right">@Money(account.Inflows)</td><td class="align-right">@Money(account.Outflows)</td><td class="align-right amount">@Money(account.ClosingBalance)</td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+    <section class="panel grid min-w-0 gap-4 p-4 sm:p-6">
+        <div><span class="eyebrow">MOVIMIENTOS DEL PERÍODO</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Detalle diario</h2></div>
+        @if (_report.Days.Count == 0) { <EmptyState Icon="◷" Title="Sin movimientos en este período" Description="El saldo final es igual al saldo inicial de caja y bancos." /> }
+        else
+        {
+            <div class="table-wrap"><table class="min-w-[36rem]"><thead><tr><th>FECHA</th><th class="align-right">ENTRADAS</th><th class="align-right">SALIDAS</th><th class="align-right">SALDO ACUMULADO</th></tr></thead><tbody>
+            @foreach (var day in _report.Days)
+            {
+                <tr><td>@day.Date.ToString("dd MMM yyyy")</td><td class="align-right text-emerald-700">@Money(day.Inflows)</td><td class="align-right text-amber-700">@Money(day.Outflows)</td><td class="align-right amount">@Money(day.ClosingBalance)</td></tr>
+            }
+            </tbody></table></div>
+        }
+    </section>
+}
+
+@code {
+    private DateOnly _from, _to;
+    private string _currencyCode = "DOP";
+    private string? _error;
+    private bool _loading;
+    private CashFlowDto? _report;
+    private string ExportUrl => $"/api/v1/reports/cash-flow.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _to = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        _from = new DateOnly(_to.Year, _to.Month, 1);
+        _currencyCode = (await TenantSettings.GetAsync()).CurrencyCode;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try { _report = await Accounting.GetCashFlowAsync(_from, _to); }
+        catch (DomainException ex) { _report = null; _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+}

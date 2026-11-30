@@ -124,6 +124,58 @@ public sealed class EfAccountingRepository(
         }).Where(x => x.Debit != 0 || x.Credit != 0).ToArray();
     }
 
+    public async Task<CashFlowDto> GetCashFlowAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var cashAccounts = await db.ChartAccounts.AsNoTracking()
+            .Where(x => x.Type == AccountType.Asset && x.Code.StartsWith("10"))
+            .OrderBy(x => x.Code)
+            .Select(x => new { x.Id, x.Code, x.Name })
+            .ToArrayAsync(cancellationToken);
+        var accountIds = cashAccounts.Select(x => x.Id).ToArray();
+        if (accountIds.Length == 0) return new CashFlowDto(from, to, 0m, 0m, 0m, 0m, [], []);
+
+        var postedCashLines = from line in db.JournalEntryLines.AsNoTracking()
+                              join entry in db.JournalEntries.AsNoTracking()
+                                  on new { line.TenantId, line.JournalEntryId } equals new { entry.TenantId, JournalEntryId = entry.Id }
+                              where entry.Status == JournalEntryStatus.Posted && accountIds.Contains(line.AccountId)
+                              select new { line.AccountId, line.Debit, line.Credit, entry.EntryDate };
+
+        var openingByAccount = await postedCashLines.Where(x => x.EntryDate < from)
+            .GroupBy(x => x.AccountId)
+            .Select(group => new { AccountId = group.Key, Balance = group.Sum(x => x.Debit - x.Credit) })
+            .ToDictionaryAsync(x => x.AccountId, x => x.Balance, cancellationToken);
+        var movementByAccountAndDate = await postedCashLines.Where(x => x.EntryDate >= from && x.EntryDate <= to)
+            .GroupBy(x => new { x.AccountId, x.EntryDate })
+            .Select(group => new { group.Key.AccountId, group.Key.EntryDate, Inflows = group.Sum(x => x.Debit), Outflows = group.Sum(x => x.Credit) })
+            .ToArrayAsync(cancellationToken);
+
+        var accounts = cashAccounts.Select(account =>
+        {
+            var opening = openingByAccount.GetValueOrDefault(account.Id);
+            var movements = movementByAccountAndDate.Where(x => x.AccountId == account.Id).ToArray();
+            var inflows = movements.Sum(x => x.Inflows);
+            var outflows = movements.Sum(x => x.Outflows);
+            return new CashFlowAccountDto(account.Code, account.Name, opening, inflows, outflows, opening + inflows - outflows);
+        }).ToArray();
+
+        var totalOpening = accounts.Sum(x => x.OpeningBalance);
+        var dailyMovements = movementByAccountAndDate.GroupBy(x => x.EntryDate)
+            .OrderBy(x => x.Key)
+            .Select(group => new { Date = group.Key, Inflows = group.Sum(x => x.Inflows), Outflows = group.Sum(x => x.Outflows) })
+            .ToArray();
+        var runningBalance = totalOpening;
+        var days = dailyMovements.Select(movement =>
+        {
+            runningBalance += movement.Inflows - movement.Outflows;
+            return new CashFlowDayDto(movement.Date, movement.Inflows, movement.Outflows, runningBalance);
+        }).ToArray();
+        var totalInflows = accounts.Sum(x => x.Inflows);
+        var totalOutflows = accounts.Sum(x => x.Outflows);
+        return new CashFlowDto(from, to, totalOpening, totalInflows, totalOutflows,
+            totalOpening + totalInflows - totalOutflows, accounts, days);
+    }
+
     private async Task<Dictionary<Guid, (decimal Debit, decimal Credit)>> GetBalancesAsync(StoreDbContext db, DateOnly? asOfDate, CancellationToken ct)
     {
         var query = from line in db.JournalEntryLines.AsNoTracking()

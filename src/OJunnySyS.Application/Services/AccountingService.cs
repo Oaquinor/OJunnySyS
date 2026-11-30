@@ -66,4 +66,12 @@ public sealed class AccountingService(IAccountingRepository repository, IBusines
         return new FinancialPositionDto(asOfDate, assets, liabilities, equity, assets.Sum(x => x.Amount),
             liabilities.Sum(x => x.Amount), equity.Sum(x => x.Amount) + result, result);
     }
+
+    public async Task<CashFlowDto> GetCashFlowAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
+        if (from > to || to > today || to.DayNumber - from.DayNumber > 365)
+            throw new DomainException("El período del flujo de efectivo debe ser válido y no superar 366 días.");
+        return await repository.GetCashFlowAsync(from, to, ct);
+    }
 }

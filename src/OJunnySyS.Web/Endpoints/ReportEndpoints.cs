@@ -26,6 +26,15 @@ public static class ReportEndpoints
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
+api.MapGet("/reports/cash-flow.csv", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+{
+    try
+    {
+        var report = await accounting.GetCashFlowAsync(from, to, ct);
+        return Results.File(CashFlowCsvWriter.Write(report), "text/csv; charset=utf-8", $"ojunny-flujo-efectivo-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
+}).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, CancellationToken ct) =>
 {
     try { return Results.Ok(await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct)); }

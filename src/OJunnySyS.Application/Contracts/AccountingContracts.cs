@@ -19,3 +19,7 @@ public sealed record ProfitAndLossDto(DateOnly From, DateOnly To, IReadOnlyList<
 public sealed record FinancialPositionDto(DateOnly AsOfDate, IReadOnlyList<FinancialStatementLineDto> Assets,
     IReadOnlyList<FinancialStatementLineDto> Liabilities, IReadOnlyList<FinancialStatementLineDto> Equity,
     decimal TotalAssets, decimal TotalLiabilities, decimal TotalEquity, decimal CurrentAndAccumulatedResult);
+public sealed record CashFlowAccountDto(string Code, string Name, decimal OpeningBalance, decimal Inflows, decimal Outflows, decimal ClosingBalance);
+public sealed record CashFlowDayDto(DateOnly Date, decimal Inflows, decimal Outflows, decimal ClosingBalance);
+public sealed record CashFlowDto(DateOnly From, DateOnly To, decimal OpeningBalance, decimal TotalInflows, decimal TotalOutflows,
+    decimal ClosingBalance, IReadOnlyList<CashFlowAccountDto> Accounts, IReadOnlyList<CashFlowDayDto> Days);
