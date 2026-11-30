@@ -197,6 +197,52 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("ChartAccounts");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.CostCenter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(240)
+                        .HasColumnType("varchar(240)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("CostCenters");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Accounting.JournalEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -280,6 +326,17 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("varchar(120)");
 
+                    b.Property<string>("CostCenterCode")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<Guid?>("CostCenterId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("CostCenterName")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
@@ -307,6 +364,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "AccountId");
+
+                    b.HasIndex("TenantId", "CostCenterId");
 
                     b.HasIndex("TenantId", "JournalEntryId");
 
@@ -1591,6 +1650,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
+                    b.Property<Guid?>("DefaultCostCenterId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid?>("DefaultPriceListId")
                         .HasColumnType("char(36)");
 
@@ -1648,6 +1710,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DefaultSellerUserId");
+
+                    b.HasIndex("TenantId", "DefaultCostCenterId");
 
                     b.HasIndex("TenantId", "DefaultPriceListId");
 
@@ -3833,6 +3897,15 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.CostCenter", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Accounting.JournalEntry", b =>
                 {
                     b.HasOne("OJunnySyS.Infrastructure.Identity.ApplicationUser", null)
@@ -3862,6 +3935,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.CostCenter", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CostCenterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OJunnySyS.Domain.Accounting.JournalEntry", null)
                         .WithMany("Lines")
@@ -4247,6 +4326,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.CostCenter", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DefaultCostCenterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OJunnySyS.Domain.Catalog.PriceList", null)
                         .WithMany()

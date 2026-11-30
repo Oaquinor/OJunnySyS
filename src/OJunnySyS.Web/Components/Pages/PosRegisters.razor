@@ -7,6 +7,7 @@
 @inject PriceListService PriceLists
 @inject BankingService Banking
 @inject PosPaymentMethodService PaymentMethods
+@inject CostCenterService CostCenters
 @inject ILogger<PosRegisters> Logger
 
 <PageTitle>Terminales POS · OJunnySyS</PageTitle>
@@ -32,11 +33,11 @@ else
             }
             else
             {
-                <div class="table-wrap"><table><thead><tr><th>TERMINAL</th><th>CÓDIGO</th><th>ALMACÉN</th><th>LISTA PREDETERMINADA</th><th>VENDEDOR PREDETERMINADO</th><th>USUARIOS POS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>TERMINAL</th><th>CÓDIGO</th><th>ALMACÉN</th><th>LISTA PREDETERMINADA</th><th>VENDEDOR PREDETERMINADO</th><th>CENTRO DE COSTO</th><th>USUARIOS POS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
                     @foreach (var register in _registers)
                     {
                         <tr>
-                            <td><strong>@register.Name</strong></td><td><span class="mono">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td><td>@(_priceLists.FirstOrDefault(x => x.Id == register.DefaultPriceListId)?.Name ?? "Precio general")</td><td>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</td><td>@AllowedUsersText(register)</td>
+                            <td><strong>@register.Name</strong></td><td><span class="mono">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td><td>@(_priceLists.FirstOrDefault(x => x.Id == register.DefaultPriceListId)?.Name ?? "Precio general")</td><td>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</td><td>@(_costCenters.FirstOrDefault(x => x.Id == register.DefaultCostCenterId) is { } center ? $"{center.Code} · {center.Name}" : "Sin centro")</td><td>@AllowedUsersText(register)</td>
                             <td><span class="status-pill @(register.IsActive ? "" : "status-warning")"><i></i>@(register.IsActive ? "Activo" : "Inactivo")</span></td>
                             <td class="pos-register-actions"><button class="button button-secondary" @onclick="() => Select(register)">Configurar</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)">@((register.IsActive ? "Desactivar" : "Activar"))</button></td>
                         </tr>
@@ -49,7 +50,7 @@ else
             <div class="panel-heading"><div><span class="eyebrow">NUEVO PUNTO DE ATENCIÓN</span><h2>Crear terminal</h2><p>Asigna un código corto para usarlo al abrir caja y vender.</p></div></div>
             <EditForm Model="_createForm" OnValidSubmit="CreateAsync">
                 <DataAnnotationsValidator />
-                    <div class="form-grid"><label>Código<InputText @bind-Value="_createForm.Code" maxlength="40" placeholder="SUCURSAL-02" /></label><label>Nombre visible<InputText @bind-Value="_createForm.Name" maxlength="120" placeholder="Sucursal Norte" /></label><label>Almacén<select @bind="_createForm.WarehouseId"><option value="">Selecciona el almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_createForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_createForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _createForm.AllUsers || _createForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label></div>
+                    <div class="form-grid"><label>Código<InputText @bind-Value="_createForm.Code" maxlength="40" placeholder="SUCURSAL-02" /></label><label>Nombre visible<InputText @bind-Value="_createForm.Name" maxlength="120" placeholder="Sucursal Norte" /></label><label>Almacén<select @bind="_createForm.WarehouseId"><option value="">Selecciona el almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_createForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_createForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _createForm.AllUsers || _createForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label><label>Centro de costo<select @bind="_createForm.DefaultCostCenterId"><option value="">Sin centro predeterminado</option>@foreach (var center in _costCenters) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label></div>
                     <fieldset class="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
                         <legend class="px-2 font-semibold">Usuarios habilitados para vender</legend>
                         <label class="flex items-center gap-2"><input type="checkbox" checked="@_createForm.AllUsers" @onchange="SetCreateAllUsers" /> Todos los usuarios activos</label>
@@ -75,7 +76,7 @@ else
                 <div class="panel-heading"><div><span class="eyebrow">EDITAR TERMINAL</span><h2>@_editForm.Code</h2></div></div>
                 <EditForm Model="_editForm" OnValidSubmit="SaveNameAsync">
                     <DataAnnotationsValidator />
-                    <div class="form-grid"><label>Nombre visible<InputText @bind-Value="_editForm.Name" maxlength="120" /></label><label>Almacén<select @bind="_editForm.WarehouseId">@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_editForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_editForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _editForm.AllUsers || _editForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label></div>
+                    <div class="form-grid"><label>Nombre visible<InputText @bind-Value="_editForm.Name" maxlength="120" /></label><label>Almacén<select @bind="_editForm.WarehouseId">@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_editForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_editForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _editForm.AllUsers || _editForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label><label>Centro de costo<select @bind="_editForm.DefaultCostCenterId"><option value="">Sin centro predeterminado</option>@foreach (var center in _costCenters) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label></div>
                     <fieldset class="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
                         <legend class="px-2 font-semibold">Usuarios habilitados para vender</legend>
                         <label class="flex items-center gap-2"><input type="checkbox" checked="@_editForm.AllUsers" @onchange="SetEditAllUsers" /> Todos los usuarios activos</label>
@@ -134,6 +135,7 @@ else
     private IReadOnlyList<TenantMemberDto> _members = [];
     private IReadOnlyList<BankAccountDto> _bankAccounts = [];
     private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
+    private IReadOnlyList<CostCenterDto> _costCenters = [];
     private CreateForm _createForm = new();
     private EditFormModel? _editForm;
     private bool _loading = true;
@@ -145,7 +147,7 @@ else
 
     private async Task LoadAsync()
     {
-        try { _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList(); _priceLists = await PriceLists.GetAsync(includeInactive: false); _registers = (await Registers.GetRegistersAsync(includeInactive: true)).ToList(); _salespeople = await TenantUsers.GetActiveSalespeopleAsync(); _members = await TenantUsers.GetActiveMembersAsync(); _bankAccounts = (await Banking.GetBankAccountsAsync()).Where(x => x.IsActive).ToArray(); _paymentMethods = (await PaymentMethods.GetAsync()).Where(x => x.IsActive).ToArray(); if (_createForm.WarehouseId == Guid.Empty) _createForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty; }
+        try { _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList(); _priceLists = await PriceLists.GetAsync(includeInactive: false); _registers = (await Registers.GetRegistersAsync(includeInactive: true)).ToList(); _salespeople = await TenantUsers.GetActiveSalespeopleAsync(); _members = await TenantUsers.GetActiveMembersAsync(); _bankAccounts = (await Banking.GetBankAccountsAsync()).Where(x => x.IsActive).ToArray(); _paymentMethods = (await PaymentMethods.GetAsync()).Where(x => x.IsActive).ToArray(); _costCenters = await CostCenters.GetAsync(); if (_createForm.WarehouseId == Guid.Empty) _createForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los terminales POS."); _error = "No se pudieron cargar los terminales."; }
         finally { _loading = false; }
     }
@@ -153,7 +155,7 @@ else
     private async Task CreateAsync()
     {
         _saving = true; _error = null; _notice = null;
-        try { var register = await Registers.CreateAsync(new CreatePosRegisterRequest(_createForm.Code, _createForm.Name, _createForm.WarehouseId, _createForm.DefaultSellerUserId, GetAllowedUserIds(_createForm.AllUsers, _createForm.SelectedUserIds), _createForm.DefaultPriceListId)); _createForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; _notice = $"Terminal {register.Name} creado."; await LoadAsync(); }
+        try { var register = await Registers.CreateAsync(new CreatePosRegisterRequest(_createForm.Code, _createForm.Name, _createForm.WarehouseId, _createForm.DefaultSellerUserId, GetAllowedUserIds(_createForm.AllUsers, _createForm.SelectedUserIds), _createForm.DefaultPriceListId, DefaultCostCenterId: _createForm.DefaultCostCenterId)); _createForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; _notice = $"Terminal {register.Name} creado."; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo crear un terminal POS."); _error = "No se pudo crear el terminal."; }
         finally { _saving = false; }
@@ -163,7 +165,7 @@ else
     {
         var allowed = register.AllowedUserIds ?? [];
         _editForm = new EditFormModel { Id = register.Id, Code = register.Code, Name = register.Name, WarehouseId = register.WarehouseId,
-            DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
+            DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, DefaultCostCenterId = register.DefaultCostCenterId, Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
             SaleNumberPrefix = register.SaleNumberPrefix ?? $"V-{register.Code}-", ReturnNumberPrefix = register.ReturnNumberPrefix ?? $"NC-{register.Code}-", CashReceiptNumberPrefix = register.CashReceiptNumberPrefix ?? $"RC-{register.Code}-", CashExpenseNumberPrefix = register.CashExpenseNumberPrefix ?? $"G-{register.Code}-", NumberWidth = register.NumberWidth, SaleNextNumber = register.SaleNextNumber, ReturnNextNumber = register.ReturnNextNumber, CashReceiptNextNumber = register.CashReceiptNextNumber, CashExpenseNextNumber = register.CashExpenseNextNumber };
     }
     private void CancelEdit() => _editForm = null;
@@ -177,7 +179,7 @@ else
     {
         if (_editForm is null) return;
         _saving = true; _error = null; _notice = null;
-        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
+        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo actualizar el terminal POS."); _error = "No se pudo actualizar el terminal."; }
@@ -238,6 +240,7 @@ else
         public Guid WarehouseId { get; set; }
         public Guid? DefaultSellerUserId { get; set; }
         public Guid? DefaultPriceListId { get; set; }
+        public Guid? DefaultCostCenterId { get; set; }
         public bool AllUsers { get; set; } = true;
         public HashSet<Guid> SelectedUserIds { get; set; } = [];
         public Dictionary<Guid, Guid?> PaymentDestinationIds { get; set; } = [];
@@ -250,6 +253,7 @@ else
         public Guid WarehouseId { get; set; }
         public Guid? DefaultSellerUserId { get; set; }
         public Guid? DefaultPriceListId { get; set; }
+        public Guid? DefaultCostCenterId { get; set; }
         public bool AllUsers { get; set; } = true;
         public HashSet<Guid> SelectedUserIds { get; set; } = [];
         public Dictionary<Guid, Guid?> PaymentDestinationIds { get; set; } = [];

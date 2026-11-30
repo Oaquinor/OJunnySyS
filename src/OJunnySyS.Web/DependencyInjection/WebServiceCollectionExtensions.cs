@@ -188,6 +188,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<CustomerTagService>();
         services.AddScoped<CustomerSegmentService>();
         services.AddScoped<PosRegisterService>();
+        services.AddScoped<CostCenterService>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<PosPaymentMethodService>();
         services.AddScoped<TaxProfileService>();

@@ -275,9 +275,10 @@ public sealed class PurchaseAccountingIntegrationTests
         var managerRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() };
         var cashierRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Cashier, NormalizedName = AppRoles.Cashier.ToUpperInvariant() };
         var profile = new TaxProfile(tenant.Id, "TAX-REDUCED", "Tasa reducida", .10m);
+        var costCenter = new CostCenter(tenant.Id, "SUCURSAL-01", "Sucursal principal");
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
-        var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id);
+        var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id, defaultCostCenterId: costCenter.Id);
         register.SetAuthorizedUsers([user.Id, cashier.Id], register.Revision);
         var cashSession = new CashSession(tenant.Id, register.Code, 500m, user.Id);
         var accounts = new[]
@@ -301,7 +302,7 @@ public sealed class PurchaseAccountingIntegrationTests
             db.Tenants.Add(tenant); db.Users.AddRange(user, cashier, unassignedCashier); db.Roles.AddRange(managerRole, cashierRole);
             db.UserRoles.AddRange(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = managerRole.Id },
                 new IdentityUserRole<Guid> { UserId = cashier.Id, RoleId = cashierRole.Id });
-            db.TaxProfiles.Add(profile); db.Warehouses.Add(warehouse);
+            db.TaxProfiles.Add(profile); db.CostCenters.Add(costCenter); db.Warehouses.Add(warehouse);
             db.Products.Add(product); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.ChartAccounts.AddRange(accounts); db.TenantPaymentMethods.AddRange(cash, card); db.BankAccounts.Add(bank);
@@ -405,6 +406,8 @@ public sealed class PurchaseAccountingIntegrationTests
         var cardJournal = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == cardSale.Id);
         Assert.AreEqual(99m, cardJournal.Lines.Single(x => x.AccountId == accounts[1].Id).Debit,
             "El asiento de tarjeta contabiliza el cobro en la cuenta bancaria asignada al terminal.");
+        Assert.IsTrue(cardJournal.Lines.All(x => x.CostCenterId == costCenter.Id && x.CostCenterCode == costCenter.Code && x.CostCenterName == costCenter.Name),
+            "Todas las líneas contables de la venta conservan el centro de costo predeterminado del terminal.");
         var persistedReturn = await verify.SaleReturns.Include(x => x.Lines).SingleAsync(x => x.IdempotencyKey == returnRequest.IdempotencyKey);
         Assert.AreEqual(1, await verify.CashMovements.CountAsync(x => x.SessionId == cashSession.Id && x.Kind == CashMovementKind.CashOut && x.Amount == 99m),
             "El reembolso se registra una sola vez como salida de caja.");

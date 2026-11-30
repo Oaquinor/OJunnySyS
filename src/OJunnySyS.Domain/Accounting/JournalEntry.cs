@@ -52,7 +52,8 @@ public sealed class JournalEntryLine : TenantEntity
     private JournalEntryLine() { }
 
     public JournalEntryLine(Guid tenantId, Guid accountId, string accountCode, string accountName,
-        decimal debit, decimal credit, string? memo = null) : base(tenantId)
+        decimal debit, decimal credit, string? memo = null, Guid? costCenterId = null,
+        string? costCenterCode = null, string? costCenterName = null) : base(tenantId)
     {
         if (accountId == Guid.Empty) throw new DomainException("Selecciona una cuenta válida.");
         if (string.IsNullOrWhiteSpace(accountCode) || accountCode.Length > 20 || string.IsNullOrWhiteSpace(accountName) || accountName.Length > 120)
@@ -61,12 +62,19 @@ public sealed class JournalEntryLine : TenantEntity
         if (debit > 999999999999.99m || credit > 999999999999.99m || debit != decimal.Round(debit, 2) || credit != decimal.Round(credit, 2))
             throw new DomainException("Los importes contables deben tener hasta dos decimales y estar dentro del límite permitido.");
         if (memo?.Trim().Length > 160) throw new DomainException("El detalle de la línea no puede superar 160 caracteres.");
+        if ((costCenterId is null) != (costCenterCode is null) || (costCenterId is null) != (costCenterName is null) || costCenterId == Guid.Empty)
+            throw new DomainException("El centro de costo de la línea no está completo.");
+        if (costCenterCode?.Trim().Length is < 2 or > 24 || costCenterName?.Trim().Length is < 2 or > 120)
+            throw new DomainException("El centro de costo de la línea no es válido.");
         AccountId = accountId;
         AccountCode = accountCode.Trim();
         AccountName = accountName.Trim();
         Debit = debit;
         Credit = credit;
         Memo = string.IsNullOrWhiteSpace(memo) ? null : memo.Trim();
+        CostCenterId = costCenterId;
+        CostCenterCode = costCenterCode?.Trim();
+        CostCenterName = costCenterName?.Trim();
     }
 
     public Guid JournalEntryId { get; private set; }
@@ -76,4 +84,7 @@ public sealed class JournalEntryLine : TenantEntity
     public decimal Debit { get; private set; }
     public decimal Credit { get; private set; }
     public string? Memo { get; private set; }
+    public Guid? CostCenterId { get; private set; }
+    public string? CostCenterCode { get; private set; }
+    public string? CostCenterName { get; private set; }
 }

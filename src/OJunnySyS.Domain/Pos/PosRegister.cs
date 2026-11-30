@@ -11,7 +11,7 @@ public sealed class PosRegister : TenantEntity
     private readonly List<PosRegisterUser> _authorizedUsers = [];
     private readonly List<PosRegisterPaymentDestination> _paymentDestinations = [];
 
-    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, Guid? defaultPriceListId = null) : base(tenantId)
+    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, Guid? defaultPriceListId = null, Guid? defaultCostCenterId = null) : base(tenantId)
     {
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén del terminal es obligatorio.");
         Code = NormalizeCode(code);
@@ -25,6 +25,8 @@ public sealed class PosRegister : TenantEntity
         DefaultSellerUserId = defaultSellerUserId;
         if (defaultPriceListId == Guid.Empty) throw new DomainException("La lista de precios predeterminada no es válida.");
         DefaultPriceListId = defaultPriceListId;
+        if (defaultCostCenterId == Guid.Empty) throw new DomainException("El centro de costo predeterminado no es válido.");
+        DefaultCostCenterId = defaultCostCenterId;
         IsActive = true;
     }
 
@@ -42,6 +44,7 @@ public sealed class PosRegister : TenantEntity
     public int NumberWidth { get; private set; } = 6;
     public Guid? DefaultSellerUserId { get; private set; }
     public Guid? DefaultPriceListId { get; private set; }
+    public Guid? DefaultCostCenterId { get; private set; }
     public IReadOnlyCollection<PosRegisterUser> AuthorizedUsers => _authorizedUsers;
     public IReadOnlyCollection<PosRegisterPaymentDestination> PaymentDestinations => _paymentDestinations;
     public bool IsActive { get; private set; }
@@ -78,6 +81,15 @@ public sealed class PosRegister : TenantEntity
         if (priceListId == Guid.Empty) throw new DomainException("La lista de precios predeterminada no es válida.");
         if (DefaultPriceListId == priceListId) return;
         DefaultPriceListId = priceListId;
+        AdvanceRevision();
+    }
+
+    public void SetDefaultCostCenter(Guid? costCenterId, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        if (costCenterId == Guid.Empty) throw new DomainException("El centro de costo predeterminado no es válido.");
+        if (DefaultCostCenterId == costCenterId) return;
+        DefaultCostCenterId = costCenterId;
         AdvanceRevision();
     }
 

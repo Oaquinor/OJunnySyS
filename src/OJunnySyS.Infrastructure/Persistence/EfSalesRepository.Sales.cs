@@ -170,15 +170,20 @@ public sealed partial class EfSalesRepository
             db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
         customer?.RecordPurchase(sale.Total);
         db.Sales.Add(sale);
-        await PostSaleJournalEntryAsync(db, tenantId, sale, cashierUserId, cancellationToken);
+        await PostSaleJournalEntryAsync(db, tenantId, sale, cashierUserId, register.DefaultCostCenterId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return sale;
     }
 
-    private static async Task PostSaleJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, Guid actorId, CancellationToken ct)
+    private static async Task PostSaleJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, Guid actorId, Guid? costCenterId, CancellationToken ct)
     {
         if (sale.Total <= 0) return;
+
+        var costCenter = costCenterId is { } id
+            ? await db.CostCenters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.IsActive, ct)
+                ?? throw new DomainException("El centro de costo del terminal ya no está disponible.")
+            : null;
 
         var paymentAccountIds = sale.Payments.Select(x => x.LedgerAccountId).Distinct().ToArray();
         var codes = sale.PaymentMethod == PaymentMethod.Credit
@@ -195,26 +200,27 @@ public sealed partial class EfSalesRepository
 
         var lines = sale.PaymentMethod == PaymentMethod.Credit
             ? new List<JournalEntryLine> { new(tenantId, accountsByCode["1100"].Id, accountsByCode["1100"].Code,
-                accountsByCode["1100"].Name, sale.Total, 0, $"Cuenta por cobrar · {sale.CustomerName}") }
+                accountsByCode["1100"].Name, sale.Total, 0, $"Cuenta por cobrar · {sale.CustomerName}", costCenter?.Id, costCenter?.Code, costCenter?.Name) }
             : sale.Payments.GroupBy(x => x.LedgerAccountId).Select(group =>
         {
             var account = accountsById[group.Key];
             return new JournalEntryLine(tenantId, account.Id, account.Code, account.Name,
-                group.Sum(x => x.Amount), 0, $"Cobro de venta {sale.Number} · {string.Join(", ", group.Select(x => x.MethodName).Distinct())}");
+                group.Sum(x => x.Amount), 0, $"Cobro de venta {sale.Number} · {string.Join(", ", group.Select(x => x.MethodName).Distinct())}",
+                costCenter?.Id, costCenter?.Code, costCenter?.Name);
         }).ToList();
         if (sale.Subtotal > 0)
             lines.Add(new JournalEntryLine(tenantId, accountsByCode["4000"].Id, accountsByCode["4000"].Code,
-                accountsByCode["4000"].Name, 0, sale.Subtotal, $"Venta {sale.Number}"));
+                accountsByCode["4000"].Name, 0, sale.Subtotal, $"Venta {sale.Number}", costCenter?.Id, costCenter?.Code, costCenter?.Name));
         if (sale.TaxAmount > 0)
             lines.Add(new JournalEntryLine(tenantId, accountsByCode["2100"].Id, accountsByCode["2100"].Code,
-                accountsByCode["2100"].Name, 0, sale.TaxAmount, $"Impuesto de venta {sale.Number}"));
+                accountsByCode["2100"].Name, 0, sale.TaxAmount, $"Impuesto de venta {sale.Number}", costCenter?.Id, costCenter?.Code, costCenter?.Name));
         var costOfGoods = sale.Lines.Sum(x => x.CostTotal);
         if (costOfGoods > 0)
         {
             lines.Add(new JournalEntryLine(tenantId, accountsByCode["5000"].Id, accountsByCode["5000"].Code,
-                accountsByCode["5000"].Name, costOfGoods, 0, $"Costo de productos vendidos {sale.Number}"));
+                accountsByCode["5000"].Name, costOfGoods, 0, $"Costo de productos vendidos {sale.Number}", costCenter?.Id, costCenter?.Code, costCenter?.Name));
             lines.Add(new JournalEntryLine(tenantId, accountsByCode["1200"].Id, accountsByCode["1200"].Code,
-                accountsByCode["1200"].Name, 0, costOfGoods, $"Salida de inventario {sale.Number}"));
+                accountsByCode["1200"].Name, 0, costOfGoods, $"Salida de inventario {sale.Number}", costCenter?.Id, costCenter?.Code, costCenter?.Name));
         }
 
         var entryDate = DateOnly.FromDateTime(sale.CreatedAtUtc.UtcDateTime);

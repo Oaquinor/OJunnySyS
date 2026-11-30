@@ -33,7 +33,7 @@ public sealed class EfPosRegisterRepository(
             .OrderBy(x => x.Name).ToListAsync(cancellationToken);
     }
 
-    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, Guid? defaultCostCenterId = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -45,8 +45,9 @@ public sealed class EfPosRegisterRepository(
         await ValidateDefaultSellerAsync(db, tenantId, defaultSellerUserId, cancellationToken);
         await ValidateAllowedUsersAsync(db, tenantId, allowedUserIds, cancellationToken);
         await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
+        await ValidateDefaultCostCenterAsync(db, defaultCostCenterId, cancellationToken);
         await ValidatePaymentDestinationsAsync(db, tenantId, paymentDestinations, cancellationToken);
-        var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId, defaultPriceListId);
+        var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId, defaultPriceListId, defaultCostCenterId);
         if (saleNumberPrefix is not null || returnNumberPrefix is not null || cashReceiptNumberPrefix is not null || cashExpenseNumberPrefix is not null || numberWidth is not null)
             register.ConfigureDocumentNumbering(saleNumberPrefix ?? register.SaleNumberPrefix, returnNumberPrefix ?? register.ReturnNumberPrefix,
                 cashReceiptNumberPrefix ?? register.CashReceiptNumberPrefix, cashExpenseNumberPrefix ?? register.CashExpenseNumberPrefix,
@@ -65,7 +66,7 @@ public sealed class EfPosRegisterRepository(
         return register;
     }
 
-    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, string? saleNumberPrefix = null, string? returnNumberPrefix = null, string? cashReceiptNumberPrefix = null, string? cashExpenseNumberPrefix = null, int? numberWidth = null, Guid? defaultCostCenterId = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -79,6 +80,7 @@ public sealed class EfPosRegisterRepository(
         await ValidateDefaultSellerAsync(db, tenantId, defaultSellerUserId, cancellationToken);
         await ValidateAllowedUsersAsync(db, tenantId, allowedUserIds, cancellationToken);
         await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
+        await ValidateDefaultCostCenterAsync(db, defaultCostCenterId, cancellationToken);
         await ValidatePaymentDestinationsAsync(db, tenantId, paymentDestinations, cancellationToken);
         if (defaultSellerUserId is { } sellerId && allowedUserIds is { Count: > 0 } && !allowedUserIds.Contains(sellerId))
             throw new DomainException("El vendedor predeterminado debe estar habilitado en este terminal.");
@@ -91,6 +93,7 @@ public sealed class EfPosRegisterRepository(
         register.SetDefaultSeller(defaultSellerUserId, register.Revision);
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
         register.SetDefaultPriceList(defaultPriceListId, register.Revision);
+        register.SetDefaultCostCenter(defaultCostCenterId, register.Revision);
         register.SetPaymentDestinations(paymentDestinations?.Select(x => (x.PaymentMethodId, x.BankAccountId)), register.Revision);
         if (saleNumberPrefix is not null || returnNumberPrefix is not null || cashReceiptNumberPrefix is not null || cashExpenseNumberPrefix is not null || numberWidth is not null)
             register.ConfigureDocumentNumbering(saleNumberPrefix ?? register.SaleNumberPrefix, returnNumberPrefix ?? register.ReturnNumberPrefix,
@@ -160,6 +163,13 @@ public sealed class EfPosRegisterRepository(
         if (priceListId is null) return;
         if (!await db.PriceLists.AnyAsync(x => x.Id == priceListId && x.IsActive, cancellationToken))
             throw new DomainException("La lista de precios predeterminada debe estar activa en esta empresa.");
+    }
+
+    private static async Task ValidateDefaultCostCenterAsync(StoreDbContext db, Guid? costCenterId, CancellationToken cancellationToken)
+    {
+        if (costCenterId is null) return;
+        if (!await db.CostCenters.AnyAsync(x => x.Id == costCenterId && x.IsActive, cancellationToken))
+            throw new DomainException("El centro de costo predeterminado debe estar activo en esta empresa.");
     }
 
     private static async Task ValidatePaymentDestinationsAsync(StoreDbContext db, Guid tenantId,

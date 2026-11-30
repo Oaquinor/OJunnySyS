@@ -1,0 +1,77 @@
+@page "/app/accounting/cost-centers"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "AccountingManage")]
+@inject CostCenterService Catalog
+@inject ILogger<CostCenters> Logger
+
+<PageTitle>Centros de costo · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONTABILIDAD / CONFIGURACIÓN" Title="Centros de costo" Description="Clasifica las ventas por sucursal, área o unidad de negocio. Puedes asignar un valor predeterminado a cada terminal POS.">
+    <Actions><a class="button button-secondary" href="/app/accounting">Volver a contabilidad</a><a class="button button-secondary" href="/app/pos/registers">Configurar terminales</a></Actions>
+</PageHeader>
+
+@if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+@if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
+<div class="grid gap-5 xl:grid-cols-[minmax(18rem,.75fr)_minmax(0,1.5fr)]">
+    <section class="panel p-4 sm:p-6">
+        <div class="mb-5"><span class="eyebrow">CATÁLOGO DE LA EMPRESA</span><h2 class="mt-1 font-display text-xl font-bold text-ink">@(_editingId is null ? "Crear centro" : "Editar centro")</h2><p class="mt-1 text-sm text-muted">Los centros usados en ventas conservan su nombre como referencia contable.</p></div>
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="grid gap-4">
+            <DataAnnotationsValidator />
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Código<InputText @bind-Value="_form.Code" maxlength="24" disabled="@(_editingId is not null)" placeholder="SUCURSAL-01" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nombre<InputText @bind-Value="_form.Name" maxlength="120" placeholder="Sucursal principal" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Descripción opcional<InputText @bind-Value="_form.Description" maxlength="240" placeholder="Propósito o área" /></label>
+            <ValidationSummary />
+            <div class="flex flex-wrap gap-2"><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : _editingId is null ? "Crear centro" : "Guardar cambios")</button>@if (_editingId is not null) { <button class="button button-secondary" type="button" @onclick="Reset">Cancelar</button> }</div>
+        </EditForm>
+    </section>
+    <section class="panel p-4 sm:p-6">
+        <div class="mb-5"><span class="eyebrow">CLASIFICACIÓN CONTABLE</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Centros registrados</h2><p class="mt-1 text-sm text-muted">@_centers.Count(x => x.IsActive) activos · @_centers.Count(x => !x.IsActive) inactivos</p></div>
+        @if (_centers.Count == 0) { <EmptyState Icon="▤" Title="Aún no hay centros" Description="Crea centros de costo para clasificar las operaciones de tus terminales." /> }
+        else { <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th>DESCRIPCIÓN</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>@foreach (var center in _centers) { <tr><td class="mono">@center.Code</td><td><strong>@center.Name</strong></td><td>@(center.Description ?? "—")</td><td><span class="status-pill @(center.IsActive ? "" : "status-inactive")"><i></i>@(center.IsActive ? "Activo" : "Inactivo")</span></td><td><div class="flex flex-wrap gap-2"><button class="button button-secondary button-small" @onclick="() => Edit(center)">Editar</button><button class="button @(center.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(center)" disabled="@_saving">@(center.IsActive ? "Desactivar" : "Activar")</button></div></td></tr> }</tbody></table></div> }
+        <p class="mt-4 text-sm text-muted">Para asignar uno, abre <a class="font-semibold text-emerald-800 underline" href="/app/pos/registers">Sucursales y terminales POS</a>. Los centros asignados a terminales activos no se pueden desactivar.</p>
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<CostCenterDto> _centers = [];
+    private CenterForm _form = new();
+    private Guid? _editingId;
+    private long _revision;
+    private bool _saving;
+    private string? _error, _notice;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task LoadAsync() => _centers = await Catalog.GetAsync(includeInactive: true);
+    private async Task SaveAsync()
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            if (_editingId is { } id) await Catalog.UpdateAsync(id, new UpdateCostCenterRequest(_form.Name, _form.Description, _revision));
+            else await Catalog.CreateAsync(new CreateCostCenterRequest(_form.Code, _form.Name, _form.Description));
+            Reset(); _notice = "Centro de costo guardado."; await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar el centro de costo."); _error = "No se pudo guardar el centro de costo."; }
+        finally { _saving = false; }
+    }
+    private async Task ToggleAsync(CostCenterDto center)
+    {
+        _saving = true; _error = null; _notice = null;
+        try { await Catalog.SetActiveAsync(center.Id, new SetCostCenterActiveRequest(!center.IsActive, center.Revision)); _notice = center.IsActive ? "Centro desactivado." : "Centro activado."; await LoadAsync(); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del centro {CostCenterId}.", center.Id); _error = "No se pudo cambiar el estado del centro."; }
+        finally { _saving = false; }
+    }
+    private void Edit(CostCenterDto center) { _editingId = center.Id; _revision = center.Revision; _form = new() { Code = center.Code, Name = center.Name, Description = center.Description }; _error = null; _notice = null; }
+    private void Reset() { _editingId = null; _revision = 0; _form = new(); _error = null; }
+    private sealed class CenterForm
+    {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(24, MinimumLength = 2), System.ComponentModel.DataAnnotations.RegularExpression("^[A-Za-z0-9][A-Za-z0-9_-]*$", ErrorMessage = "Usa letras, números, guiones y guiones bajos.")]
+        public string Code { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(120, MinimumLength = 2)]
+        public string Name { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.StringLength(240)] public string? Description { get; set; }
+    }
+}

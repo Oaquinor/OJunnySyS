@@ -18,6 +18,7 @@
     <a class="button button-secondary" href="#diario">Libro diario</a>
     <a class="button button-secondary" href="#balance">Balance de comprobación</a>
     <a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a>
+    <a class="button button-secondary" href="/app/accounting/cost-centers">Centros de costo</a>
 </div>
 
 <section class="panel mb-5 scroll-mt-5 p-4 sm:p-6" id="catalogo">
@@ -63,7 +64,7 @@
     {
         @foreach (var entry in _entries)
         {
-            <details class="group my-2 overflow-hidden rounded-xl border border-slate-200"><summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto_auto]"><span class="mono">@entry.Number</span><span>@entry.EntryDate.ToString("dd/MM/yyyy") · @entry.Description</span><strong>@Money(entry.TotalDebit)</strong><span class="text-muted transition group-open:rotate-180" aria-hidden="true">⌄</span></summary><div class="table-wrap px-3 pb-3"><table class="min-w-[40rem]"><thead><tr><th>CUENTA</th><th>DETALLE</th><th class="align-right">DÉBITO</th><th class="align-right">CRÉDITO</th></tr></thead><tbody>@foreach (var line in entry.Lines) { <tr><td>@line.AccountCode · @line.AccountName</td><td>@(line.Memo ?? "—")</td><td class="align-right">@Money(line.Debit)</td><td class="align-right">@Money(line.Credit)</td></tr> }</tbody></table></div></details>
+            <details class="group my-2 overflow-hidden rounded-xl border border-slate-200"><summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto_auto]"><span class="mono">@entry.Number</span><span>@entry.EntryDate.ToString("dd/MM/yyyy") · @entry.Description</span><strong>@Money(entry.TotalDebit)</strong><span class="text-muted transition group-open:rotate-180" aria-hidden="true">⌄</span></summary><div class="table-wrap px-3 pb-3"><table class="min-w-[40rem]"><thead><tr><th>CUENTA</th><th>DETALLE</th><th>CENTRO DE COSTO</th><th class="align-right">DÉBITO</th><th class="align-right">CRÉDITO</th></tr></thead><tbody>@foreach (var line in entry.Lines) { <tr><td>@line.AccountCode · @line.AccountName</td><td>@(line.Memo ?? "—")</td><td>@(line.CostCenterCode is null ? "—" : $"{line.CostCenterCode} · {line.CostCenterName}")</td><td class="align-right">@Money(line.Debit)</td><td class="align-right">@Money(line.Credit)</td></tr> }</tbody></table></div></details>
         }
     }
 </section>

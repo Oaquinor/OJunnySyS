@@ -201,7 +201,7 @@ public sealed class EfAccountingRepository(
 
     private static JournalEntryDto ToJournalDto(JournalEntry x) => new(x.Id, x.Number, x.EntryDate, x.Description, x.Status,
         x.TotalDebit, x.TotalCredit, x.CreatedAtUtc,
-        x.Lines.OrderBy(line => line.AccountCode).Select(line => new JournalEntryLineDto(line.AccountId, line.AccountCode, line.AccountName, line.Debit, line.Credit, line.Memo)).ToList());
+        x.Lines.OrderBy(line => line.AccountCode).Select(line => new JournalEntryLineDto(line.AccountId, line.AccountCode, line.AccountName, line.Debit, line.Credit, line.Memo, line.CostCenterId, line.CostCenterCode, line.CostCenterName)).ToList());
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) == true ||
