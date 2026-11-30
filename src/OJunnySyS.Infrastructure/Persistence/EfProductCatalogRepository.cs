@@ -38,7 +38,9 @@ public sealed class EfProductCatalogRepository(
         {
             var term = query.Trim();
             products = products.Where(item => item.Product.Name.Contains(term) || item.Product.Sku.Contains(term)
-                || (item.Product.Barcode != null && item.Product.Barcode.Contains(term)));
+                || (item.Product.Barcode != null && item.Product.Barcode.Contains(term))
+                || (item.Product.VariantFamily != null && item.Product.VariantFamily.Contains(term))
+                || (item.Product.VariantLabel != null && item.Product.VariantLabel.Contains(term)));
         }
         var page = await products.OrderBy(item => item.Product.Name).Take(100)
             .Select(item => new ProductStockSnapshot(item.Product, item.Quantity)).ToListAsync(cancellationToken);
@@ -52,7 +54,8 @@ public sealed class EfProductCatalogRepository(
 
     public async Task<Product> CreateProductAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode,
         decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null,
-        Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default)
+        Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default,
+        string? variantFamily = null, string? variantLabel = null)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -70,9 +73,10 @@ public sealed class EfProductCatalogRepository(
             category = productCategory.DisplayPath;
         }
         var product = new Product(tenantId, sku, name, category, unitPrice, stock, barcode, taxRateOverride,
-            initialUnitCost, taxProfileId, imageUrl, productCategory?.Id);
-        if (await db.Products.AnyAsync(item => item.Sku == product.Sku || (product.Barcode != null && item.Barcode == product.Barcode), cancellationToken))
-            throw new DomainException("Ya existe un producto con ese SKU o código de barras.");
+            initialUnitCost, taxProfileId, imageUrl, productCategory?.Id, variantFamily, variantLabel);
+        if (await db.Products.AnyAsync(item => item.Sku == product.Sku || (product.Barcode != null && item.Barcode == product.Barcode)
+            || (product.VariantFamily != null && item.VariantFamily == product.VariantFamily && item.VariantLabel == product.VariantLabel), cancellationToken))
+            throw new DomainException("Ya existe un producto con ese SKU, código de barras o combinación de variante.");
         var warehouses = await db.Warehouses.Where(item => item.IsActive).OrderBy(item => item.Code).ToListAsync(cancellationToken);
         var mainWarehouse = warehouses.SingleOrDefault(item => item.Code == "MAIN")
             ?? throw new DomainException("Configura el almacén principal antes de crear productos.");
@@ -114,16 +118,17 @@ public sealed class EfProductCatalogRepository(
             category = selectedCategory.DisplayPath;
         }
         product.UpdateCatalog(request.Sku, request.Name, category, request.UnitPrice, request.Barcode, request.TaxRateOverride,
-            request.TaxProfileId, request.ImageUrl, request.ProductCategoryId);
+            request.TaxProfileId, request.ImageUrl, request.ProductCategoryId, request.VariantFamily, request.VariantLabel);
         if (await db.Products.AnyAsync(item => item.Id != productId
-            && (item.Sku == product.Sku || (product.Barcode != null && item.Barcode == product.Barcode)), cancellationToken))
-            throw new DomainException("Ya existe un producto con ese SKU o código de barras.");
+            && (item.Sku == product.Sku || (product.Barcode != null && item.Barcode == product.Barcode)
+                || (product.VariantFamily != null && item.VariantFamily == product.VariantFamily && item.VariantLabel == product.VariantLabel)), cancellationToken))
+            throw new DomainException("Ya existe un producto con ese SKU, código de barras o combinación de variante.");
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El producto cambió en otra sesión. Recarga el catálogo antes de guardar."); }
         catch (DbUpdateException ex)
         {
             logger.LogWarning(ex, "No se pudo actualizar el producto {ProductId} por una clave única duplicada.", productId);
-            throw new DomainException("Ya existe un producto con ese SKU o código de barras.");
+            throw new DomainException("Ya existe un producto con ese SKU, código de barras o combinación de variante.");
         }
         if (product.TaxProfileId is not null) await db.Entry(product).Reference(item => item.TaxProfile).LoadAsync(cancellationToken);
         if (product.ProductCategoryId is not null)
@@ -185,13 +190,13 @@ public sealed class EfProductCatalogRepository(
                 var taxRateOverride = row.TaxRateOverride ?? product.TaxRateOverride;
                 var taxProfileId = row.TaxRateOverride is null ? product.TaxProfileId : null;
                 product.UpdateCatalog(row.Sku, row.Name, displayCategory, row.UnitPrice, row.Barcode, taxRateOverride,
-                    taxProfileId, product.ImageUrl, category.Id);
+                    taxProfileId, product.ImageUrl, category.Id, row.VariantFamily ?? product.VariantFamily, row.VariantLabel ?? product.VariantLabel);
                 updated++;
             }
             else
             {
                 product = new Product(tenantId, row.Sku, row.Name, displayCategory, row.UnitPrice, 0, row.Barcode,
-                    row.TaxRateOverride, null, null, null, category.Id);
+                    row.TaxRateOverride, null, null, null, category.Id, row.VariantFamily, row.VariantLabel);
                 db.Products.Add(product);
                 foreach (var warehouse in warehouses) db.WarehouseStocks.Add(new WarehouseStock(tenantId, warehouse.Id, product.Id, 0));
                 skuMap.Add(product.Sku, product);
@@ -218,12 +223,20 @@ public sealed class EfProductCatalogRepository(
             .Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var duplicateBarcodes = rows.Where(x => !string.IsNullOrWhiteSpace(x.Barcode)).GroupBy(x => x.Barcode!.Trim(), StringComparer.OrdinalIgnoreCase)
             .Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var duplicateVariants = rows.Where(x => !string.IsNullOrWhiteSpace(x.VariantFamily) && !string.IsNullOrWhiteSpace(x.VariantLabel))
+            .GroupBy(x => VariantKey(x.VariantFamily!, x.VariantLabel!), StringComparer.OrdinalIgnoreCase)
+            .Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var skus = rows.Select(x => x.Sku.Trim().ToUpperInvariant()).Where(x => x.Length > 0).Distinct().ToArray();
         var barcodes = rows.Select(x => x.Barcode?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToArray();
-        var matches = await db.Products.AsNoTracking().Where(x => skus.Contains(x.Sku) || (x.Barcode != null && barcodes.Contains(x.Barcode)))
-            .Select(x => new { x.Sku, x.Barcode }).ToListAsync(cancellationToken);
+        var families = rows.Select(x => x.VariantFamily?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var variantLabels = rows.Select(x => x.VariantLabel?.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var matches = await db.Products.AsNoTracking().Where(x => skus.Contains(x.Sku) || (x.Barcode != null && barcodes.Contains(x.Barcode))
+                || (x.VariantFamily != null && families.Contains(x.VariantFamily) && x.VariantLabel != null && variantLabels.Contains(x.VariantLabel)))
+            .Select(x => new { x.Sku, x.Barcode, x.VariantFamily, x.VariantLabel }).ToListAsync(cancellationToken);
         var existingBySku = matches.ToDictionary(x => x.Sku, StringComparer.OrdinalIgnoreCase);
         var existingByBarcode = matches.Where(x => x.Barcode is not null).ToDictionary(x => x.Barcode!, StringComparer.OrdinalIgnoreCase);
+        var existingByVariant = matches.Where(x => x.VariantFamily is not null && x.VariantLabel is not null)
+            .ToDictionary(x => VariantKey(x.VariantFamily!, x.VariantLabel!), StringComparer.OrdinalIgnoreCase);
         var resultRows = new List<ProductImportRowPreview>(rows.Count);
         foreach (var row in rows)
         {
@@ -233,6 +246,9 @@ public sealed class EfProductCatalogRepository(
             if (row.UnitPrice is < 0 or > 999999999999.99m) rowErrors.Add("El precio debe estar entre 0 y 999,999,999,999.99.");
             else if (row.UnitPrice != decimal.Round(row.UnitPrice, 2)) rowErrors.Add("El precio admite hasta dos decimales.");
             if (row.Barcode?.Trim().Length > 64) rowErrors.Add("El código de barras admite hasta 64 caracteres.");
+            if ((string.IsNullOrWhiteSpace(row.VariantFamily)) != (string.IsNullOrWhiteSpace(row.VariantLabel))) rowErrors.Add("La familia y la descripción de variante deben indicarse juntas.");
+            if (row.VariantFamily?.Trim().Length > 120) rowErrors.Add("La familia de variantes admite hasta 120 caracteres.");
+            if (row.VariantLabel?.Trim().Length > 160) rowErrors.Add("La descripción de variante admite hasta 160 caracteres.");
             if (row.TaxRateOverride is < 0 or > 1) rowErrors.Add("El impuesto debe estar entre 0 y 100 %.");
             else if (row.TaxRateOverride is { } taxRate && taxRate != decimal.Round(taxRate, 4)) rowErrors.Add("El impuesto admite hasta dos decimales porcentuales.");
             if (row.Group.Trim().Length is < 2 or > 80 || row.Group.Contains(" / ", StringComparison.Ordinal)) rowErrors.Add("El grupo debe tener entre 2 y 80 caracteres y no incluir « / ».");
@@ -243,6 +259,13 @@ public sealed class EfProductCatalogRepository(
             if (row.Barcode is { Length: > 0 } checkedBarcode && existingByBarcode.TryGetValue(checkedBarcode.Trim(), out var barcodeOwner)
                 && !barcodeOwner.Sku.Equals(row.Sku.Trim(), StringComparison.OrdinalIgnoreCase))
                 rowErrors.Add("El código de barras ya pertenece a otro SKU en esta empresa.");
+            if (row.VariantFamily is { Length: > 0 } family && row.VariantLabel is { Length: > 0 } label)
+            {
+                var key = VariantKey(family, label);
+                if (duplicateVariants.Contains(key)) rowErrors.Add("La combinación de familia y variante está repetida en el archivo.");
+                if (existingByVariant.TryGetValue(key, out var variantOwner) && !variantOwner.Sku.Equals(row.Sku.Trim(), StringComparison.OrdinalIgnoreCase))
+                    rowErrors.Add("La combinación de familia y variante ya pertenece a otro SKU en esta empresa.");
+            }
             var categoryValidation = ValidateImportCategory(row.Group, row.Subgroup);
             if (categoryValidation is not null) rowErrors.Add(categoryValidation);
             if (rowErrors.Count > 0)
@@ -254,6 +277,8 @@ public sealed class EfProductCatalogRepository(
         return new ProductImportPreview(rows.Count, resultRows.Count(x => x.Action == "Crear" && x.Errors.Count == 0),
             resultRows.Count(x => x.Action == "Actualizar" && x.Errors.Count == 0), resultRows, issues);
     }
+
+    private static string VariantKey(string family, string label) => $"{family.Trim()}\u001f{label.Trim()}";
 
     private static string? ValidateImportCategory(string groupName, string? subgroupName)
     {

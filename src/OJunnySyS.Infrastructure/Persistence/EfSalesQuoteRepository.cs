@@ -183,7 +183,7 @@ public sealed class EfSalesQuoteRepository(
             if (price < 0 || price > product.UnitPrice)
                 throw new DomainException($"El precio de {product.Name} debe estar entre cero y el precio de lista ({product.UnitPrice:0.00}).");
             var taxRate = product.TaxProfile?.Rate ?? product.TaxRateOverride ?? tenant.DefaultTaxRate;
-            lines.Add(new SalesQuoteLine(tenantId, product.Id, product.Sku, product.Name, item.Quantity, price, taxRate));
+            lines.Add(new SalesQuoteLine(tenantId, product.Id, product.Sku, product.DisplayName, item.Quantity, price, taxRate));
         }
         return lines;
     }

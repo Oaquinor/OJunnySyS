@@ -156,7 +156,7 @@ public sealed partial class EfSalesRepository
                 .Where(x => x.PriceListId == selectedPriceList.Id && x.ProductId == product.Id)
                 .Select(x => (decimal?)x.UnitPrice).SingleOrDefaultAsync(cancellationToken);
             var unitPrice = quoteLine?.UnitPrice ?? listPrice ?? product.UnitPrice;
-            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.Name, unitPrice, quantity,
+            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, unitPrice, quantity,
                 taxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0]));
         }
 

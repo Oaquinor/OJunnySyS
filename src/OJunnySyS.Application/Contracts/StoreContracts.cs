@@ -5,7 +5,10 @@ using OJunnySyS.Domain.Crm;
 
 namespace OJunnySyS.Application.Contracts;
 
-public sealed record ProductDto(Guid Id, string Sku, string Name, string Category, decimal UnitPrice, int StockOnHand, string? Barcode, bool IsActive = true, long Revision = 0, decimal? TaxRateOverride = null, Guid? TaxProfileId = null, string? TaxProfileName = null, decimal? TaxProfileRate = null, string? ImageUrl = null, Guid? ProductCategoryId = null);
+public sealed record ProductDto(Guid Id, string Sku, string Name, string Category, decimal UnitPrice, int StockOnHand, string? Barcode, bool IsActive = true, long Revision = 0, decimal? TaxRateOverride = null, Guid? TaxProfileId = null, string? TaxProfileName = null, decimal? TaxProfileRate = null, string? ImageUrl = null, Guid? ProductCategoryId = null, string? VariantFamily = null, string? VariantLabel = null)
+{
+    public string DisplayName => string.IsNullOrWhiteSpace(VariantLabel) ? Name : $"{Name} · {VariantLabel}";
+}
 public sealed record ProductCatalogSummaryDto(int ActiveProducts, int LowStockProducts, long AvailableUnits);
 public static class ProductCatalogPolicy
 {
@@ -15,7 +18,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSi
 {
     public int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize);
 }
-public sealed record UpdateProductRequest(string Sku, string Name, string Category, decimal UnitPrice, string? Barcode, long ExpectedRevision, decimal? TaxRateOverride = null, Guid? TaxProfileId = null, string? ImageUrl = null, Guid? ProductCategoryId = null);
+public sealed record UpdateProductRequest(string Sku, string Name, string Category, decimal UnitPrice, string? Barcode, long ExpectedRevision, decimal? TaxRateOverride = null, Guid? TaxProfileId = null, string? ImageUrl = null, Guid? ProductCategoryId = null, string? VariantFamily = null, string? VariantLabel = null);
 public sealed record ProductCategoryDto(Guid Id, string Name, Guid? ParentCategoryId, string? ParentName, string DisplayPath, bool IsActive, long Revision);
 public sealed record CreateProductCategoryRequest(string Name, Guid? ParentCategoryId = null);
 public sealed record SetProductCategoryActiveRequest(bool IsActive, long ExpectedRevision);
@@ -25,7 +28,7 @@ public sealed record UpdateTaxProfileRequest(string Name, decimal Rate, long Exp
 public sealed record SetTaxProfileActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record SetProductActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record ProductImportRow(int SourceLine, string Sku, string Name, string Group, string? Subgroup,
-    decimal UnitPrice, string? Barcode, decimal? TaxRateOverride);
+    decimal UnitPrice, string? Barcode, decimal? TaxRateOverride, string? VariantFamily = null, string? VariantLabel = null);
 public sealed record ProductImportIssue(int SourceLine, string Sku, string Name, string Message);
 public sealed record ProductImportRowPreview(int SourceLine, string Sku, string Name, string Category, decimal UnitPrice,
     string Action, IReadOnlyList<string> Errors);

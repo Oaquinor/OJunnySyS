@@ -20,6 +20,18 @@ public sealed class ProductCsvImportParserTests
     }
 
     [TestMethod]
+    public void Parse_ReadsOptionalVariantFamilyAndAttributes()
+    {
+        const string csv = "SKU,Nombre,Precio,Familia,Variante\nTSHIRT-BLU-M,Camiseta,850.00,Camiseta deportiva,Azul · Talla M";
+
+        var (rows, issues) = ProductCsvImportParser.Parse(csv);
+
+        Assert.AreEqual(0, issues.Count);
+        Assert.AreEqual("Camiseta deportiva", rows.Single().VariantFamily);
+        Assert.AreEqual("Azul · Talla M", rows.Single().VariantLabel);
+    }
+
+    [TestMethod]
     public void Parse_ReportsBadAmountsWithSourceLine()
     {
         const string csv = "SKU,Nombre,Precio\nSKU-1,Café,no-es-precio";

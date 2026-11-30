@@ -6,13 +6,13 @@ public sealed class Product : TenantEntity
 {
     private Product() { }
 
-    public Product(Guid tenantId, string sku, string name, string category, decimal unitPrice, int stockOnHand, string? barcode = null, decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null) : base(tenantId)
+    public Product(Guid tenantId, string sku, string name, string category, decimal unitPrice, int stockOnHand, string? barcode = null, decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null, string? variantFamily = null, string? variantLabel = null) : base(tenantId)
     {
         if (string.IsNullOrWhiteSpace(sku)) throw new DomainException("El SKU es obligatorio.");
         if (sku.Trim().Length > 40) throw new DomainException("El SKU no puede superar 40 caracteres.");
         Sku = sku.Trim().ToUpperInvariant();
         ProductCategoryId = productCategoryId;
-        UpdateDetails(name, category, unitPrice, barcode, taxRateOverride, taxProfileId, imageUrl);
+        UpdateDetails(name, category, unitPrice, barcode, taxRateOverride, taxProfileId, imageUrl, variantFamily, variantLabel);
         if (stockOnHand < 0) throw new DomainException("El inventario no puede ser negativo.");
         if (initialUnitCost is < 0 or > 9999999999.9999m) throw new DomainException("El costo unitario inicial no es válido.");
         UnitCost = decimal.Round(initialUnitCost ?? 0m, 4, MidpointRounding.AwayFromZero);
@@ -27,6 +27,10 @@ public sealed class Product : TenantEntity
     public ProductCategory? ProductCategory { get; private set; }
     public string? Barcode { get; private set; }
     public string? ImageUrl { get; private set; }
+    public string? VariantFamily { get; private set; }
+    public string? VariantLabel { get; private set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string DisplayName => string.IsNullOrWhiteSpace(VariantLabel) ? Name : $"{Name} · {VariantLabel}";
     public decimal UnitPrice { get; private set; }
     public decimal UnitCost { get; private set; }
     public int UncostedQuantity { get; private set; }
@@ -37,7 +41,7 @@ public sealed class Product : TenantEntity
     public bool IsActive { get; private set; }
     public long Revision { get; private set; }
 
-    public void UpdateDetails(string name, string category, decimal unitPrice, string? barcode, decimal? taxRateOverride = null, Guid? taxProfileId = null, string? imageUrl = null)
+    public void UpdateDetails(string name, string category, decimal unitPrice, string? barcode, decimal? taxRateOverride = null, Guid? taxProfileId = null, string? imageUrl = null, string? variantFamily = null, string? variantLabel = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new DomainException("El nombre del producto es obligatorio.");
         category = string.IsNullOrWhiteSpace(category) ? "General" : category;
@@ -46,6 +50,10 @@ public sealed class Product : TenantEntity
         if (taxRateOverride is < 0 or > 1) throw new DomainException("El impuesto del producto debe estar entre 0 y 100 por ciento.");
         if (taxProfileId == Guid.Empty) throw new DomainException("Selecciona un perfil de impuesto válido.");
         if (taxProfileId is not null && taxRateOverride is not null) throw new DomainException("Usa un perfil guardado o una tasa personalizada, no ambos.");
+        variantFamily = string.IsNullOrWhiteSpace(variantFamily) ? null : variantFamily.Trim();
+        variantLabel = string.IsNullOrWhiteSpace(variantLabel) ? null : variantLabel.Trim();
+        if ((variantFamily is null) != (variantLabel is null)) throw new DomainException("La familia y la descripción de variante deben indicarse juntas.");
+        if (variantFamily?.Length > 120 || variantLabel?.Length > 160) throw new DomainException("La familia admite hasta 120 caracteres y la variante hasta 160.");
         if (imageUrl?.Trim() is { Length: > 500 }) throw new DomainException("La dirección de imagen no puede superar 500 caracteres.");
         if (!string.IsNullOrWhiteSpace(imageUrl) && (!Uri.TryCreate(imageUrl.Trim(), UriKind.Absolute, out var imageUri) || imageUri.Scheme is not ("http" or "https")))
             throw new DomainException("La imagen debe usar una dirección HTTPS o HTTP válida.");
@@ -53,15 +61,17 @@ public sealed class Product : TenantEntity
         ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
         TaxRateOverride = taxRateOverride;
         TaxProfileId = taxProfileId;
+        VariantFamily = variantFamily;
+        VariantLabel = variantLabel;
         Barcode = string.IsNullOrWhiteSpace(barcode) ? null : barcode.Trim(); MarkChanged();
     }
 
-    public void UpdateCatalog(string sku, string name, string category, decimal unitPrice, string? barcode, decimal? taxRateOverride = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null)
+    public void UpdateCatalog(string sku, string name, string category, decimal unitPrice, string? barcode, decimal? taxRateOverride = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null, string? variantFamily = null, string? variantLabel = null)
     {
         if (string.IsNullOrWhiteSpace(sku) || sku.Trim().Length > 40) throw new DomainException("El SKU es obligatorio y no puede superar 40 caracteres.");
         Sku = sku.Trim().ToUpperInvariant();
         ProductCategoryId = productCategoryId;
-        UpdateDetails(name, category, unitPrice, barcode, taxRateOverride, taxProfileId, imageUrl);
+        UpdateDetails(name, category, unitPrice, barcode, taxRateOverride, taxProfileId, imageUrl, variantFamily, variantLabel);
     }
 
     public void AdjustStock(int delta)

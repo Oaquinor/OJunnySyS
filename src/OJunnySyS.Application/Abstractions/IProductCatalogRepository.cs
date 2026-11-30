@@ -13,7 +13,8 @@ public interface IProductCatalogRepository
     Task<InventoryValuationDto> GetInventoryValuationAsync(CancellationToken cancellationToken = default);
     Task<Product> CreateProductAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode,
         decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null,
-        Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default);
+        Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default,
+        string? variantFamily = null, string? variantLabel = null);
     Task<Product> UpdateProductAsync(Guid productId, UpdateProductRequest request, CancellationToken cancellationToken = default);
     Task<Product> SetProductActiveAsync(Guid productId, SetProductActiveRequest request, CancellationToken cancellationToken = default);
     Task<ProductImportPreview> PreviewProductImportAsync(IReadOnlyList<ProductImportRow> rows, CancellationToken cancellationToken = default);

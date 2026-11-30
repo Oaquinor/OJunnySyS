@@ -139,6 +139,12 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.AreEqual(productCount, dashboard.LowStockProducts);
 
         var createdProduct = await productCatalog.CreateProductAsync($"SKU-NEW-{suffix[..6]}", "Producto de prueba", "General", 125m, 3, null);
+        var variant = await productCatalog.CreateProductAsync($"SKU-VAR-{suffix[..6]}", "Camiseta", "Ropa", 850m, 2, null,
+            variantFamily: "Camiseta deportiva", variantLabel: "Azul · Talla M");
+        Assert.AreEqual(variant.Id, (await productCatalog.SearchProductsAsync("Talla M")).Single().Id);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => productCatalog.CreateProductAsync($"SKU-VAR-DUP-{suffix[..6]}", "Camiseta", "Ropa", 850m, 0, null,
+            variantFamily: "Camiseta deportiva", variantLabel: "Azul · Talla M"));
+        Assert.AreEqual(0, await productCatalog.CountProductsAsync("Producto ajeno", includeInactive: true));
         var warehouseProducts = await productCatalog.SearchProductsInWarehouseAsync(createdProduct.Sku, mainWarehouse.Id);
         Assert.AreEqual(createdProduct.Id, warehouseProducts.Single().Product.Id);
         Assert.AreEqual(3, warehouseProducts.Single().WarehouseStock);

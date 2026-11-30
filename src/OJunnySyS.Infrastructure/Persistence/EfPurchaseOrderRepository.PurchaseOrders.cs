@@ -45,7 +45,7 @@ public sealed partial class EfPurchaseOrderRepository
             if (distinctCosts.Length != 1) throw new DomainException("Las líneas repetidas del producto deben tener el mismo costo.");
             var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {grouped.Key.ProductId} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("Uno de los productos ya no está disponible.");
-            lines.Add(new PurchaseOrderLine(product.Id, product.Sku, product.Name, quantity, distinctCosts[0], grouped.Key.TaxRate));
+            lines.Add(new PurchaseOrderLine(product.Id, product.Sku, product.DisplayName, quantity, distinctCosts[0], grouped.Key.TaxRate));
         }
         var number = $"C-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
         var order = new PurchaseOrder(tenantId, number, supplier, lines, request.Reference, request.DueDate, warehouseId);

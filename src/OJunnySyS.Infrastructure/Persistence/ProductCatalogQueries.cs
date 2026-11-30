@@ -12,7 +12,9 @@ internal static class ProductCatalogQueries
         {
             var term = query.Trim();
             products = products.Where(x => x.Name.Contains(term) || x.Sku.Contains(term)
-                || (x.Barcode != null && x.Barcode.Contains(term)));
+                || (x.Barcode != null && x.Barcode.Contains(term))
+                || (x.VariantFamily != null && x.VariantFamily.Contains(term))
+                || (x.VariantLabel != null && x.VariantLabel.Contains(term)));
         }
         return products;
     }

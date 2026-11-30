@@ -163,7 +163,7 @@ public sealed class EfInventoryOperationsRepository(
             journalEntryNumber = $"JE-{today:yyyyMMdd}-{nextEntry:0000}";
         }
         var adjustment = new InventoryAdjustment(tenantId, number, request.IdempotencyKey, fingerprint,
-            product.Id, product.Sku, product.Name, warehouse.Id, warehouse.Name, actor.Id, actor.DisplayName,
+            product.Id, product.Sku, product.DisplayName, warehouse.Id, warehouse.Name, actor.Id, actor.DisplayName,
             quantityDelta, balanceBefore, stock.Quantity, unitCost, valuationAmount, reason,
             counterAccount.Id, counterAccount.Code, counterAccount.Name, journalEntryNumber, request.CountedQuantity);
         db.InventoryAdjustments.Add(adjustment);

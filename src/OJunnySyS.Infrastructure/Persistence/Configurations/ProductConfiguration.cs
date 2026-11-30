@@ -13,9 +13,12 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         entity.HasAlternateKey(x => new { x.TenantId, x.Id });
         entity.Property(x => x.Barcode).HasMaxLength(64);
         entity.Property(x => x.ImageUrl).HasMaxLength(500);
+        entity.Property(x => x.VariantFamily).HasMaxLength(120);
+        entity.Property(x => x.VariantLabel).HasMaxLength(160);
         entity.HasIndex(x => new { x.TenantId, x.Sku }).IsUnique();
         entity.HasIndex(x => new { x.TenantId, x.Barcode }).IsUnique();
         entity.HasIndex(x => new { x.TenantId, x.IsActive, x.Name });
+        entity.HasIndex(x => new { x.TenantId, x.VariantFamily, x.VariantLabel }).IsUnique();
         entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         entity.HasOne(x => x.TaxProfile).WithMany().HasForeignKey(x => new { x.TenantId, x.TaxProfileId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);

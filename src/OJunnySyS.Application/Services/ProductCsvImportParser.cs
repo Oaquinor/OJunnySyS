@@ -30,6 +30,8 @@ public static partial class ProductCsvImportParser
         var priceIndex = HeaderIndex(headers, "precio", "price", "preciodeventa");
         var barcodeIndex = HeaderIndex(headers, "codigodebarras", "barcode", "ean", "upc");
         var taxIndex = HeaderIndex(headers, "impuesto", "impuestoporcentaje", "tasadeimpuesto", "taxrate");
+        var variantFamilyIndex = HeaderIndex(headers, "familia", "familiadevariantes", "variantfamily", "variantgroup");
+        var variantLabelIndex = HeaderIndex(headers, "variante", "atributos", "variant", "variantlabel");
         var missing = new List<string>();
         if (skuIndex < 0) missing.Add("SKU");
         if (nameIndex < 0) missing.Add("Nombre");
@@ -47,6 +49,8 @@ public static partial class ProductCsvImportParser
             var subgroup = subgroupIndex < 0 ? null : NullIfEmpty(Value(record, subgroupIndex));
             var barcode = barcodeIndex < 0 ? null : NullIfEmpty(Value(record, barcodeIndex));
             var taxText = taxIndex < 0 ? null : NullIfEmpty(Value(record, taxIndex));
+            var variantFamily = variantFamilyIndex < 0 ? null : NullIfEmpty(Value(record, variantFamilyIndex));
+            var variantLabel = variantLabelIndex < 0 ? null : NullIfEmpty(Value(record, variantLabelIndex));
             var rowErrors = new List<string>();
             if (string.IsNullOrWhiteSpace(sku)) rowErrors.Add("El SKU es obligatorio.");
             if (string.IsNullOrWhiteSpace(name)) rowErrors.Add("El nombre es obligatorio.");
@@ -63,7 +67,7 @@ public static partial class ProductCsvImportParser
                 continue;
             }
             rows.Add(new(record.LineNumber, sku, name, string.IsNullOrWhiteSpace(group) ? "General" : group,
-                subgroup, price, barcode, tax));
+                subgroup, price, barcode, tax, variantFamily, variantLabel));
         }
         if (rows.Count == 0 && issues.Count == 0) throw new InvalidOperationException("El CSV no contiene filas de producto.");
         return (rows, issues);

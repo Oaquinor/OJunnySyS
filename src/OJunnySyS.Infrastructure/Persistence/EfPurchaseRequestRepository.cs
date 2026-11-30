@@ -61,7 +61,7 @@ public sealed class EfPurchaseRequestRepository(
                 var estimatedCost = item.EstimatedUnitCost == 0m
                     ? decimal.Round(product.UnitCost, 2, MidpointRounding.AwayFromZero)
                     : item.EstimatedUnitCost;
-                return new PurchaseRequestLine(tenantId, product.Id, product.Sku, product.Name, item.Quantity, estimatedCost);
+                return new PurchaseRequestLine(tenantId, product.Id, product.Sku, product.DisplayName, item.Quantity, estimatedCost);
             }).ToArray();
             var entity = new PurchaseRequest(tenantId, number, actorId, request.WarehouseId, request.NeededBy, request.Justification, lines);
             db.PurchaseRequests.Add(entity);
@@ -125,7 +125,7 @@ public sealed class EfPurchaseRequestRepository(
                 if (product.TaxProfileId is not null && product.TaxProfile is not { IsActive: true })
                     throw new DomainException($"El impuesto configurado para {product.Name} está inactivo o no existe.");
                 var taxRate = product.TaxProfile?.Rate ?? product.TaxRateOverride ?? tenant.DefaultTaxRate;
-                return new PurchaseOrderLine(product.Id, product.Sku, product.Name, line.Quantity, line.EstimatedUnitCost, taxRate);
+                return new PurchaseOrderLine(product.Id, product.Sku, product.DisplayName, line.Quantity, line.EstimatedUnitCost, taxRate);
             }).ToArray();
             var number = $"C-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
             var order = new PurchaseOrder(tenantId, number, supplier, lines, request.Reference, request.DueDate,

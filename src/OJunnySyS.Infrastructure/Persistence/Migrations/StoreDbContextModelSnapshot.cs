@@ -853,6 +853,14 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("datetime");
 
+                    b.Property<string>("VariantFamily")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("VariantLabel")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Barcode")
@@ -866,6 +874,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "TaxProfileId");
 
                     b.HasIndex("TenantId", "IsActive", "Name");
+
+                    b.HasIndex("TenantId", "VariantFamily", "VariantLabel")
+                        .IsUnique();
 
                     b.ToTable("Products");
                 });

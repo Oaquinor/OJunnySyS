@@ -33,9 +33,10 @@ public sealed class ProductCatalogService(IProductCatalogRepository repository)
 
     public async Task<ProductDto> CreateAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode,
         decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null,
-        Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default) =>
+        Guid? initialWarehouseId = null, Guid? productCategoryId = null, CancellationToken cancellationToken = default,
+        string? variantFamily = null, string? variantLabel = null) =>
         Map(await repository.CreateProductAsync(sku, name, category, unitPrice, stock, barcode, taxRateOverride, initialUnitCost,
-            taxProfileId, imageUrl, initialWarehouseId, productCategoryId, cancellationToken));
+            taxProfileId, imageUrl, initialWarehouseId, productCategoryId, cancellationToken, variantFamily, variantLabel));
 
     public async Task<ProductDto> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken = default) =>
         Map(await repository.UpdateProductAsync(id, request, cancellationToken));
@@ -64,5 +65,5 @@ public sealed class ProductCatalogService(IProductCatalogRepository repository)
     private static ProductDto Map(Product product) => new(product.Id, product.Sku, product.Name, product.Category,
         product.UnitPrice, product.StockOnHand, product.Barcode, product.IsActive, product.Revision,
         product.TaxRateOverride, product.TaxProfileId, product.TaxProfile?.Name, product.TaxProfile?.Rate,
-        product.ImageUrl, product.ProductCategoryId);
+        product.ImageUrl, product.ProductCategoryId, product.VariantFamily, product.VariantLabel);
 }
