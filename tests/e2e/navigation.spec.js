@@ -9,6 +9,16 @@ test('landing pública presenta identidad, SEO básico y acceso al registro', as
   await expect(page.getByRole('link', { name: /iniciar sesión/i }).first()).toHaveAttribute('href', /account\/login/);
 });
 
+test('liveness y readiness informan el estado sin revelar detalles internos', async ({ request }) => {
+  const live = await request.get('/health/live');
+  expect(live.status()).toBe(200);
+  expect(await live.text()).toBe('alive');
+
+  const ready = await request.get('/health/ready');
+  expect(ready.status()).toBe(200);
+  expect(await ready.text()).toBe('ready');
+});
+
 test('navegación móvil inicia compacta, se puede abrir y lleva al resumen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);

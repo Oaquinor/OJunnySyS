@@ -127,3 +127,9 @@ Este registro documenta los bloques implementados y verificados hasta la fecha. 
 | Hallazgo | Causa raíz | Cambio | Validación | Estado |
 |---|---|---|---|---|
 | El CI compilaba y probaba, pero no dejaba un paquete de aplicación ni SQL de migraciones versionado para el operador. | La aplicación productiva no debe ejecutar DDL automáticamente y no existía un procedimiento de release con recuperación. | El workflow restaura `dotnet-ef`, emite SQL MySQL idempotente y publica el Web; carga ambos como artefactos de release. Se documentaron preflight, copia cifrada, prueba en restauración, aplicación en ventana, health checks y recuperación; producción conserva migraciones automáticas desactivadas. | Generación local del script: 161,445 bytes; publicación Release del Web completada; build anterior 0 advertencias/errores; `git diff --check`. | Artefactos y procedimiento listos; despliegue productivo automatizado pendiente de definir hosting/ambiente y credenciales. |
+
+## 2026-11-29 — Probes de disponibilidad de aplicación y MySQL
+
+| Hallazgo | Causa raíz | Cambio | Validación | Estado |
+|---|---|---|---|---|
+| No había endpoints de salud para que un proxy o monitor diferenciara proceso activo de dependencia MySQL disponible. | No existía un chequeo de readiness ni una respuesta externa minimizada. | Se agregaron `/health/live` (liveness) y `/health/ready` (prueba `CanConnectAsync` de MySQL). La respuesta pública expone solo `alive`, `ready` o `unavailable`; el error de conexión queda en log interno. Se añadieron al smoke E2E del navegador. | Build Release Web: 0 advertencias/errores. E2E completo contra MySQL, proceso nuevo y navegador: 5/5; readiness devuelve 200/ready y el flujo POS cierra con diferencia RD$0.00. | Health probes implementados; métricas, alertas y auditoría integral siguen pendientes. |

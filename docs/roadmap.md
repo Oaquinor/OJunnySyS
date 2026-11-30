@@ -56,7 +56,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 ## Operación y producción
 
 - [ ] Ampliar pruebas MySQL a flujos autenticados completos de venta, devolución y cobro; ya se verifican en MySQL recepciones/pagos parciales de compra, movimientos de caja, idempotencia, cierre con diferencia, conciliación bancaria y aislamiento tenant.
-- [ ] Observabilidad, alertas y auditoría operativa completa; ya hay límites por IP en registro de empresa, confirmación/reenvío de correo, restablecimiento de contraseña, aceptación de invitación, login y alta de dispositivos POS. Falta extender políticas a otros endpoints sensibles, completar cobertura de autenticación, auditar lecturas e incorporar métricas y alertas.
+- [ ] Observabilidad, alertas y auditoría operativa completa; se agregaron `/health/live` y `/health/ready` (MySQL) sin filtrar diagnósticos, más límites por IP en registro de empresa, correo, restablecimiento, invitación, login y dispositivos POS. Falta extender límites/auditoría de seguridad, cubrir lecturas y exportaciones, e incorporar métricas y alertas operadas.
 - [x] Copias MySQL cifradas y autenticadas, con verificación HMAC antes de restaurar y restauración practicada en esquema desechable aislado.
 - [ ] CI/CD integral, despliegue y revisión de seguridad; CI ahora genera un build publicable y SQL MySQL idempotente, con un procedimiento de respaldo/migración/recuperación documentado. Aún falta un hosting/ambiente de producción definido, despliegue automatizado y auditoría de seguridad completa.
 - [ ] Términos, privacidad, retención y borrado selectivo de datos por tenant.
