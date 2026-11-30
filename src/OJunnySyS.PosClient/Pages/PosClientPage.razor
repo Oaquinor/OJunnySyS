@@ -28,7 +28,7 @@
     }
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>@(_online ? "Conectado" : "Sin conexión")</strong> · Las ventas solo se registran cuando el servidor confirma la transacción.@if (_cart.Count > 0 && _offlineDraftSaved) { <span class="font-semibold"> Borrador cifrado guardado en este dispositivo; pendiente de revisión y confirmación.</span> }</span><a class="font-semibold underline" href="/app/pos">Abrir POS actual</a></div>
     @if (_offlineDrafts.Count > 0) { <section class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div><h2 class="font-display text-lg font-bold text-ink">Borradores locales</h2><p class="text-xs text-slate-600">Órdenes cifradas en este dispositivo. Al retomarlas, valida catálogo, precios, caja e inventario con el servidor.</p></div>@foreach (var draft in _offlineDrafts.OrderByDescending(x => x.SavedAtUtc)) { <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Lines.Sum(x => x.Quantity) artículos · terminal @draft.RegisterCode</strong><small class="text-xs text-slate-500">Guardado @draft.SavedAtUtc.ToLocalTime().ToString("g")@(draft.PendingCheckout is not null ? " · cobro pendiente" : string.Empty)</small></div><div class="flex gap-2"><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50" @onclick="() => RestoreLocalDraftAsync(draft)" disabled="@(_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null)">Retomar</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => DeleteLocalDraftAsync(draft)" disabled="@(_busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0))">Eliminar</button></div></article> }</section> }
-    @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Reintentar enviará exactamente la misma orden y clave; el servidor devolverá la venta existente o la registrará una sola vez. No inicies otra venta hasta resolverla.</span></div> }
+    @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Al recuperar conexión se reenvía exactamente la misma orden y clave; el servidor devuelve la venta existente o la registra una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
     @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Sus artículos y descuentos están protegidos hasta cobrar o cancelar esta espera.</div> }
     @if (_parkedSales.Count > 0)
@@ -114,7 +114,7 @@
                     </div>
                 }
                 <div class="grid gap-2 border-t border-slate-200 pt-4 text-sm"><div class="flex items-center justify-between text-slate-600"><span>Subtotal</span><span>@Money(GrossSubtotal)</span></div>@if (DiscountTotal > 0m) { <div class="flex items-center justify-between text-rose-700"><span>Descuento</span><span>−@Money(DiscountTotal)</span></div> }<div class="flex items-center justify-between text-slate-600"><span>Base imponible</span><span>@Money(NetSubtotal)</span></div><div class="flex items-center justify-between text-slate-600"><span>Impuestos</span><span>@Money(TaxTotal)</span></div><div class="flex items-center justify-between border-t border-slate-100 pt-2 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div></div>
-                <small class="text-xs leading-5 text-slate-500">El borrador de la orden se conserva cifrado por empresa y usuario. Sin conexión no se confirma venta ni recibo; al volver, revisa el catálogo actualizado y confirma para que el servidor valide precios, caja, impuestos e inventario. El crédito requiere cliente y vencimiento.</small>
+                <small class="text-xs leading-5 text-slate-500">El borrador de la orden se conserva cifrado por empresa y usuario. Sin conexión no se confirma una venta nueva ni se emite recibo; al volver, revisa el catálogo actualizado y confirma para que el servidor valide precios, caja, impuestos e inventario. Si se perdió la respuesta de un cobro ya enviado, se resolverá automáticamente con su misma clave. El crédito requiere cliente y vencimiento.</small>
                 <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500" aria-label="Atajos de teclado"><span class="font-semibold">Atajos:</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F2</kbd> Buscar</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F3</kbd> Cliente</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F4</kbd> Vendedor</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F6</kbd> Pago</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F9</kbd> Cobrar</span></div>
                 <div class="flex flex-wrap gap-2"><button id="pos-checkout" type="button" class="min-h-11 flex-1 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" @onclick="CheckoutAsync" disabled="@(!CanCheckout)">@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : "Completar venta")</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)">En espera</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">Guardar y nueva orden</button><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)">Vaciar</button></div>
             </aside>
@@ -255,6 +255,11 @@
             SelectDefaultTender(_registerCode);
             await LoadRegisterAsync();
             RestoreDraft(_offlineDraft);
+            if (_pendingCheckoutRequest is not null)
+            {
+                _notice = "Resolviendo el cobro pendiente con la misma clave para evitar duplicados…";
+                await CheckoutAsync();
+            }
         }
         catch (Exception ex) { _online = false; _error = _products.Count > 0 ? "Trabajando con el último catálogo cifrado de este dispositivo. Las ventas no pueden confirmarse hasta reconectar." : ex.Message; }
         finally { _loading = false; }
@@ -673,9 +678,13 @@
                         if (_products.FirstOrDefault(x => x.Id == entry.Key) is { } current) _cartProducts[entry.Key] = current;
                     ResetCheckoutKey();
                 }
-                _notice = _pendingCheckoutRequest is not null
-                    ? "Conexión restablecida · reintenta resolver el mismo cobro pendiente."
-                    : _cart.Count > 0 ? "Conexión restablecida · revisa el borrador y confirma para validar datos actuales." : null;
+                if (_pendingCheckoutRequest is not null && !_busy)
+                {
+                    _notice = "Conexión restablecida · resolviendo el cobro pendiente con su clave original…";
+                    await CheckoutAsync();
+                    return;
+                }
+                _notice = _cart.Count > 0 ? "Conexión restablecida · revisa el borrador y confirma para validar datos actuales." : null;
             }
             catch { _online = false; _error = "Aún no se puede consultar el servidor. El borrador sigue pendiente."; }
         }
