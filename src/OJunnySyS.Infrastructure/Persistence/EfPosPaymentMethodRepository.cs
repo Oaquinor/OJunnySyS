@@ -95,6 +95,8 @@ public sealed class EfPosPaymentMethodRepository(
                 throw new DomainException("Debe permanecer al menos un medio de pago en efectivo para el arqueo de caja.");
             if (!await db.TenantPaymentMethods.AnyAsync(x => x.Id != id && x.IsActive, cancellationToken))
                 throw new DomainException("Debe permanecer al menos un medio de pago activo.");
+            if (await db.PosRegisters.AnyAsync(x => x.DefaultPaymentMethodId == id, cancellationToken))
+                throw new DomainException("Asigna otro medio de pago predeterminado a las terminales vinculadas antes de desactivar este medio.");
         }
         method.SetActive(request.IsActive, request.ExpectedRevision);
         try { await db.SaveChangesAsync(cancellationToken); }

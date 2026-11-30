@@ -214,8 +214,7 @@ else
             _paymentMethods = await PaymentMethods.GetAsync(false);
             _priceLists = await PriceLists.GetAsync(false);
             _priceListId = DefaultPriceListFor(_registerCode);
-            if (_tenders.Count == 0 && _paymentMethods.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cashMethod)
-                _tenders.Add(new(cashMethod.Id, 0));
+            SelectDefaultTender(_registerCode);
             _taxRate = (await TenantSettings.GetAsync()).DefaultTaxRate;
             _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode);
             await RefreshParkedSalesAsync();
@@ -233,10 +232,18 @@ else
             _loading = false;
         }
     }
-    private async Task OnRegisterChangedAsync() { ResetCartState(); _sellerUserId = DefaultSellerFor(_registerCode); _priceListId = DefaultPriceListFor(_registerCode); _error = null; _warehouseId = _registers.FirstOrDefault(x => x.Code == _registerCode)?.WarehouseId ?? Guid.Empty; _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode); await RefreshParkedSalesAsync(); await LoadProductsAsync(); }
+    private async Task OnRegisterChangedAsync() { ResetCartState(); SelectDefaultTender(_registerCode); _sellerUserId = DefaultSellerFor(_registerCode); _priceListId = DefaultPriceListFor(_registerCode); _error = null; _warehouseId = _registers.FirstOrDefault(x => x.Code == _registerCode)?.WarehouseId ?? Guid.Empty; _cashSession = string.IsNullOrEmpty(_registerCode) ? null : await Store.GetCurrentCashSessionAsync(_registerCode); await RefreshParkedSalesAsync(); await LoadProductsAsync(); }
     private async Task OnPriceListChangedAsync() { ResetCheckoutKey(); await LoadProductsAsync(); }
     private Guid? DefaultPriceListFor(string registerCode) =>
         _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultPriceListId is { } listId && _priceLists.Any(x => x.Id == listId) ? listId : null;
+    private void SelectDefaultTender(string registerCode)
+    {
+        _tenders.Clear();
+        var preferredId = _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultPaymentMethodId;
+        var method = _paymentMethods.FirstOrDefault(x => x.Id == preferredId) ?? _paymentMethods.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) ?? _paymentMethods.FirstOrDefault();
+        if (method is not null) _tenders.Add(new(method.Id, Total));
+        ResetCheckoutKey();
+    }
     private async Task LoadProductsAsync() => _products = _warehouseId == Guid.Empty ? [] : (await ProductCatalog.SearchInWarehouseAsync(_search, _warehouseId, _priceListId)).ToList();
     private void ResetCheckoutKey() { _checkoutKey = Guid.NewGuid(); _parkKey = Guid.NewGuid(); if (_tenders.Count == 1) _tenders[0].Amount = Total; }
     private async Task RefreshParkedSalesAsync() => _parkedSales = string.IsNullOrWhiteSpace(_registerCode) ? [] : await ParkedSales.GetParkedSalesAsync(_registerCode);

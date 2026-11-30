@@ -1653,6 +1653,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DefaultCostCenterId")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid?>("DefaultPaymentMethodId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid?>("DefaultPriceListId")
                         .HasColumnType("char(36)");
 
@@ -1736,6 +1739,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("DefaultSellerUserId");
 
                     b.HasIndex("TenantId", "DefaultCostCenterId");
+
+                    b.HasIndex("TenantId", "DefaultPaymentMethodId");
 
                     b.HasIndex("TenantId", "DefaultPriceListId");
 
@@ -4354,6 +4359,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasOne("OJunnySyS.Domain.Accounting.CostCenter", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "DefaultCostCenterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OJunnySyS.Domain.Sales.TenantPaymentMethod", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DefaultPaymentMethodId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 

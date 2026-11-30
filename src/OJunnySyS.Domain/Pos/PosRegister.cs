@@ -11,7 +11,7 @@ public sealed class PosRegister : TenantEntity
     private readonly List<PosRegisterUser> _authorizedUsers = [];
     private readonly List<PosRegisterPaymentDestination> _paymentDestinations = [];
 
-    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, Guid? defaultPriceListId = null, Guid? defaultCostCenterId = null) : base(tenantId)
+    public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, Guid? defaultPriceListId = null, Guid? defaultCostCenterId = null, Guid? defaultPaymentMethodId = null) : base(tenantId)
     {
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén del terminal es obligatorio.");
         Code = NormalizeCode(code);
@@ -27,6 +27,8 @@ public sealed class PosRegister : TenantEntity
         DefaultPriceListId = defaultPriceListId;
         if (defaultCostCenterId == Guid.Empty) throw new DomainException("El centro de costo predeterminado no es válido.");
         DefaultCostCenterId = defaultCostCenterId;
+        if (defaultPaymentMethodId == Guid.Empty) throw new DomainException("El medio de pago predeterminado no es válido.");
+        DefaultPaymentMethodId = defaultPaymentMethodId;
         IsActive = true;
     }
 
@@ -45,6 +47,7 @@ public sealed class PosRegister : TenantEntity
     public Guid? DefaultSellerUserId { get; private set; }
     public Guid? DefaultPriceListId { get; private set; }
     public Guid? DefaultCostCenterId { get; private set; }
+    public Guid? DefaultPaymentMethodId { get; private set; }
     public string? ReceiptLegalName { get; private set; }
     public string? ReceiptTaxIdentifier { get; private set; }
     public string? ReceiptBusinessPhone { get; private set; }
@@ -97,6 +100,15 @@ public sealed class PosRegister : TenantEntity
         if (costCenterId == Guid.Empty) throw new DomainException("El centro de costo predeterminado no es válido.");
         if (DefaultCostCenterId == costCenterId) return;
         DefaultCostCenterId = costCenterId;
+        AdvanceRevision();
+    }
+
+    public void SetDefaultPaymentMethod(Guid? paymentMethodId, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        if (paymentMethodId == Guid.Empty) throw new DomainException("El medio de pago predeterminado no es válido.");
+        if (DefaultPaymentMethodId == paymentMethodId) return;
+        DefaultPaymentMethodId = paymentMethodId;
         AdvanceRevision();
     }
 

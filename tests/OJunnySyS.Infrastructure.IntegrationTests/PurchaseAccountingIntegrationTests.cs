@@ -295,6 +295,7 @@ public sealed class PurchaseAccountingIntegrationTests
         };
         var cash = new TenantPaymentMethod(tenant.Id, "cash", "Efectivo", PaymentMethodType.Cash, ledgerAccountId: accounts[0].Id);
         var card = new TenantPaymentMethod(tenant.Id, "card", "Tarjeta", PaymentMethodType.Card);
+        register.SetDefaultPaymentMethod(card.Id, register.Revision);
         var bank = new OJunnySyS.Domain.Banking.BankAccount(tenant.Id, "Banco POS", "Banco de prueba", "1234", "DOP", accounts[1].Id);
         register.SetPaymentDestinations([(card.Id, bank.Id)], register.Revision);
         await using (var db = new StoreDbContext(options))
@@ -352,6 +353,14 @@ public sealed class PurchaseAccountingIntegrationTests
 
         var profileRepository = new EfTaxProfileRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
         await profileRepository.UpdateAsync(profile.Id, new UpdateTaxProfileRequest("Tasa reducida actualizada", .05m, profile.Revision));
+        var terminalRepository = new EfPosRegisterRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        Assert.AreEqual(card.Id, (await terminalRepository.GetRegistersAsync(includeInactive: false)).Single().DefaultPaymentMethodId,
+            "El terminal conserva el método predeterminado al recuperar la configuración multiempresa.");
+        var methodRepository = new EfPosPaymentMethodRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        var defaultMethodCannotBeDisabled = false;
+        try { await methodRepository.SetActiveAsync(card.Id, new SetPaymentMethodActiveRequest(false, card.Revision)); }
+        catch (DomainException ex) { defaultMethodCannotBeDisabled = ex.Message.Contains("predeterminado", StringComparison.OrdinalIgnoreCase); }
+        Assert.IsTrue(defaultMethodCannotBeDisabled, "No se puede desactivar un método predeterminado hasta reasignar las cajas que lo usan.");
         var second = await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Cash,
             [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), user.Id);
         Assert.AreEqual("V-MAIN-000002", second.Number);

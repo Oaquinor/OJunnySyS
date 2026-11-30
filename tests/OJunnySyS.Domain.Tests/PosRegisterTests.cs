@@ -71,6 +71,24 @@ public sealed class PosRegisterTests
     }
 
     [TestMethod]
+    public void DefaultPaymentMethod_UsesOptimisticRevisionAndCanReturnToCashFallback()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());
+        var paymentMethodId = Guid.NewGuid();
+
+        register.SetDefaultPaymentMethod(paymentMethodId, register.Revision);
+
+        Assert.AreEqual(paymentMethodId, register.DefaultPaymentMethodId);
+        Assert.AreEqual(1, register.Revision);
+        Assert.Throws<ConcurrencyConflictException>(() => register.SetDefaultPaymentMethod(Guid.NewGuid(), 0));
+        Assert.Throws<DomainException>(() => register.SetDefaultPaymentMethod(Guid.Empty, register.Revision));
+
+        register.SetDefaultPaymentMethod(null, register.Revision);
+        Assert.IsNull(register.DefaultPaymentMethodId);
+        Assert.AreEqual(2, register.Revision);
+    }
+
+    [TestMethod]
     public void PaymentDestinations_ReplaceByMethodAndAdvanceRevision()
     {
         var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());

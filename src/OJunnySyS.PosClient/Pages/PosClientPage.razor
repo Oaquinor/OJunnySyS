@@ -249,13 +249,10 @@
                 }
                 catch { _offlineDevices = []; _offlineDevice = null; }
             }
-            if (_paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cashMethod)
-                _tenders.Add(new TenderForm(cashMethod.Id, 0m));
-            else if (_paymentOptions.FirstOrDefault() is { } firstMethod)
-                _tenders.Add(new TenderForm(firstMethod.Id, 0m));
             _registerCode = _registers.FirstOrDefault(x => x.Code == _offlineDraft?.RegisterCode)?.Code ?? _registers.FirstOrDefault()?.Code ?? string.Empty;
             _sellerId = DefaultSellerFor(_registerCode);
             _priceListId = DefaultPriceListFor(_registerCode);
+            SelectDefaultTender(_registerCode);
             await LoadRegisterAsync();
             RestoreDraft(_offlineDraft);
         }
@@ -279,6 +276,7 @@
         if (_busy || _pendingCheckoutRequest is not null) return;
         _registerCode = args.Value?.ToString() ?? string.Empty;
         ResetCartState(); _error = null;
+        SelectDefaultTender(_registerCode);
         _sellerId = DefaultSellerFor(_registerCode);
         _priceListId = DefaultPriceListFor(_registerCode);
         await ClearOfflineDraftAsync();
@@ -550,6 +548,15 @@
     private IEnumerable<TenantPaymentMethodDto> AvailableMethods(TenderForm tender) =>
         _paymentOptions.Where(method => method.Id == tender.PaymentMethodId || _tenders.All(item => item == tender || item.PaymentMethodId != method.Id));
 
+    private void SelectDefaultTender(string registerCode)
+    {
+        _tenders.Clear();
+        var preferredId = _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultPaymentMethodId;
+        var method = _paymentOptions.FirstOrDefault(x => x.Id == preferredId) ?? _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) ?? _paymentOptions.FirstOrDefault();
+        if (method is not null) _tenders.Add(new TenderForm(method.Id, 0m));
+        ResetCheckoutKey();
+    }
+
     private async Task AddTenderAsync()
     {
         if (_pendingCheckoutRequest is not null || _busy) return;
@@ -571,8 +578,7 @@
     private async Task OnSaleModeChanged()
     {
         if (_pendingCheckoutRequest is not null || _busy) return;
-        if (!_isCredit && _tenders.Count == 0 && _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cash)
-            _tenders.Add(new TenderForm(cash.Id, 0m));
+        if (!_isCredit && _tenders.Count == 0) SelectDefaultTender(_registerCode);
         ResetCheckoutKey();
         await PersistOfflineDraftAsync();
     }
@@ -659,8 +665,7 @@
                 await Task.WhenAll(methodsTask, sellersTask, settingsTask, customersTask, priceListsTask);
                 _paymentOptions = await methodsTask; _sellers = await sellersTask; _settings = await settingsTask; _customers = await customersTask; _priceLists = await priceListsTask;
                 if (_offlineModule is not null) await RefreshOfflineDevicesAsync();
-                if (_tenders.Count == 0 && _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cashMethod)
-                    _tenders.Add(new TenderForm(cashMethod.Id, 0m));
+                if (_tenders.Count == 0) SelectDefaultTender(_registerCode);
                 await LoadRegisterAsync();
                 if (_pendingCheckoutRequest is null)
                 {
@@ -734,8 +739,7 @@
             _tenders.Clear();
             foreach (var tender in draft.Tenders ?? [])
                 if (_paymentOptions.Any(x => x.Id == tender.PaymentMethodId)) _tenders.Add(new TenderForm(tender.PaymentMethodId, tender.Amount));
-            if (!_isCredit && _tenders.Count == 0 && _paymentOptions.FirstOrDefault(x => x.Type == PaymentMethodType.Cash) is { } cash)
-                _tenders.Add(new TenderForm(cash.Id, 0m));
+            if (!_isCredit && _tenders.Count == 0) SelectDefaultTender(_registerCode);
             _notice = "Borrador local recuperado · verifica precios, caja e inventario antes de confirmar.";
         }
     }
