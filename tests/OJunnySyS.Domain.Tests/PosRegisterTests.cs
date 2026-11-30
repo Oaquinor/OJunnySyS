@@ -88,6 +88,26 @@ public sealed class PosRegisterTests
     }
 
     [TestMethod]
+    public void ReceiptDetails_AreTrimmedAndUseOptimisticRevision()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());
+
+        register.SetReceiptDetails(" Sucursal Norte ", " 132456789 ", " 809-555-0101 ", " Av. Norte 123 ", " Gracias ", " Vuelve pronto ", register.Revision);
+
+        Assert.AreEqual("Sucursal Norte", register.ReceiptLegalName);
+        Assert.AreEqual("132456789", register.ReceiptTaxIdentifier);
+        Assert.AreEqual("Av. Norte 123", register.ReceiptBusinessAddress);
+        Assert.AreEqual(1, register.Revision);
+        Assert.Throws<ConcurrencyConflictException>(() => register.SetReceiptDetails(null, null, null, null, null, null, 0));
+        Assert.Throws<DomainException>(() => register.SetReceiptDetails(new string('x', 121), null, null, null, null, null, register.Revision));
+
+        register.SetReceiptDetails("", "", "", "", "", "", register.Revision);
+        Assert.IsNull(register.ReceiptLegalName);
+        Assert.IsNull(register.ReceiptFooter);
+        Assert.AreEqual(2, register.Revision);
+    }
+
+    [TestMethod]
     public void DocumentNumbering_UsesIndependentSequencesAndKeepsCountersWhenPrefixesChange()
     {
         var register = new PosRegister(Guid.NewGuid(), "NORTE", "Caja Norte", Guid.NewGuid());

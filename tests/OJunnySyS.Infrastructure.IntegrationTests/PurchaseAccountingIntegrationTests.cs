@@ -279,6 +279,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id, defaultCostCenterId: costCenter.Id);
+        register.SetReceiptDetails("Sucursal Norte", "132456789", "809-555-0101", "Av. Norte 123", "Gracias por visitarnos", "Vuelve pronto", register.Revision);
         register.SetAuthorizedUsers([user.Id, cashier.Id], register.Revision);
         var cashSession = new CashSession(tenant.Id, register.Code, 500m, user.Id);
         var accounts = new[]
@@ -392,6 +393,10 @@ public sealed class PurchaseAccountingIntegrationTests
             [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), user.Id);
         Assert.AreEqual("Banco POS", cardSale.Payments.Single().BankAccountName,
             "El destino configurado en la terminal queda como snapshot de pago.");
+        var cardReceipt = await repository.GetSaleReceiptAsync(cardSale.Id);
+        Assert.AreEqual(register.Code, cardReceipt?.RegisterCode, "El recibo identifica la terminal también cuando el cobro no usa efectivo.");
+        Assert.AreEqual("Sucursal Norte", cardReceipt?.BranchPrintDetails?.LegalName);
+        Assert.AreEqual("Gracias por visitarnos", cardReceipt?.BranchPrintDetails?.Header);
 
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;

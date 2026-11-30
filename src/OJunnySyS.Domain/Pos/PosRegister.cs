@@ -45,6 +45,12 @@ public sealed class PosRegister : TenantEntity
     public Guid? DefaultSellerUserId { get; private set; }
     public Guid? DefaultPriceListId { get; private set; }
     public Guid? DefaultCostCenterId { get; private set; }
+    public string? ReceiptLegalName { get; private set; }
+    public string? ReceiptTaxIdentifier { get; private set; }
+    public string? ReceiptBusinessPhone { get; private set; }
+    public string? ReceiptBusinessAddress { get; private set; }
+    public string? ReceiptHeader { get; private set; }
+    public string? ReceiptFooter { get; private set; }
     public IReadOnlyCollection<PosRegisterUser> AuthorizedUsers => _authorizedUsers;
     public IReadOnlyCollection<PosRegisterPaymentDestination> PaymentDestinations => _paymentDestinations;
     public bool IsActive { get; private set; }
@@ -91,6 +97,25 @@ public sealed class PosRegister : TenantEntity
         if (DefaultCostCenterId == costCenterId) return;
         DefaultCostCenterId = costCenterId;
         AdvanceRevision();
+    }
+
+    public void SetReceiptDetails(string? legalName, string? taxIdentifier, string? businessPhone, string? businessAddress,
+        string? header, string? footer, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        var normalized = (OptionalText(legalName, 120, "nombre legal"), OptionalText(taxIdentifier, 50, "identificación fiscal"),
+            OptionalText(businessPhone, 40, "teléfono"), OptionalText(businessAddress, 240, "dirección"),
+            OptionalText(header, 500, "encabezado"), OptionalText(footer, 500, "pie"));
+        if (normalized == (ReceiptLegalName, ReceiptTaxIdentifier, ReceiptBusinessPhone, ReceiptBusinessAddress, ReceiptHeader, ReceiptFooter)) return;
+        (ReceiptLegalName, ReceiptTaxIdentifier, ReceiptBusinessPhone, ReceiptBusinessAddress, ReceiptHeader, ReceiptFooter) = normalized;
+        AdvanceRevision();
+    }
+
+    private static string? OptionalText(string? value, int maxLength, string label)
+    {
+        var normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (normalized?.Length > maxLength) throw new DomainException($"El {label} del comprobante no puede superar {maxLength} caracteres.");
+        return normalized;
     }
 
     public void ConfigureDocumentNumbering(string salePrefix, string returnPrefix, string cashReceiptPrefix,

@@ -18,16 +18,17 @@
 else if (_receipt is null) { <EmptyState Icon="▤" Title="No encontramos este recibo" Description="La venta no existe o no pertenece a tu empresa." /> }
 else
 {
+    var branch = _receipt.BranchPrintDetails;
     <article class="receipt-paper receipt-@(_settings?.ReceiptDesign ?? "classic") receipt-font-@(_settings?.ReceiptFontFamily ?? "modern") @(_settings?.ReceiptCompactLineSpacing == true ? "receipt-compact-lines" : "")" style="--receipt-width:@((_settings?.ReceiptPaperWidthMm ?? 80) + "mm");--receipt-font-size:@((_settings?.ReceiptFontSize ?? 12) + "pt");--receipt-margin-left:@((_settings?.ReceiptMarginLeftMm ?? 0) + "mm");--receipt-margin-right:@((_settings?.ReceiptMarginRightMm ?? 0) + "mm")">
         <div class="receipt-content">
-        <header class="receipt-brand"><span class="brand-mark">O<span>.</span></span><div><strong>@(_settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "OJunnySyS")</strong><small>COMPROBANTE DE VENTA</small></div></header>
+        <header class="receipt-brand"><span class="brand-mark">O<span>.</span></span><div><strong>@(branch?.LegalName is { Length: > 0 } ? branch.LegalName : _settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "OJunnySyS")</strong><small>COMPROBANTE DE VENTA</small></div></header>
         @if (_settings is not null)
         {
-            @if (!string.IsNullOrWhiteSpace(_settings.TaxIdentifier) || !string.IsNullOrWhiteSpace(_settings.BusinessPhone) || !string.IsNullOrWhiteSpace(_settings.BusinessAddress))
+            @if (!string.IsNullOrWhiteSpace(branch?.TaxIdentifier ?? _settings.TaxIdentifier) || !string.IsNullOrWhiteSpace(branch?.BusinessPhone ?? _settings.BusinessPhone) || !string.IsNullOrWhiteSpace(branch?.BusinessAddress ?? _settings.BusinessAddress))
             {
-                <div class="receipt-business">@if (!string.IsNullOrWhiteSpace(_settings.TaxIdentifier)) { <span>RNC: @_settings.TaxIdentifier</span> } @if (!string.IsNullOrWhiteSpace(_settings.BusinessPhone)) { <span>@_settings.BusinessPhone</span> } @if (!string.IsNullOrWhiteSpace(_settings.BusinessAddress)) { <span>@_settings.BusinessAddress</span> }</div>
+                <div class="receipt-business">@if (!string.IsNullOrWhiteSpace(branch?.TaxIdentifier ?? _settings.TaxIdentifier)) { <span>RNC: @(branch?.TaxIdentifier ?? _settings.TaxIdentifier)</span> } @if (!string.IsNullOrWhiteSpace(branch?.BusinessPhone ?? _settings.BusinessPhone)) { <span>@(branch?.BusinessPhone ?? _settings.BusinessPhone)</span> } @if (!string.IsNullOrWhiteSpace(branch?.BusinessAddress ?? _settings.BusinessAddress)) { <span>@(branch?.BusinessAddress ?? _settings.BusinessAddress)</span> }</div>
             }
-            @if (!string.IsNullOrWhiteSpace(_settings.ReceiptHeader)) { <div class="receipt-note">@_settings.ReceiptHeader</div> }
+            @if (!string.IsNullOrWhiteSpace(branch?.Header ?? _settings.ReceiptHeader)) { <div class="receipt-note">@(branch?.Header ?? _settings.ReceiptHeader)</div> }
         }
         <div class="receipt-rule"></div>
         <div class="receipt-meta"><div><span>RECIBO</span><strong class="mono">@_receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(_receipt.RegisterCode ?? "—")</strong></div></div>
@@ -42,7 +43,7 @@ else
             <div class="receipt-customer"><span>CUENTAS DE DESTINO</span><strong>@string.Join(" · ", _receipt.Payments.Where(x => !string.IsNullOrWhiteSpace(x.BankAccountName)).Select(x => $"{x.MethodName}: {x.BankAccountName}"))</strong></div>
         }
         @if (_receipt.Status == SaleStatus.Voided) { <div class="receipt-void">VENTA ANULADA</div> }
-        <footer>@(_settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer>
+        <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer>
         </div>
     </article>
     @if (_receipt.Status == SaleStatus.Completed)

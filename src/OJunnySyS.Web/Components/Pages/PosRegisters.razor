@@ -104,6 +104,19 @@ else
                         <span class="muted-foot">Próximo número: @_editForm.SaleNumberPrefix@_editForm.SaleNextNumber.ToString("D" + _editForm.NumberWidth) · @_editForm.ReturnNumberPrefix@_editForm.ReturnNextNumber.ToString("D" + _editForm.NumberWidth) · @_editForm.CashReceiptNumberPrefix@_editForm.CashReceiptNextNumber.ToString("D" + _editForm.NumberWidth) · @_editForm.CashExpenseNumberPrefix@_editForm.CashExpenseNextNumber.ToString("D" + _editForm.NumberWidth)</span>
                     </fieldset>
                     <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
+                        <legend class="px-2 font-semibold">Datos impresos en esta sucursal</legend>
+                        <p class="muted-foot">Los campos vacíos heredan los datos generales de la empresa. Puedes definir aquí la identidad y los mensajes que aparecerán en los recibos de esta caja.</p>
+                        <div class="form-grid">
+                            <label>Nombre comercial/legal<InputText @bind-Value="_editForm.ReceiptLegalName" maxlength="120" placeholder="Usar nombre de la empresa" /></label>
+                            <label>RNC / identificación fiscal<InputText @bind-Value="_editForm.ReceiptTaxIdentifier" maxlength="50" placeholder="Usar identificación de la empresa" /></label>
+                            <label>Teléfono<InputText @bind-Value="_editForm.ReceiptBusinessPhone" maxlength="40" placeholder="Usar teléfono de la empresa" /></label>
+                            <label>Dirección<InputText @bind-Value="_editForm.ReceiptBusinessAddress" maxlength="240" placeholder="Usar dirección de la empresa" /></label>
+                            <label>Mensaje superior<InputTextArea @bind-Value="_editForm.ReceiptHeader" maxlength="500" rows="2" placeholder="Heredar mensaje general" /></label>
+                            <label>Mensaje inferior<InputTextArea @bind-Value="_editForm.ReceiptFooter" maxlength="500" rows="2" placeholder="Heredar mensaje general" /></label>
+                        </div>
+                        <a class="button button-secondary w-fit" href="/app/settings">Diseño, márgenes y tipografía generales</a>
+                    </fieldset>
+                    <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
                         <legend class="px-2 font-semibold">Cuentas de destino por medio de pago</legend>
                         <p class="muted-foot">El cobro se contabilizará en la cuenta bancaria elegida. Los medios sin asignación usan su cuenta contable habitual.</p>
                         @foreach (var method in _paymentMethods.Where(x => x.Type != PaymentMethodType.Cash))
@@ -165,7 +178,7 @@ else
     {
         var allowed = register.AllowedUserIds ?? [];
         _editForm = new EditFormModel { Id = register.Id, Code = register.Code, Name = register.Name, WarehouseId = register.WarehouseId,
-            DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, DefaultCostCenterId = register.DefaultCostCenterId, Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
+            DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, DefaultCostCenterId = register.DefaultCostCenterId, ReceiptLegalName = register.ReceiptLegalName ?? "", ReceiptTaxIdentifier = register.ReceiptTaxIdentifier ?? "", ReceiptBusinessPhone = register.ReceiptBusinessPhone ?? "", ReceiptBusinessAddress = register.ReceiptBusinessAddress ?? "", ReceiptHeader = register.ReceiptHeader ?? "", ReceiptFooter = register.ReceiptFooter ?? "", Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
             SaleNumberPrefix = register.SaleNumberPrefix ?? $"V-{register.Code}-", ReturnNumberPrefix = register.ReturnNumberPrefix ?? $"NC-{register.Code}-", CashReceiptNumberPrefix = register.CashReceiptNumberPrefix ?? $"RC-{register.Code}-", CashExpenseNumberPrefix = register.CashExpenseNumberPrefix ?? $"G-{register.Code}-", NumberWidth = register.NumberWidth, SaleNextNumber = register.SaleNextNumber, ReturnNextNumber = register.ReturnNextNumber, CashReceiptNextNumber = register.CashReceiptNextNumber, CashExpenseNextNumber = register.CashExpenseNextNumber };
     }
     private void CancelEdit() => _editForm = null;
@@ -179,7 +192,7 @@ else
     {
         if (_editForm is null) return;
         _saving = true; _error = null; _notice = null;
-        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
+        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId, _editForm.ReceiptLegalName, _editForm.ReceiptTaxIdentifier, _editForm.ReceiptBusinessPhone, _editForm.ReceiptBusinessAddress, _editForm.ReceiptHeader, _editForm.ReceiptFooter, UpdateReceiptDetails: true)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo actualizar el terminal POS."); _error = "No se pudo actualizar el terminal."; }
@@ -254,6 +267,12 @@ else
         public Guid? DefaultSellerUserId { get; set; }
         public Guid? DefaultPriceListId { get; set; }
         public Guid? DefaultCostCenterId { get; set; }
+        public string ReceiptLegalName { get; set; } = "";
+        public string ReceiptTaxIdentifier { get; set; } = "";
+        public string ReceiptBusinessPhone { get; set; } = "";
+        public string ReceiptBusinessAddress { get; set; } = "";
+        public string ReceiptHeader { get; set; } = "";
+        public string ReceiptFooter { get; set; } = "";
         public bool AllUsers { get; set; } = true;
         public HashSet<Guid> SelectedUserIds { get; set; } = [];
         public Dictionary<Guid, Guid?> PaymentDestinationIds { get; set; } = [];

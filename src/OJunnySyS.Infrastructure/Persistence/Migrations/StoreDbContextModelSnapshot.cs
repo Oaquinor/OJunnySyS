@@ -1672,6 +1672,30 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(6);
 
+                    b.Property<string>("ReceiptBusinessAddress")
+                        .HasMaxLength(240)
+                        .HasColumnType("varchar(240)");
+
+                    b.Property<string>("ReceiptBusinessPhone")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("ReceiptFooter")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("ReceiptHeader")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("ReceiptLegalName")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("ReceiptTaxIdentifier")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
                     b.Property<long>("ReturnNextNumber")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")

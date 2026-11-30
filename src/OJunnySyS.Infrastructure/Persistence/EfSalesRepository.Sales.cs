@@ -323,9 +323,10 @@ public sealed partial class EfSalesRepository
         var sale = await db.Sales.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts)
             .Include(x => x.Returns).ThenInclude(x => x.Lines).SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken);
         if (sale is null) return null;
-        var registerCode = sale.CashSessionId is { } sessionId
-            ? await db.CashSessions.AsNoTracking().Where(x => x.Id == sessionId).Select(x => x.RegisterCode).SingleOrDefaultAsync(cancellationToken)
-            : null;
+        var registerCode = sale.RegisterCode;
+        var branch = await db.PosRegisters.AsNoTracking().Where(x => x.Code == registerCode)
+            .Select(x => new ReceiptBranchPrintDetailsDto(x.ReceiptLegalName, x.ReceiptTaxIdentifier, x.ReceiptBusinessPhone,
+                x.ReceiptBusinessAddress, x.ReceiptHeader, x.ReceiptFooter)).SingleOrDefaultAsync(cancellationToken);
         var receiptLines = sale.Lines.Select(x => new ReceiptLineDto(x.Id, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.LineTotal,
             x.TaxRate, x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray();
         var unallocatedTax = sale.TaxAmount - receiptLines.Sum(x => x.TaxAmount);
@@ -338,7 +339,7 @@ public sealed partial class EfSalesRepository
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount)).ToArray())).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName);
+                    line.DiscountPercent, line.DiscountAmount)).ToArray())).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch);
     }
 
 }

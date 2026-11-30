@@ -857,6 +857,12 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ReturnNumberPrefix).HasMaxLength(48).IsRequired();
             entity.Property(x => x.CashReceiptNumberPrefix).HasMaxLength(48).IsRequired();
             entity.Property(x => x.CashExpenseNumberPrefix).HasMaxLength(48).IsRequired();
+            entity.Property(x => x.ReceiptLegalName).HasMaxLength(120);
+            entity.Property(x => x.ReceiptTaxIdentifier).HasMaxLength(50);
+            entity.Property(x => x.ReceiptBusinessPhone).HasMaxLength(40);
+            entity.Property(x => x.ReceiptBusinessAddress).HasMaxLength(240);
+            entity.Property(x => x.ReceiptHeader).HasMaxLength(500);
+            entity.Property(x => x.ReceiptFooter).HasMaxLength(500);
             entity.Property(x => x.SaleNextNumber).HasDefaultValue(1L);
             entity.Property(x => x.ReturnNextNumber).HasDefaultValue(1L);
             entity.Property(x => x.CashReceiptNextNumber).HasDefaultValue(1L);
