@@ -165,7 +165,7 @@ public sealed record OpenCashSessionRequest(string RegisterCode, decimal Opening
 public sealed record CashMovementRequest(CashMovementKind Kind, decimal Amount, string Description,
     Guid CashPaymentMethodId, Guid CounterAccountId, Guid IdempotencyKey);
 public sealed record CloseCashSessionRequest(decimal CountedCash, Guid? CashPaymentMethodId = null, Guid? DifferenceAccountId = null);
-public sealed record SalePaymentDto(string MethodName, PaymentMethodType Type, decimal Amount, string? Reference);
+public sealed record SalePaymentDto(string MethodName, PaymentMethodType Type, decimal Amount, string? Reference, string? BankAccountName = null);
 public sealed record SaleReturnDto(Guid Id, string Number, decimal Subtotal, decimal TaxAmount, decimal Total, decimal ReceivableCredit, decimal RefundAmount, DateTimeOffset CreatedAtUtc, IReadOnlyList<SaleReturnLineDto> Lines);
 public sealed record SaleReturnLineDto(Guid SaleLineId, string Sku, string ProductName, int Quantity, decimal UnitPrice, decimal TaxRate, decimal LineTotal, decimal TaxAmount, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m);
 public sealed record SaleReceiptDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxRate, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, SaleStatus Status, DateTimeOffset CreatedAtUtc, string? RegisterCode, IReadOnlyList<ReceiptLineDto> Lines, IReadOnlyList<SalePaymentDto>? Payments = null, string? SellerName = null, IReadOnlyList<SaleReturnDto>? Returns = null, decimal BalanceDue = 0m, decimal DiscountAmount = 0m, string? PriceListName = null);

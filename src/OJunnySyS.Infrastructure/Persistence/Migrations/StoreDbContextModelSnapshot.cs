@@ -1608,6 +1608,44 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("PosRegisters");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterPaymentDestination", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("PaymentMethodId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "BankAccountId");
+
+                    b.HasIndex("TenantId", "PaymentMethodId");
+
+                    b.HasIndex("TenantId", "RegisterId", "PaymentMethodId")
+                        .IsUnique();
+
+                    b.ToTable("PosRegisterPaymentDestinations");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3010,6 +3048,13 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("decimal(14,2)");
 
+                    b.Property<Guid?>("BankAccountId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("BankAccountName")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
@@ -3041,6 +3086,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "BankAccountId");
 
                     b.HasIndex("TenantId", "LedgerAccountId");
 
@@ -4154,6 +4201,36 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterPaymentDestination", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Banking.BankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BankAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Sales.TenantPaymentMethod", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentMethodId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Pos.PosRegister", null)
+                        .WithMany("PaymentDestinations")
+                        .HasForeignKey("TenantId", "RegisterId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterUser", b =>
                 {
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
@@ -4667,6 +4744,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OJunnySyS.Domain.Banking.BankAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BankAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OJunnySyS.Domain.Accounting.ChartAccount", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "LedgerAccountId")
@@ -4819,6 +4902,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegister", b =>
                 {
                     b.Navigation("AuthorizedUsers");
+
+                    b.Navigation("PaymentDestinations");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.PurchaseOrder", b =>

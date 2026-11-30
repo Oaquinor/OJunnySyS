@@ -283,6 +283,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var accounts = new[]
         {
             new ChartAccount(tenant.Id, "1000", "Caja", AccountType.Asset),
+            new ChartAccount(tenant.Id, "1010", "Banco adquirente", AccountType.Asset),
             new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
             new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
             new ChartAccount(tenant.Id, "2100", "Impuesto por pagar", AccountType.Liability),
@@ -290,6 +291,9 @@ public sealed class PurchaseAccountingIntegrationTests
             new ChartAccount(tenant.Id, "5000", "Costo de ventas", AccountType.Expense)
         };
         var cash = new TenantPaymentMethod(tenant.Id, "cash", "Efectivo", PaymentMethodType.Cash, ledgerAccountId: accounts[0].Id);
+        var card = new TenantPaymentMethod(tenant.Id, "card", "Tarjeta", PaymentMethodType.Card);
+        var bank = new OJunnySyS.Domain.Banking.BankAccount(tenant.Id, "Banco POS", "Banco de prueba", "1234", "DOP", accounts[1].Id);
+        register.SetPaymentDestinations([(card.Id, bank.Id)], register.Revision);
         await using (var db = new StoreDbContext(options))
         {
             await db.Database.MigrateAsync();
@@ -300,7 +304,7 @@ public sealed class PurchaseAccountingIntegrationTests
             db.TaxProfiles.Add(profile); db.Warehouses.Add(warehouse);
             db.Products.Add(product); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
-            db.ChartAccounts.AddRange(accounts); db.TenantPaymentMethods.Add(cash);
+            db.ChartAccounts.AddRange(accounts); db.TenantPaymentMethods.AddRange(cash, card); db.BankAccounts.Add(bank);
             await db.SaveChangesAsync();
         }
 
@@ -380,12 +384,24 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(0, (await parkedRepository.GetParkedSalesAsync(register.Code)).Count,
             "Una venta cobrada sale de la lista de pendientes.");
 
+        var cardSale = await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Card,
+            [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), user.Id);
+        Assert.AreEqual("Banco POS", cardSale.Payments.Single().BankAccountName,
+            "El destino configurado en la terminal queda como snapshot de pago.");
+
         await using var verify = new StoreDbContext(options);
         verify.CurrentTenantId = tenant.Id;
         var historicalSale = await verify.Sales.Include(x => x.Lines).SingleAsync(x => x.Id == first.Id);
         Assert.AreEqual(.10m, historicalSale.Lines.Single().TaxRate, "Cambiar el catálogo no modifica el impuesto de ventas pasadas.");
-        Assert.AreEqual(8, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity,
-            "La devolución repone su unidad y cobrar la venta retomada consume solo la unidad pendiente.");
+        Assert.AreEqual(7, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity,
+            "La devolución repone su unidad y cada cobro (incluido el de tarjeta) consume inventario una vez.");
+        var cardPayment = await verify.SalePayments.SingleAsync(x => x.SaleId == cardSale.Id);
+        Assert.AreEqual(bank.Id, cardPayment.BankAccountId);
+        Assert.AreEqual("Banco POS", cardPayment.BankAccountName);
+        Assert.AreEqual(accounts[1].Id, cardPayment.LedgerAccountId);
+        var cardJournal = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == cardSale.Id);
+        Assert.AreEqual(99m, cardJournal.Lines.Single(x => x.AccountId == accounts[1].Id).Debit,
+            "El asiento de tarjeta contabiliza el cobro en la cuenta bancaria asignada al terminal.");
         var persistedReturn = await verify.SaleReturns.Include(x => x.Lines).SingleAsync(x => x.IdempotencyKey == returnRequest.IdempotencyKey);
         Assert.AreEqual(1, await verify.CashMovements.CountAsync(x => x.SessionId == cashSession.Id && x.Kind == CashMovementKind.CashOut && x.Amount == 99m),
             "El reembolso se registra una sola vez como salida de caja.");

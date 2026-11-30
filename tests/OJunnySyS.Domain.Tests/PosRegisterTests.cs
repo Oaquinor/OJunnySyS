@@ -69,4 +69,21 @@ public sealed class PosRegisterTests
         Assert.IsNull(register.DefaultPriceListId);
         Assert.AreEqual(2, register.Revision);
     }
+
+    [TestMethod]
+    public void PaymentDestinations_ReplaceByMethodAndAdvanceRevision()
+    {
+        var register = new PosRegister(Guid.NewGuid(), "MAIN", "Caja principal", Guid.NewGuid());
+        var method = Guid.NewGuid();
+        var bank = Guid.NewGuid();
+
+        register.SetPaymentDestinations([(method, bank)], register.Revision);
+
+        Assert.AreEqual(1, register.Revision);
+        Assert.AreEqual(method, register.PaymentDestinations.Single().PaymentMethodId);
+        Assert.AreEqual(bank, register.PaymentDestinations.Single().BankAccountId);
+        Assert.Throws<DomainException>(() => register.SetPaymentDestinations([(method, bank), (method, Guid.NewGuid())], register.Revision));
+        Assert.Throws<ConcurrencyConflictException>(() => register.SetPaymentDestinations([], 0));
+        Assert.AreEqual(1, register.Revision);
+    }
 }

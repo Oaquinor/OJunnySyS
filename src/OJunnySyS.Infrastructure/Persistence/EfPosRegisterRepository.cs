@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Cash;
+using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Pos;
+using OJunnySyS.Domain.Sales;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -15,7 +18,7 @@ public sealed class EfPosRegisterRepository(
     public async Task<IReadOnlyList<PosRegister>> GetRegistersAsync(bool includeInactive, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
-        IQueryable<PosRegister> registers = db.PosRegisters.AsNoTracking().Include(x => x.AuthorizedUsers);
+        IQueryable<PosRegister> registers = db.PosRegisters.AsNoTracking().Include(x => x.AuthorizedUsers).Include(x => x.PaymentDestinations);
         if (!includeInactive) registers = registers.Where(x => x.IsActive);
         return await registers.AsSplitQuery().OrderBy(x => x.Name).ToListAsync(cancellationToken);
     }
@@ -24,13 +27,13 @@ public sealed class EfPosRegisterRepository(
     {
         var userId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para consultar los terminales POS disponibles.");
         await using var db = await CreateDbContextAsync(cancellationToken);
-        return await db.PosRegisters.AsNoTracking().AsSplitQuery().Include(x => x.AuthorizedUsers)
+        return await db.PosRegisters.AsNoTracking().AsSplitQuery().Include(x => x.AuthorizedUsers).Include(x => x.PaymentDestinations)
             .Where(x => x.IsActive && (!db.PosRegisterUsers.Any(a => a.RegisterId == x.Id) ||
                                       db.PosRegisterUsers.Any(a => a.RegisterId == x.Id && a.UserId == userId)))
             .OrderBy(x => x.Name).ToListAsync(cancellationToken);
     }
 
-    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> CreateRegisterAsync(string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
@@ -42,8 +45,10 @@ public sealed class EfPosRegisterRepository(
         await ValidateDefaultSellerAsync(db, tenantId, defaultSellerUserId, cancellationToken);
         await ValidateAllowedUsersAsync(db, tenantId, allowedUserIds, cancellationToken);
         await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
+        await ValidatePaymentDestinationsAsync(db, tenantId, paymentDestinations, cancellationToken);
         var register = new PosRegister(tenantId, code, name, warehouseId, defaultSellerUserId, defaultPriceListId);
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
+        register.SetPaymentDestinations(paymentDestinations?.Select(x => (x.PaymentMethodId, x.BankAccountId)), register.Revision);
         if (defaultSellerUserId is { } sellerId && allowedUserIds is { Count: > 0 } && !allowedUserIds.Contains(sellerId))
             throw new DomainException("El vendedor predeterminado debe estar habilitado en este terminal.");
         if (await db.PosRegisters.AnyAsync(x => x.Code == register.Code || x.Name == register.Name, cancellationToken))
@@ -55,20 +60,21 @@ public sealed class EfPosRegisterRepository(
         return register;
     }
 
-    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, CancellationToken cancellationToken = default)
+    public async Task<PosRegister> UpdateRegisterAsync(Guid id, string name, Guid warehouseId, long expectedRevision, Guid? defaultSellerUserId = null, IReadOnlyCollection<Guid>? allowedUserIds = null, Guid? defaultPriceListId = null, IReadOnlyCollection<PosRegisterPaymentDestinationDto>? paymentDestinations = null, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");
-        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE Id = {id} AND TenantId = {tenantId} FOR UPDATE").Include(x => x.AuthorizedUsers).SingleOrDefaultAsync(cancellationToken)
+        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE Id = {id} AND TenantId = {tenantId} FOR UPDATE").Include(x => x.AuthorizedUsers).Include(x => x.PaymentDestinations).SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("El terminal no existe en esta empresa.");
         if (register.Revision != expectedRevision)
             throw new ConcurrencyConflictException("El terminal cambió en otra sesión. Recarga la página antes de guardar.");
         await ValidateDefaultSellerAsync(db, tenantId, defaultSellerUserId, cancellationToken);
         await ValidateAllowedUsersAsync(db, tenantId, allowedUserIds, cancellationToken);
         await ValidateDefaultPriceListAsync(db, defaultPriceListId, cancellationToken);
+        await ValidatePaymentDestinationsAsync(db, tenantId, paymentDestinations, cancellationToken);
         if (defaultSellerUserId is { } sellerId && allowedUserIds is { Count: > 0 } && !allowedUserIds.Contains(sellerId))
             throw new DomainException("El vendedor predeterminado debe estar habilitado en este terminal.");
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
@@ -80,6 +86,7 @@ public sealed class EfPosRegisterRepository(
         register.SetDefaultSeller(defaultSellerUserId, register.Revision);
         register.SetAuthorizedUsers(allowedUserIds, register.Revision);
         register.SetDefaultPriceList(defaultPriceListId, register.Revision);
+        register.SetPaymentDestinations(paymentDestinations?.Select(x => (x.PaymentMethodId, x.BankAccountId)), register.Revision);
         if (await db.PosRegisters.AnyAsync(x => x.Id != id && x.Name == register.Name, cancellationToken))
             throw new DomainException("Ya existe un terminal con ese nombre.");
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -96,7 +103,7 @@ public sealed class EfPosRegisterRepository(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");
-        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE Id = {id} AND TenantId = {tenantId} FOR UPDATE").Include(x => x.AuthorizedUsers).SingleOrDefaultAsync(cancellationToken)
+        var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE Id = {id} AND TenantId = {tenantId} FOR UPDATE").Include(x => x.AuthorizedUsers).Include(x => x.PaymentDestinations).SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("El terminal no existe en esta empresa.");
         if (register.Revision != expectedRevision)
             throw new ConcurrencyConflictException("El terminal cambió en otra sesión. Recarga la página antes de guardar.");
@@ -143,5 +150,27 @@ public sealed class EfPosRegisterRepository(
         if (priceListId is null) return;
         if (!await db.PriceLists.AnyAsync(x => x.Id == priceListId && x.IsActive, cancellationToken))
             throw new DomainException("La lista de precios predeterminada debe estar activa en esta empresa.");
+    }
+
+    private static async Task ValidatePaymentDestinationsAsync(StoreDbContext db, Guid tenantId,
+        IReadOnlyCollection<PosRegisterPaymentDestinationDto>? destinations, CancellationToken ct)
+    {
+        if (destinations is null or { Count: 0 }) return;
+        if (destinations.Count > 200 || destinations.Select(x => x.PaymentMethodId).Distinct().Count() != destinations.Count ||
+            destinations.Any(x => x.PaymentMethodId == Guid.Empty || x.BankAccountId == Guid.Empty))
+            throw new DomainException("Los destinos bancarios deben tener medios distintos y cuentas válidas.");
+        var methodIds = destinations.Select(x => x.PaymentMethodId).ToArray();
+        var methods = await db.TenantPaymentMethods.Where(x => x.IsActive && methodIds.Contains(x.Id)).ToListAsync(ct);
+        if (methods.Count != methodIds.Length || methods.Any(x => x.Type == PaymentMethodType.Cash))
+            throw new DomainException("Asigna cuentas bancarias solo a medios activos de tarjeta, transferencia u otros.");
+        var bankIds = destinations.Select(x => x.BankAccountId).Distinct().ToArray();
+        var banks = await db.BankAccounts.Where(x => x.IsActive && bankIds.Contains(x.Id)).ToListAsync(ct);
+        var currency = await db.Tenants.Where(x => x.Id == tenantId).Select(x => x.CurrencyCode).SingleAsync(ct);
+        if (banks.Count != bankIds.Length || banks.Any(x => !string.Equals(x.CurrencyCode, currency, StringComparison.OrdinalIgnoreCase)))
+            throw new DomainException("Selecciona cuentas bancarias activas en la moneda contable de la empresa.");
+        var ledgerIds = banks.Select(x => x.LedgerAccountId).Distinct().ToArray();
+        var validLedgerIds = await db.ChartAccounts.Where(x => x.IsActive && x.Type == AccountType.Asset && x.Code.StartsWith("10") && ledgerIds.Contains(x.Id))
+            .Select(x => x.Id).ToListAsync(ct);
+        if (validLedgerIds.Count != ledgerIds.Length) throw new DomainException("Cada cuenta bancaria debe vincularse a una cuenta contable activa de efectivo o banco.");
     }
 }

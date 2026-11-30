@@ -163,7 +163,7 @@ public sealed partial class EfSalesRepository
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
         var sale = new Sale(tenantId, $"V-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}", customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name);
         sale.AssignSeller(request.SellerUserId, sellerName);
-        sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, request, sale.Total, cancellationToken));
+        sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
         salesQuote?.MarkConverted(sale.Id);
         parkedSale?.Complete(sale.Id);
         foreach (var movement in stockMovements)
@@ -228,9 +228,27 @@ public sealed partial class EfSalesRepository
         await db.Sales.FromSqlInterpolated($"SELECT * FROM Sales WHERE TenantId = {tenantId} AND IdempotencyKey = {idempotencyKey} FOR UPDATE")
             .AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns).SingleOrDefaultAsync(ct);
 
-    private static async Task<IReadOnlyList<PaymentAllocation>> ResolvePaymentAllocationsAsync(StoreDbContext db, Guid tenantId,
+    private static async Task<IReadOnlyList<PaymentAllocation>> ResolvePaymentAllocationsAsync(StoreDbContext db, Guid tenantId, Guid registerId,
         CheckoutRequest request, decimal total, CancellationToken ct)
     {
+        async Task<(Guid LedgerId, Guid? BankId, string? BankName)> DestinationAsync(TenantPaymentMethod method)
+        {
+            var tenantCurrency = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CurrencyCode).SingleAsync(ct);
+            var isConfigured = await db.PosRegisterPaymentDestinations.AnyAsync(x => x.RegisterId == registerId && x.PaymentMethodId == method.Id, ct);
+            var destination = await (from mapping in db.PosRegisterPaymentDestinations.AsNoTracking()
+                                     join bank in db.BankAccounts.AsNoTracking() on new { mapping.TenantId, mapping.BankAccountId } equals new { bank.TenantId, BankAccountId = bank.Id }
+                                     join ledger in db.ChartAccounts.AsNoTracking() on new { bank.TenantId, Id = bank.LedgerAccountId } equals new { ledger.TenantId, ledger.Id }
+                                     where mapping.RegisterId == registerId && mapping.PaymentMethodId == method.Id && bank.IsActive &&
+                                           bank.CurrencyCode == tenantCurrency &&
+                                           ledger.IsActive && ledger.Type == AccountType.Asset && ledger.Code.StartsWith("10")
+                                     select new { bank.Id, bank.Name, bank.LedgerAccountId }).SingleOrDefaultAsync(ct);
+            if (destination is not null) return (destination.LedgerAccountId, destination.Id, destination.Name);
+            if (isConfigured) throw new DomainException("La cuenta bancaria asignada al terminal está inactiva o ya no es válida. Revisa la configuración del POS.");
+            if (method.LedgerAccountId is not { } ledgerId || !await db.ChartAccounts.AnyAsync(x => x.Id == ledgerId && x.IsActive && x.Type == AccountType.Asset && x.Code.StartsWith("10"), ct))
+                throw new DomainException("Configura una cuenta contable activa para este medio de pago o asígnale una cuenta bancaria en el terminal.");
+            return (ledgerId, null, null);
+        }
+
         if (request.Payments is null)
         {
             var kind = request.PaymentMethod switch
@@ -245,8 +263,8 @@ public sealed partial class EfSalesRepository
             var method = await db.TenantPaymentMethods.AsNoTracking().Where(x => x.IsActive && x.Type == kind)
                 .OrderBy(x => x.Code == defaultCode ? 0 : 1).ThenBy(x => x.Name).FirstOrDefaultAsync(ct)
                 ?? throw new DomainException("Ese medio de pago no está activo. Actualiza el POS y elige otra forma de pago.");
-            if (method.LedgerAccountId is not { } ledgerAccountId) throw new DomainException("Configura una cuenta contable activa para este medio de pago.");
-            return [new PaymentAllocation(method.Id, method.Name, method.Type, total, ledgerAccountId)];
+            var destination = await DestinationAsync(method);
+            return [new PaymentAllocation(method.Id, method.Name, method.Type, total, destination.LedgerId, BankAccountId: destination.BankId, BankAccountName: destination.BankName)];
         }
 
         if (request.Payments.Count is < 1 or > 10) throw new DomainException("Selecciona entre uno y diez medios de pago.");
@@ -257,15 +275,16 @@ public sealed partial class EfSalesRepository
         {
             var method = await db.TenantPaymentMethods.AsNoTracking().SingleOrDefaultAsync(x => x.Id == payment.PaymentMethodId && x.IsActive, ct)
                 ?? throw new DomainException("Uno de los medios de pago ya no está disponible. Actualiza el POS.");
-            if (method.LedgerAccountId is not { } ledgerAccountId || !await db.ChartAccounts.AnyAsync(x => x.Id == ledgerAccountId && x.IsActive && x.Type == AccountType.Asset && x.Code.StartsWith("10"), ct))
-                throw new DomainException("Configura una cuenta activa de caja, banco o saldo de pago para cada medio antes de cobrar.");
             methods.Add(method.Id, method);
         }
-        return request.Payments.Select(payment =>
+        var allocations = new List<PaymentAllocation>();
+        foreach (var payment in request.Payments)
         {
             var method = methods[payment.PaymentMethodId];
-            return new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, method.LedgerAccountId!.Value, payment.Reference);
-        }).ToArray();
+            var destination = await DestinationAsync(method);
+            allocations.Add(new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, destination.LedgerId, payment.Reference, destination.BankId, destination.BankName));
+        }
+        return allocations;
     }
 
     private static async Task<string?> ResolveSellerNameAsync(StoreDbContext db, Guid tenantId, Guid? sellerUserId, CancellationToken ct)
@@ -309,7 +328,7 @@ public sealed partial class EfSalesRepository
         return new SaleReceiptDto(sale.Id, sale.Number, sale.CustomerName, sale.Subtotal, sale.TaxRate, sale.TaxAmount, sale.Total,
             sale.PaymentMethod, sale.Status, sale.CreatedAtUtc, registerCode,
             receiptLines,
-            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference)).ToArray(), sale.SellerName,
+            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference, x.BankAccountName)).ToArray(), sale.SellerName,
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,

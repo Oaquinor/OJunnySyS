@@ -9,6 +9,7 @@ public sealed class PosRegister : TenantEntity
 {
     private PosRegister() { }
     private readonly List<PosRegisterUser> _authorizedUsers = [];
+    private readonly List<PosRegisterPaymentDestination> _paymentDestinations = [];
 
     public PosRegister(Guid tenantId, string code, string name, Guid warehouseId, Guid? defaultSellerUserId = null, Guid? defaultPriceListId = null) : base(tenantId)
     {
@@ -29,6 +30,7 @@ public sealed class PosRegister : TenantEntity
     public Guid? DefaultSellerUserId { get; private set; }
     public Guid? DefaultPriceListId { get; private set; }
     public IReadOnlyCollection<PosRegisterUser> AuthorizedUsers => _authorizedUsers;
+    public IReadOnlyCollection<PosRegisterPaymentDestination> PaymentDestinations => _paymentDestinations;
     public bool IsActive { get; private set; }
     public long Revision { get; private set; }
 
@@ -77,6 +79,22 @@ public sealed class PosRegister : TenantEntity
         if (current.SequenceEqual(requested)) return;
         _authorizedUsers.Clear();
         foreach (var userId in requested) _authorizedUsers.Add(new PosRegisterUser(TenantId, Id, userId));
+        AdvanceRevision();
+    }
+
+    public void SetPaymentDestinations(IEnumerable<(Guid PaymentMethodId, Guid BankAccountId)>? destinations, long expectedRevision)
+    {
+        EnsureRevision(expectedRevision);
+        var requested = destinations?.ToArray() ?? [];
+        if (requested.Length > 200 || requested.Any(x => x.PaymentMethodId == Guid.Empty || x.BankAccountId == Guid.Empty) ||
+            requested.Select(x => x.PaymentMethodId).Distinct().Count() != requested.Length)
+            throw new DomainException("Los destinos bancarios deben tener medios distintos y cuentas válidas.");
+        var current = _paymentDestinations.Select(x => (x.PaymentMethodId, x.BankAccountId)).OrderBy(x => x.PaymentMethodId).ToArray();
+        var normalized = requested.OrderBy(x => x.PaymentMethodId).ToArray();
+        if (current.SequenceEqual(normalized)) return;
+        _paymentDestinations.Clear();
+        foreach (var (methodId, bankId) in normalized)
+            _paymentDestinations.Add(new PosRegisterPaymentDestination(TenantId, Id, methodId, bankId));
         AdvanceRevision();
     }
 

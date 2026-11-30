@@ -96,7 +96,7 @@ public sealed class SalePayment : TenantEntity
     private SalePayment() { }
 
     public SalePayment(Guid tenantId, Guid saleId, Guid paymentMethodId, string methodName, PaymentMethodType type,
-        decimal amount, string? reference, Guid ledgerAccountId) : base(tenantId)
+        decimal amount, string? reference, Guid ledgerAccountId, Guid? bankAccountId = null, string? bankAccountName = null) : base(tenantId)
     {
         if (saleId == Guid.Empty || paymentMethodId == Guid.Empty) throw new DomainException("La forma de pago no está vinculada correctamente a la venta.");
         if (string.IsNullOrWhiteSpace(methodName) || methodName.Trim().Length > 80) throw new DomainException("El nombre del medio de pago no es válido.");
@@ -106,6 +106,10 @@ public sealed class SalePayment : TenantEntity
         if (reference?.Trim().Length > 120) throw new DomainException("La referencia del pago no puede superar 120 caracteres.");
         SaleId = saleId; PaymentMethodId = paymentMethodId; MethodName = methodName.Trim(); Type = type;
         Amount = amount; Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(); LedgerAccountId = ledgerAccountId;
+        if (bankAccountId == Guid.Empty) throw new DomainException("La cuenta bancaria del pago no es válida.");
+        if (bankAccountName?.Trim().Length > 120) throw new DomainException("El nombre de la cuenta bancaria es demasiado largo.");
+        BankAccountId = bankAccountId;
+        BankAccountName = string.IsNullOrWhiteSpace(bankAccountName) ? null : bankAccountName.Trim();
     }
 
     public Guid SaleId { get; private set; }
@@ -115,7 +119,9 @@ public sealed class SalePayment : TenantEntity
     public decimal Amount { get; private set; }
     public string? Reference { get; private set; }
     public Guid LedgerAccountId { get; private set; }
+    public Guid? BankAccountId { get; private set; }
+    public string? BankAccountName { get; private set; }
 }
 
 public sealed record PaymentAllocation(Guid PaymentMethodId, string MethodName, PaymentMethodType Type, decimal Amount,
-    Guid LedgerAccountId, string? Reference = null);
+    Guid LedgerAccountId, string? Reference = null, Guid? BankAccountId = null, string? BankAccountName = null);

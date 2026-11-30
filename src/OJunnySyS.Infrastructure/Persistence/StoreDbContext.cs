@@ -66,6 +66,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<PosRegister> PosRegisters => Set<PosRegister>();
     public DbSet<PosRegisterUser> PosRegisterUsers => Set<PosRegisterUser>();
+    public DbSet<PosRegisterPaymentDestination> PosRegisterPaymentDestinations => Set<PosRegisterPaymentDestination>();
     public DbSet<PosOfflineDevice> PosOfflineDevices => Set<PosOfflineDevice>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<WarehouseStock> WarehouseStocks => Set<WarehouseStock>();
@@ -552,9 +553,11 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<TenantPaymentMethod>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentMethodId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ChartAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.LedgerAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<BankAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.BankAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.MethodName).HasMaxLength(80).IsRequired();
             entity.Property(x => x.Reference).HasMaxLength(120);
+            entity.Property(x => x.BankAccountName).HasMaxLength(120);
             entity.Property(x => x.Type).HasConversion<int>();
             entity.Property(x => x.Amount).HasPrecision(14, 2);
         });
@@ -850,6 +853,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasIndex(x => new { x.TenantId, x.DefaultPriceListId });
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
             entity.Navigation(x => x.AuthorizedUsers).HasField("_authorizedUsers").UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.Navigation(x => x.PaymentDestinations).HasField("_paymentDestinations").UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
         modelBuilder.Entity<PosRegisterUser>(entity =>
@@ -862,6 +866,20 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<PosRegister>().WithMany(x => x.AuthorizedUsers)
                 .HasForeignKey(x => new { x.TenantId, x.RegisterId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+        });
+
+        modelBuilder.Entity<PosRegisterPaymentDestination>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.RegisterId, x.PaymentMethodId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.BankAccountId });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PosRegister>().WithMany(x => x.PaymentDestinations)
+                .HasForeignKey(x => new { x.TenantId, x.RegisterId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<TenantPaymentMethod>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentMethodId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<BankAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.BankAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
         });
 

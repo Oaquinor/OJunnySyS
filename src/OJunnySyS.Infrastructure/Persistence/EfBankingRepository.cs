@@ -72,12 +72,19 @@ public sealed class EfBankingRepository(
     public async Task<BankAccountDto> SetBankAccountActiveAsync(Guid id, SetBankAccountActiveRequest request, CancellationToken ct = default)
     {
         await using var db = await CreateDbContextAsync(ct);
+        var tenantId = db.CurrentTenantId ?? throw new DomainException("Selecciona una empresa activa.");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(ct)
+            ?? throw new DomainException("La empresa activa no existe.");
         var account = await db.BankAccounts.SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new DomainException("La cuenta bancaria no existe en la empresa activa.");
         if (!request.IsActive && await db.BankReconciliations.AnyAsync(x => x.BankAccountId == id && x.Status == BankReconciliationStatus.Open, ct))
             throw new DomainException("Termina o corrige las conciliaciones abiertas antes de desactivar la cuenta.");
+        if (!request.IsActive && await db.PosRegisterPaymentDestinations.AnyAsync(x => x.BankAccountId == id, ct))
+            throw new DomainException("Quita primero esta cuenta de los destinos de pago de los terminales POS.");
         account.SetActive(request.IsActive, request.ExpectedRevision);
         await SaveWithConcurrencyAsync(db, ct, "La cuenta bancaria cambió en otra sesión. Recarga antes de guardar.");
+        await transaction.CommitAsync(ct);
         var ledger = await db.ChartAccounts.SingleAsync(x => x.Id == account.LedgerAccountId, ct);
         var balances = await GetBookBalancesAsync(db, [account.LedgerAccountId], DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime), ct);
         return ToBankAccountDto(account, ledger.Code, ledger.Name, balances.GetValueOrDefault(account.LedgerAccountId));
