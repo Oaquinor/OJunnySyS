@@ -21,6 +21,12 @@
                     <label>Diseño<select @bind="_design"><option value="classic">Clásico</option><option value="minimal">Minimalista</option><option value="detailed">Detallado</option></select></label>
                     <label>Tipografía<select @bind="_font"><option value="classic">Clásica</option><option value="modern">Moderna</option><option value="compact">Compacta</option></select></label>
                     <label>Tamaño de letra<select @bind="_fontSize"><option value="11">Pequeña</option><option value="12">Mediana</option><option value="13">Grande</option></select></label>
+                    <label>Margen izquierdo (mm)<input type="number" min="0" max="20" step="1" @bind="_marginLeft" /></label>
+                    <label>Margen derecho (mm)<input type="number" min="0" max="20" step="1" @bind="_marginRight" /></label>
+                </div>
+                <div class="print-quick-grid">
+                    <label>Texto superior del recibo<input maxlength="160" @bind="_header" placeholder="Ej. Gracias por preferirnos" /></label>
+                    <label>Mensaje al pie<textarea maxlength="240" rows="2" @bind="_footer" placeholder="Mensaje que aparece al final del recibo" /></label>
                 </div>
                 <div class="print-quick-options">
                     <label><InputCheckbox @bind-Value="_showCustomer" /> Incluir cliente</label>
@@ -30,6 +36,20 @@
                     <label><InputCheckbox @bind-Value="_showTax" /> Mostrar impuestos</label>
                     <label><InputCheckbox @bind-Value="_compact" /> Interlineado compacto</label>
                 </div>
+                <details class="print-quick-preview">
+                    <summary>Vista previa del formato</summary>
+                    <article class="receipt-paper receipt-@_design receipt-font-@_font @(_compact ? "receipt-compact-lines" : "")" style="--receipt-width:@(_paperWidth + "mm");--receipt-font-size:@(_fontSize + "pt");--receipt-margin-left:@(_marginLeft + "mm");--receipt-margin-right:@(_marginRight + "mm")">
+                        <div class="receipt-content">
+                            <header class="receipt-brand"><span class="brand-mark">O<span>.</span></span><div><strong>@(_current?.LegalName is { Length: > 0 } ? _current.LegalName : _current?.Name ?? "OJunnySyS")</strong><small>COMPROBANTE DE VENTA</small></div></header>
+                            @if (!string.IsNullOrWhiteSpace(_header)) { <div class="receipt-note">@_header</div> }
+                            <div class="receipt-rule"></div><div class="receipt-meta"><div><span>RECIBO</span><strong class="mono">MUESTRA-001</strong></div><div><span>FECHA</span><strong>Vista previa</strong></div></div>
+                            @if (_showCustomer) { <div class="receipt-customer"><span>CLIENTE</span><strong>Cliente de ejemplo</strong></div> }
+                            <div class="table-wrap"><table><thead><tr><th>ARTÍCULO</th><th class="align-right">CANT.</th>@if (_showUnitPrice) { <th class="align-right">PRECIO</th> }@if (_showLineTotals) { <th class="align-right">IMPORTE</th> }</tr></thead><tbody><tr><td><strong>Producto de ejemplo</strong>@if (_showTax) { <small class="receipt-sku">Impuesto 18%</small> }@if (_showSku) { <small class="receipt-sku">SKU-001</small> }</td><td class="align-right">1</td>@if (_showUnitPrice) { <td class="align-right">RD$100.00</td> }@if (_showLineTotals) { <td class="align-right">RD$100.00</td> }</tr></tbody></table></div>
+                            <div class="receipt-totals"><div><span>Subtotal</span><strong>RD$100.00</strong></div>@if (_showTax) { <div><span>Impuesto (18%)</span><strong>RD$18.00</strong></div> }<div class="receipt-grand"><span>Total</span><strong>RD$118.00</strong></div></div>
+                            <footer>@(_footer.Length > 0 ? _footer : "Gracias por su compra.")</footer>
+                        </div>
+                    </article>
+                </details>
                 @if (_error is not null) { <div class="inline-error">@_error</div> }
                 @if (_notice is not null) { <div class="success-banner">✓ @_notice</div> }
                 <div class="modal-actions"><a class="button button-secondary" href="/app/settings">Configuración completa</a><button class="button button-primary" @onclick="SaveAsync" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar opciones")</button></div>
@@ -41,8 +61,9 @@
 @code {
     private TenantBusinessSettingsDto? _current;
     private bool _open, _loading, _saving, _showCustomer, _showSku, _showTax, _showUnitPrice, _showLineTotals, _compact;
-    private int _paperWidth, _fontSize;
+    private int _paperWidth, _fontSize, _marginLeft, _marginRight;
     private string _design = "classic", _font = "modern";
+    private string _header = string.Empty, _footer = string.Empty;
     private string? _error, _notice;
 
     private async Task OpenAsync()
@@ -52,6 +73,7 @@
         {
             _current = await TenantSettings.GetAsync();
             _paperWidth = _current.ReceiptPaperWidthMm; _design = _current.ReceiptDesign; _font = _current.ReceiptFontFamily; _fontSize = _current.ReceiptFontSize;
+            _marginLeft = _current.ReceiptMarginLeftMm; _marginRight = _current.ReceiptMarginRightMm; _header = _current.ReceiptHeader; _footer = _current.ReceiptFooter;
             _showCustomer = _current.ReceiptShowCustomer; _showSku = _current.ReceiptShowSku; _showTax = _current.ReceiptShowTax;
             _showUnitPrice = _current.ReceiptShowUnitPrice; _showLineTotals = _current.ReceiptShowLineTotals; _compact = _current.ReceiptCompactLineSpacing;
         }
@@ -65,9 +87,10 @@
         _saving = true; _error = _notice = null;
         try
         {
+            if (_marginLeft is < 0 or > 20 || _marginRight is < 0 or > 20) throw new DomainException("Los márgenes deben estar entre 0 y 20 mm.");
             _current = await TenantSettings.UpdateAsync(new UpdateTenantBusinessSettingsRequest(_current.TimeZoneId, _current.CurrencyCode, _current.DefaultTaxRate,
-                _current.LegalName, _current.TaxIdentifier, _current.BusinessPhone, _current.BusinessAddress, _current.ReceiptHeader, _current.ReceiptFooter,
-                _paperWidth, _showCustomer, _showSku, _showTax, _design, _compact, _font, _fontSize, _current.ReceiptMarginLeftMm, _current.ReceiptMarginRightMm,
+                _current.LegalName, _current.TaxIdentifier, _current.BusinessPhone, _current.BusinessAddress, _header, _footer,
+                _paperWidth, _showCustomer, _showSku, _showTax, _design, _compact, _font, _fontSize, _marginLeft, _marginRight,
                 _showUnitPrice, _showLineTotals));
             _notice = "Opciones guardadas. Se usarán en los próximos recibos.";
         }
