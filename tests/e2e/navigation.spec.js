@@ -70,21 +70,29 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await expect(page.locator('article.receipt-paper')).toContainText('Café de origen · 250 g');
   await expect(page.locator('article.receipt-paper')).toContainText('RD$566.40');
 
+  await page.getByLabel('Cantidad a devolver de Café de origen · 250 g').fill('1');
+  await expect(page.getByText('Crédito estimado:').locator('..')).toContainText('RD$566.40');
+  await page.getByLabel('Medio de reembolso (solo si el valor ya fue pagado)').selectOption({ label: 'Efectivo' });
+  await page.getByRole('button', { name: 'Registrar devolución' }).click();
+  await expect(page.getByText('Devolución registrada con su nota de crédito y movimiento contable.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notas de crédito registradas' })).toBeVisible();
+  await expect(page.locator('article.receipt-paper')).toContainText('Café de origen · 250 g');
+
   await page.goto('/app/cash');
   const countedCash = page.getByLabel('Efectivo contado');
-  await expect(countedCash).toHaveValue('1566.40');
+  await expect(countedCash).toHaveValue('1000.00');
   await page.getByRole('button', { name: 'Cerrar caja y guardar arqueo' }).click();
   await expect(page.getByText(/Caja cerrada\. Diferencia: RD\$0\.00/)).toBeVisible();
   await expect(page.locator('table tbody tr').first()).toContainText('Cerrada');
 });
 
-test('el historial de ventas conserva, busca y filtra la venta completada', async ({ page }) => {
+test('el historial conserva, busca y filtra la venta con devolución', async ({ page }) => {
   await signIn(page);
   await page.goto('/app/sales');
 
   const row = page.locator('table tbody tr').filter({ hasText: 'Consumidor final' });
   await expect(row).toBeVisible();
-  await expect(row).toContainText('Completada');
+  await expect(row).toContainText('Con devolución');
   await page.locator('#sales-search').fill('Consumidor final');
   await expect(row).toBeVisible();
   await page.getByLabel('Filtrar por estado').selectOption('Completed');
@@ -169,11 +177,13 @@ async function signIn(page) {
   await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
   await page.getByLabel('Contraseña').fill('E2e-local-2026!');
+  const interactive = waitForInteractiveRender(page);
   const blazorConnected = page.waitForEvent('console', message =>
-    message.text().includes('WebSocket connected to ws://127.0.0.1:5162/_blazor'));
+    message.text().includes('/_blazor'));
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
   await blazorConnected;
+  await interactive;
 }
 
 async function navigateMenu(page, linkName, expectedUrl) {

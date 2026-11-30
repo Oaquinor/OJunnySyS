@@ -5,8 +5,9 @@ const resetDatabase = require('./reset-database');
 async function startServer() {
   await resetDatabase();
 
-  const webAssembly = path.resolve('src/OJunnySyS.Web/bin/Release/net10.0/OJunnySyS.Web.dll');
-  const server = spawn('dotnet', [webAssembly, '--urls', 'http://127.0.0.1:5162'], {
+  const webAssembly = path.resolve(process.env.OJUNNYSYS_E2E_WEB_DLL
+    || 'src/OJunnySyS.Web/bin/Release/net10.0/OJunnySyS.Web.dll');
+  const server = spawn('dotnet', [webAssembly, '--urls', process.env.ASPNETCORE_URLS || 'http://127.0.0.1:5162'], {
     cwd: path.resolve('src/OJunnySyS.Web'),
     env: process.env,
     stdio: 'inherit',

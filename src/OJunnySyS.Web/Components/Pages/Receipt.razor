@@ -58,7 +58,7 @@ else
                 {
                     var returned = Returned(line.SaleLineId);
                     var remaining = line.Quantity - returned;
-                    <tr><td>@line.ProductName <small class="mono">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input class="min-h-10 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining" step="1" @bind="_returnQuantities[line.SaleLineId]" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" /></td></tr>
+                    <tr><td>@line.ProductName <small class="mono">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input class="min-h-10 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining" step="1" @bind="_returnQuantities[line.SaleLineId]" @bind:event="oninput" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" /></td></tr>
                 }
             </tbody></table></div>
             <div class="flex flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">

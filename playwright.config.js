@@ -1,6 +1,6 @@
 const { defineConfig } = require('@playwright/test');
 
-const baseURL = 'http://127.0.0.1:5162';
+const baseURL = process.env.OJUNNYSYS_E2E_BASE_URL || 'http://127.0.0.1:5162';
 const connectionString = process.env.OJUNNYSYS_E2E_CONNECTION
   || 'Server=127.0.0.1;Port=3307;Database=OJunnySyS_E2ETests;User ID=root;Password=;Allow User Variables=True';
 
@@ -30,6 +30,7 @@ module.exports = defineConfig({
       'BootstrapAdmin__Password': 'E2e-local-2026!',
       'BootstrapAdmin__DisplayName': 'E2E Administrator',
       'PublicBaseUrl': baseURL,
+      'OJUNNYSYS_E2E_WEB_DLL': 'artifacts/e2e/bin/OJunnySyS.Web/release/OJunnySyS.Web.dll',
       'Logging__LogLevel__Default': 'Warning',
       'Logging__LogLevel__Microsoft.AspNetCore.Components.Server.Circuits': 'Debug',
       'Logging__LogLevel__Microsoft.AspNetCore.SignalR': 'Information',
