@@ -20,6 +20,16 @@ public sealed class EfSalesQuoteRepository(
                 .OrderByDescending(x => x.CreatedAtUtc).Take(500).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<SalesQuote>> GetCustomerQuotesAsync(Guid customerId, int count = 100, CancellationToken cancellationToken = default)
+    {
+        if (customerId == Guid.Empty) return [];
+        var db = await OpenTenantContextAsync(cancellationToken);
+        await using (db)
+            return await db.SalesQuotes.AsNoTracking().AsSplitQuery().Include(x => x.Lines)
+                .Where(x => x.CustomerId == customerId).OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+                .Take(Math.Clamp(count, 1, 200)).ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<SalesQuote>> GetPageAsync(string? search, SalesQuoteStatus? status, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var db = await OpenTenantContextAsync(cancellationToken);

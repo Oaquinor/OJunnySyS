@@ -31,7 +31,11 @@ public sealed record UpdateCustomerRequest(string FirstName, string LastName, st
 public sealed record DeactivateCustomerRequest(long ExpectedRevision);
 public sealed record CustomerContactDto(Guid Id, string Name, string? Role, string? Email, string? Phone, bool IsPrimary, bool IsActive, long Revision);
 public sealed record SaveCustomerContactRequest(string Name, string? Role, string? Email, string? Phone, bool IsPrimary, long? ExpectedRevision = null);
-public sealed record SaleDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, DateTimeOffset CreatedAtUtc, SaleStatus Status = SaleStatus.Completed, string? PaymentSummary = null, string? SellerName = null, DateOnly? DueDate = null, decimal AmountPaid = 0m, decimal BalanceDue = 0m);
+public sealed record SalePaymentHistoryDto(string MethodName, decimal Amount, DateTimeOffset CreatedAtUtc);
+public sealed record CustomerReceiptHistoryDto(string Number, string MethodName, decimal Amount, string? Reference, DateTimeOffset CreatedAtUtc);
+public sealed record SaleReturnHistoryDto(string Number, decimal Total, decimal ReceivableCredit, decimal RefundAmount, DateTimeOffset CreatedAtUtc);
+public sealed record SaleDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, DateTimeOffset CreatedAtUtc, SaleStatus Status = SaleStatus.Completed, string? PaymentSummary = null, string? SellerName = null, DateOnly? DueDate = null, decimal AmountPaid = 0m, decimal BalanceDue = 0m,
+    IReadOnlyList<SalePaymentHistoryDto>? PaymentHistory = null, IReadOnlyList<CustomerReceiptHistoryDto>? ReceiptHistory = null, IReadOnlyList<SaleReturnHistoryDto>? ReturnHistory = null);
 public sealed record SalesQuoteLineRequest(Guid ProductId, int Quantity, decimal? UnitPrice = null);
 public sealed record CreateSalesQuoteRequest(Guid CustomerId, DateOnly ValidUntil, string? Notes, IReadOnlyCollection<SalesQuoteLineRequest> Lines);
 public sealed record UpdateSalesQuoteRequest(Guid CustomerId, DateOnly ValidUntil, string? Notes, long ExpectedRevision, IReadOnlyCollection<SalesQuoteLineRequest> Lines);

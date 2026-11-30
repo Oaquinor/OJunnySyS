@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "CustomerManage")]
 @inject StoreService Store
 @inject CustomerService CustomersService
+@inject SalesQuoteService SalesQuotes
 @inject CrmService CrmManager
 @inject CustomerTagService CustomerTags
 @inject IBusinessClock Clock
@@ -40,7 +41,7 @@ else {
     @if (!string.IsNullOrWhiteSpace(_customer.Notes)) { <section class="panel mb-5 grid gap-2 p-4 sm:p-6"><span class="eyebrow">NOTAS INTERNAS</span><p class="m-0 whitespace-pre-line text-sm leading-6 text-slate-700">@_customer.Notes</p></section> }
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
     <section class="panel customer-timeline-panel">
-        <div class="panel-heading"><div><span class="eyebrow">RELACIÓN COMERCIAL</span><h2>Cronología completa</h2><p>Ventas, oportunidades, tareas y actividades asociadas al cliente.</p></div><span class="result-count">@_timeline.Count eventos</span></div>
+        <div class="panel-heading"><div><span class="eyebrow">RELACIÓN COMERCIAL</span><h2>Cronología completa</h2><p>Ventas, cotizaciones, cobros, devoluciones y seguimiento CRM asociados al cliente.</p></div><span class="result-count">@_timeline.Count eventos</span></div>
         @if (_timeline.Count == 0) { <EmptyState Icon="◷" Title="Aún no hay actividad" Description="Las ventas y los seguimientos aparecerán aquí conforme el equipo trabaje con este cliente." /> }
         else { <div class="customer-timeline">@foreach (var item in _timeline) { <article class="timeline-event"><span class="timeline-icon @item.CssClass">@item.Icon</span><div class="timeline-event-content"><div class="timeline-event-heading"><div><span class="timeline-kind">@item.Kind</span><h3>@item.Title</h3></div><time datetime="@item.AtUtc.ToString("O")">@Clock.ToBusinessTime(item.AtUtc).ToString("dd MMM yyyy · HH:mm")</time></div>@if (!string.IsNullOrWhiteSpace(item.Description)) { <p>@item.Description</p> }<div class="timeline-event-meta">@if (item.Amount is { } amount) { <strong>@DisplayFormat.Money(amount)</strong> }@if (!string.IsNullOrWhiteSpace(item.Status)) { <span class="category-pill">@item.Status</span> }@if (!string.IsNullOrWhiteSpace(item.Assignee)) { <span>Responsable: <b>@item.Assignee</b></span> }@if (!string.IsNullOrWhiteSpace(item.Url)) { <a href="@item.Url">Ver detalle →</a> }</div></div></article> }</div> }
     </section>
@@ -52,6 +53,7 @@ else {
     private List<OpportunityDto> _opportunities = [];
     private List<CrmActivityDto> _activities = [];
     private List<SaleDto> _sales = [];
+    private List<SalesQuoteDto> _quotes = [];
     private List<CustomerTagAssignmentDto> _customerTags = [];
     private List<CustomerContactDto> _contacts = [];
     private List<TimelineItem> _timeline = [];
@@ -77,12 +79,14 @@ else {
             var salesTask = CustomersService.GetSalesAsync(CustomerId);
             var tagsTask = CustomerTags.GetCustomerTagsAsync(CustomerId);
             var contactsTask = CustomersService.GetContactsAsync(CustomerId);
-            await Task.WhenAll(opportunitiesTask, activitiesTask, salesTask, tagsTask, contactsTask);
+            var quotesTask = SalesQuotes.GetCustomerQuotesAsync(CustomerId, 100);
+            await Task.WhenAll(opportunitiesTask, activitiesTask, salesTask, tagsTask, contactsTask, quotesTask);
             _opportunities = (await opportunitiesTask).ToList();
             _activities = (await activitiesTask).ToList();
             _sales = (await salesTask).ToList();
             _customerTags = (await tagsTask).ToList();
             _contacts = (await contactsTask).ToList();
+            _quotes = (await quotesTask).ToList();
             BuildTimeline();
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la ficha CRM del cliente {CustomerId}.", CustomerId); _error = "No se pudo cargar el historial de este cliente."; }
@@ -151,12 +155,32 @@ else {
         _timeline.AddRange(_sales.Select(x => new TimelineItem(x.CreatedAtUtc, "VENTA", $"Venta {x.Number}",
             $"{(x.PaymentSummary ?? PaymentLabel(x.PaymentMethod))} · {x.Status switch { SaleStatus.Completed => "Venta completada", _ => "Venta anulada" }}",
             x.Total, x.Status == SaleStatus.Completed ? "Completada" : "Anulada", null, $"/app/receipts/{x.Id}", "＄", x.Status == SaleStatus.Completed ? "timeline-sale" : "timeline-void")));
+        foreach (var sale in _sales)
+        {
+            foreach (var receipt in sale.ReceiptHistory ?? [])
+                _timeline.Add(new(receipt.CreatedAtUtc, "ABONO", $"Recibo {receipt.Number}",
+                    $"Abono de {DisplayFormat.Money(receipt.Amount)} · {receipt.MethodName}{(string.IsNullOrWhiteSpace(receipt.Reference) ? "" : $" · {receipt.Reference}")}",
+                    receipt.Amount, "Cobrado", null, $"/app/receipts/{sale.Id}", "＄", "timeline-sale"));
+            foreach (var payment in sale.PaymentHistory ?? [])
+                _timeline.Add(new(payment.CreatedAtUtc, "COBRO", $"Cobro de venta {sale.Number}",
+                    $"{payment.MethodName} · {DisplayFormat.Money(payment.Amount)}", payment.Amount, "Cobrado", null,
+                    $"/app/receipts/{sale.Id}", "＄", "timeline-sale"));
+            foreach (var creditNote in sale.ReturnHistory ?? [])
+                _timeline.Add(new(creditNote.CreatedAtUtc, "DEVOLUCIÓN", $"Nota de crédito {creditNote.Number}",
+                    $"Total {DisplayFormat.Money(creditNote.Total)} · crédito a cartera {DisplayFormat.Money(creditNote.ReceivableCredit)} · reembolso {DisplayFormat.Money(creditNote.RefundAmount)}",
+                    creditNote.Total, "Emitida", null, $"/app/receipts/{sale.Id}", "↩", "timeline-void"));
+        }
+        _timeline.AddRange(_quotes.Select(x => new TimelineItem(x.CreatedAtUtc, "COTIZACIÓN", $"Cotización {x.Number}",
+            $"{QuoteStatusLabel(x.Status)} · válida hasta el {FormatQuoteDate(x.ValidUntil)}",
+            x.Total, x.Status.ToString(), null, $"/app/sales/quotes/{x.Id}/print", "▤", "timeline-opportunity")));
         _timeline = _timeline.OrderByDescending(x => x.AtUtc).ToList();
     }
 
     private static string StageLabel(OpportunityStage stage) => stage switch { OpportunityStage.Qualification => "Calificación", OpportunityStage.Proposal => "Propuesta", OpportunityStage.Negotiation => "Negociación", OpportunityStage.Won => "Ganada", _ => "Perdida" };
     private static string KindLabel(CrmActivityKind kind) => kind switch { CrmActivityKind.Note => "Nota", CrmActivityKind.Call => "Llamada", CrmActivityKind.Email => "Correo", CrmActivityKind.Meeting => "Reunión", _ => "Tarea" };
     private static string PaymentLabel(PaymentMethod method) => method switch { PaymentMethod.Cash => "Efectivo", PaymentMethod.Card => "Tarjeta", PaymentMethod.Transfer => "Transferencia", PaymentMethod.Other => "Otro", _ => "Crédito" };
+    private static string QuoteStatusLabel(SalesQuoteStatus status) => status switch { SalesQuoteStatus.Draft => "Borrador", SalesQuoteStatus.Sent => "Enviada", SalesQuoteStatus.Accepted => "Aceptada", SalesQuoteStatus.Rejected => "Rechazada", SalesQuoteStatus.Converted => "Convertida a venta", _ => "Cancelada" };
+    private static string FormatQuoteDate(DateOnly date) => date.ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"));
     private static string TagCss(CustomerTagColor color) => $"customer-tag-{color.ToString().ToLowerInvariant()}";
     private static string TagColorLabel(CustomerTagColor color) => color switch { CustomerTagColor.Green => "Verde", CustomerTagColor.Blue => "Azul", CustomerTagColor.Purple => "Violeta", CustomerTagColor.Amber => "Ámbar", CustomerTagColor.Rose => "Rosa", _ => "Gris" };
     private sealed record TimelineItem(DateTimeOffset AtUtc, string Kind, string Title, string Description, decimal? Amount, string? Status, string? Assignee, string? Url, string Icon, string CssClass);
