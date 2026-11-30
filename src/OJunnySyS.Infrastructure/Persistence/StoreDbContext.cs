@@ -84,6 +84,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
+    public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
@@ -235,6 +236,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<TaxProfile>(modelBuilder);
         ApplyTenantQueryFilter<ReportTemplate>(modelBuilder);
         ApplyTenantQueryFilter<NcfSequence>(modelBuilder);
+        ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
         modelBuilder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<ApplicationUser>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
 
@@ -324,6 +326,17 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Ignore(x => x.IsExhausted);
             entity.Ignore(x => x.Remaining);
+        });
+
+        modelBuilder.Entity<ReportFavorite>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.ReportKey }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.ReportKey).HasMaxLength(40).IsRequired();
         });
 
         modelBuilder.Entity<Customer>(entity =>

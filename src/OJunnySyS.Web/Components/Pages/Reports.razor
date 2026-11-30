@@ -6,11 +6,19 @@
 @inject WarehouseService Warehouses
 @inject TenantUserService TenantUsers
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+@inject ReportFavoriteService ReportFavorites
 
 <PageTitle>Reportes · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / VENTAS" Title="Reportes" Description="Entiende el rendimiento de las ventas en el período que elijas.">
     <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }</Actions>
 </PageHeader>
+@if (_favoriteError is not null) { <div class="inline-error" role="alert">@_favoriteError</div> }
+<section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
+    <div class="flex flex-wrap items-end justify-between gap-3"><div><span class="eyebrow">ACCESO PERSONAL</span><h2 id="saved-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Mis informes favoritos</h2><p class="m-0 mt-1 text-sm leading-5 text-muted">Se guardan para tu usuario dentro de esta empresa y aparecen en cualquier dispositivo.</p></div><span class="result-count">@_favoriteKeys.Count guardado(s)</span></div>
+    @if (_favoriteKeys.Count == 0) { <p class="m-0 rounded-xl bg-slate-50 p-4 text-sm text-muted">Todavía no guardas informes. Usa la estrella en los informes disponibles para fijarlos aquí.</p> }
+    else { <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog.Where(x => _favoriteKeys.Contains(x.Key))) { <a class="grid min-w-0 gap-1 rounded-xl border border-brand-100 bg-brand-50/60 p-3 transition hover:border-brand-300 hover:bg-brand-50" href="@report.Href"><span class="text-xs font-bold uppercase tracking-wide text-brand-700">★ Favorito</span><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a> }</div> }
+</section>
+<section class="grid gap-3" aria-labelledby="available-reports-title"><div class="flex items-end justify-between gap-3"><div><span class="eyebrow">CENTRO DE REPORTES</span><h2 id="available-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Informes disponibles</h2></div></div><div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog) { <article class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-xl border border-line bg-white p-3"><a class="grid min-w-0 gap-1" href="@report.Href"><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a><button type="button" class="grid size-9 place-items-center rounded-lg border border-line text-lg transition hover:bg-amber-50" aria-label="@(_favoriteKeys.Contains(report.Key) ? "Quitar" : "Guardar") favorito: @report.Name" aria-pressed="@(_favoriteKeys.Contains(report.Key) ? "true" : "false")" title="@(_favoriteKeys.Contains(report.Key) ? "Quitar de favoritos" : "Guardar en favoritos")" @onclick="() => ToggleFavoriteAsync(report.Key)">@(_favoriteKeys.Contains(report.Key) ? "★" : "☆")</button></article> }</div></section>
 <div class="report-presets" aria-label="Períodos rápidos">
     <span>Período rápido</span>
     <button class="button button-secondary" @onclick="() => SetPeriodAsync(Today.AddDays(-6), Today)">Últimos 7 días</button>
@@ -124,6 +132,15 @@
     private IReadOnlyList<TenantMemberDto> _sellers = [];
     private Guid? _warehouseId, _sellerUserId;
     private string? _documentNumber;
+    private readonly HashSet<string> _favoriteKeys = new(StringComparer.Ordinal);
+    private string? _favoriteError;
+    private static readonly ReportDefinition[] ReportCatalog =
+    [
+        new(ReportFavoriteKeys.Sales, "Ventas y caja", "Ventas, devoluciones, pagos y turnos de caja", "/app/reports"),
+        new(ReportFavoriteKeys.FinancialStatements, "Estados financieros", "Resultados, situación financiera y comparación", "/app/reports/financial-statements"),
+        new(ReportFavoriteKeys.CashFlow, "Flujo de efectivo", "Entradas y salidas de efectivo por cuenta y período", "/app/reports/cash-flow"),
+        new(ReportFavoriteKeys.CostCenters, "Ventas por centro de costo", "Ingresos, costo y utilidad bruta por centro", "/app/reports/cost-centers")
+    ];
     private string _currencyCode = "DOP";
     private string? _error;
     private bool _loading;
@@ -140,7 +157,27 @@
         _currencyCode = (await TenantSettings.GetAsync()).CurrencyCode;
         _warehouses = await Warehouses.GetAsync(includeInactive: false);
         _sellers = await TenantUsers.GetActiveSalespeopleAsync();
+        await LoadFavoritesAsync();
         await LoadAsync();
+    }
+
+    private async Task LoadFavoritesAsync()
+    {
+        _favoriteKeys.Clear();
+        foreach (var favorite in await ReportFavorites.GetAsync()) _favoriteKeys.Add(favorite.ReportKey);
+    }
+
+    private async Task ToggleFavoriteAsync(string reportKey)
+    {
+        _favoriteError = null;
+        try
+        {
+            var shouldFavorite = !_favoriteKeys.Contains(reportKey);
+            await ReportFavorites.SetAsync(reportKey, shouldFavorite);
+            if (shouldFavorite) _favoriteKeys.Add(reportKey); else _favoriteKeys.Remove(reportKey);
+        }
+        catch (DomainException ex) { _favoriteError = ex.Message; }
+        catch (Exception) { _favoriteError = "No se pudo guardar el favorito. Inténtalo de nuevo."; }
     }
 
     private async Task LoadAsync()
@@ -162,6 +199,7 @@
     private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
     private string WarehouseName(Guid warehouseId) => _warehouses.FirstOrDefault(x => x.Id == warehouseId)?.Name ?? "Almacén inactivo";
     private static string PaymentLabel(PaymentMethod value) => DisplayFormat.PaymentLabel(value);
+    private sealed record ReportDefinition(string Key, string Name, string Description, string Href);
 }
 
 
