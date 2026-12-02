@@ -85,6 +85,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
@@ -237,6 +238,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<ReportTemplate>(modelBuilder);
         ApplyTenantQueryFilter<NcfSequence>(modelBuilder);
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
+        ApplyTenantQueryFilter<Expense>(modelBuilder);
         modelBuilder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<ApplicationUser>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
 
@@ -337,6 +339,45 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.ReportKey).HasMaxLength(40).IsRequired();
+        });
+
+        modelBuilder.Entity<Expense>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.IssuedOn, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierId, x.SupplierDocumentNumber }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Supplier>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TaxProfile>().WithMany().HasForeignKey(x => new { x.TenantId, x.TaxProfileId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ChartAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.ExpenseAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TenantPaymentMethod>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentMethodId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ChartAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CashSession>().WithMany().HasForeignKey(x => new { x.TenantId, x.CashSessionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CostCenter>().WithMany().HasForeignKey(x => new { x.TenantId, x.CostCenterId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(240).IsRequired();
+            entity.Property(x => x.SupplierName).HasMaxLength(160);
+            entity.Property(x => x.SupplierDocumentNumber).HasMaxLength(100);
+            entity.Property(x => x.IssuedOn).HasColumnType("date");
+            entity.Property(x => x.TaxRate).HasPrecision(5, 4);
+            entity.Property(x => x.Subtotal).HasPrecision(14, 2);
+            entity.Property(x => x.TaxAmount).HasPrecision(14, 2);
+            entity.Property(x => x.Total).HasPrecision(14, 2);
+            entity.Property(x => x.ExpenseAccountCode).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ExpenseAccountName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.PaymentMethodName).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.PaymentMethodType).HasConversion<int>();
+            entity.Property(x => x.PaymentAccountCode).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.PaymentAccountName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.RegisterCode).HasMaxLength(40);
+            entity.Property(x => x.CashNumber).HasMaxLength(64);
+            entity.Property(x => x.CostCenterCode).HasMaxLength(24);
+            entity.Property(x => x.CostCenterName).HasMaxLength(120);
         });
 
         modelBuilder.Entity<Customer>(entity =>

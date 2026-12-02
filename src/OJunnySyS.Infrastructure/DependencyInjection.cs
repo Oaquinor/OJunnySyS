@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantSettingsRepository, EfTenantSettingsRepository>();
         services.AddScoped<INcfSequenceRepository, EfNcfSequenceRepository>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();
+        services.AddScoped<IExpenseRepository, EfExpenseRepository>();
         services.AddScoped<ITenantWorkspaceRepository, EfTenantWorkspaceRepository>();
         services.AddScoped<ITenantUserRepository, EfTenantUserRepository>();
         services.AddScoped<ITenantRoleRepository, EfTenantRoleRepository>();

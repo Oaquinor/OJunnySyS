@@ -147,7 +147,9 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
         if (session.Status != CashSessionStatus.Open) throw new DomainException("La caja ya está cerrada.");
         var sales = await GetCashTenderSalesAsync(db, session.Id, cancellationToken);
         var cashIn = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashIn).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
-        var cashOut = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashOut).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+        var movementCashOut = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashOut).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+        var expenseCashOut = await db.Expenses.AsNoTracking().Where(x => x.CashSessionId == session.Id).SumAsync(x => (decimal?)x.Total, cancellationToken) ?? 0m;
+        var cashOut = movementCashOut + expenseCashOut;
         session.Close(userId, session.OpeningFloat + sales + cashIn - cashOut, request.CountedCash);
         if (session.Difference is { } difference && difference != 0m)
         {
@@ -192,12 +194,17 @@ public sealed class EfCashSessionRepository(IDbContextFactory<StoreDbContext> co
     {
         var sales = await GetCashTenderSalesAsync(db, session.Id, cancellationToken);
         var cashIn = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashIn).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
-        var cashOut = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashOut).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+        var movementCashOut = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id && x.Kind == CashMovementKind.CashOut).SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+        var cashExpenses = await db.Expenses.AsNoTracking().Where(x => x.CashSessionId == session.Id)
+            .OrderByDescending(x => x.CreatedAtUtc).Select(x => new CashMovementDto(x.Id, x.CashNumber!, CashMovementKind.CashOut,
+                x.Total, $"Gasto · {x.Description}", x.CreatedByUserId, x.CreatedAtUtc)).ToListAsync(cancellationToken);
+        var cashOut = movementCashOut + cashExpenses.Sum(x => x.Amount);
         var movements = await db.CashMovements.AsNoTracking().Where(x => x.SessionId == session.Id).OrderByDescending(x => x.CreatedAtUtc).Take(100).ToListAsync(cancellationToken);
         var expected = session.ExpectedCash ?? decimal.Round(session.OpeningFloat + sales + cashIn - cashOut, 2);
         return new CashSessionDto(session.Id, session.RegisterCode, session.Status, session.OpeningFloat, session.OpenedByUserId, session.OpenedAtUtc,
             sales, cashIn, cashOut, expected, session.ClosedAtUtc, session.CountedCash, session.Difference,
-            movements.Select(x => new CashMovementDto(x.Id, x.Number, x.Kind, x.Amount, x.Description, x.UserId, x.CreatedAtUtc)).ToArray());
+            movements.Select(x => new CashMovementDto(x.Id, x.Number, x.Kind, x.Amount, x.Description, x.UserId, x.CreatedAtUtc))
+                .Concat(cashExpenses).OrderByDescending(x => x.CreatedAtUtc).Take(100).ToArray());
     }
 
     private static async Task<decimal> GetCashTenderSalesAsync(StoreDbContext db, Guid sessionId, CancellationToken ct) =>

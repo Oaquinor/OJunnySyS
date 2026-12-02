@@ -1,0 +1,205 @@
+@page "/app/expenses"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ExpensesWrite")]
+@inject ExpenseService ExpenseCatalog
+@inject AccountingService Accounting
+@inject PosPaymentMethodService PaymentMethods
+@inject TaxProfileService TaxProfiles
+@inject SupplierService Suppliers
+@inject CostCenterService CostCenters
+@inject PosRegisterService Registers
+@inject StoreService Store
+@inject IBusinessClock BusinessClock
+@inject AuthenticationStateProvider AuthenticationState
+@inject ILogger<Expenses> Logger
+
+<PageTitle>Gastos operativos · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="FINANZAS / GASTOS" Title="Gastos operativos" Description="Registra pagos operativos con su soporte, impuesto, cuenta contable y medio de pago. Cada documento queda contabilizado y conciliable con su caja o banco.">
+    <Actions><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a><a class="button button-secondary" href="/app/cash">Caja y arqueo</a></Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">✓ @_notice</div> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
+
+<div class="grid items-start gap-4 xl:grid-cols-[minmax(21rem,0.9fr)_minmax(0,1.4fr)]">
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="border-b border-line p-4 sm:p-5"><span class="eyebrow">NUEVO DOCUMENTO</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Registrar gasto pagado</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Elige la cuenta de gasto y el origen real del dinero. Para efectivo debe haber un turno abierto.</p></div>
+        @if (_loading) { <div class="p-5 text-sm text-muted" role="status">Cargando catálogos financieros…</div> }
+        else
+        {
+            <EditForm Model="_form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <div class="grid gap-4 p-4 sm:p-5">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.IssuedOn" /></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto antes de impuesto<InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Subtotal" min="0.01" step="0.01" /></label>
+                    </div>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Concepto<InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_form.Description" maxlength="240" placeholder="Ej. Internet de la oficina, transporte…" /></label>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <PagedSearchLookup TItem="SupplierDto" InputId="expense-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSuppliersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Name} · {x.TaxIdentifier ?? x.Email}")" @bind-SelectedId="_supplierLookupId" PageSize="25" />
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">N.º de factura o recibo <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_form.SupplierDocumentNumber" maxlength="100" placeholder="Identificador del documento" /></label>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_form.SupplierDocumentNumber) && _form.SupplierId is null) { <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Selecciona el proveedor al que pertenece el comprobante.</p> }
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Categoría contable<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.ExpenseAccountId"><option value="">Selecciona una cuenta de gasto</option>@foreach (var account in _expenseAccounts) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Impuesto de compra<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.TaxProfileId"><option value="">Sin impuesto · 0%</option>@foreach (var tax in _taxes) { <option value="@tax.Id">@tax.Name · @($"{tax.Rate * 100m:0.##}%")</option> }</select></label>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Pagado con<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.PaymentMethodId" @bind:after="PaymentMethodChangedAsync"><option value="">Selecciona un medio de pago</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Centro de costo <span class="font-normal text-muted">Opcional</span><select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.CostCenterId"><option value="">Sin centro de costo</option>@foreach (var center in _centers) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label>
+                    </div>
+                    @if (SelectedPaymentMethod?.Type == PaymentMethodType.Cash)
+                    {
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Terminal de caja<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.RegisterCode" @bind:after="RegisterChangedAsync"><option value="">Selecciona un terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
+                        @if (!string.IsNullOrWhiteSpace(_form.RegisterCode) && _cashSession is null) { <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-900">Abre el turno de <strong>@_form.RegisterCode</strong> en Caja y arqueo antes de registrar este egreso.</p> }
+                        @if (_registers.Count == 0) { <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">No hay terminales disponibles para este usuario.</p> }
+                    }
+                    @if (_form.Subtotal > 0)
+                    {
+                        <div class="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-sm"><div><span class="block text-xs text-muted">SUBTOTAL</span><strong>@Money(_form.Subtotal)</strong></div><div><span class="block text-xs text-muted">IMPUESTO</span><strong>@Money(TaxAmount)</strong></div><div><span class="block text-xs text-muted">TOTAL</span><strong class="text-ink">@Money(_form.Subtotal + TaxAmount)</strong></div></div>
+                    }
+                    <ValidationSummary />
+                    <button type="submit" class="button button-primary w-full" disabled="@(!CanSave)">@(_saving ? "Contabilizando…" : "Registrar y contabilizar gasto")</button>
+                    @if (_expenseAccounts.Count == 0 || _paymentMethods.Count == 0) { <p class="m-0 text-xs leading-5 text-muted">Para registrar gastos necesitas cuentas contables de gasto y medios de pago activos vinculados a caja o banco.</p> }
+                </div>
+            </EditForm>
+        }
+    </section>
+
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4 sm:p-5"><div><span class="eyebrow">REGISTRO CONTABLE</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Gastos recientes</h2><p class="m-0 mt-1 text-sm text-muted">Asientos automáticos · soporte del proveedor · caja y banco</p></div><button class="button button-secondary button-small" @onclick="LoadAsync" disabled="@_loading">Actualizar</button></div>
+        @if (_loading) { <div class="p-5 text-sm text-muted">Cargando gastos…</div> }
+        else if (_expenses.Count == 0) { <EmptyState Icon="↗" Title="Aún no hay gastos registrados" Description="Los gastos pagados aparecerán aquí con su número y desglose contable." /> }
+        else
+        {
+            <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>DOCUMENTO / FECHA</th><th>CONCEPTO / PROVEEDOR</th><th>CUENTA / PAGO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
+                @foreach (var expense in _expenses)
+                {
+                    <tr><td><strong class="mono">@expense.Number</strong><small class="mt-1 block text-xs text-muted">@expense.IssuedOn.ToString("dd/MM/yyyy")@if (expense.CashNumber is not null) { <span> · Caja @expense.CashNumber</span> }</small></td><td><strong>@expense.Description</strong><small class="mt-1 block text-xs text-muted">@(expense.SupplierName ?? "Sin proveedor")@if (!string.IsNullOrWhiteSpace(expense.SupplierDocumentNumber)) { <span> · Doc. @expense.SupplierDocumentNumber</span> }</small></td><td><span>@expense.ExpenseAccountCode · @expense.ExpenseAccountName</span><small class="mt-1 block text-xs text-muted">@expense.PaymentMethodName · @expense.PaymentAccountName</small></td><td class="text-right"><strong>@Money(expense.Total)</strong><small class="mt-1 block text-xs text-muted">Base @Money(expense.Subtotal) · Imp. @Money(expense.TaxAmount)</small></td></tr>
+                }
+            </tbody></table></div>
+        }
+    </section>
+</div>
+
+@code {
+    private readonly ExpenseForm _form = new();
+    private IReadOnlyList<ExpenseDto> _expenses = [];
+    private IReadOnlyList<ChartAccountDto> _expenseAccounts = [];
+    private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
+    private IReadOnlyList<TaxProfileDto> _taxes = [];
+    private IReadOnlyList<CostCenterDto> _centers = [];
+    private IReadOnlyList<PosRegisterDto> _registers = [];
+    private CashSessionDto? _cashSession;
+    private bool _loading = true, _saving;
+    private Guid _actorId;
+    private string? _error, _notice;
+    private TenantPaymentMethodDto? SelectedPaymentMethod => _paymentMethods.FirstOrDefault(x => x.Id == _form.PaymentMethodId);
+    private Guid _supplierLookupId
+    {
+        get => _form.SupplierId ?? Guid.Empty;
+        set => _form.SupplierId = value == Guid.Empty ? null : value;
+    }
+    private decimal TaxRate => _taxes.FirstOrDefault(x => x.Id == _form.TaxProfileId)?.Rate ?? 0m;
+    private decimal TaxAmount => decimal.Round(_form.Subtotal * TaxRate, 2, MidpointRounding.AwayFromZero);
+    private bool CanSave => !_saving && !_loading && _actorId != Guid.Empty && _form.IssuedOn != default && _form.Description.Trim().Length >= 3 && _form.Subtotal > 0 && _form.ExpenseAccountId != Guid.Empty && SelectedPaymentMethod is not null && (string.IsNullOrWhiteSpace(_form.SupplierDocumentNumber) || _form.SupplierId is not null) && (SelectedPaymentMethod.Type != PaymentMethodType.Cash || (_form.RegisterCode is not null && _cashSession is not null));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
+        _form.IssuedOn = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var accountsTask = Accounting.GetChartOfAccountsAsync();
+            var methodsTask = PaymentMethods.GetAsync();
+            var taxesTask = TaxProfiles.GetAsync();
+            var centersTask = CostCenters.GetAsync();
+            var registersTask = Registers.GetAccessibleRegistersAsync();
+            var expensesTask = ExpenseCatalog.GetRecentAsync(100);
+            await Task.WhenAll(accountsTask, methodsTask, taxesTask, centersTask, registersTask, expensesTask);
+            var accounts = await accountsTask;
+            _expenseAccounts = accounts.Where(x => x.Type == AccountType.Expense && x.IsActive).OrderBy(x => x.Code).ToArray();
+            _paymentMethods = (await methodsTask).Where(x => x.IsActive && x.LedgerAccountId is { } id && accounts.Any(a => a.Id == id && a.IsActive && a.Type == AccountType.Asset && a.Code.StartsWith("10", StringComparison.Ordinal))).OrderBy(x => x.Name).ToArray();
+            _taxes = (await taxesTask).Where(x => x.IsActive).OrderBy(x => x.Rate).ToArray();
+            _centers = (await centersTask).Where(x => x.IsActive).OrderBy(x => x.Code).ToArray();
+            _registers = (await registersTask).Where(x => x.IsActive).OrderBy(x => x.Name).ToArray();
+            _expenses = await expensesTask;
+            await RefreshCashSessionAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudieron cargar los gastos operativos.");
+            _error = "No se pudieron cargar los catálogos de gastos. Actualiza la pantalla e inténtalo de nuevo.";
+        }
+        finally { _loading = false; }
+    }
+
+    private Task<PagedResult<SupplierDto>> LoadSuppliersAsync(string? search, int page, int size, CancellationToken ct) =>
+        Suppliers.GetPageAsync(search, includeInactive: false, page: page, pageSize: size, cancellationToken: ct);
+
+    private async Task PaymentMethodChangedAsync()
+    {
+        if (SelectedPaymentMethod?.Type != PaymentMethodType.Cash) _form.RegisterCode = null;
+        else if (string.IsNullOrWhiteSpace(_form.RegisterCode)) _form.RegisterCode = _registers.FirstOrDefault()?.Code;
+        await RefreshCashSessionAsync();
+    }
+
+    private Task RegisterChangedAsync() => RefreshCashSessionAsync();
+
+    private async Task RefreshCashSessionAsync()
+    {
+        _cashSession = SelectedPaymentMethod?.Type == PaymentMethodType.Cash && !string.IsNullOrWhiteSpace(_form.RegisterCode)
+            ? await Store.GetCurrentCashSessionAsync(_form.RegisterCode)
+            : null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave) return;
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            var result = await ExpenseCatalog.CreateAsync(new CreateExpenseRequest(Guid.NewGuid(), _form.IssuedOn, _form.Description,
+                _form.SupplierId, _form.SupplierDocumentNumber, _form.TaxProfileId, _form.Subtotal,
+                _form.ExpenseAccountId, _form.PaymentMethodId, SelectedPaymentMethod?.Type == PaymentMethodType.Cash ? _form.RegisterCode : null,
+                _form.CostCenterId), _actorId);
+            _notice = $"Gasto {result.Number} registrado y contabilizado por {Money(result.Total)}.";
+            ResetForm();
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar el gasto operativo."); _error = "No se pudo registrar el gasto. Actualiza los datos e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private void ResetForm()
+    {
+        _form.IssuedOn = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+        _form.Description = string.Empty; _form.SupplierId = null; _form.SupplierDocumentNumber = null;
+        _form.TaxProfileId = null; _form.Subtotal = 0; _form.ExpenseAccountId = Guid.Empty;
+        _form.PaymentMethodId = Guid.Empty; _form.RegisterCode = null; _form.CostCenterId = null; _cashSession = null;
+    }
+
+    private static string Money(decimal value) => "RD$" + value.ToString("N2");
+
+    private sealed class ExpenseForm
+    {
+        public DateOnly IssuedOn { get; set; }
+        [Required, StringLength(240, MinimumLength = 3)] public string Description { get; set; } = string.Empty;
+        public Guid? SupplierId { get; set; }
+        [StringLength(100)] public string? SupplierDocumentNumber { get; set; }
+        public Guid? TaxProfileId { get; set; }
+        [Range(typeof(decimal), "0.01", "999999999999.99")] public decimal Subtotal { get; set; }
+        public Guid ExpenseAccountId { get; set; }
+        public Guid PaymentMethodId { get; set; }
+        public string? RegisterCode { get; set; }
+        public Guid? CostCenterId { get; set; }
+    }
+}

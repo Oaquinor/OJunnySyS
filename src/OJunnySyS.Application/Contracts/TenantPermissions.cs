@@ -21,6 +21,7 @@ public static class TenantPermissions
     public const string PurchasesManage = "purchases.manage";
     public const string PurchasesApprove = "purchases.approve";
     public const string PurchasesPay = "purchases.pay";
+    public const string ExpensesManage = "expenses.manage";
     public const string AccountingManage = "accounting.manage";
     public const string ReportsRead = "reports.read";
     public const string BankingManage = "banking.manage";
@@ -45,6 +46,7 @@ public static class TenantPermissions
         new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),
         new(PurchasesApprove, "Aprobar solicitudes de compra", "Aprobar o rechazar solicitudes antes de emitir órdenes.", "Compras"),
         new(PurchasesPay, "Pagos a proveedores", "Registrar abonos de cuentas por pagar.", "Compras"),
+        new(ExpensesManage, "Gastos operativos", "Registrar y consultar gastos operativos pagados.", "Finanzas"),
         new(AccountingManage, "Contabilidad", "Administrar catálogo de cuentas y asientos contables.", "Finanzas"),
         new(ReportsRead, "Reportes", "Consultar y exportar reportes de la empresa.", "Análisis"),
         new(BankingManage, "Bancos y conciliaciones", "Administrar cuentas y conciliar extractos.", "Finanzas"),
