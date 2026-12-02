@@ -5,7 +5,7 @@
 @inject ILogger<Settings> Logger
 
 <PageTitle>Empresa e impuestos · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN" Title="Empresa y POS" Description="Configura datos fiscales, terminales y la impresión de tus comprobantes."><Actions><a class="button button-secondary" href="/app/settings/taxes">Administrar perfiles de impuesto</a><a class="button button-secondary" href="/app/settings/fiscal-sequences">Secuencias NCF</a></Actions></PageHeader>
+<PageHeader Eyebrow="CONFIGURACIÓN" Title="Empresa y POS" Description="Configura datos fiscales, terminales y la impresión de tus comprobantes."><Actions><a class="button button-secondary" href="/app/settings/taxes">Administrar perfiles de impuesto</a><a class="button button-secondary" href="/app/settings/fiscal-sequences">Secuencias NCF en papel</a><a class="button button-secondary" href="/app/settings/electronic-invoicing">Facturación electrónica</a></Actions></PageHeader>
 
 @if (_loading)
 {
@@ -47,7 +47,7 @@ else if (_model is not null)
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowLineTotals" /> Mostrar importe por artículo</label>
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowTax" /> Mostrar impuestos</label>
             </div>
-            <p class="muted-foot">Esta tasa se calcula en el servidor y queda guardada en cada venta como snapshot. Configura el porcentaje que corresponda a tu negocio; los comprobantes fiscales oficiales requieren una integración DGII aparte.</p>
+            <p class="muted-foot">Esta tasa se calcula en el servidor y queda guardada en cada venta como snapshot. Configura el porcentaje que corresponda a tu negocio. Los NCF en papel y la emisión e-CF se administran en sus secciones fiscales separadas.</p>
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error">@_error</div> }
             @if (_notice is not null) { <div class="toast">✓ @_notice</div> }

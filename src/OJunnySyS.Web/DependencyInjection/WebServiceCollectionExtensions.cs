@@ -17,6 +17,8 @@ public static class WebServiceCollectionExtensions
 {
     public static IServiceCollection AddOJunnySySPresentation(this IServiceCollection services)
     {
+        services.AddHttpClient<IDgiiElectronicInvoicingGateway, DgiiElectronicInvoicingGateway>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
         services.AddRazorComponents().AddInteractiveServerComponents().AddInteractiveWebAssemblyComponents()
             .AddAuthenticationStateSerialization(options => options.SerializeAllClaims = true);
         services.AddCascadingAuthenticationState();
@@ -185,6 +187,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<PlatformManagementService>();
         services.AddScoped<TenantSettingsService>();
         services.AddScoped<NcfSequenceService>();
+        services.AddScoped<ElectronicFiscalProfileService>();
         services.AddScoped<ReportFavoriteService>();
         services.AddScoped<ExpenseService>();
         services.AddScoped<RecurringExpenseService>();

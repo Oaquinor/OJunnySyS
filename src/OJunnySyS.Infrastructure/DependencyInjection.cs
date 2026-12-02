@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Infrastructure.Persistence;
 using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Fiscal;
 
 namespace OJunnySyS.Infrastructure;
 
@@ -33,6 +34,9 @@ public static class DependencyInjection
         services.AddScoped<IPlatformManagementRepository, EfPlatformManagementRepository>();
         services.AddScoped<ITenantSettingsRepository, EfTenantSettingsRepository>();
         services.AddScoped<INcfSequenceRepository, EfNcfSequenceRepository>();
+        services.AddScoped<IElectronicFiscalProfileRepository, EfElectronicFiscalProfileRepository>();
+        services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        services.AddSingleton<DgiiElectronicFiscalXmlValidator>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();
         services.AddScoped<IExpenseRepository, EfExpenseRepository>();
         services.AddScoped<IRecurringExpenseRepository, EfRecurringExpenseRepository>();

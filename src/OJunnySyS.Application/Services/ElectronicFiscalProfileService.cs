@@ -1,0 +1,71 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Fiscal;
+
+namespace OJunnySyS.Application.Services;
+
+public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepository repository, ISecretProtector protector,
+    IDgiiElectronicInvoicingGateway dgiiGateway, ITenantContext tenantContext)
+{
+    public async Task<ElectronicFiscalProfileDto?> GetAsync(CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken);
+        return profile is null ? null : new(profile.Environment, profile.CertificateThumbprint,
+            profile.CertificateExpiresAtUtc, profile.ProductionAuthorized, profile.Revision, true);
+    }
+
+    public async Task<ElectronicFiscalProfileDto> ConfigureAsync(ConfigureElectronicFiscalProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.PfxCertificate is not { Length: > 0 and <= 1_000_000 })
+            throw new DomainException("El archivo PFX debe pesar como máximo 1 MB.");
+        if (string.IsNullOrWhiteSpace(request.CertificatePassword) || request.CertificatePassword.Length > 1024)
+            throw new DomainException("La contraseña del certificado es obligatoria.");
+
+        using var certificate = X509CertificateLoader.LoadPkcs12(request.PfxCertificate, request.CertificatePassword,
+            X509KeyStorageFlags.EphemeralKeySet);
+        using var privateKey = certificate.GetRSAPrivateKey();
+        if (privateKey is null) throw new DomainException("El certificado debe incluir una clave privada RSA para firmar XML.");
+        var now = DateTimeOffset.UtcNow;
+        if (certificate.NotBefore.ToUniversalTime() > now || certificate.NotAfter.ToUniversalTime() <= now)
+            throw new DomainException("El certificado no está vigente en este momento.");
+
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var saved = await repository.SaveAsync(request.Environment, protector.Protect(tenantId, Convert.ToBase64String(request.PfxCertificate)),
+            protector.Protect(tenantId, request.CertificatePassword), certificate.Thumbprint, certificate.NotAfter.ToUniversalTime(),
+            request.ProductionAuthorized, request.ExpectedRevision, cancellationToken);
+        return new(saved.Environment, saved.CertificateThumbprint, saved.CertificateExpiresAtUtc,
+            saved.ProductionAuthorized, saved.Revision, true);
+    }
+
+    public async Task<DgiiAuthenticationCheck> TestConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        var pfx = Convert.FromBase64String(protector.Unprotect(profile.TenantId, profile.EncryptedCertificate));
+        var password = protector.Unprotect(profile.TenantId, profile.EncryptedCertificatePassword);
+        using var certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+        var expiresAt = await dgiiGateway.AuthenticateAsync(profile.Environment, certificate, cancellationToken);
+        return new(true, expiresAt, $"Autenticación DGII completada para {profile.Environment}; token válido hasta {expiresAt.ToLocalTime():dd/MM/yyyy HH:mm}.");
+    }
+
+    public async Task<string> ValidateAndSignXmlAsync(string documentType, string unsignedXml,
+        CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (profile.Environment == DgiiEnvironment.Production && !profile.ProductionAuthorized)
+            throw new DomainException("La empresa no confirmó autorización de emisión en producción.");
+        var pfx = Convert.FromBase64String(protector.Unprotect(profile.TenantId, profile.EncryptedCertificate));
+        var password = protector.Unprotect(profile.TenantId, profile.EncryptedCertificatePassword);
+        using var certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+        if (!string.Equals(certificate.Thumbprint, profile.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
+            throw new DomainException("La huella del certificado cargado ya no coincide con la configuración guardada.");
+        return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+    }
+}

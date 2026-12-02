@@ -1,0 +1,158 @@
+@page "/app/settings/electronic-invoicing"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CompanyManage")]
+@inject ElectronicFiscalProfileService FiscalProfile
+@inject ILogger<ElectronicFiscalSettings> Logger
+
+<PageTitle>Facturación electrónica · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONFIGURACIÓN / DGII" Title="Facturación electrónica" Description="Registra el certificado digital de esta empresa y el ambiente DGII que usarás para sus pruebas.">
+    <Actions><a class="button button-secondary" href="/app/settings">Volver a empresa</a></Actions>
+</PageHeader>
+
+<section class="mb-5 grid gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+    <strong>Configurar el certificado no habilita por sí solo la emisión legal.</strong>
+    <p class="m-0">La transmisión se habilitará cuando estén integradas la validación XSD, firma, autenticación, recepción, consulta de estados y aprobación de la DGII. La vista previa nunca transmite facturas reales.</p>
+</section>
+
+<section class="panel grid gap-5 p-4 sm:p-6">
+    <div class="grid gap-1"><span class="eyebrow">CERTIFICADO Y AMBIENTE</span><h2 class="m-0 font-display text-lg font-bold text-ink">Credenciales DGII de la empresa</h2><p class="m-0 text-sm leading-6 text-muted">El PFX y su contraseña se cifran antes de guardarse. Nunca se vuelven a mostrar en pantalla.</p></div>
+
+    @if (_loading)
+    {
+        <div class="loading-panel">Consultando la configuración fiscal…</div>
+    }
+    else
+    {
+        @if (_profile is not null)
+        {
+            <div class="grid gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 sm:grid-cols-2">
+                <p class="m-0"><strong>Configuración guardada</strong> · @EnvironmentName(_profile.Environment)</p>
+                <p class="m-0">Certificado vence el @_profile.CertificateExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy")</p>
+                <p class="m-0 break-all sm:col-span-2">Huella: <span class="font-mono">@_profile.CertificateThumbprint</span></p>
+            </div>
+        }
+
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="grid gap-4">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Ambiente DGII
+                    <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_form.Environment">
+                        <option value="Test">Precertificación · TesteCF</option>
+                        <option value="Certification">Certificación · CerteCF</option>
+                        <option value="Production">Producción · eCF</option>
+                    </InputSelect>
+                </label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Certificado digital (.pfx)
+                    <InputFile class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal" accept=".pfx,application/x-pkcs12" OnChange="SelectCertificateAsync" />
+                    <span class="font-normal text-muted">@(_selectedFileName ?? "Selecciona un certificado de hasta 1 MB")</span>
+                </label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Contraseña del certificado
+                    <InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" type="password" autocomplete="new-password" @bind-Value="_form.CertificatePassword" />
+                </label>
+            </div>
+            <label class="flex items-start gap-3 text-sm leading-6 text-slate-700">
+                <InputCheckbox class="mt-1" @bind-Value="_form.ProductionAuthorized" />
+                <span>Confirmo que esta empresa tiene autorización vigente de la DGII como emisor electrónico para usar producción.</span>
+            </label>
+            @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+            @if (_notice is not null) { <div class="toast" role="status">✓ @_notice</div> }
+            <div><button class="button button-primary" type="submit" disabled="@(_saving || _certificate is null)">@(_saving ? "Validando y guardando…" : _profile is null ? "Guardar certificado" : "Actualizar configuración")</button></div>
+        </EditForm>
+        @if (_profile is not null)
+        {
+            <div class="grid gap-3 border-t border-slate-200 pt-5">
+                <div><h3 class="m-0 text-sm font-bold text-ink">Probar conexión DGII</h3><p class="m-0 text-sm leading-6 text-muted">Solicita una semilla y valida una firma con el certificado guardado. No emite una factura.</p></div>
+                <div><button class="button button-secondary" type="button" disabled="@_testing" @onclick="TestConnectionAsync">@(_testing ? "Conectando con DGII…" : "Validar certificado y autenticación")</button></div>
+                @if (_connectionCheck is not null)
+                {
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950" role="status">✓ @_connectionCheck.Message</div>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private readonly FiscalForm _form = new();
+    private ElectronicFiscalProfileDto? _profile;
+    private byte[]? _certificate;
+    private string? _selectedFileName, _error, _notice;
+    private DgiiAuthenticationCheck? _connectionCheck;
+    private bool _loading = true, _saving, _testing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _profile = await FiscalProfile.GetAsync();
+            if (_profile is not null)
+            {
+                _form.Environment = _profile.Environment;
+                _form.ProductionAuthorized = _profile.ProductionAuthorized;
+                _form.ExpectedRevision = _profile.Revision;
+            }
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la configuración e-CF."); _error = "No se pudo cargar la configuración fiscal de esta empresa."; }
+        finally { _loading = false; }
+    }
+
+    private async Task SelectCertificateAsync(InputFileChangeEventArgs args)
+    {
+        _error = null;
+        var file = args.File;
+        if (!file.Name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase) || file.Size is <= 0 or > 1_000_000)
+        {
+            _certificate = null;
+            _selectedFileName = null;
+            _error = "Selecciona un archivo PFX de hasta 1 MB.";
+            return;
+        }
+        await using var stream = file.OpenReadStream(1_000_000);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        _certificate = memory.ToArray();
+        _selectedFileName = file.Name;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            if (_certificate is null) throw new DomainException("Selecciona el archivo PFX que vas a guardar.");
+            _profile = await FiscalProfile.ConfigureAsync(new(_form.Environment, _certificate, _form.CertificatePassword,
+                _form.ProductionAuthorized, _form.ExpectedRevision));
+            _form.ExpectedRevision = _profile.Revision;
+            _form.CertificatePassword = string.Empty;
+            _certificate = null; _selectedFileName = null;
+            _notice = "El certificado se validó y guardó cifrado para esta empresa.";
+        }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar la configuración e-CF."); _error = "No se pudo guardar el certificado. Verifica la contraseña e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private async Task TestConnectionAsync()
+    {
+        _testing = true; _error = null; _connectionCheck = null;
+        try { _connectionCheck = await FiscalProfile.TestConnectionAsync(); }
+        catch (Exception ex) { Logger.LogWarning(ex, "No fue posible autenticar e-CF para esta empresa."); _error = "No se pudo autenticar con DGII. Confirma que el certificado corresponde a esta empresa, no está revocado y que el ambiente permite la conexión."; }
+        finally { _testing = false; }
+    }
+
+    private static string EnvironmentName(DgiiEnvironment environment) => environment switch
+    {
+        DgiiEnvironment.Test => "Precertificación",
+        DgiiEnvironment.Certification => "Certificación",
+        DgiiEnvironment.Production => "Producción",
+        _ => "No configurado"
+    };
+
+    private sealed class FiscalForm
+    {
+        public DgiiEnvironment Environment { get; set; } = DgiiEnvironment.Test;
+        public string CertificatePassword { get; set; } = string.Empty;
+        public bool ProductionAuthorized { get; set; }
+        public long ExpectedRevision { get; set; }
+    }
+}

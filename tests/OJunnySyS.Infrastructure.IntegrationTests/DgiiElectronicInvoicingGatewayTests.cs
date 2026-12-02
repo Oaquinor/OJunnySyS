@@ -1,0 +1,89 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using OJunnySyS.Domain.Fiscal;
+using OJunnySyS.Infrastructure.Persistence;
+using OJunnySyS.Infrastructure.Fiscal;
+
+namespace OJunnySyS.Infrastructure.IntegrationTests;
+
+[TestClass]
+public sealed class DgiiElectronicInvoicingGatewayTests
+{
+    [TestMethod]
+    public async Task Authentication_signs_the_seed_and_returns_only_the_token_expiry()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var handler = new StubHttpMessageHandler(async request =>
+        {
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request.Method, request.RequestUri!.PathAndQuery, body));
+            return request.Method == HttpMethod.Get
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<SemillaModel><valor>sample-seed</valor><fecha>2026-12-02T12:00:00-04:00</fecha></SemillaModel>", Encoding.UTF8, "application/xml") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{{\"token\":\"hidden-token\",\"expira\":\"{DateTimeOffset.UtcNow.AddMinutes(50):O}\"}}", Encoding.UTF8, "application/json") };
+        });
+        using var http = new HttpClient(handler);
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=OJunnySyS test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var gateway = new DgiiElectronicInvoicingGateway(http, new DgiiElectronicFiscalXmlValidator());
+
+        var expiresAt = await gateway.AuthenticateAsync(DgiiEnvironment.Test, certificate);
+
+        Assert.IsTrue(expiresAt > DateTimeOffset.UtcNow.AddMinutes(40));
+        Assert.AreEqual(2, requests.Count);
+        Assert.AreEqual(HttpMethod.Get, requests[0].Method);
+        Assert.AreEqual("/testecf/autenticacion/api/autenticacion/semilla", requests[0].Path);
+        Assert.AreEqual(HttpMethod.Post, requests[1].Method);
+        Assert.AreEqual("/testecf/autenticacion/api/autenticacion/validarsemilla", requests[1].Path);
+        Assert.IsTrue(requests[1].Body!.Contains("name=xml", StringComparison.OrdinalIgnoreCase));
+        Assert.IsTrue(requests[1].Body!.Contains("<Signature", StringComparison.Ordinal));
+        Assert.IsTrue(requests[1].Body!.Contains("sample-seed", StringComparison.Ordinal));
+        Assert.IsFalse(requests.Any(x => x.Body?.Contains("hidden-token", StringComparison.Ordinal) == true));
+    }
+
+    [TestMethod]
+    public async Task Submission_and_track_query_use_authenticated_DGII_routes()
+    {
+        var requests = new List<(string Method, string Path, string? Authorization, string? Body)>();
+        using var handler = new StubHttpMessageHandler(async request =>
+        {
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request.Method.Method, request.RequestUri!.PathAndQuery, request.Headers.Authorization?.ToString(), body));
+            var path = request.RequestUri.AbsolutePath;
+            var content = path.EndsWith("validarsemilla", StringComparison.OrdinalIgnoreCase)
+                ? $"{{\"token\":\"hidden-token\",\"expira\":\"{DateTimeOffset.UtcNow.AddMinutes(50):O}\"}}"
+                : path.EndsWith("FacturasElectronicas", StringComparison.OrdinalIgnoreCase)
+                    ? "{\"trackId\":\"server-track-id\",\"error\":null,\"mensaje\":null}"
+                    : "{\"trackId\":\"server-track-id\",\"codigo\":0,\"estado\":\"Aceptado\",\"mensajes\":[]}";
+            return path.EndsWith("/semilla", StringComparison.OrdinalIgnoreCase)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<SemillaModel><valor>seed</valor></SemillaModel>", Encoding.UTF8, "application/xml") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
+        });
+        using var http = new HttpClient(handler);
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=OJunnySyS transmission test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var gateway = new DgiiElectronicInvoicingGateway(http, new DgiiElectronicFiscalXmlValidator());
+
+        var receipt = await gateway.SubmitAsync(DgiiEnvironment.Certification, certificate, "<ECF><Signature/></ECF>");
+        var status = await gateway.QueryTrackIdAsync(DgiiEnvironment.Certification, certificate, receipt.TrackId!);
+
+        Assert.AreEqual("server-track-id", receipt.TrackId);
+        Assert.AreEqual("Aceptado", status.Status);
+        Assert.AreEqual("0", status.ResponseCode);
+        Assert.AreEqual(6, requests.Count);
+        Assert.AreEqual("/certecf/recepcion/api/FacturasElectronicas", requests[2].Path);
+        Assert.AreEqual("Bearer hidden-token", requests[2].Authorization);
+        Assert.IsTrue(requests[2].Body!.Contains("<ECF><Signature/></ECF>", StringComparison.Ordinal));
+        Assert.IsTrue(requests[5].Path.StartsWith("/certecf/consultarresultado/api/consultas/estado?trackid=", StringComparison.OrdinalIgnoreCase));
+        Assert.AreEqual("Bearer hidden-token", requests[5].Authorization);
+        Assert.IsFalse(requests.Any(x => x.Body?.Contains("hidden-token", StringComparison.Ordinal) == true));
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request);
+    }
+}

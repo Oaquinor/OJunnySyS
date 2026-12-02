@@ -12,6 +12,9 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="MySql.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.Abstractions" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
+    <EmbeddedResource Include="Fiscal\Xsd\*.xsd" />
   </ItemGroup>
 
   <PropertyGroup>
