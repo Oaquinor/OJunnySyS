@@ -84,6 +84,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
+    public DbSet<ElectronicFiscalDocument> ElectronicFiscalDocuments => Set<ElectronicFiscalDocument>();
     public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<RecurringExpenseSchedule> RecurringExpenseSchedules => Set<RecurringExpenseSchedule>();
@@ -239,6 +240,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<TaxProfile>(modelBuilder);
         ApplyTenantQueryFilter<ReportTemplate>(modelBuilder);
         ApplyTenantQueryFilter<NcfSequence>(modelBuilder);
+        ApplyTenantQueryFilter<ElectronicFiscalDocument>(modelBuilder);
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
         ApplyTenantQueryFilter<Expense>(modelBuilder);
         ApplyTenantQueryFilter<RecurringExpenseSchedule>(modelBuilder);
@@ -332,6 +334,28 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Ignore(x => x.IsExhausted);
             entity.Ignore(x => x.Remaining);
+        });
+
+        modelBuilder.Entity<ElectronicFiscalDocument>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.SaleId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ENcf }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.SubmittedAtUtc });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.DocumentType).HasMaxLength(2).IsRequired();
+            entity.Property(x => x.ENcf).HasMaxLength(13).IsRequired();
+            entity.Property(x => x.Environment).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Status).HasConversion<int>();
+            entity.Property(x => x.UnsignedXml).HasColumnType("longtext").IsRequired();
+            entity.Property(x => x.SignedXml).HasColumnType("longtext");
+            entity.Property(x => x.TrackId).HasMaxLength(120);
+            entity.Property(x => x.ResponseCode).HasMaxLength(80);
+            entity.Property(x => x.ResponseMessage).HasMaxLength(2000);
         });
 
         modelBuilder.Entity<ReportFavorite>(entity =>
