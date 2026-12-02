@@ -15,6 +15,12 @@ public sealed class RecurringExpenseService(IRecurringExpenseRepository reposito
         if (request.StartsOn > today.AddYears(2)) throw new DomainException("La fecha inicial no puede estar a más de dos años.");
         return (await repository.CreateAsync(request with { Name = request.Name?.Trim() ?? "", Description = request.Description?.Trim() ?? "" }, ct)).ToDto();
     }
+    public async Task<RecurringExpenseScheduleDto> UpdateAsync(Guid scheduleId, CreateRecurringExpenseRequest request, long expectedRevision, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (scheduleId == Guid.Empty || expectedRevision < 1) throw new DomainException("La programación seleccionada no es válida.");
+        return (await repository.UpdateAsync(scheduleId, request with { Name = request.Name?.Trim() ?? "", Description = request.Description?.Trim() ?? "" }, expectedRevision, ct)).ToDto();
+    }
     public Task<IReadOnlyList<RecurringExpenseOccurrenceDto>> PrepareDueAsync(CancellationToken ct = default) =>
         repository.PrepareDueAsync(DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime), ct);
     public Task SkipAsync(Guid occurrenceId, CancellationToken ct = default) => repository.SkipAsync(occurrenceId, ct);

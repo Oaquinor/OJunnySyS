@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Accounting;
+using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Sales;
 using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Infrastructure.Identity;
@@ -45,6 +46,8 @@ public sealed class RecurringExpenseIntegrationTests
         Assert.IsTrue(due.IsPending);
         Assert.AreEqual(schedule.Id, due.ScheduleId);
         Assert.AreEqual(due.Id, (await schedules.PrepareDueAsync(today)).Single().Id, "Preparar varias veces no duplica el mismo vencimiento.");
+        await Assert.ThrowsAsync<DomainException>(() => schedules.UpdateAsync(schedule.Id, request with { Subtotal = 1600m }, schedule.Revision),
+            "No se debe editar una programación mientras su vencimiento está pendiente.");
 
         var expenses = new EfExpenseRepository(factory, tenantContext, guard);
         Assert.IsNull(due.SupplierId);
@@ -59,7 +62,13 @@ public sealed class RecurringExpenseIntegrationTests
         Assert.IsFalse(occurrence.IsPending);
         Assert.AreEqual("paid", occurrence.Resolution);
         Assert.AreEqual(posted.Id, occurrence.ExpenseId);
-        Assert.AreEqual(today.AddMonths(1), (await schedules.GetSchedulesAsync()).Single().NextDueOn);
+        var advanced = (await schedules.GetSchedulesAsync()).Single();
+        Assert.AreEqual(today.AddMonths(1), advanced.NextDueOn);
+        var updated = await schedules.UpdateAsync(schedule.Id, request with { Name = "Internet actualizado", Subtotal = 1600m }, advanced.Revision);
+        Assert.AreEqual(advanced.Revision + 1, updated.Revision);
+        Assert.AreEqual("Internet actualizado", updated.Name);
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => schedules.UpdateAsync(schedule.Id, request, advanced.Revision),
+            "Una edición con revisión antigua debe ser rechazada.");
     }
 
     private static async Task<int> CountAsync<TEntity>(DbContextOptions<StoreDbContext> options, Guid tenantId) where TEntity : class

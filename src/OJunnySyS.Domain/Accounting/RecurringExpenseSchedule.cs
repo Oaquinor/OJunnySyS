@@ -43,6 +43,7 @@ public sealed class RecurringExpenseSchedule : TenantEntity
         if (startsOn != StartsOn) throw new DomainException("La fecha inicial de un gasto recurrente no se puede cambiar después de crearlo.");
         Set(name, description, supplierId, taxProfileId, subtotal, expenseAccountId, paymentMethodId,
             costCenterId, recurrence, startsOn, endsOn);
+        if (EndsOn is { } end && NextDueOn > end) IsActive = false;
         Revision++; MarkUpdated();
     }
 

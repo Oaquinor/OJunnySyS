@@ -42,6 +42,25 @@ public sealed class EfRecurringExpenseRepository(IDbContextFactory<StoreDbContex
         return schedule;
     }
 
+    public async Task<RecurringExpenseSchedule> UpdateAsync(Guid scheduleId, CreateRecurringExpenseRequest request, long expectedRevision, CancellationToken ct = default)
+    {
+        var (tenant, user) = await EnsureAccessAsync(ct);
+        await using var db = await CreateDbContextAsync(tenant, user, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenant} FOR UPDATE").SingleAsync(ct);
+        var schedule = await db.RecurringExpenseSchedules.FromSqlInterpolated($"SELECT * FROM RecurringExpenseSchedules WHERE TenantId = {tenant} AND Id = {scheduleId} FOR UPDATE").SingleOrDefaultAsync(ct)
+            ?? throw new DomainException("La programación no existe.");
+        if (await db.RecurringExpenseOccurrences.AnyAsync(x => x.ScheduleId == scheduleId && x.ResolvedAtUtc == null, ct))
+            throw new DomainException("Resuelve el vencimiento pendiente antes de editar esta programación.");
+        await ValidateCatalogAsync(db, request.SupplierId, request.TaxProfileId, request.ExpenseAccountId, request.PaymentMethodId, request.CostCenterId, ct);
+        schedule.Update(expectedRevision, request.Name, request.Description, request.SupplierId, request.TaxProfileId,
+            request.Subtotal, request.ExpenseAccountId, request.PaymentMethodId, request.CostCenterId, request.Recurrence,
+            request.StartsOn, request.EndsOn);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return schedule;
+    }
+
     public async Task<IReadOnlyList<RecurringExpenseOccurrenceDto>> PrepareDueAsync(DateOnly today, CancellationToken ct = default)
     {
         var (tenant, user) = await EnsureAccessAsync(ct);
@@ -86,10 +105,13 @@ public sealed class EfRecurringExpenseRepository(IDbContextFactory<StoreDbContex
     {
         var (tenant, user) = await EnsureAccessAsync(ct);
         await using var db = await CreateDbContextAsync(tenant, user, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenant} FOR UPDATE").SingleAsync(ct);
         var schedule = await db.RecurringExpenseSchedules.FromSqlInterpolated($"SELECT * FROM RecurringExpenseSchedules WHERE TenantId = {tenant} AND Id = {scheduleId} FOR UPDATE").SingleOrDefaultAsync(ct)
             ?? throw new DomainException("La programación no existe.");
         schedule.SetActive(active, expectedRevision);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     private static async Task ValidateCatalogAsync(StoreDbContext db, Guid? supplierId, Guid? taxId, Guid accountId, Guid methodId, Guid? centerId, CancellationToken ct)

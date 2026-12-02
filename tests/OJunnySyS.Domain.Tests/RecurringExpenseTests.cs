@@ -41,6 +41,20 @@ public sealed class RecurringExpenseTests
         Assert.Throws<DomainException>(() => occurrence.Resolve("skipped"));
     }
 
+    [TestMethod]
+    public void Schedule_update_requires_revision_and_keeps_start_date_immutable()
+    {
+        var schedule = NewSchedule(new DateOnly(2026, 1, 31));
+        schedule.Update(1, "Internet oficina", "Servicio actualizado", null, null, 1750m,
+            Guid.NewGuid(), Guid.NewGuid(), null, ExpenseRecurrence.Quarterly, new DateOnly(2026, 1, 31), null);
+        Assert.AreEqual(2, schedule.Revision);
+        Assert.AreEqual(1750m, schedule.Subtotal);
+        Assert.AreEqual(new DateOnly(2026, 1, 31), schedule.NextDueOn);
+        Assert.Throws<ConcurrencyConflictException>(() => schedule.SetActive(false, 1));
+        Assert.Throws<DomainException>(() => schedule.Update(2, "Internet oficina", "Servicio actualizado", null, null, 1750m,
+            Guid.NewGuid(), Guid.NewGuid(), null, ExpenseRecurrence.Quarterly, new DateOnly(2026, 2, 1), null));
+    }
+
     private static RecurringExpenseSchedule NewSchedule(DateOnly start) => new(Guid.NewGuid(), "Internet oficina",
         "Servicio mensual", null, null, 1500m, Guid.NewGuid(), Guid.NewGuid(), null, ExpenseRecurrence.Monthly,
         start, null);
