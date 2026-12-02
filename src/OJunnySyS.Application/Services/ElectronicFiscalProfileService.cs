@@ -55,12 +55,29 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
     public async Task<DgiiSubmissionResponse> SubmitCertificationScenarioAsync(string documentType, string unsignedXml,
         CancellationToken cancellationToken = default)
     {
+        var signedXml = await SignCertificationScenarioAsync(documentType, unsignedXml, cancellationToken);
+        return await SubmitSignedCertificationScenarioAsync(signedXml, cancellationToken);
+    }
+
+    public async Task<string> SignCertificationScenarioAsync(string documentType, string unsignedXml,
+        CancellationToken cancellationToken = default)
+    {
         var profile = await repository.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
         if (profile.Environment != DgiiEnvironment.Certification)
             throw new DomainException("Selecciona el ambiente Certificación antes de transmitir escenarios DGII.");
         using var certificate = LoadCertificate(profile);
-        var signedXml = dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+        return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+    }
+
+    public async Task<DgiiSubmissionResponse> SubmitSignedCertificationScenarioAsync(string signedXml,
+        CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (profile.Environment != DgiiEnvironment.Certification)
+            throw new DomainException("Selecciona el ambiente Certificación antes de transmitir escenarios DGII.");
+        using var certificate = LoadCertificate(profile);
         return await dgiiGateway.SubmitAsync(profile.Environment, certificate, signedXml, cancellationToken);
     }
 

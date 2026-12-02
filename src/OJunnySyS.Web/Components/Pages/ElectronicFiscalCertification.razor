@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CompanyManage")]
 @inject ElectronicFiscalProfileService FiscalProfile
+@inject ElectronicFiscalCertificationService Certification
 @inject ILogger<ElectronicFiscalCertification> Logger
 
 <PageTitle>Certificación DGII · OJunnySyS</PageTitle>
@@ -60,17 +61,30 @@ else
             @if (_submission is not null)
             {
                 <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6">
-                    <p class="m-0"><strong>Respuesta DGII</strong> · @(_submission.Message ?? "Solicitud recibida")</p>
+                    <p class="m-0"><strong>Respuesta DGII</strong> · @(_submission.ResponseMessage ?? "Solicitud recibida")</p>
                     @if (!string.IsNullOrWhiteSpace(_submission.TrackId))
                     {
                         <p class="m-0 break-all">TrackId: <code>@_submission.TrackId</code></p>
                         <div class="flex flex-wrap items-center gap-3">
-                            <button class="button button-secondary" type="button" disabled="@_checkingStatus" @onclick="QueryScenarioAsync">@(_checkingStatus ? "Consultando…" : "Consultar resultado")</button>
-                            @if (_status is not null) { <span>@(_status.Status ?? "Estado no informado") · @(_status.Message ?? _status.ResponseCode ?? "Sin detalle")</span> }
+                            <button class="button button-secondary" type="button" disabled="@(_checkingStatus || !CanQuery(_submission.Status))" @onclick="() => QueryScenarioAsync(_submission.Id)">@(_checkingStatus ? "Consultando…" : "Consultar resultado")</button>
+                            <span>@StatusName(_submission.Status) · @(_submission.ResponseMessage ?? _submission.ResponseCode ?? "Sin detalle")</span>
                         </div>
                     }
                     <p class="m-0 text-xs text-muted">Conserva el TrackId en el expediente de certificación. La DGII mantiene el resultado oficial y la aprobación final se gestiona en CerteCF.</p>
                 </div>
+            }
+        </section>
+        <section class="grid gap-3 border-t border-slate-200 pt-5">
+            <div><span class="eyebrow">HISTORIAL</span><h3 class="m-0 text-base font-bold text-ink">Escenarios enviados</h3><p class="m-0 text-sm leading-6 text-muted">Se conserva el TrackId, el estado y la huella del XML por empresa; el archivo XML y las llaves privadas no se guardan.</p></div>
+            @if (_attempts.Count == 0) { <p class="m-0 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-muted">Aún no se han enviado escenarios desde OJunnySyS.</p> }
+            else
+            {
+                <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>ESCENARIO</th><th>TIPO</th><th>FECHA</th><th>TRACK ID</th><th>ESTADO DGII</th><th></th></tr></thead><tbody>
+                    @foreach (var item in _attempts)
+                    {
+                        <tr><td><strong>@item.ScenarioName</strong><small class="mt-1 block font-mono text-xs text-muted">SHA256 @item.XmlSha256[..12]…</small></td><td>E@item.DocumentType</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td class="max-w-48 break-all font-mono text-xs">@(item.TrackId ?? "—")</td><td>@StatusName(item.Status)<small class="mt-1 block text-xs text-muted">@(item.ResponseMessage ?? item.ResponseCode ?? "Sin detalle")</small></td><td>@if (CanQuery(item.Status)) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => QueryScenarioAsync(item.Id)">Consultar</button> }</td></tr>
+                    }
+                </tbody></table></div>
             }
         </section>
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
@@ -92,8 +106,8 @@ else
     private static readonly string[] DocumentTypes = ["31", "32", "33", "34", "41", "43", "44", "45", "46", "47"];
     private ElectronicFiscalProfileDto? _profile;
     private DgiiAuthenticationCheck? _check;
-    private DgiiSubmissionResponse? _submission;
-    private DgiiTrackStatusResponse? _status;
+    private ElectronicFiscalCertificationAttemptDto? _submission;
+    private IReadOnlyList<ElectronicFiscalCertificationAttemptDto> _attempts = [];
     private string _documentType = "31";
     private string? _scenarioFileName, _scenarioXml;
     private string? _error;
@@ -101,7 +115,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        try { _profile = await FiscalProfile.GetAsync(); }
+        try { _profile = await FiscalProfile.GetAsync(); _attempts = await Certification.GetRecentAsync(); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la preparación de certificación DGII."); _error = "No se pudo consultar la configuración fiscal de esta empresa."; }
         finally { _loading = false; }
     }
@@ -116,7 +130,7 @@ else
 
     private async Task SelectScenarioAsync(InputFileChangeEventArgs args)
     {
-        _error = null; _submission = null; _status = null; _scenarioXml = null; _scenarioFileName = null;
+        _error = null; _submission = null; _scenarioXml = null; _scenarioFileName = null;
         var file = args.File;
         if (!file.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || file.Size is <= 0 or > 2_000_000)
         {
@@ -135,22 +149,33 @@ else
 
     private async Task SubmitScenarioAsync()
     {
-        _sending = true; _error = null; _submission = null; _status = null;
-        try { _submission = await FiscalProfile.SubmitCertificationScenarioAsync(_documentType, _scenarioXml!); }
+        _sending = true; _error = null; _submission = null;
+        try { _submission = await Certification.SubmitScenarioAsync(_scenarioFileName!, _documentType, _scenarioXml!); _attempts = await Certification.GetRecentAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "Falló el envío del escenario DGII {FileName}.", _scenarioFileName); _error = "No se pudo enviar el escenario. Revisa la conexión y el ambiente de certificación; consulta CerteCF antes de reintentar para evitar duplicados."; }
         finally { _sending = false; }
     }
 
-    private async Task QueryScenarioAsync()
+    private async Task QueryScenarioAsync(Guid attemptId)
     {
-        if (string.IsNullOrWhiteSpace(_submission?.TrackId)) return;
-        _checkingStatus = true; _error = null; _status = null;
-        try { _status = await FiscalProfile.QueryCertificationScenarioAsync(_submission.TrackId); }
+        _checkingStatus = true; _error = null;
+        try { _submission = await Certification.QueryAsync(attemptId); _attempts = await Certification.GetRecentAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogWarning(ex, "Falló la consulta DGII del TrackId de certificación."); _error = "No se pudo consultar el TrackId. Conserva el identificador y vuelve a intentarlo."; }
         finally { _checkingStatus = false; }
     }
+
+    private static bool CanQuery(ElectronicFiscalCertificationStatus status) => status is ElectronicFiscalCertificationStatus.Submitted or ElectronicFiscalCertificationStatus.Processing;
+    private static string StatusName(ElectronicFiscalCertificationStatus status) => status switch
+    {
+        ElectronicFiscalCertificationStatus.Prepared => "Preparado",
+        ElectronicFiscalCertificationStatus.Submitted => "Recibido",
+        ElectronicFiscalCertificationStatus.Processing => "Procesando",
+        ElectronicFiscalCertificationStatus.Accepted => "Aceptado",
+        ElectronicFiscalCertificationStatus.AcceptedWithObservations => "Aceptado con observaciones",
+        ElectronicFiscalCertificationStatus.Rejected => "Rechazado",
+        _ => "Error de envío"
+    };
 
     private static string EnvironmentName(DgiiEnvironment env) => env switch { DgiiEnvironment.Test => "Precertificación", DgiiEnvironment.Certification => "Certificación", DgiiEnvironment.Production => "Producción", _ => "No configurado" };
     private sealed record Stage(string Number, string Title, string Description, string Result);

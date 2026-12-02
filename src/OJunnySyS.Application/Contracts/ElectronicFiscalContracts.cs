@@ -13,3 +13,8 @@ public sealed record ElectronicFiscalSequenceDto(Guid Id, string DocumentType, l
 
 public sealed record CreateElectronicFiscalSequenceRequest(string DocumentType, long FirstNumber, long LastNumber,
     DateOnly ValidThrough);
+
+public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string ScenarioName, string DocumentType,
+    string XmlSha256, ElectronicFiscalCertificationStatus Status, string? TrackId, string? ResponseCode,
+    string? ResponseMessage, int SubmissionAttempts, DateTimeOffset CreatedAtUtc, DateTimeOffset? SubmittedAtUtc,
+    DateTimeOffset? LastCheckedAtUtc);

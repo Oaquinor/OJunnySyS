@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Fiscal;
@@ -43,6 +44,30 @@ public sealed class ElectronicFiscalProfileServiceTests
         }
     }
 
+    [TestMethod]
+    public async Task Certification_scenario_history_persists_hash_and_track_id_without_xml_payload()
+    {
+        var profile = CreateProfile(DgiiEnvironment.Certification, out var certificate);
+        using (certificate)
+        {
+            var gateway = new FakeGateway();
+            var userId = Guid.NewGuid();
+            var tenantContext = new FakeTenantContext(userId, Guid.NewGuid());
+            var repository = new FakeCertificationRepository(tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, tenantContext);
+            var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
+
+            var submitted = await service.SubmitScenarioAsync("Scenario-31.xml", "31", "<scenario/> ");
+            var refreshed = await service.QueryAsync(submitted.Id);
+
+            Assert.AreEqual("TRACK-123", refreshed.TrackId);
+            Assert.AreEqual(ElectronicFiscalCertificationStatus.Accepted, refreshed.Status);
+            Assert.AreEqual(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("<scenario/> "))), refreshed.XmlSha256);
+            Assert.AreEqual(1, refreshed.SubmissionAttempts);
+            Assert.IsTrue(gateway.Submitted);
+        }
+    }
+
     private static ElectronicFiscalProfileService CreateService(ElectronicFiscalProfile profile, FakeGateway gateway) =>
         new(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeTenantContext());
 
@@ -72,12 +97,43 @@ public sealed class ElectronicFiscalProfileServiceTests
         public string Unprotect(Guid tenantId, string protectedValue) => protectedValue;
     }
 
-    private sealed class FakeTenantContext : ITenantContext
+    private sealed class FakeTenantContext(Guid? userId = null, Guid? tenantId = null) : ITenantContext
     {
-        public Guid? CurrentTenantId => null;
-        public Guid? CurrentUserId => null;
-        public Guid GetRequiredTenantId() => throw new NotSupportedException();
+        public Guid? CurrentTenantId => tenantId;
+        public Guid? CurrentUserId => userId;
+        public Guid GetRequiredTenantId() => tenantId ?? throw new NotSupportedException();
         public void SetTenantId(Guid? tenantId) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeCertificationRepository(ITenantContext tenantContext) : IElectronicFiscalCertificationRepository
+    {
+        private ElectronicFiscalCertificationAttempt? _attempt;
+        public Task<IReadOnlyList<ElectronicFiscalCertificationAttempt>> GetRecentAsync(int count, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ElectronicFiscalCertificationAttempt>>(_attempt is null ? [] : [_attempt]);
+        public Task<ElectronicFiscalCertificationAttempt> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_attempt is { } attempt && attempt.Id == id ? attempt : throw new DomainException("missing"));
+        public Task<ElectronicFiscalCertificationAttempt> CreateAsync(string scenarioName, string documentType, string xmlSha256,
+            Guid actorUserId, CancellationToken cancellationToken = default)
+        {
+            _attempt = new ElectronicFiscalCertificationAttempt(tenantContext.GetRequiredTenantId(), scenarioName, documentType, xmlSha256, actorUserId);
+            return Task.FromResult(_attempt);
+        }
+        public async Task<ElectronicFiscalCertificationAttempt> RecordSubmissionAsync(Guid id, string? trackId, string? responseCode, string? message,
+            CancellationToken cancellationToken = default)
+        {
+            (await GetAsync(id, cancellationToken)).RecordSubmission(trackId, responseCode, message, DateTimeOffset.UtcNow);
+            return await GetAsync(id, cancellationToken);
+        }
+        public async Task RecordTransportFailureAsync(Guid id, string message, CancellationToken cancellationToken = default)
+        {
+            (await GetAsync(id, cancellationToken)).RecordTransportFailure(message);
+        }
+        public async Task<ElectronicFiscalCertificationAttempt> RecordStatusAsync(Guid id, string? returnedTrackId, string? responseCode,
+            string? status, string? message, CancellationToken cancellationToken = default)
+        {
+            (await GetAsync(id, cancellationToken)).RecordStatus(returnedTrackId, responseCode, status, message, DateTimeOffset.UtcNow);
+            return await GetAsync(id, cancellationToken);
+        }
     }
 
     private sealed class FakeGateway : IDgiiElectronicInvoicingGateway
