@@ -1,0 +1,81 @@
+@page "/app/settings/electronic-certification"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CompanyManage")]
+@inject ElectronicFiscalProfileService FiscalProfile
+@inject ILogger<ElectronicFiscalCertification> Logger
+
+<PageTitle>Certificación DGII · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONFIGURACIÓN / DGII" Title="Certificación e-CF" Description="Prepara y acompaña la certificación de esta empresa ante la DGII.">
+    <Actions><a class="button button-secondary" href="/app/settings/electronic-invoicing">Certificado y conexión</a><a class="button button-secondary" href="/app/settings/electronic-sequences">Rangos e-NCF</a></Actions>
+</PageHeader>
+
+<section class="mb-5 grid gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div><strong>El proceso oficial se completa en el portal CerteCF.</strong><p class="m-0">OJunnySyS prepara el certificado y la autenticación; la DGII administra escenarios, revisa resultados y concede la autorización. No marcamos etapas como aprobadas sin una respuesta oficial verificable.</p></div>
+    <a class="button button-primary" href="https://ecf.dgii.gov.do/certecf/" target="_blank" rel="noopener noreferrer">Abrir portal CerteCF ↗</a>
+</section>
+
+@if (_loading)
+{
+    <div class="loading-panel">Revisando preparación fiscal…</div>
+}
+else
+{
+    <section class="mb-5 grid gap-4 sm:grid-cols-3" aria-label="Etapas de certificación DGII">
+        @foreach (var stage in Stages)
+        {
+            <article class="panel grid content-start gap-3 p-5">
+                <span class="eyebrow">ETAPA @stage.Number</span>
+                <h2 class="m-0 font-display text-lg font-bold text-ink">@stage.Title</h2>
+                <p class="m-0 text-sm leading-6 text-muted">@stage.Description</p>
+                <p class="m-0 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-5 text-slate-700"><strong>Resultado:</strong> @stage.Result</p>
+            </article>
+        }
+    </section>
+
+    <section class="panel grid gap-5 p-4 sm:p-6">
+        <div class="grid gap-1"><span class="eyebrow">LISTA DE PREPARACIÓN</span><h2 class="m-0 font-display text-lg font-bold text-ink">Antes de enviar escenarios</h2></div>
+        <ul class="m-0 grid gap-3 p-0 text-sm leading-6 text-slate-700 sm:grid-cols-2">
+            <li class="list-none rounded-xl border border-slate-200 p-4"><strong>1. Certificado digital</strong><p class="m-0 text-muted">@(_profile is null ? "Falta configurar el PFX de esta empresa." : $"PFX guardado; vence el {_profile.CertificateExpiresAtUtc.ToLocalTime():dd/MM/yyyy}.")</p></li>
+            <li class="list-none rounded-xl border border-slate-200 p-4"><strong>2. Ambiente correcto</strong><p class="m-0 text-muted">@(_profile is null ? "Selecciona Certificación en la configuración DGII." : $"Ambiente actual: {EnvironmentName(_profile.Environment)}. Para completar este flujo se requiere CerteCF.")</p></li>
+            <li class="list-none rounded-xl border border-slate-200 p-4"><strong>3. Rangos autorizados</strong><p class="m-0 text-muted">Registra solo los rangos e-NCF asignados por la DGII; todavía no se consumen desde las ventas.</p><a class="font-semibold text-brand-700 underline" href="/app/settings/electronic-sequences">Administrar rangos e-NCF</a></li>
+            <li class="list-none rounded-xl border border-slate-200 p-4"><strong>4. Escenarios y aprobación</strong><p class="m-0 text-muted">Descarga los casos desde CerteCF, envía sus XML y registra allí las aprobaciones comerciales y la simulación.</p></li>
+        </ul>
+        @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+        @if (_check is not null) { <div class="toast" role="status">@_check.Message</div> }
+        <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
+            <button class="button button-secondary" type="button" disabled="@(_profile is null || _checking)" @onclick="CheckConnectionAsync">@(_checking ? "Validando conexión…" : "Validar autenticación DGII")</button>
+            <span class="text-sm text-muted">Comprueba el certificado contra el ambiente configurado; no envía escenarios.</span>
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly Stage[] Stages =
+    [
+        new("1", "Pruebas", "Ejecuta los escenarios técnicos de los tipos de e-CF que la empresa solicitará.", "CerteCF valida XML, firma y recepción; consulta allí los resultados oficiales."),
+        new("2", "Aprobaciones comerciales", "Completa las pruebas comerciales con los receptores que correspondan.", "La contraparte y DGII registran el resultado en el portal de certificación."),
+        new("3", "Simulación", "Ejecuta el ciclo de simulación integral antes de solicitar habilitación.", "La autorización de producción solo se considera válida cuando DGII la concede.")
+    ];
+    private ElectronicFiscalProfileDto? _profile;
+    private DgiiAuthenticationCheck? _check;
+    private string? _error;
+    private bool _loading = true, _checking;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _profile = await FiscalProfile.GetAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la preparación de certificación DGII."); _error = "No se pudo consultar la configuración fiscal de esta empresa."; }
+        finally { _loading = false; }
+    }
+
+    private async Task CheckConnectionAsync()
+    {
+        _checking = true; _error = null; _check = null;
+        try { _check = await FiscalProfile.TestConnectionAsync(); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Falló la comprobación DGII desde certificación."); _error = "No se pudo autenticar con DGII. Revisa el PFX y usa el ambiente de certificación."; }
+        finally { _checking = false; }
+    }
+
+    private static string EnvironmentName(DgiiEnvironment env) => env switch { DgiiEnvironment.Test => "Precertificación", DgiiEnvironment.Certification => "Certificación", DgiiEnvironment.Production => "Producción", _ => "No configurado" };
+    private sealed record Stage(string Number, string Title, string Description, string Result);
+}

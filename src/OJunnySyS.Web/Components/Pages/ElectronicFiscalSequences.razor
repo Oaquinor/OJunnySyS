@@ -1,0 +1,101 @@
+@page "/app/settings/electronic-sequences"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CompanyManage")]
+@inject ElectronicFiscalSequenceService Sequences
+@inject ILogger<ElectronicFiscalSequences> Logger
+
+<PageTitle>Rangos e-NCF · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONFIGURACIÓN / DGII" Title="Rangos e-NCF" Description="Registra folios electrónicos autorizados por la DGII, separados de las secuencias NCF en papel.">
+    <Actions><a class="button button-secondary" href="/app/settings/electronic-invoicing">Volver a facturación electrónica</a></Actions>
+</PageHeader>
+
+<section class="mb-5 grid gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+    <strong>Registra únicamente folios asignados a esta empresa por la DGII.</strong>
+    <p class="m-0">No ingreses rangos B01/B02 aquí. Los rangos e-NCF son E31–E47 y no se habilitarán para ventas hasta completar la configuración e-CF y la autorización del emisor.</p>
+</section>
+
+<section class="panel grid gap-4 p-4 sm:p-6">
+    <div class="grid gap-1"><span class="eyebrow">FOLIOS ASIGNADOS</span><h2 class="m-0 font-display text-lg font-bold text-ink">Registrar rango electrónico</h2><p class="m-0 text-sm leading-6 text-muted">No se permiten rangos cruzados del mismo tipo, incluso si luego se desactivan.</p></div>
+    <EditForm Model="_form" OnValidSubmit="CreateAsync" class="grid gap-4">
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de e-CF
+                <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_form.DocumentType">
+                    <option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option><option value="33">E33 · Nota de débito</option><option value="34">E34 · Nota de crédito</option>
+                    <option value="41">E41 · Compras</option><option value="43">E43 · Gastos menores</option><option value="44">E44 · Regímenes especiales</option><option value="45">E45 · Gubernamental</option><option value="46">E46 · Exportaciones</option><option value="47">E47 · Pagos al exterior</option>
+                </InputSelect>
+            </label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Primer secuencial<NumericInput class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.FirstNumber" min="1" max="9999999999" step="1" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Último secuencial<NumericInput class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.LastNumber" min="1" max="9999999999" step="1" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Válido hasta<InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.ValidThrough" /></label>
+        </div>
+        @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+        @if (_notice is not null) { <div class="toast" role="status">✓ @_notice</div> }
+        <div><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Registrar rango autorizado")</button></div>
+    </EditForm>
+</section>
+
+<section class="panel mt-5 grid gap-3 overflow-hidden p-4 sm:p-6">
+    <div class="panel-heading"><div><span class="eyebrow">CONTROL DE SECUENCIAS</span><h2>Rangos electrónicos</h2><p>Los rangos conservan el próximo folio y no liberan números asignados al desactivarlos.</p></div><span class="result-count">@_sequences.Count rango(s)</span></div>
+    @if (_loading) { <div class="loading-panel">Cargando rangos e-NCF…</div> }
+    else if (_sequences.Count == 0) { <EmptyState Icon="▤" Title="No hay rangos e-NCF" Description="Registra una autorización fiscal electrónica emitida a nombre de esta empresa." /> }
+    else
+    {
+        <div class="table-wrap"><table><thead><tr><th>TIPO</th><th>RANGO</th><th>PRÓXIMO e-NCF</th><th>VIGENCIA</th><th>DISPONIBLES</th><th>ESTADO</th><th></th></tr></thead><tbody>
+            @foreach (var item in _sequences)
+            {
+                var state = !item.IsActive ? "Inactivo" : item.IsExhausted ? "Agotado" : item.ValidThrough < DateOnly.FromDateTime(DateTime.Today) ? "Vencido" : "Activo";
+                <tr><td><strong>E@item.DocumentType</strong></td><td class="mono">E@item.DocumentType@item.FirstNumber.ToString("D10") – E@item.DocumentType@item.LastNumber.ToString("D10")</td><td class="mono">@(item.IsExhausted ? "—" : $"E{item.DocumentType}{item.NextNumber:D10}")</td><td>@item.ValidThrough.ToString("dd/MM/yyyy")</td><td>@item.Remaining.ToString("N0")</td><td><span class="status-pill @(state == "Activo" ? "" : "status-warning")"><i></i>@state</span></td><td>@if (item.IsActive && !item.IsExhausted) { <button class="button button-quiet button-small" @onclick="() => DeactivateAsync(item)">Desactivar</button> }</td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+
+@code {
+    private readonly SequenceForm _form = new() { DocumentType = "31", FirstNumber = 1, LastNumber = 1, ValidThrough = DateOnly.FromDateTime(DateTime.Today).AddYears(1) };
+    private IReadOnlyList<ElectronicFiscalSequenceDto> _sequences = [];
+    private bool _loading = true, _saving;
+    private string? _error, _notice;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _sequences = await Sequences.GetAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los rangos e-NCF."); _error = "No se pudieron cargar los rangos electrónicos de esta empresa."; }
+        finally { _loading = false; }
+    }
+
+    private async Task CreateAsync()
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            var created = await Sequences.CreateAsync(new(_form.DocumentType, _form.FirstNumber, _form.LastNumber, _form.ValidThrough));
+            _notice = $"Rango E{created.DocumentType} registrado. Próximo e-NCF: E{created.DocumentType}{created.NextNumber:D10}.";
+            _form.FirstNumber = created.LastNumber + 1;
+            _form.LastNumber = created.LastNumber + 1;
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar el rango e-NCF."); _error = "No se pudo guardar el rango electrónico."; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeactivateAsync(ElectronicFiscalSequenceDto sequence)
+    {
+        _error = null; _notice = null;
+        try { var deactivated = await Sequences.DeactivateAsync(sequence.Id, sequence.Revision); _notice = $"El rango E{deactivated.DocumentType} quedó inactivo; sus folios permanecen reservados."; await LoadAsync(); }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo desactivar el rango e-NCF {SequenceId}.", sequence.Id); _error = "No se pudo desactivar el rango electrónico."; }
+    }
+
+    private sealed class SequenceForm
+    {
+        public string DocumentType { get; set; } = "31";
+        public long FirstNumber { get; set; }
+        public long LastNumber { get; set; }
+        public DateOnly ValidThrough { get; set; }
+    }
+}

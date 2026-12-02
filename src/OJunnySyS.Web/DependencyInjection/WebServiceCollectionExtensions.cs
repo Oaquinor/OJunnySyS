@@ -188,6 +188,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<TenantSettingsService>();
         services.AddScoped<NcfSequenceService>();
         services.AddScoped<ElectronicFiscalProfileService>();
+        services.AddScoped<ElectronicFiscalSequenceService>();
         services.AddScoped<ReportFavoriteService>();
         services.AddScoped<ExpenseService>();
         services.AddScoped<RecurringExpenseService>();

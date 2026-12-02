@@ -86,6 +86,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<ElectronicFiscalDocument> ElectronicFiscalDocuments => Set<ElectronicFiscalDocument>();
     public DbSet<ElectronicFiscalProfile> ElectronicFiscalProfiles => Set<ElectronicFiscalProfile>();
+    public DbSet<ElectronicFiscalSequence> ElectronicFiscalSequences => Set<ElectronicFiscalSequence>();
     public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<RecurringExpenseSchedule> RecurringExpenseSchedules => Set<RecurringExpenseSchedule>();
@@ -243,6 +244,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<NcfSequence>(modelBuilder);
         ApplyTenantQueryFilter<ElectronicFiscalDocument>(modelBuilder);
         ApplyTenantQueryFilter<ElectronicFiscalProfile>(modelBuilder);
+        ApplyTenantQueryFilter<ElectronicFiscalSequence>(modelBuilder);
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
         ApplyTenantQueryFilter<Expense>(modelBuilder);
         ApplyTenantQueryFilter<RecurringExpenseSchedule>(modelBuilder);
@@ -372,6 +374,24 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.EncryptedCertificatePassword).HasMaxLength(4096).IsRequired();
             entity.Property(x => x.CertificateThumbprint).HasMaxLength(80).IsRequired();
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
+        });
+
+        modelBuilder.Entity<ElectronicFiscalSequence>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.DocumentType, x.IsActive, x.ValidThrough });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.DocumentType).HasMaxLength(2).IsRequired();
+            entity.Property(x => x.FirstNumber).HasColumnType("bigint");
+            entity.Property(x => x.LastNumber).HasColumnType("bigint");
+            entity.Property(x => x.NextNumber).HasColumnType("bigint");
+            entity.Property(x => x.ValidThrough).HasColumnType("date");
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
+            entity.Ignore(x => x.IsExhausted);
+            entity.Ignore(x => x.Remaining);
         });
 
         modelBuilder.Entity<ReportFavorite>(entity =>

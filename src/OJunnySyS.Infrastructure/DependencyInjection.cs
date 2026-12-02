@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantSettingsRepository, EfTenantSettingsRepository>();
         services.AddScoped<INcfSequenceRepository, EfNcfSequenceRepository>();
         services.AddScoped<IElectronicFiscalProfileRepository, EfElectronicFiscalProfileRepository>();
+        services.AddScoped<IElectronicFiscalSequenceRepository, EfElectronicFiscalSequenceRepository>();
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
         services.AddSingleton<DgiiElectronicFiscalXmlValidator>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();
