@@ -38,8 +38,26 @@ public sealed class EfExpenseRepository(
         if (previous is not null)
         {
             EnsureSameExpense(previous, request, actorId);
+            if (request.RecurringOccurrenceId is { } replayOccurrence && replayOccurrence != request.IdempotencyKey)
+                throw new DomainException("La clave de idempotencia debe coincidir con el vencimiento recurrente.");
             await transaction.CommitAsync(cancellationToken);
             return previous;
+        }
+
+        RecurringExpenseOccurrence? recurringOccurrence = null;
+        RecurringExpenseSchedule? recurringSchedule = null;
+        if (request.RecurringOccurrenceId is { } occurrenceId)
+        {
+            if (request.IdempotencyKey != occurrenceId) throw new DomainException("La clave de idempotencia debe coincidir con el vencimiento recurrente.");
+            recurringOccurrence = await db.RecurringExpenseOccurrences.FromSqlInterpolated($"SELECT * FROM RecurringExpenseOccurrences WHERE TenantId = {tenantId} AND Id = {occurrenceId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("El vencimiento recurrente ya no está disponible.");
+            recurringSchedule = await db.RecurringExpenseSchedules.FromSqlInterpolated($"SELECT * FROM RecurringExpenseSchedules WHERE TenantId = {tenantId} AND Id = {recurringOccurrence.ScheduleId} FOR UPDATE").SingleAsync(cancellationToken);
+            if (!recurringOccurrence.IsPending || recurringSchedule.NextDueOn != recurringOccurrence.DueOn ||
+                request.Description?.Trim() != recurringSchedule.Description || request.SupplierId != recurringSchedule.SupplierId ||
+                request.TaxProfileId != recurringSchedule.TaxProfileId || request.Subtotal != recurringSchedule.Subtotal ||
+                request.ExpenseAccountId != recurringSchedule.ExpenseAccountId || request.PaymentMethodId != recurringSchedule.PaymentMethodId ||
+                request.CostCenterId != recurringSchedule.CostCenterId)
+                throw new DomainException("Los datos del pago no coinciden con el vencimiento recurrente. Actualiza la programación y vuelve a prepararlo.");
         }
 
         var supplier = request.SupplierId is { } supplierId
@@ -103,6 +121,11 @@ public sealed class EfExpenseRepository(
         var entryNumber = $"GE-{issuedOn:yyyyMMdd}-{expense.Id:N}"[..35];
         db.Expenses.Add(expense);
         db.JournalEntries.Add(new JournalEntry(tenantId, entryNumber, issuedOn, $"Gasto · {expense.Number}", actorId, lines, "EXPENSE", expense.Id));
+        if (recurringOccurrence is not null && recurringSchedule is not null)
+        {
+            recurringOccurrence.Resolve("paid", expense.Id);
+            recurringSchedule.Advance();
+        }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return expense;

@@ -5,7 +5,7 @@ namespace OJunnySyS.Application.Contracts;
 
 public sealed record CreateExpenseRequest(Guid IdempotencyKey, DateOnly IssuedOn, string Description,
     Guid? SupplierId, string? SupplierDocumentNumber, Guid? TaxProfileId, decimal Subtotal,
-    Guid ExpenseAccountId, Guid PaymentMethodId, string? RegisterCode, Guid? CostCenterId);
+    Guid ExpenseAccountId, Guid PaymentMethodId, string? RegisterCode, Guid? CostCenterId, Guid? RecurringOccurrenceId = null);
 
 public sealed record ExpenseDto(Guid Id, string Number, DateOnly IssuedOn, string Description,
     Guid? SupplierId, string? SupplierName, string? SupplierDocumentNumber, Guid? TaxProfileId,

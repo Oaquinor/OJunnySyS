@@ -187,6 +187,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<NcfSequenceService>();
         services.AddScoped<ReportFavoriteService>();
         services.AddScoped<ExpenseService>();
+        services.AddScoped<RecurringExpenseService>();
         services.AddScoped<TenantWorkspaceService>();
         services.AddScoped<TenantUserService>();
         services.AddScoped<TenantRoleService>();

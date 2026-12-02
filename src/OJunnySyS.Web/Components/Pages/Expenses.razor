@@ -2,6 +2,8 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ExpensesWrite")]
 @inject ExpenseService ExpenseCatalog
+@inject RecurringExpenseService RecurringExpenses
+@inject NavigationManager Navigation
 @inject AccountingService Accounting
 @inject PosPaymentMethodService PaymentMethods
 @inject TaxProfileService TaxProfiles
@@ -83,6 +85,8 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "recurringOccurrenceId")]
+    public Guid? RecurringOccurrenceId { get; set; }
     private readonly ExpenseForm _form = new();
     private IReadOnlyList<ExpenseDto> _expenses = [];
     private IReadOnlyList<ChartAccountDto> _expenseAccounts = [];
@@ -131,6 +135,20 @@
             _centers = (await centersTask).Where(x => x.IsActive).OrderBy(x => x.Code).ToArray();
             _registers = (await registersTask).Where(x => x.IsActive).OrderBy(x => x.Name).ToArray();
             _expenses = await expensesTask;
+            if (RecurringOccurrenceId is { } occurrenceId)
+            {
+                var occurrence = (await RecurringExpenses.GetOccurrencesAsync()).SingleOrDefault(x => x.Id == occurrenceId);
+                if (occurrence is null || !occurrence.IsPending) _error = "El vencimiento recurrente ya fue resuelto o no está disponible.";
+                else
+                {
+                    _form.RecurringOccurrenceId = occurrence.Id; _form.Description = occurrence.Description;
+                    _form.SupplierId = occurrence.SupplierId; _form.TaxProfileId = occurrence.TaxProfileId;
+                    _form.Subtotal = occurrence.Subtotal; _form.ExpenseAccountId = occurrence.ExpenseAccountId;
+                    _form.PaymentMethodId = occurrence.PaymentMethodId; _form.CostCenterId = occurrence.CostCenterId;
+                    _form.IssuedOn = occurrence.DueOn;
+                    _notice = $"Pago del vencimiento de {occurrence.ScheduleName}. Verifica la fecha y el comprobante antes de registrar.";
+                }
+            }
             await RefreshCashSessionAsync();
         }
         catch (Exception ex)
@@ -166,11 +184,12 @@
         _saving = true; _error = null; _notice = null;
         try
         {
-            var result = await ExpenseCatalog.CreateAsync(new CreateExpenseRequest(Guid.NewGuid(), _form.IssuedOn, _form.Description,
+            var result = await ExpenseCatalog.CreateAsync(new CreateExpenseRequest(_form.RecurringOccurrenceId ?? Guid.NewGuid(), _form.IssuedOn, _form.Description,
                 _form.SupplierId, _form.SupplierDocumentNumber, _form.TaxProfileId, _form.Subtotal,
                 _form.ExpenseAccountId, _form.PaymentMethodId, SelectedPaymentMethod?.Type == PaymentMethodType.Cash ? _form.RegisterCode : null,
-                _form.CostCenterId), _actorId);
+                _form.CostCenterId, _form.RecurringOccurrenceId), _actorId);
             _notice = $"Gasto {result.Number} registrado y contabilizado por {Money(result.Total)}.";
+            if (_form.RecurringOccurrenceId is not null) { Navigation.NavigateTo("/app/expenses/recurring"); return; }
             ResetForm();
             await LoadAsync();
         }
@@ -201,5 +220,6 @@
         public Guid PaymentMethodId { get; set; }
         public string? RegisterCode { get; set; }
         public Guid? CostCenterId { get; set; }
+        public Guid? RecurringOccurrenceId { get; set; }
     }
 }

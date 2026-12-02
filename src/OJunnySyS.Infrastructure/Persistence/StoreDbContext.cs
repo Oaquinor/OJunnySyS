@@ -86,6 +86,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<RecurringExpenseSchedule> RecurringExpenseSchedules => Set<RecurringExpenseSchedule>();
+    public DbSet<RecurringExpenseOccurrence> RecurringExpenseOccurrences => Set<RecurringExpenseOccurrence>();
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
@@ -239,6 +241,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<NcfSequence>(modelBuilder);
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
         ApplyTenantQueryFilter<Expense>(modelBuilder);
+        ApplyTenantQueryFilter<RecurringExpenseSchedule>(modelBuilder);
+        ApplyTenantQueryFilter<RecurringExpenseOccurrence>(modelBuilder);
         modelBuilder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<ApplicationUser>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
 
@@ -378,6 +382,34 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.CashNumber).HasMaxLength(64);
             entity.Property(x => x.CostCenterCode).HasMaxLength(24);
             entity.Property(x => x.CostCenterName).HasMaxLength(120);
+        });
+
+        modelBuilder.Entity<RecurringExpenseSchedule>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.IsActive, x.NextDueOn });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Supplier>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TaxProfile>().WithMany().HasForeignKey(x => new { x.TenantId, x.TaxProfileId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ChartAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.ExpenseAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TenantPaymentMethod>().WithMany().HasForeignKey(x => new { x.TenantId, x.PaymentMethodId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CostCenter>().WithMany().HasForeignKey(x => new { x.TenantId, x.CostCenterId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired(); entity.Property(x => x.Description).HasMaxLength(240).IsRequired();
+            entity.Property(x => x.Subtotal).HasPrecision(14, 2); entity.Property(x => x.Recurrence).HasConversion<int>();
+            entity.Property(x => x.StartsOn).HasColumnType("date"); entity.Property(x => x.EndsOn).HasColumnType("date"); entity.Property(x => x.NextDueOn).HasColumnType("date");
+        });
+        modelBuilder.Entity<RecurringExpenseOccurrence>(entity =>
+        {
+            entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.ScheduleId, x.DueOn }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ResolvedAtUtc, x.DueOn });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Schedule).WithMany().HasForeignKey(x => new { x.TenantId, x.ScheduleId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Expense>().WithMany().HasForeignKey(x => new { x.TenantId, x.ExpenseId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.DueOn).HasColumnType("date"); entity.Property(x => x.Resolution).HasMaxLength(16);
         });
 
         modelBuilder.Entity<Customer>(entity =>

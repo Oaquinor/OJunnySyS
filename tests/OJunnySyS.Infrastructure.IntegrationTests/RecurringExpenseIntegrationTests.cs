@@ -1,0 +1,79 @@
+using Microsoft.EntityFrameworkCore;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Accounting;
+using OJunnySyS.Domain.Sales;
+using OJunnySyS.Domain.Tenancy;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Persistence;
+
+namespace OJunnySyS.Infrastructure.IntegrationTests;
+
+[TestClass]
+public sealed class RecurringExpenseIntegrationTests
+{
+    [TestMethod]
+    public async Task Due_payment_is_tenant_scoped_and_advances_once_with_its_expense_and_journal()
+    {
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var today = new DateOnly(2026, 12, 2);
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa recurrentes " + suffix, "recurring-" + suffix, "recurring-" + suffix + "@example.test", "America/Santo_Domingo");
+        var email = "recurring-user-" + suffix + "@example.test";
+        var user = new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador", UserName = email, NormalizedUserName = email.ToUpperInvariant(), Email = email, NormalizedEmail = email.ToUpperInvariant(), SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var expenseAccount = new ChartAccount(tenant.Id, "6000", "Gastos recurrentes", AccountType.Expense);
+        var bank = new ChartAccount(tenant.Id, "1010", "Banco operativo", AccountType.Asset);
+        var method = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.CurrentTenantId = tenant.Id;
+            db.Tenants.Add(tenant); db.Users.Add(user); db.ChartAccounts.AddRange(expenseAccount, bank); db.TenantPaymentMethods.Add(method);
+            await db.SaveChangesAsync();
+        }
+        var factory = new TestContextFactory(options);
+        var tenantContext = new TestTenantContext(tenant.Id, user.Id);
+        var clock = new TestClock(today);
+        var guard = new TenantAccessGuard(factory, clock);
+        var schedules = new EfRecurringExpenseRepository(factory, tenantContext, guard);
+        var request = new CreateRecurringExpenseRequest("Internet de oficina", "Servicio de internet", null, null,
+            1500m, expenseAccount.Id, method.Id, null, ExpenseRecurrence.Monthly, today, null);
+        var schedule = await schedules.CreateAsync(request);
+        var due = (await schedules.PrepareDueAsync(today)).Single();
+        Assert.IsTrue(due.IsPending);
+        Assert.AreEqual(schedule.Id, due.ScheduleId);
+        Assert.AreEqual(due.Id, (await schedules.PrepareDueAsync(today)).Single().Id, "Preparar varias veces no duplica el mismo vencimiento.");
+
+        var expenses = new EfExpenseRepository(factory, tenantContext, guard);
+        Assert.IsNull(due.SupplierId);
+        var expenseRequest = new CreateExpenseRequest(due.Id, today, due.Description, due.SupplierId, null,
+            due.TaxProfileId, due.Subtotal, due.ExpenseAccountId, due.PaymentMethodId, null, due.CostCenterId, due.Id);
+        var posted = await expenses.CreateAsync(expenseRequest, user.Id, today);
+        var replay = await expenses.CreateAsync(expenseRequest, user.Id, today);
+        Assert.AreEqual(posted.Id, replay.Id);
+        Assert.AreEqual(1, await CountAsync<Expense>(options, tenant.Id));
+        Assert.AreEqual(1, await CountAsync<JournalEntry>(options, tenant.Id));
+        var occurrence = (await schedules.GetOccurrencesAsync()).Single();
+        Assert.IsFalse(occurrence.IsPending);
+        Assert.AreEqual("paid", occurrence.Resolution);
+        Assert.AreEqual(posted.Id, occurrence.ExpenseId);
+        Assert.AreEqual(today.AddMonths(1), (await schedules.GetSchedulesAsync()).Single().NextDueOn);
+    }
+
+    private static async Task<int> CountAsync<TEntity>(DbContextOptions<StoreDbContext> options, Guid tenantId) where TEntity : class
+    { await using var db = new StoreDbContext(options) { CurrentTenantId = tenantId }; return await db.Set<TEntity>().CountAsync(); }
+
+    private sealed class TestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>
+    { public StoreDbContext CreateDbContext() => new(options); public Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext()); }
+    private sealed class TestTenantContext(Guid tenantId, Guid userId) : ITenantContext
+    { public Guid? CurrentTenantId { get; private set; } = tenantId; public Guid? CurrentUserId { get; private set; } = userId; public Guid GetRequiredTenantId() => CurrentTenantId ?? throw new TenantAccessException("Falta la empresa."); public void SetTenantId(Guid? value) => CurrentTenantId = value; }
+    private sealed class TestClock(DateOnly today) : IBusinessClock
+    {
+        public DateTimeOffset UtcNow => today.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+        public DateTimeOffset ToBusinessTime(DateTimeOffset instant) => instant;
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) CurrentBusinessDayUtc => GetUtcRange(today, today);
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRange(DateOnly from, DateOnly to) => (from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+    }
+}
