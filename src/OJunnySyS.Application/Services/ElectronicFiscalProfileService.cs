@@ -47,11 +47,32 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
     {
         var profile = await repository.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
-        var pfx = Convert.FromBase64String(protector.Unprotect(profile.TenantId, profile.EncryptedCertificate));
-        var password = protector.Unprotect(profile.TenantId, profile.EncryptedCertificatePassword);
-        using var certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+        using var certificate = LoadCertificate(profile);
         var expiresAt = await dgiiGateway.AuthenticateAsync(profile.Environment, certificate, cancellationToken);
         return new(true, expiresAt, $"Autenticación DGII completada para {profile.Environment}; token válido hasta {expiresAt.ToLocalTime():dd/MM/yyyy HH:mm}.");
+    }
+
+    public async Task<DgiiSubmissionResponse> SubmitCertificationScenarioAsync(string documentType, string unsignedXml,
+        CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (profile.Environment != DgiiEnvironment.Certification)
+            throw new DomainException("Selecciona el ambiente Certificación antes de transmitir escenarios DGII.");
+        using var certificate = LoadCertificate(profile);
+        var signedXml = dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+        return await dgiiGateway.SubmitAsync(profile.Environment, certificate, signedXml, cancellationToken);
+    }
+
+    public async Task<DgiiTrackStatusResponse> QueryCertificationScenarioAsync(string trackId,
+        CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (profile.Environment != DgiiEnvironment.Certification)
+            throw new DomainException("La consulta de escenarios solo está disponible en el ambiente Certificación.");
+        using var certificate = LoadCertificate(profile);
+        return await dgiiGateway.QueryTrackIdAsync(profile.Environment, certificate, trackId, cancellationToken);
     }
 
     public async Task<string> ValidateAndSignXmlAsync(string documentType, string unsignedXml,
@@ -61,11 +82,20 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
             ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
         if (profile.Environment == DgiiEnvironment.Production && !profile.ProductionAuthorized)
             throw new DomainException("La empresa no confirmó autorización de emisión en producción.");
+        using var certificate = LoadCertificate(profile);
+        return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+    }
+
+    private X509Certificate2 LoadCertificate(ElectronicFiscalProfile profile)
+    {
         var pfx = Convert.FromBase64String(protector.Unprotect(profile.TenantId, profile.EncryptedCertificate));
         var password = protector.Unprotect(profile.TenantId, profile.EncryptedCertificatePassword);
-        using var certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+        var certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
         if (!string.Equals(certificate.Thumbprint, profile.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
+        {
+            certificate.Dispose();
             throw new DomainException("La huella del certificado cargado ya no coincide con la configuración guardada.");
-        return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+        }
+        return certificate;
     }
 }

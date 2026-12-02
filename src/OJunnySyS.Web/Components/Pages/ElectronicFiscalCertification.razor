@@ -40,6 +40,39 @@ else
             <li class="list-none rounded-xl border border-slate-200 p-4"><strong>3. Rangos autorizados</strong><p class="m-0 text-muted">Registra solo los rangos e-NCF asignados por la DGII; todavía no se consumen desde las ventas.</p><a class="font-semibold text-brand-700 underline" href="/app/settings/electronic-sequences">Administrar rangos e-NCF</a></li>
             <li class="list-none rounded-xl border border-slate-200 p-4"><strong>4. Escenarios y aprobación</strong><p class="m-0 text-muted">Descarga los casos desde CerteCF, envía sus XML y registra allí las aprobaciones comerciales y la simulación.</p></li>
         </ul>
+        <section class="grid gap-4 border-t border-slate-200 pt-5">
+            <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 class="m-0 text-base font-bold text-ink">Enviar escenario de certificación</h3><p class="m-0 text-sm leading-6 text-muted">Descarga el XML del escenario desde CerteCF y súbelo aquí. El servidor valida el XSD oficial, firma con el PFX de la empresa y lo transmite al ambiente de certificación.</p></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo e-CF del escenario
+                    <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType">
+                        @foreach (var type in DocumentTypes) { <option value="@type">E@type</option> }
+                    </InputSelect>
+                </label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">XML oficial del escenario
+                    <InputFile class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal" accept=".xml,text/xml,application/xml" OnChange="SelectScenarioAsync" />
+                    <span class="font-normal text-muted">@(_scenarioFileName ?? "XML hasta 2 MB; el servidor valida su contenido")</span>
+                </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <button class="button button-primary" type="button" disabled="@(_sending || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync">@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
+                @if (_profile?.Environment != DgiiEnvironment.Certification) { <span class="text-sm text-amber-800">Configura el ambiente Certificación antes de enviar.</span> }
+            </div>
+            @if (_submission is not null)
+            {
+                <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6">
+                    <p class="m-0"><strong>Respuesta DGII</strong> · @(_submission.Message ?? "Solicitud recibida")</p>
+                    @if (!string.IsNullOrWhiteSpace(_submission.TrackId))
+                    {
+                        <p class="m-0 break-all">TrackId: <code>@_submission.TrackId</code></p>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <button class="button button-secondary" type="button" disabled="@_checkingStatus" @onclick="QueryScenarioAsync">@(_checkingStatus ? "Consultando…" : "Consultar resultado")</button>
+                            @if (_status is not null) { <span>@(_status.Status ?? "Estado no informado") · @(_status.Message ?? _status.ResponseCode ?? "Sin detalle")</span> }
+                        </div>
+                    }
+                    <p class="m-0 text-xs text-muted">Conserva el TrackId en el expediente de certificación. La DGII mantiene el resultado oficial y la aprobación final se gestiona en CerteCF.</p>
+                </div>
+            }
+        </section>
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
         @if (_check is not null) { <div class="toast" role="status">@_check.Message</div> }
         <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
@@ -56,10 +89,15 @@ else
         new("2", "Aprobaciones comerciales", "Completa las pruebas comerciales con los receptores que correspondan.", "La contraparte y DGII registran el resultado en el portal de certificación."),
         new("3", "Simulación", "Ejecuta el ciclo de simulación integral antes de solicitar habilitación.", "La autorización de producción solo se considera válida cuando DGII la concede.")
     ];
+    private static readonly string[] DocumentTypes = ["31", "32", "33", "34", "41", "43", "44", "45", "46", "47"];
     private ElectronicFiscalProfileDto? _profile;
     private DgiiAuthenticationCheck? _check;
+    private DgiiSubmissionResponse? _submission;
+    private DgiiTrackStatusResponse? _status;
+    private string _documentType = "31";
+    private string? _scenarioFileName, _scenarioXml;
     private string? _error;
-    private bool _loading = true, _checking;
+    private bool _loading = true, _checking, _sending, _checkingStatus;
 
     protected override async Task OnInitializedAsync()
     {
@@ -74,6 +112,44 @@ else
         try { _check = await FiscalProfile.TestConnectionAsync(); }
         catch (Exception ex) { Logger.LogWarning(ex, "Falló la comprobación DGII desde certificación."); _error = "No se pudo autenticar con DGII. Revisa el PFX y usa el ambiente de certificación."; }
         finally { _checking = false; }
+    }
+
+    private async Task SelectScenarioAsync(InputFileChangeEventArgs args)
+    {
+        _error = null; _submission = null; _status = null; _scenarioXml = null; _scenarioFileName = null;
+        var file = args.File;
+        if (!file.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || file.Size is <= 0 or > 2_000_000)
+        {
+            _error = "Selecciona un XML de escenario de hasta 2 MB.";
+            return;
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream(2_000_000);
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            _scenarioXml = await reader.ReadToEndAsync();
+            _scenarioFileName = file.Name;
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "No se pudo leer el XML del escenario DGII."); _error = "No se pudo leer el XML seleccionado."; }
+    }
+
+    private async Task SubmitScenarioAsync()
+    {
+        _sending = true; _error = null; _submission = null; _status = null;
+        try { _submission = await FiscalProfile.SubmitCertificationScenarioAsync(_documentType, _scenarioXml!); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "Falló el envío del escenario DGII {FileName}.", _scenarioFileName); _error = "No se pudo enviar el escenario. Revisa la conexión y el ambiente de certificación; consulta CerteCF antes de reintentar para evitar duplicados."; }
+        finally { _sending = false; }
+    }
+
+    private async Task QueryScenarioAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_submission?.TrackId)) return;
+        _checkingStatus = true; _error = null; _status = null;
+        try { _status = await FiscalProfile.QueryCertificationScenarioAsync(_submission.TrackId); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogWarning(ex, "Falló la consulta DGII del TrackId de certificación."); _error = "No se pudo consultar el TrackId. Conserva el identificador y vuelve a intentarlo."; }
+        finally { _checkingStatus = false; }
     }
 
     private static string EnvironmentName(DgiiEnvironment env) => env switch { DgiiEnvironment.Test => "Precertificación", DgiiEnvironment.Certification => "Certificación", DgiiEnvironment.Production => "Producción", _ => "No configurado" };
