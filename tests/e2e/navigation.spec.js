@@ -307,3 +307,14 @@ test('panel Mi empresa reorganiza pasos y métricas en móvil sin desbordamiento
   await expect(page.getByText('PERSONAS CON ACCESO')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('resumen del negocio conserva sus métricas y accesos en móvil sin desbordamiento', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/app');
+
+  await expect(page.getByRole('heading', { name: 'Ventas recientes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Accesos rápidos' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Registrar una venta/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
