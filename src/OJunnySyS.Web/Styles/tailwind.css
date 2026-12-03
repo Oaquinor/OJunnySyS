@@ -196,6 +196,52 @@
     }
   }
 
+  .table-wrap {
+    @apply w-full min-w-0 overflow-x-auto;
+  }
+
+  .empty-state {
+    @apply px-5 py-12 text-center text-slate-500;
+  }
+
+  .empty-state strong {
+    @apply block text-sm text-slate-700;
+  }
+
+  .empty-state p {
+    @apply mt-1.5 mb-4 text-[0.8125rem];
+  }
+
+  .loading-panel {
+    @apply rounded-xl border border-line bg-white p-[1.875rem] text-slate-500;
+  }
+
+  .list-panel {
+    @apply mt-2.5;
+  }
+
+  .list-toolbar {
+    @apply flex min-h-16 items-center justify-between px-[1.0625rem];
+  }
+
+  .result-count {
+    @apply text-[0.8125rem] text-slate-400;
+  }
+
+  .success-banner {
+    @apply my-0 mb-3 flex items-center justify-between rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2.5 text-[0.8125rem] text-emerald-800;
+  }
+
+  @media (max-width: 47.5rem) {
+    .list-toolbar {
+      @apply px-2.5;
+    }
+
+    .result-count {
+      @apply text-xs;
+    }
+  }
+
   .button {
     @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 px-4 font-sans text-[0.8125rem] font-bold leading-normal no-underline transition duration-150 disabled:cursor-not-allowed disabled:opacity-[0.55];
   }
