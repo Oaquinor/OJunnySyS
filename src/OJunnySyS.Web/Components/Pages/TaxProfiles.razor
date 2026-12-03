@@ -3,9 +3,10 @@
 @attribute [Authorize(Policy = "CatalogWrite")]
 @inject TaxProfileService TaxProfileCatalog
 @inject ILogger<TaxProfiles> Logger
+@using OJunnySyS.Domain.Fiscal
 
 <PageTitle>Impuestos · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN FISCAL" Title="Perfiles de impuesto" Description="Guarda tasas reutilizables y asígnalas a productos. Las ventas conservan la tasa aplicada en su fecha." />
+<PageHeader Eyebrow="CONFIGURACIÓN FISCAL" Title="Perfiles de impuesto" Description="Guarda tasas reutilizables y asígnalas a productos. Las ventas conservan la tasa y la clasificación DGII vigentes al facturar." />
 
 <div class="tax-profile-layout">
     <section class="panel list-panel">
@@ -16,8 +17,18 @@
                 <label>Código interno<InputText @bind-Value="_form.Code" maxlength="24" placeholder="Ej. TASA-GENERAL" disabled="@(_editingId is not null)" /></label>
                 <label>Nombre visible<InputText @bind-Value="_form.Name" maxlength="80" placeholder="Ej. Impuesto general" /></label>
                 <label>Tasa (%)<NumericInput @bind-Value="_form.RatePercent" min="0" max="100" step="0.01" /></label>
+                <label>Clasificación DGII
+                    <InputSelect TValue="DgiiTaxIndicator?" @bind-Value="_form.DgiiTaxIndicator" @bind-Value:after="ApplyIndicatorRate" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20">
+                        <option value="">Sin clasificar</option>
+                        <option value="0">No facturable</option>
+                        <option value="1">ITBIS 18 %</option>
+                        <option value="2">ITBIS 16 %</option>
+                        <option value="3">Tasa 0 %</option>
+                        <option value="4">Exento</option>
+                    </InputSelect>
+                </label>
             </div>
-            <small class="report-filter-note">Define nombres y tasas según la configuración validada para tu negocio. Este catálogo no emite comprobantes fiscales ni determina por sí solo el tratamiento legal de un producto.</small>
+            <small class="report-filter-note">La clasificación queda como snapshot en cada línea de venta. Confirma la tasa con tu configuración fiscal antes de usarla para e-CF.</small>
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error">@_error</div> }
             <div class="flex flex-wrap gap-3">
@@ -35,10 +46,10 @@
         }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th class="align-right">TASA</th><th>ESTADO</th><th class="align-right">ACCIONES</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th class="align-right">TASA</th><th>CLASIFICACIÓN DGII</th><th>ESTADO</th><th class="align-right">ACCIONES</th></tr></thead><tbody>
                 @foreach (var profile in _profiles)
                 {
-                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="mono">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="align-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="align-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)">Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving">@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
+                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="mono">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="align-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="align-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)">Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving">@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
                 }
             </tbody></table></div>
         }
@@ -57,15 +68,36 @@
     protected override Task OnInitializedAsync() => LoadAsync();
     private async Task LoadAsync() => _profiles = await TaxProfileCatalog.GetAsync(includeInactive: true);
 
+    private void ApplyIndicatorRate()
+    {
+        _form.RatePercent = _form.DgiiTaxIndicator switch
+        {
+            DgiiTaxIndicator.Itbis18Percent => 18m,
+            DgiiTaxIndicator.Itbis16Percent => 16m,
+            DgiiTaxIndicator.NotBillable or DgiiTaxIndicator.ItbisZeroRated or DgiiTaxIndicator.Exempt => 0m,
+            _ => _form.RatePercent
+        };
+    }
+
+    private static string IndicatorLabel(DgiiTaxIndicator indicator) => indicator switch
+    {
+        DgiiTaxIndicator.NotBillable => "No facturable",
+        DgiiTaxIndicator.Itbis18Percent => "ITBIS 18 %",
+        DgiiTaxIndicator.Itbis16Percent => "ITBIS 16 %",
+        DgiiTaxIndicator.ItbisZeroRated => "Tasa 0 %",
+        DgiiTaxIndicator.Exempt => "Exento",
+        _ => "Sin clasificar"
+    };
+
     private async Task SaveAsync()
     {
         _saving = true; _error = null; _notice = null;
         try
         {
             if (_editingId is { } id)
-                await TaxProfileCatalog.UpdateAsync(id, new UpdateTaxProfileRequest(_form.Name, _form.RatePercent / 100m, _expectedRevision));
+            await TaxProfileCatalog.UpdateAsync(id, new UpdateTaxProfileRequest(_form.Name, _form.RatePercent / 100m, _expectedRevision, _form.DgiiTaxIndicator));
             else
-                await TaxProfileCatalog.CreateAsync(new CreateTaxProfileRequest(_form.Code, _form.Name, _form.RatePercent / 100m));
+                await TaxProfileCatalog.CreateAsync(new CreateTaxProfileRequest(_form.Code, _form.Name, _form.RatePercent / 100m, _form.DgiiTaxIndicator));
             ResetForm();
             _notice = "El perfil de impuesto se guardó correctamente.";
             await LoadAsync();
@@ -94,7 +126,7 @@
     private void Edit(TaxProfileDto profile)
     {
         _editingId = profile.Id; _expectedRevision = profile.Revision;
-        _form = new TaxProfileForm { Code = profile.Code, Name = profile.Name, RatePercent = profile.Rate * 100m };
+        _form = new TaxProfileForm { Code = profile.Code, Name = profile.Name, RatePercent = profile.Rate * 100m, DgiiTaxIndicator = profile.DgiiTaxIndicator };
         _error = null; _notice = null;
     }
 
@@ -106,5 +138,6 @@
         public string Code { get; set; } = string.Empty;
         [Required, StringLength(80, MinimumLength = 2)] public string Name { get; set; } = string.Empty;
         [Range(typeof(decimal), "0", "100", ErrorMessage = "La tasa debe estar entre 0 y 100 por ciento.")] public decimal RatePercent { get; set; }
+        public DgiiTaxIndicator? DgiiTaxIndicator { get; set; }
     }
 }

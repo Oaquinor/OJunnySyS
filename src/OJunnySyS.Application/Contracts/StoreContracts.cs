@@ -22,9 +22,11 @@ public sealed record UpdateProductRequest(string Sku, string Name, string Catego
 public sealed record ProductCategoryDto(Guid Id, string Name, Guid? ParentCategoryId, string? ParentName, string DisplayPath, bool IsActive, long Revision);
 public sealed record CreateProductCategoryRequest(string Name, Guid? ParentCategoryId = null);
 public sealed record SetProductCategoryActiveRequest(bool IsActive, long ExpectedRevision);
-public sealed record TaxProfileDto(Guid Id, string Code, string Name, decimal Rate, bool IsActive, long Revision);
-public sealed record CreateTaxProfileRequest(string Code, string Name, decimal Rate);
-public sealed record UpdateTaxProfileRequest(string Name, decimal Rate, long ExpectedRevision);
+public sealed record TaxProfileDto(Guid Id, string Code, string Name, decimal Rate, bool IsActive, long Revision,
+    OJunnySyS.Domain.Fiscal.DgiiTaxIndicator? DgiiTaxIndicator = null);
+public sealed record CreateTaxProfileRequest(string Code, string Name, decimal Rate, OJunnySyS.Domain.Fiscal.DgiiTaxIndicator? DgiiTaxIndicator = null);
+public sealed record UpdateTaxProfileRequest(string Name, decimal Rate, long ExpectedRevision,
+    OJunnySyS.Domain.Fiscal.DgiiTaxIndicator? DgiiTaxIndicator = null);
 public sealed record SetTaxProfileActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record SetProductActiveRequest(bool IsActive, long ExpectedRevision);
 public sealed record ProductImportRow(int SourceLine, string Sku, string Name, string Group, string? Subgroup,

@@ -153,15 +153,17 @@ public sealed partial class EfSalesRepository
             var costSnapshot = product.ConsumeInventory(quantity);
             stockMovements.Add((product, quantity, warehouseStock.Quantity));
             var quoteLine = salesQuote?.Lines.SingleOrDefault(x => x.ProductId == product.Id);
-            var taxRate = quoteLine?.TaxRate ?? (product.TaxProfileId is not null
-                ? taxProfilesById.GetValueOrDefault(product.TaxProfileId.Value)?.Rate ?? throw new DomainException("El perfil de impuesto del producto no está disponible.")
-                : product.TaxRateOverride ?? tenant.DefaultTaxRate);
+            var taxProfile = quoteLine is null && product.TaxProfileId is { } taxProfileId
+                ? taxProfilesById.GetValueOrDefault(taxProfileId) ?? throw new DomainException("El perfil de impuesto del producto no está disponible.")
+                : null;
+            var taxRate = quoteLine?.TaxRate ?? taxProfile?.Rate ?? product.TaxRateOverride ?? tenant.DefaultTaxRate;
+            var dgiiTaxIndicator = taxProfile?.Rate == taxRate ? taxProfile.DgiiTaxIndicator : null;
             var listPrice = selectedPriceList is null ? null : await db.ProductPrices.AsNoTracking()
                 .Where(x => x.PriceListId == selectedPriceList.Id && x.ProductId == product.Id)
                 .Select(x => (decimal?)x.UnitPrice).SingleOrDefaultAsync(cancellationToken);
             var unitPrice = quoteLine?.UnitPrice ?? listPrice ?? product.UnitPrice;
             lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, unitPrice, quantity,
-                taxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0]));
+                taxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], dgiiTaxIndicator));
         }
 
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");

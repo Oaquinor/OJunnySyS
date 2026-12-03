@@ -18,5 +18,6 @@ public sealed class TaxProfileService(ITaxProfileRepository repository)
     public async Task<TaxProfileDto> SetActiveAsync(Guid id, SetTaxProfileActiveRequest request, CancellationToken ct = default) =>
         Map(await repository.SetActiveAsync(id, request, ct));
 
-    private static TaxProfileDto Map(TaxProfile profile) => new(profile.Id, profile.Code, profile.Name, profile.Rate, profile.IsActive, profile.Revision);
+    private static TaxProfileDto Map(TaxProfile profile) => new(profile.Id, profile.Code, profile.Name, profile.Rate,
+        profile.IsActive, profile.Revision, profile.DgiiTaxIndicator);
 }

@@ -4,6 +4,7 @@ using OJunnySyS.Domain.Cash;
 using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Inventory;
 using OJunnySyS.Domain.Catalog;
+using OJunnySyS.Domain.Fiscal;
 
 namespace OJunnySyS.Domain.Sales;
 
@@ -187,7 +188,7 @@ public sealed class Sale : TenantEntity
 public sealed class SaleLine
 {
     private SaleLine() { }
-    public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, int quantity, decimal taxRate = 0m, decimal unitCost = 0m, int uncostedQuantity = 0, decimal discountPercent = 0m)
+    public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, int quantity, decimal taxRate = 0m, decimal unitCost = 0m, int uncostedQuantity = 0, decimal discountPercent = 0m, DgiiTaxIndicator? dgiiTaxIndicator = null)
     {
         if (quantity <= 0) throw new DomainException("La cantidad debe ser mayor que cero.");
         if (unitPrice < 0) throw new DomainException("El precio no puede ser negativo.");
@@ -198,7 +199,7 @@ public sealed class SaleLine
         ProductId = productId; Sku = sku; ProductName = productName; UnitPrice = unitPrice; Quantity = quantity;
         UnitCost = decimal.Round(unitCost, 4, MidpointRounding.AwayFromZero);
         UncostedQuantity = uncostedQuantity;
-        TaxRate = taxRate; DiscountPercent = decimal.Round(discountPercent, 2, MidpointRounding.AwayFromZero);
+        TaxRate = taxRate; DgiiTaxIndicator = dgiiTaxIndicator; DiscountPercent = decimal.Round(discountPercent, 2, MidpointRounding.AwayFromZero);
         var grossLineTotal = decimal.Round(unitPrice * quantity, 2, MidpointRounding.AwayFromZero);
         DiscountAmount = decimal.Round(grossLineTotal * DiscountPercent / 100m, 2, MidpointRounding.AwayFromZero);
         LineTotal = grossLineTotal - DiscountAmount;
@@ -218,6 +219,7 @@ public sealed class SaleLine
     public decimal DiscountPercent { get; private set; }
     public decimal DiscountAmount { get; private set; }
     public decimal TaxRate { get; private set; }
+    public DgiiTaxIndicator? DgiiTaxIndicator { get; private set; }
     public decimal TaxAmount => decimal.Round(LineTotal * TaxRate, 2);
     public decimal CostTotal => decimal.Round(UnitCost * CostedQuantity, 2, MidpointRounding.AwayFromZero);
 }

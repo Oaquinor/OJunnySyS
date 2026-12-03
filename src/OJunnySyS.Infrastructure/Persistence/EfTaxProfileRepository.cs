@@ -31,7 +31,7 @@ public sealed class EfTaxProfileRepository(
         {
             _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("La empresa activa no existe.");
-            var profile = new TaxProfile(tenantId, request.Code, request.Name, request.Rate);
+            var profile = new TaxProfile(tenantId, request.Code, request.Name, request.Rate, request.DgiiTaxIndicator);
             db.TaxProfiles.Add(profile);
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException) { throw new DomainException("Ya existe un impuesto con ese código en esta empresa."); }
@@ -48,7 +48,7 @@ public sealed class EfTaxProfileRepository(
         {
             var profile = await db.TaxProfiles.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
                 ?? throw new DomainException("El perfil de impuesto no existe en esta empresa.");
-            profile.Update(request.Name, request.Rate, request.ExpectedRevision);
+            profile.Update(request.Name, request.Rate, request.ExpectedRevision, request.DgiiTaxIndicator);
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El impuesto cambió en otra sesión. Recarga antes de guardar."); }
             return profile;
