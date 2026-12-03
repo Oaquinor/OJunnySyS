@@ -13,7 +13,8 @@ public sealed class Expense : TenantEntity
         Guid? taxProfileId, decimal taxRate, decimal subtotal, ChartAccount expenseAccount,
         TenantPaymentMethod paymentMethod, ChartAccount paymentAccount, Guid? cashSessionId,
         string? registerCode, string? cashNumber,
-        Guid? costCenterId = null, string? costCenterCode = null, string? costCenterName = null) : base(tenantId)
+        Guid? costCenterId = null, string? costCenterCode = null, string? costCenterName = null,
+        Guid? approvalRequestId = null) : base(tenantId)
     {
         if (idempotencyKey == Guid.Empty || createdByUserId == Guid.Empty) throw new DomainException("La clave y el usuario del gasto son obligatorios.");
         if (issuedOn == default) throw new DomainException("La fecha del gasto es obligatoria.");
@@ -35,6 +36,7 @@ public sealed class Expense : TenantEntity
         if (registerCode?.Trim().Length is < 1 or > 40 || cashNumber?.Trim().Length > 64) throw new DomainException("La numeración del gasto de caja no es válida.");
         if ((costCenterId is null) != (costCenterCode is null) || (costCenterId is null) != (costCenterName is null) || costCenterId == Guid.Empty)
             throw new DomainException("El centro de costo del gasto no está completo.");
+        if (approvalRequestId == Guid.Empty) throw new DomainException("La solicitud de aprobación no es válida.");
         if (costCenterCode?.Trim().Length is < 2 or > 24 || costCenterName?.Trim().Length is < 2 or > 120)
             throw new DomainException("El centro de costo del gasto no es válido.");
 
@@ -59,6 +61,7 @@ public sealed class Expense : TenantEntity
         RegisterCode = registerCode?.Trim().ToUpperInvariant();
         CashNumber = cashNumber?.Trim();
         CostCenterId = costCenterId; CostCenterCode = costCenterCode?.Trim(); CostCenterName = costCenterName?.Trim();
+        ApprovalRequestId = approvalRequestId;
     }
 
     public Guid IdempotencyKey { get; private set; }
@@ -89,4 +92,5 @@ public sealed class Expense : TenantEntity
     public Guid? CostCenterId { get; private set; }
     public string? CostCenterCode { get; private set; }
     public string? CostCenterName { get; private set; }
+    public Guid? ApprovalRequestId { get; private set; }
 }

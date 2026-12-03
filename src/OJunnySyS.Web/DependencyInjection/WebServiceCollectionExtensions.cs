@@ -155,6 +155,7 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("SalesQuoteAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
             options.AddPolicy("AccountingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AccountingManage));
             options.AddPolicy("ExpensesWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesManage));
+            options.AddPolicy("ExpensesApprove", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesApprove));
             options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
             options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
             options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
@@ -193,6 +194,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<ElectronicFiscalCertificationService>();
         services.AddScoped<ReportFavoriteService>();
         services.AddScoped<ExpenseService>();
+        services.AddScoped<ExpenseApprovalService>();
         services.AddScoped<RecurringExpenseService>();
         services.AddScoped<TenantWorkspaceService>();
         services.AddScoped<TenantUserService>();

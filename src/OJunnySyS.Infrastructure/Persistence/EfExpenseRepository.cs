@@ -29,6 +29,8 @@ public sealed class EfExpenseRepository(
         var (tenantId, userId) = await EnsureAccessAsync(cancellationToken);
         if (actorId != userId) throw new TenantAccessException("El usuario activo no coincide con el responsable del gasto.");
         if (request.IdempotencyKey == Guid.Empty) throw new DomainException("La clave de idempotencia del gasto es obligatoria.");
+        if (request.RecurringOccurrenceId is not null && request.ApprovalRequestId is not null)
+            throw new DomainException("Un gasto no puede resolver a la vez un vencimiento y una solicitud de aprobación.");
         await using var db = await CreateDbContextAsync(tenantId, userId, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
@@ -84,6 +86,20 @@ public sealed class EfExpenseRepository(
                 ?? throw new DomainException("El centro de costo no existe o está inactivo.")
             : null;
 
+        ExpenseApprovalRequest? approvalRequest = null;
+        if (request.ApprovalRequestId is { } approvalId)
+        {
+            approvalRequest = await db.ExpenseApprovalRequests.FromSqlInterpolated($"SELECT * FROM ExpenseApprovalRequests WHERE TenantId = {tenantId} AND Id = {approvalId} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("La solicitud de aprobación no existe en esta empresa.");
+            if (approvalRequest.Status != ExpenseApprovalStatus.Approved || approvalRequest.ExpenseId is not null ||
+                approvalRequest.IssuedOn != request.IssuedOn || approvalRequest.Description != request.Description?.Trim() ||
+                approvalRequest.SupplierId != request.SupplierId || approvalRequest.SupplierName != supplier?.Name || approvalRequest.SupplierDocumentNumber != request.SupplierDocumentNumber?.Trim() ||
+                approvalRequest.TaxProfileId != request.TaxProfileId || approvalRequest.TaxRate != taxRate || approvalRequest.Subtotal != request.Subtotal ||
+                approvalRequest.ExpenseAccountId != request.ExpenseAccountId || approvalRequest.ExpenseAccountCode != expenseAccount.Code || approvalRequest.ExpenseAccountName != expenseAccount.Name ||
+                approvalRequest.CostCenterId != request.CostCenterId || approvalRequest.CostCenterCode != costCenter?.Code || approvalRequest.CostCenterName != costCenter?.Name)
+                throw new DomainException("Los datos no coinciden con una solicitud aprobada y pendiente de pago. Actualiza la solicitud antes de continuar.");
+        }
+
         CashSession? cashSession = null;
         PosRegister? register = null;
         if (paymentMethod.Type == PaymentMethodType.Cash)
@@ -104,7 +120,8 @@ public sealed class EfExpenseRepository(
         var expense = new Expense(tenantId, number, request.IdempotencyKey, actorId, issuedOn,
             request.Description, supplier?.Id, supplier?.Name, request.SupplierDocumentNumber,
             request.TaxProfileId, taxRate, request.Subtotal, expenseAccount, paymentMethod,
-            paymentAccount, cashSession?.Id, register?.Code, cashNumber, costCenter?.Id, costCenter?.Code, costCenter?.Name);
+            paymentAccount, cashSession?.Id, register?.Code, cashNumber, costCenter?.Id, costCenter?.Code, costCenter?.Name,
+            approvalRequest?.Id);
         var lines = new List<JournalEntryLine>
         {
             new(tenantId, expenseAccount.Id, expenseAccount.Code, expenseAccount.Name, expense.Subtotal, 0m, expense.Description, costCenter?.Id, costCenter?.Code, costCenter?.Name)
@@ -126,6 +143,7 @@ public sealed class EfExpenseRepository(
             recurringOccurrence.Resolve("paid", expense.Id);
             recurringSchedule.Advance();
         }
+        approvalRequest?.MarkPaid(expense.Id);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return expense;
@@ -138,6 +156,7 @@ public sealed class EfExpenseRepository(
             expense.TaxProfileId != request.TaxProfileId || expense.Subtotal != request.Subtotal ||
             expense.ExpenseAccountId != request.ExpenseAccountId || expense.PaymentMethodId != request.PaymentMethodId ||
             expense.CostCenterId != request.CostCenterId ||
+            expense.ApprovalRequestId != request.ApprovalRequestId ||
             expense.RegisterCode != request.RegisterCode?.Trim().ToUpperInvariant())
             throw new DomainException("La clave de idempotencia del gasto ya se usó con otros datos.");
     }

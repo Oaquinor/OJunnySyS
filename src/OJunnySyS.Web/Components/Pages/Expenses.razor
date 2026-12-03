@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ExpensesWrite")]
 @inject ExpenseService ExpenseCatalog
+@inject ExpenseApprovalService ExpenseApprovals
 @inject RecurringExpenseService RecurringExpenses
 @inject NavigationManager Navigation
 @inject AccountingService Accounting
@@ -33,22 +34,24 @@
                 <DataAnnotationsValidator />
                 <div class="grid gap-4 p-4 sm:p-5">
                     <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.IssuedOn" /></label>
-                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto antes de impuesto<InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Subtotal" min="0.01" step="0.01" /></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.IssuedOn" disabled="@(_form.ApprovalRequestId is not null)" /></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto antes de impuesto<InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Subtotal" min="0.01" step="0.01" disabled="@(_form.ApprovalRequestId is not null)" /></label>
                     </div>
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Concepto<InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_form.Description" maxlength="240" placeholder="Ej. Internet de la oficina, transporte…" /></label>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Concepto<InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_form.Description" maxlength="240" placeholder="Ej. Internet de la oficina, transporte…" disabled="@(_form.ApprovalRequestId is not null)" /></label>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Justificación <span class="font-normal text-muted">Opcional</span><InputTextArea class="min-h-20 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-ink" @bind-Value="_form.Justification" maxlength="1000" placeholder="Motivo de la solicitud, área beneficiada o referencia interna…" disabled="@(_form.ApprovalRequestId is not null)" /></label>
                     <div class="grid gap-3 sm:grid-cols-2">
-                        <PagedSearchLookup TItem="SupplierDto" InputId="expense-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSuppliersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Name} · {x.TaxIdentifier ?? x.Email}")" @bind-SelectedId="_supplierLookupId" PageSize="25" />
-                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">N.º de factura o recibo <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_form.SupplierDocumentNumber" maxlength="100" placeholder="Identificador del documento" /></label>
+                        @if (_form.ApprovalRequestId is not null) { <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Proveedor<InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-ink" Value="@(_approvals.FirstOrDefault(x => x.Id == _form.ApprovalRequestId)?.SupplierName ?? "Sin proveedor")" disabled /></label> }
+                        else { <PagedSearchLookup TItem="SupplierDto" InputId="expense-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSuppliersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Name} · {x.TaxIdentifier ?? x.Email}")" @bind-SelectedId="_supplierLookupId" PageSize="25" /> }
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">N.º de factura o recibo <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_form.SupplierDocumentNumber" maxlength="100" placeholder="Identificador del documento" disabled="@(_form.ApprovalRequestId is not null)" /></label>
                     </div>
                     @if (!string.IsNullOrWhiteSpace(_form.SupplierDocumentNumber) && _form.SupplierId is null) { <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Selecciona el proveedor al que pertenece el comprobante.</p> }
                     <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Categoría contable<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.ExpenseAccountId"><option value="">Selecciona una cuenta de gasto</option>@foreach (var account in _expenseAccounts) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
-                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Impuesto de compra<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.TaxProfileId"><option value="">Sin impuesto · 0%</option>@foreach (var tax in _taxes) { <option value="@tax.Id">@tax.Name · @($"{tax.Rate * 100m:0.##}%")</option> }</select></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Categoría contable<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.ExpenseAccountId" disabled="@(_form.ApprovalRequestId is not null)"><option value="">Selecciona una cuenta de gasto</option>@foreach (var account in _expenseAccounts) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Impuesto de compra<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.TaxProfileId" disabled="@(_form.ApprovalRequestId is not null)"><option value="">Sin impuesto · 0%</option>@foreach (var tax in _taxes) { <option value="@tax.Id">@tax.Name · @($"{tax.Rate * 100m:0.##}%")</option> }</select></label>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Pagado con<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.PaymentMethodId" @bind:after="PaymentMethodChangedAsync"><option value="">Selecciona un medio de pago</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
-                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Centro de costo <span class="font-normal text-muted">Opcional</span><select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.CostCenterId"><option value="">Sin centro de costo</option>@foreach (var center in _centers) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label>
+                        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Centro de costo <span class="font-normal text-muted">Opcional</span><select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.CostCenterId" disabled="@(_form.ApprovalRequestId is not null)"><option value="">Sin centro de costo</option>@foreach (var center in _centers) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label>
                     </div>
                     @if (SelectedPaymentMethod?.Type == PaymentMethodType.Cash)
                     {
@@ -61,7 +64,20 @@
                         <div class="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-sm"><div><span class="block text-xs text-muted">SUBTOTAL</span><strong>@Money(_form.Subtotal)</strong></div><div><span class="block text-xs text-muted">IMPUESTO</span><strong>@Money(TaxAmount)</strong></div><div><span class="block text-xs text-muted">TOTAL</span><strong class="text-ink">@Money(_form.Subtotal + TaxAmount)</strong></div></div>
                     }
                     <ValidationSummary />
-                    <button type="submit" class="button button-primary w-full" disabled="@(!CanSave)">@(_saving ? "Contabilizando…" : "Registrar y contabilizar gasto")</button>
+                    @if (_form.ApprovalRequestId is not null)
+                    {
+                        <button type="submit" class="button button-primary w-full" disabled="@(!CanSave)">@(_saving ? "Contabilizando…" : "Registrar pago de la solicitud aprobada")</button>
+                        <p class="m-0 text-xs leading-5 text-muted">Se validarán de nuevo los datos aprobados. El pago y su asiento se guardan en una sola transacción.</p>
+                    }
+                    else if (_canApprove)
+                    {
+                        <button type="submit" class="button button-primary w-full" disabled="@(!CanSave)">@(_saving ? "Contabilizando…" : "Registrar y contabilizar gasto")</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="button button-primary w-full" disabled="@(!CanRequestApproval)" @onclick="RequestApprovalAsync">@(_saving ? "Enviando…" : "Solicitar aprobación")</button>
+                        <p class="m-0 text-xs leading-5 text-muted">La solicitud no mueve dinero ni genera asientos. Una persona autorizada debe aprobarla antes del pago.</p>
+                    }
                     @if (_expenseAccounts.Count == 0 || _paymentMethods.Count == 0) { <p class="m-0 text-xs leading-5 text-muted">Para registrar gastos necesitas cuentas contables de gasto y medios de pago activos vinculados a caja o banco.</p> }
                 </div>
             </EditForm>
@@ -84,11 +100,28 @@
     </section>
 </div>
 
+<section class="panel mt-4 min-w-0 overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4 sm:p-5"><div><span class="eyebrow">CONTROL PREVIO</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Solicitudes de gasto</h2><p class="m-0 mt-1 text-sm text-muted">La decisión queda registrada; aprobar no contabiliza ni paga.</p></div><button class="button button-secondary button-small" @onclick="LoadApprovalsAsync" disabled="@_loading">Actualizar</button></div>
+    @if (_approvals.Count == 0) { <div class="p-5 text-sm text-muted">No hay solicitudes de gasto recientes.</div> }
+    else
+    {
+        <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>SOLICITUD / FECHA</th><th>CONCEPTO / SOLICITANTE</th><th>CUENTA / ESTADO</th><th class="text-right">TOTAL</th><th>ACCIÓN</th></tr></thead><tbody>
+            @foreach (var item in _approvals)
+            {
+                <tr><td><strong class="mono">@item.Number</strong><small class="mt-1 block text-xs text-muted">@item.IssuedOn.ToString("dd/MM/yyyy")</small></td><td><strong>@item.Description</strong><small class="mt-1 block text-xs text-muted">@(item.SupplierName ?? "Sin proveedor") @if (!string.IsNullOrWhiteSpace(item.Justification)) { <span>· @item.Justification</span> }</small>@if (item.DecisionNote is not null) { <small class="mt-1 block text-xs text-muted">Decisión: @item.DecisionNote</small> }</td><td><span>@item.ExpenseAccountCode · @item.ExpenseAccountName</span><small class="mt-1 block text-xs text-muted">@ApprovalStatus(item.Status)</small></td><td class="text-right"><strong>@Money(item.Total)</strong><small class="mt-1 block text-xs text-muted">Base @Money(item.Subtotal) · Imp. @Money(item.TaxAmount)</small></td><td><div class="flex flex-wrap gap-2">@if (_canApprove && item.Status == ExpenseApprovalStatus.PendingApproval && item.RequestedByUserId != _actorId) { <button class="button button-primary button-small" @onclick="() => DecideApprovalAsync(item, true)">Aprobar</button><button class="button button-secondary button-small" @onclick="() => DecideApprovalAsync(item, false)">Rechazar</button> } else if (item.Status == ExpenseApprovalStatus.PendingApproval && item.RequestedByUserId == _actorId) { <button class="button button-secondary button-small" @onclick="() => CancelApprovalAsync(item)">Cancelar solicitud</button> } else if (item.Status == ExpenseApprovalStatus.Approved) { <a class="button button-secondary button-small" href="@($"/app/expenses?approvalId={item.Id}")">Registrar pago</a> }</div></td></tr>
+            }
+        </tbody></table></div>
+    }
+</section>
+
 @code {
     [SupplyParameterFromQuery(Name = "recurringOccurrenceId")]
     public Guid? RecurringOccurrenceId { get; set; }
+    [SupplyParameterFromQuery(Name = "approvalId")]
+    public Guid? ApprovalId { get; set; }
     private readonly ExpenseForm _form = new();
     private IReadOnlyList<ExpenseDto> _expenses = [];
+    private IReadOnlyList<ExpenseApprovalDto> _approvals = [];
     private IReadOnlyList<ChartAccountDto> _expenseAccounts = [];
     private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
     private IReadOnlyList<TaxProfileDto> _taxes = [];
@@ -97,6 +130,7 @@
     private CashSessionDto? _cashSession;
     private bool _loading = true, _saving;
     private Guid _actorId;
+    private bool _canApprove;
     private string? _error, _notice;
     private TenantPaymentMethodDto? SelectedPaymentMethod => _paymentMethods.FirstOrDefault(x => x.Id == _form.PaymentMethodId);
     private Guid _supplierLookupId
@@ -106,12 +140,14 @@
     }
     private decimal TaxRate => _taxes.FirstOrDefault(x => x.Id == _form.TaxProfileId)?.Rate ?? 0m;
     private decimal TaxAmount => decimal.Round(_form.Subtotal * TaxRate, 2, MidpointRounding.AwayFromZero);
-    private bool CanSave => !_saving && !_loading && _actorId != Guid.Empty && _form.IssuedOn != default && _form.Description.Trim().Length >= 3 && _form.Subtotal > 0 && _form.ExpenseAccountId != Guid.Empty && SelectedPaymentMethod is not null && (string.IsNullOrWhiteSpace(_form.SupplierDocumentNumber) || _form.SupplierId is not null) && (SelectedPaymentMethod.Type != PaymentMethodType.Cash || (_form.RegisterCode is not null && _cashSession is not null));
+    private bool CanSave => !_saving && !_loading && _actorId != Guid.Empty && (_canApprove || _form.ApprovalRequestId is not null) && _form.IssuedOn != default && _form.Description.Trim().Length >= 3 && _form.Subtotal > 0 && _form.ExpenseAccountId != Guid.Empty && SelectedPaymentMethod is not null && (string.IsNullOrWhiteSpace(_form.SupplierDocumentNumber) || _form.SupplierId is not null) && (SelectedPaymentMethod.Type != PaymentMethodType.Cash || (_form.RegisterCode is not null && _cashSession is not null));
+    private bool CanRequestApproval => !_saving && !_loading && _actorId != Guid.Empty && _form.IssuedOn != default && _form.Description.Trim().Length >= 3 && _form.Subtotal > 0 && _form.ExpenseAccountId != Guid.Empty && (string.IsNullOrWhiteSpace(_form.SupplierDocumentNumber) || _form.SupplierId is not null);
 
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
+        _canApprove = user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesApprove);
         _form.IssuedOn = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
         await LoadAsync();
     }
@@ -127,7 +163,8 @@
             var centersTask = CostCenters.GetAsync();
             var registersTask = Registers.GetAccessibleRegistersAsync();
             var expensesTask = ExpenseCatalog.GetRecentAsync(100);
-            await Task.WhenAll(accountsTask, methodsTask, taxesTask, centersTask, registersTask, expensesTask);
+            var approvalsTask = ExpenseApprovals.GetRecentAsync(100);
+            await Task.WhenAll(accountsTask, methodsTask, taxesTask, centersTask, registersTask, expensesTask, approvalsTask);
             var accounts = await accountsTask;
             _expenseAccounts = accounts.Where(x => x.Type == AccountType.Expense && x.IsActive).OrderBy(x => x.Code).ToArray();
             _paymentMethods = (await methodsTask).Where(x => x.IsActive && x.LedgerAccountId is { } id && accounts.Any(a => a.Id == id && a.IsActive && a.Type == AccountType.Asset && a.Code.StartsWith("10", StringComparison.Ordinal))).OrderBy(x => x.Name).ToArray();
@@ -135,6 +172,21 @@
             _centers = (await centersTask).Where(x => x.IsActive).OrderBy(x => x.Code).ToArray();
             _registers = (await registersTask).Where(x => x.IsActive).OrderBy(x => x.Name).ToArray();
             _expenses = await expensesTask;
+            _approvals = await approvalsTask;
+            if (ApprovalId is { } approvalId)
+            {
+                var approved = _approvals.SingleOrDefault(x => x.Id == approvalId && x.Status == ExpenseApprovalStatus.Approved);
+                if (approved is null) _error = "La solicitud no existe, no está aprobada o ya fue pagada.";
+                else
+                {
+                    _form.ApprovalRequestId = approved.Id; _form.IssuedOn = approved.IssuedOn;
+                    _form.Description = approved.Description; _form.SupplierId = approved.SupplierId;
+                    _form.SupplierDocumentNumber = approved.SupplierDocumentNumber; _form.TaxProfileId = approved.TaxProfileId;
+                    _form.Subtotal = approved.Subtotal; _form.ExpenseAccountId = approved.ExpenseAccountId;
+                    _form.CostCenterId = approved.CostCenterId;
+                    _notice = $"Solicitud {approved.Number} aprobada. Selecciona el medio de pago para registrar el egreso.";
+                }
+            }
             if (RecurringOccurrenceId is { } occurrenceId)
             {
                 var occurrence = (await RecurringExpenses.GetOccurrencesAsync()).SingleOrDefault(x => x.Id == occurrenceId);
@@ -187,9 +239,10 @@
             var result = await ExpenseCatalog.CreateAsync(new CreateExpenseRequest(_form.RecurringOccurrenceId ?? Guid.NewGuid(), _form.IssuedOn, _form.Description,
                 _form.SupplierId, _form.SupplierDocumentNumber, _form.TaxProfileId, _form.Subtotal,
                 _form.ExpenseAccountId, _form.PaymentMethodId, SelectedPaymentMethod?.Type == PaymentMethodType.Cash ? _form.RegisterCode : null,
-                _form.CostCenterId, _form.RecurringOccurrenceId), _actorId);
+                _form.CostCenterId, _form.RecurringOccurrenceId, _form.ApprovalRequestId), _actorId);
             _notice = $"Gasto {result.Number} registrado y contabilizado por {Money(result.Total)}.";
             if (_form.RecurringOccurrenceId is not null) { Navigation.NavigateTo("/app/expenses/recurring"); return; }
+            if (_form.ApprovalRequestId is not null) { Navigation.NavigateTo("/app/expenses", replace: true); return; }
             ResetForm();
             await LoadAsync();
         }
@@ -198,15 +251,72 @@
         finally { _saving = false; }
     }
 
+    private async Task RequestApprovalAsync()
+    {
+        if (!CanRequestApproval || _canApprove) return;
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            var request = new CreateExpenseApprovalRequest(_form.IssuedOn, _form.Description, _form.SupplierId,
+                _form.SupplierDocumentNumber, _form.TaxProfileId, _form.Subtotal, _form.ExpenseAccountId,
+                _form.CostCenterId, _form.Justification);
+            var result = await ExpenseApprovals.CreateAsync(request, _actorId);
+            _notice = $"Solicitud {result.Number} enviada para aprobación. No se ha realizado ningún pago.";
+            ResetForm(); await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo solicitar la aprobación del gasto."); _error = "No se pudo enviar la solicitud. Actualiza los datos e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private async Task CancelApprovalAsync(ExpenseApprovalDto item)
+    {
+        if (item.RequestedByUserId != _actorId || item.Status != ExpenseApprovalStatus.PendingApproval) return;
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            await ExpenseApprovals.CancelAsync(item.Id, _actorId, item.Revision);
+            _notice = $"Solicitud {item.Number} cancelada.";
+            await LoadAsync();
+        }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cancelar la solicitud de gasto."); _error = "No se pudo cancelar la solicitud. Actualiza e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private async Task DecideApprovalAsync(ExpenseApprovalDto item, bool approve)
+    {
+        if (!_canApprove || item.RequestedByUserId == _actorId || item.Status != ExpenseApprovalStatus.PendingApproval) return;
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            var decision = new DecideExpenseApprovalRequest(approve ? "Aprobado desde Gastos operativos." : "Rechazado desde Gastos operativos.", item.Revision);
+            if (approve) await ExpenseApprovals.ApproveAsync(item.Id, _actorId, decision);
+            else await ExpenseApprovals.RejectAsync(item.Id, _actorId, decision);
+            _notice = approve ? $"Solicitud {item.Number} aprobada. Aún debes registrar el pago por el flujo de gastos." : $"Solicitud {item.Number} rechazada.";
+            await LoadAsync();
+        }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo decidir la solicitud de gasto."); _error = "No se pudo guardar la decisión. Actualiza e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private Task LoadApprovalsAsync() => LoadAsync();
+
     private void ResetForm()
     {
         _form.IssuedOn = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
         _form.Description = string.Empty; _form.SupplierId = null; _form.SupplierDocumentNumber = null;
         _form.TaxProfileId = null; _form.Subtotal = 0; _form.ExpenseAccountId = Guid.Empty;
         _form.PaymentMethodId = Guid.Empty; _form.RegisterCode = null; _form.CostCenterId = null; _cashSession = null;
+        _form.ApprovalRequestId = null;
+        _form.Justification = string.Empty;
     }
 
     private static string Money(decimal value) => "RD$" + value.ToString("N2");
+    private static string ApprovalStatus(ExpenseApprovalStatus status) => status switch { ExpenseApprovalStatus.PendingApproval => "Pendiente de aprobación", ExpenseApprovalStatus.Approved => "Aprobado · pendiente de pago", ExpenseApprovalStatus.Rejected => "Rechazado", ExpenseApprovalStatus.Paid => "Pagado", _ => "Cancelado" };
 
     private sealed class ExpenseForm
     {
@@ -221,5 +331,7 @@
         public string? RegisterCode { get; set; }
         public Guid? CostCenterId { get; set; }
         public Guid? RecurringOccurrenceId { get; set; }
+        public Guid? ApprovalRequestId { get; set; }
+        public string? Justification { get; set; }
     }
 }

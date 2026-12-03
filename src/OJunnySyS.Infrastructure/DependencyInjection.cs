@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddSingleton<IDgiiElectronicFiscalRepresentationBuilder, DgiiElectronicFiscalRepresentationBuilder>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();
         services.AddScoped<IExpenseRepository, EfExpenseRepository>();
+        services.AddScoped<IExpenseApprovalRepository, EfExpenseApprovalRepository>();
         services.AddScoped<IRecurringExpenseRepository, EfRecurringExpenseRepository>();
         services.AddScoped<ITenantWorkspaceRepository, EfTenantWorkspaceRepository>();
         services.AddScoped<ITenantUserRepository, EfTenantUserRepository>();

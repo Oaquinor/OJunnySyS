@@ -5,7 +5,8 @@ namespace OJunnySyS.Application.Contracts;
 
 public sealed record CreateExpenseRequest(Guid IdempotencyKey, DateOnly IssuedOn, string Description,
     Guid? SupplierId, string? SupplierDocumentNumber, Guid? TaxProfileId, decimal Subtotal,
-    Guid ExpenseAccountId, Guid PaymentMethodId, string? RegisterCode, Guid? CostCenterId, Guid? RecurringOccurrenceId = null);
+    Guid ExpenseAccountId, Guid PaymentMethodId, string? RegisterCode, Guid? CostCenterId, Guid? RecurringOccurrenceId = null,
+    Guid? ApprovalRequestId = null);
 
 public sealed record ExpenseDto(Guid Id, string Number, DateOnly IssuedOn, string Description,
     Guid? SupplierId, string? SupplierName, string? SupplierDocumentNumber, Guid? TaxProfileId,
@@ -13,7 +14,7 @@ public sealed record ExpenseDto(Guid Id, string Number, DateOnly IssuedOn, strin
     Guid ExpenseAccountId, string ExpenseAccountCode, string ExpenseAccountName,
     Guid PaymentMethodId, string PaymentMethodName, PaymentMethodType PaymentMethodType,
     string PaymentAccountName, string? RegisterCode, string? CashNumber, Guid? CostCenterId, string? CostCenterName,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc, Guid? ApprovalRequestId = null);
 
 public static class ExpenseMappings
 {
@@ -24,5 +25,5 @@ public static class ExpenseMappings
         expense.ExpenseAccountId, expense.ExpenseAccountCode, expense.ExpenseAccountName,
         expense.PaymentMethodId, expense.PaymentMethodName, expense.PaymentMethodType,
         expense.PaymentAccountName, expense.RegisterCode, expense.CashNumber, expense.CostCenterId, expense.CostCenterName,
-        expense.CreatedAtUtc);
+        expense.CreatedAtUtc, expense.ApprovalRequestId);
 }

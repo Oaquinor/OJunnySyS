@@ -148,7 +148,7 @@ public sealed class ElectronicFiscalProfileServiceTests
         public string? QueriedTrackId { get; private set; }
         public Task<DateTimeOffset> AuthenticateAsync(DgiiEnvironment environment, X509Certificate2 certificate, CancellationToken cancellationToken = default) => Task.FromResult(DateTimeOffset.UtcNow.AddMinutes(5));
         public string SignXml(string documentType, string xml, X509Certificate2 certificate) => $"<signed type=\"{documentType}\">{xml}</signed>";
-        public Task<DgiiSubmissionResponse> SubmitAsync(DgiiEnvironment environment, X509Certificate2 certificate, string signedXml, CancellationToken cancellationToken = default)
+        public Task<DgiiSubmissionResponse> SubmitAsync(DgiiEnvironment environment, X509Certificate2 certificate, string signedXml, CancellationToken cancellationToken = default, bool consumerInvoiceSummary = false)
         {
             Submitted = environment == DgiiEnvironment.Certification && signedXml.Contains("<signed", StringComparison.Ordinal);
             if (Submitted) SubmissionCount++;

@@ -14,6 +14,56 @@ namespace OJunnySyS.Infrastructure.IntegrationTests;
 public sealed class RecurringExpenseIntegrationTests
 {
     [TestMethod]
+    public async Task Approved_expense_is_paid_once_and_updates_approval_with_balanced_entry()
+    {
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var today = new DateOnly(2026, 12, 2);
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa aprobaciones " + suffix, "expense-approval-" + suffix, "expense-approval-" + suffix + "@example.test", "America/Santo_Domingo");
+        ApplicationUser NewUser(string role) { var email = $"expense-{role}-{suffix}@example.test"; return new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = role, UserName = email, NormalizedUserName = email.ToUpperInvariant(), Email = email, NormalizedEmail = email.ToUpperInvariant(), SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() }; }
+        var requester = NewUser("requester"); var approver = NewUser("approver");
+        var expenseAccount = new ChartAccount(tenant.Id, "6010", "Servicios", AccountType.Expense);
+        var bank = new ChartAccount(tenant.Id, "1010", "Banco operativo", AccountType.Asset);
+        var method = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync(); db.CurrentTenantId = tenant.Id;
+            db.Tenants.Add(tenant); db.Users.AddRange(requester, approver); db.ChartAccounts.AddRange(expenseAccount, bank); db.TenantPaymentMethods.Add(method);
+            await db.SaveChangesAsync();
+        }
+        var factory = new TestContextFactory(options);
+        var clock = new TestClock(today);
+        var guard = new TenantAccessGuard(factory, clock);
+        var approvalRepository = new EfExpenseApprovalRepository(factory, new TestTenantContext(tenant.Id, requester.Id), guard);
+        var request = await approvalRepository.CreateAsync(new CreateExpenseApprovalRequest(today, "Servicio de internet", null, null,
+            null, 1200m, expenseAccount.Id, null, "Servicio mensual"), requester.Id);
+        Assert.AreEqual(ExpenseApprovalStatus.PendingApproval, request.Status);
+
+        var approverContext = new TestTenantContext(tenant.Id, approver.Id);
+        var approverRepository = new EfExpenseApprovalRepository(factory, approverContext, guard);
+        var approved = await approverRepository.ApproveAsync(request.Id, approver.Id,
+            new DecideExpenseApprovalRequest("Validado", request.Revision), clock.UtcNow);
+        Assert.AreEqual(ExpenseApprovalStatus.Approved, approved.Status);
+        Assert.AreEqual(0, await CountAsync<JournalEntry>(options, tenant.Id), "Aprobar no debe crear asientos ni mover dinero.");
+
+        var expenseRepository = new EfExpenseRepository(factory, approverContext, guard);
+        var payment = new CreateExpenseRequest(Guid.NewGuid(), today, request.Description, request.SupplierId,
+            request.SupplierDocumentNumber, request.TaxProfileId, request.Subtotal, request.ExpenseAccountId,
+            method.Id, null, request.CostCenterId, ApprovalRequestId: request.Id);
+        var posted = await expenseRepository.CreateAsync(payment, approver.Id, today);
+        var replay = await expenseRepository.CreateAsync(payment, approver.Id, today);
+        Assert.AreEqual(posted.Id, replay.Id);
+        Assert.AreEqual(request.Id, posted.ApprovalRequestId);
+        Assert.AreEqual(ExpenseApprovalStatus.Paid, (await approvalRepository.GetRecentAsync(100)).Single().Status);
+        Assert.AreEqual(1, await CountAsync<Expense>(options, tenant.Id));
+        Assert.AreEqual(1, await CountAsync<JournalEntry>(options, tenant.Id));
+        await Assert.ThrowsAsync<DomainException>(() => expenseRepository.CreateAsync(payment with { IdempotencyKey = Guid.NewGuid() }, approver.Id, today),
+            "Una solicitud aprobada solo puede pagarse una vez.");
+    }
+
+    [TestMethod]
     public async Task Due_payment_is_tenant_scoped_and_advances_once_with_its_expense_and_journal()
     {
         var connectionString = IntegrationTestDatabase.GetConnectionString();
