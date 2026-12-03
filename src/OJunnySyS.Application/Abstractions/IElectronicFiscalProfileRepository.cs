@@ -18,7 +18,12 @@ public interface ISecretProtector
 }
 
 public sealed record DgiiAuthenticationCheck(bool Authenticated, DateTimeOffset? ExpiresAtUtc, string Message);
-public sealed record DgiiSubmissionResponse(string? TrackId, string? ResponseCode, string? Message);
+public sealed record DgiiSubmissionResponse(string? TrackId, string? ResponseCode, string? Message)
+{
+    public string? Status { get; init; }
+    public string? ElectronicNcf { get; init; }
+    public bool? SequenceUsed { get; init; }
+}
 public sealed record DgiiTrackStatusResponse(string? TrackId, string? ResponseCode, string? Status, string? Message);
 
 public interface IDgiiElectronicInvoicingGateway
@@ -28,7 +33,7 @@ public interface IDgiiElectronicInvoicingGateway
     string SignXml(string documentType, string xml, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate);
     Task<DgiiSubmissionResponse> SubmitAsync(OJunnySyS.Domain.Fiscal.DgiiEnvironment environment,
         System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, string signedXml,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, bool consumerInvoiceSummary = false);
     Task<DgiiTrackStatusResponse> QueryTrackIdAsync(OJunnySyS.Domain.Fiscal.DgiiEnvironment environment,
         System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, string trackId,
         CancellationToken cancellationToken = default);

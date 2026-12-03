@@ -14,6 +14,22 @@ public sealed record ElectronicFiscalSequenceDto(Guid Id, string DocumentType, l
 public sealed record CreateElectronicFiscalSequenceRequest(string DocumentType, long FirstNumber, long LastNumber,
     DateOnly ValidThrough);
 
+public sealed record PrepareElectronicFiscalSaleRequest(string IncomeType = "01");
+
+public sealed record ElectronicFiscalDocumentDto(Guid Id, Guid SaleId, string DocumentType, string ENcf,
+    DateTimeOffset IssuedAtUtc, bool IsConsumerSummary, ElectronicFiscalDocumentStatus Status, string Environment,
+    string? TrackId, string? ResponseCode, string? ResponseMessage, bool? SequenceUsed,
+    int SubmissionAttempts, DateTimeOffset? SubmittedAtUtc);
+
+public sealed record DgiiConsumerInvoiceDraft(string IssuerRnc, string IssuerLegalName, string IssuerAddress,
+    string? IssuerPhone, string? IssuerEmail, string? BuyerRnc, string? BuyerName, string? BuyerEmail,
+    string? BuyerAddress, string ENcf, DateTimeOffset IssuedAt, DateTimeOffset SignatureAt, string IncomeType,
+    string PaymentType, IReadOnlyList<DgiiInvoicePayment> Payments, IReadOnlyList<DgiiInvoiceLine> Lines);
+public sealed record DgiiInvoicePayment(string Form, decimal Amount);
+public sealed record DgiiInvoiceLine(string Sku, string Name, int Quantity, decimal UnitPrice, decimal DiscountAmount,
+    decimal NetAmount, decimal TaxAmount, DgiiTaxIndicator? TaxIndicator, decimal TaxRate);
+public sealed record DgiiConsumerInvoiceSummary(string Xml, string SecurityCode, string ENcf);
+
 public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string ScenarioName, string DocumentType,
     string XmlSha256, ElectronicFiscalCertificationStatus Status, string? TrackId, string? ResponseCode,
     string? ResponseMessage, int SubmissionAttempts, DateTimeOffset CreatedAtUtc, DateTimeOffset? SubmittedAtUtc,

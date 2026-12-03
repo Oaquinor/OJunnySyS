@@ -13,6 +13,7 @@ public sealed class ElectronicFiscalDocumentTests
         var document = CreateDocument();
         Assert.Throws<DomainException>(() => document.RecordSubmission("test", "track-1", null, null, DateTimeOffset.UtcNow));
         document.RecordSignature("<Signed/> ");
+        document.BeginSubmission();
         document.RecordSubmission("test", "track-1", null, null, DateTimeOffset.UtcNow);
         Assert.AreEqual(ElectronicFiscalDocumentStatus.Submitted, document.Status);
         Assert.AreEqual("track-1", document.TrackId);
@@ -23,15 +24,29 @@ public sealed class ElectronicFiscalDocumentTests
     }
 
     [TestMethod]
-    public void Failed_submission_can_retry_without_changing_signed_xml()
+    public void Transmission_without_confirmation_is_not_automatically_retried()
     {
         var document = CreateDocument();
         document.RecordSignature("<Signed/> ");
+        document.BeginSubmission();
         document.RecordSubmission("certification", null, "timeout", "Sin respuesta", DateTimeOffset.UtcNow);
-        Assert.AreEqual(ElectronicFiscalDocumentStatus.Failed, document.Status);
-        document.RecordSubmission("certification", "track-2", null, null, DateTimeOffset.UtcNow);
-        Assert.AreEqual(2, document.SubmissionAttempts);
-        Assert.AreEqual(ElectronicFiscalDocumentStatus.Submitted, document.Status);
+        Assert.AreEqual(ElectronicFiscalDocumentStatus.SubmissionUnknown, document.Status);
+        Assert.AreEqual(1, document.SubmissionAttempts);
+        Assert.Throws<DomainException>(() => document.BeginSubmission());
+    }
+
+    [TestMethod]
+    public void Consumer_summary_requires_synchronous_result_for_matching_ec_ncf()
+    {
+        var document = new ElectronicFiscalDocument(Guid.NewGuid(), Guid.NewGuid(), "32", "E320000000001",
+            "<ECF/>", DateTimeOffset.UtcNow, isConsumerSummary: true);
+        document.RecordSignature("<Signed/> ", "<SignedRfce/> ");
+        document.BeginSubmission();
+        Assert.Throws<DomainException>(() => document.RecordConsumerSummaryResult("certification", "E320000000002", "0", "Aceptado", null, true, DateTimeOffset.UtcNow));
+        document.RecordConsumerSummaryResult("certification", "E320000000001", "0", "Aceptado", "Correcto", true, DateTimeOffset.UtcNow);
+        Assert.AreEqual(ElectronicFiscalDocumentStatus.Accepted, document.Status);
+        Assert.IsTrue(document.SequenceUsed);
+        Assert.Throws<DomainException>(() => document.BeginSubmission());
     }
 
     [TestMethod]
@@ -41,6 +56,7 @@ public sealed class ElectronicFiscalDocumentTests
             "<ECF/>", DateTimeOffset.UtcNow));
         var document = CreateDocument();
         document.RecordSignature("<Signed/>");
+        document.BeginSubmission();
         Assert.Throws<DomainException>(() => document.RecordSubmission("production-ish", "track", null, null, DateTimeOffset.UtcNow));
     }
 

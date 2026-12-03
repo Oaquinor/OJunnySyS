@@ -1795,6 +1795,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
 
+                    b.Property<bool>("IsConsumerSummary")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset>("IssuedAtUtc")
                         .HasColumnType("datetime");
 
@@ -1809,6 +1814,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SaleId")
                         .HasColumnType("char(36)");
 
+                    b.Property<bool?>("SequenceUsed")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("SignedXml")
                         .HasColumnType("longtext");
 
@@ -1817,6 +1825,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("SubmissionAttempts")
                         .HasColumnType("int");
+
+                    b.Property<string>("SubmissionXml")
+                        .HasColumnType("longtext");
 
                     b.Property<DateTimeOffset?>("SubmittedAtUtc")
                         .HasColumnType("datetime");

@@ -357,8 +357,10 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ENcf).HasMaxLength(13).IsRequired();
             entity.Property(x => x.Environment).HasMaxLength(16).IsRequired();
             entity.Property(x => x.Status).HasConversion<int>();
+            entity.Property(x => x.IsConsumerSummary).HasDefaultValue(false);
             entity.Property(x => x.UnsignedXml).HasColumnType("longtext").IsRequired();
             entity.Property(x => x.SignedXml).HasColumnType("longtext");
+            entity.Property(x => x.SubmissionXml).HasColumnType("longtext");
             entity.Property(x => x.TrackId).HasMaxLength(120);
             entity.Property(x => x.ResponseCode).HasMaxLength(80);
             entity.Property(x => x.ResponseMessage).HasMaxLength(2000);

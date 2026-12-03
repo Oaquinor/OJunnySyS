@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Fiscal;
 using OJunnySyS.Infrastructure.Persistence;
 using OJunnySyS.Infrastructure.Fiscal;
@@ -67,7 +68,9 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
         var gateway = new DgiiElectronicInvoicingGateway(http, new DgiiElectronicFiscalXmlValidator());
 
-        var receipt = await gateway.SubmitAsync(DgiiEnvironment.Certification, certificate, "<ECF><Signature/></ECF>");
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var signedEcf = CreateSignedConsumerEcf(validator, certificate);
+        var receipt = await gateway.SubmitAsync(DgiiEnvironment.Certification, certificate, signedEcf);
         var status = await gateway.QueryTrackIdAsync(DgiiEnvironment.Certification, certificate, receipt.TrackId!);
 
         Assert.AreEqual("server-track-id", receipt.TrackId);
@@ -76,10 +79,50 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         Assert.AreEqual(6, requests.Count);
         Assert.AreEqual("/certecf/recepcion/api/FacturasElectronicas", requests[2].Path);
         Assert.AreEqual("Bearer hidden-token", requests[2].Authorization);
-        Assert.IsTrue(requests[2].Body!.Contains("<ECF><Signature/></ECF>", StringComparison.Ordinal));
+        Assert.IsTrue(requests[2].Body!.Contains("name=xml", StringComparison.OrdinalIgnoreCase));
+        Assert.IsTrue(requests[2].Body!.Contains("<ECF>", StringComparison.Ordinal));
         Assert.IsTrue(requests[5].Path.StartsWith("/certecf/consultarresultado/api/consultas/estado?trackid=", StringComparison.OrdinalIgnoreCase));
         Assert.AreEqual("Bearer hidden-token", requests[5].Authorization);
         Assert.IsFalse(requests.Any(x => x.Body?.Contains("hidden-token", StringComparison.Ordinal) == true));
+    }
+
+    [TestMethod]
+    public async Task Submits_a_signed_RFCE_to_the_dedicated_DGII_host_and_reads_synchronous_result()
+    {
+        var requests = new List<(Uri Url, string? Authorization, string? Body)>();
+        using var handler = new StubHttpMessageHandler(async request =>
+        {
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request.RequestUri!, request.Headers.Authorization?.ToString(), body));
+            var path = request.RequestUri!.AbsolutePath;
+            var content = path.EndsWith("validarsemilla", StringComparison.OrdinalIgnoreCase)
+                ? $"{{\"token\":\"hidden-token\",\"expira\":\"{DateTimeOffset.UtcNow.AddMinutes(50):O}\"}}"
+                : "{\"codigo\":\"1\",\"estado\":\"Aceptado\",\"mensajes\":[],\"encf\":\"E320000000001\",\"secuenciaUtilizada\":true}";
+            return path.EndsWith("/semilla", StringComparison.OrdinalIgnoreCase)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<SemillaModel><valor>seed</valor></SemillaModel>", Encoding.UTF8, "application/xml") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
+        });
+        using var http = new HttpClient(handler);
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=OJunnySyS RFCE test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var signedEcf = CreateSignedConsumerEcf(validator, certificate);
+        var rfceDraft = builder.BuildSummary(signedEcf);
+        var gateway = new DgiiElectronicInvoicingGateway(http, validator);
+        var signedRfce = gateway.SignXml("RFCE32", rfceDraft.Xml, certificate);
+
+        var response = await gateway.SubmitAsync(DgiiEnvironment.Certification, certificate, signedRfce,
+            consumerInvoiceSummary: true);
+
+        Assert.AreEqual("Aceptado", response.Status);
+        Assert.AreEqual("E320000000001", response.ElectronicNcf);
+        Assert.IsTrue(response.SequenceUsed);
+        Assert.AreEqual("fc.dgii.gov.do", requests[2].Url.Host);
+        Assert.AreEqual("/certecf/recepcionfc/api/recepcion/ecf", requests[2].Url.AbsolutePath);
+        Assert.AreEqual("Bearer hidden-token", requests[2].Authorization);
+        Assert.IsTrue(requests[2].Body!.Contains("<RFCE>", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -101,6 +144,19 @@ public sealed class DgiiElectronicInvoicingGatewayTests
 
         StringAssert.Contains(signedXml, "<Signature");
         validator.ValidateElectronicFiscalXml("32", signedXml);
+    }
+
+    private static string CreateSignedConsumerEcf(DgiiElectronicFiscalXmlValidator validator, X509Certificate2 certificate)
+    {
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            null, null, "Consumidor final", null, null, "E320000000001", DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow, "01", "1", [new("1", 118m)],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+        var unsignedXml = builder.Build(draft);
+        var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)))), validator);
+        return gateway.SignXml("32", unsignedXml, certificate);
     }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler

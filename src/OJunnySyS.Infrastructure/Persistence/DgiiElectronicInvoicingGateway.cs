@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
@@ -31,30 +32,76 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
     }
 
     public async Task<DgiiSubmissionResponse> SubmitAsync(DgiiEnvironment environment, X509Certificate2 certificate,
-        string signedXml, CancellationToken cancellationToken = default)
+        string signedXml, CancellationToken cancellationToken = default, bool consumerInvoiceSummary = false)
     {
         if (string.IsNullOrWhiteSpace(signedXml) || signedXml.Length > 2_000_000)
             throw new DomainException("El XML firmado está vacío o supera 2 MB.");
+        var xmlDocument = LoadSafeXml(signedXml, 2_000_000);
+        var isRfce = xmlDocument.DocumentElement?.LocalName == "RFCE";
+        if (isRfce != consumerInvoiceSummary)
+            throw new DomainException("El tipo del XML firmado no coincide con la ruta de recepción DGII seleccionada.");
+        var documentType = isRfce ? "RFCE32" : ReadXmlValue(xmlDocument, "TipoeCF");
+        if (string.IsNullOrWhiteSpace(documentType)) throw new DomainException("No se pudo determinar el tipo del comprobante firmado.");
+        xmlValidator.ValidateElectronicFiscalXml(documentType, signedXml);
         var (token, _) = await AuthenticateWithTokenAsync(environment, certificate, cancellationToken);
         var environmentPath = EnvironmentPath(environment);
 
         using var multipart = new MultipartFormDataContent();
         var xmlContent = new ByteArrayContent(Encoding.UTF8.GetBytes(signedXml));
         xmlContent.Headers.ContentType = new MediaTypeHeaderValue("application/xml");
-        multipart.Add(xmlContent, "xml", "e-CF.xml");
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{DgiiHost}/{environmentPath}/recepcion/api/FacturasElectronicas")
+        multipart.Add(xmlContent, "xml", isRfce ? "RFCE.xml" : "e-CF.xml");
+        var host = isRfce ? "https://fc.dgii.gov.do" : DgiiHost;
+        var receivePath = isRfce ? $"{environmentPath}/recepcionfc/api/recepcion/ecf" : $"{environmentPath}/recepcion/api/FacturasElectronicas";
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{host}/{receivePath}")
         {
             Content = multipart
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await httpClient.SendAsync(request, cancellationToken);
         var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (isRfce)
+        {
+            if (!response.IsSuccessStatusCode)
+                return new(null, ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture), ReadFields(payload, "codigo", "codigo", "mensaje").Message)
+                    { Status = "Error" };
+            var rfce = ReadRfceResponse(payload);
+            return rfce;
+        }
         var (trackId, code, message) = ReadFields(payload, "trackId", "error", "mensaje");
         if (!response.IsSuccessStatusCode && string.IsNullOrWhiteSpace(message))
             message = $"DGII respondió HTTP {(int)response.StatusCode}.";
         if (response.IsSuccessStatusCode && string.IsNullOrWhiteSpace(trackId) && string.IsNullOrWhiteSpace(message))
             message = "DGII no devolvió un TrackId de recepción.";
         return new(trackId, code, message);
+    }
+
+    private static DgiiSubmissionResponse ReadRfceResponse(string payload)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(payload);
+            var root = json.RootElement;
+            var messages = root.TryGetProperty("mensajes", out var values) && values.ValueKind == JsonValueKind.Array
+                ? string.Join("; ", values.EnumerateArray().Select(item => GetScalar(item, "valor")).Where(value => !string.IsNullOrWhiteSpace(value)))
+                : null;
+            var sequenceUsed = GetScalar(root, "secuenciaUtilizada");
+            return new(null, GetScalar(root, "codigo"), string.IsNullOrWhiteSpace(messages) ? GetScalar(root, "estado") : messages)
+            {
+                Status = GetScalar(root, "estado"),
+                ElectronicNcf = GetScalar(root, "encf"),
+                SequenceUsed = bool.TryParse(sequenceUsed, out var used) ? used : null
+            };
+        }
+        catch (JsonException)
+        {
+            var document = LoadSafeXml(payload, 100_000);
+            return new(null, ReadXmlValue(document, "codigo"), ReadXmlValue(document, "estado"))
+            {
+                Status = ReadXmlValue(document, "estado"),
+                ElectronicNcf = ReadXmlValue(document, "encf"),
+                SequenceUsed = bool.TryParse(ReadXmlValue(document, "secuenciaUtilizada"), out var used) ? used : null
+            };
+        }
     }
 
     public async Task<DgiiTrackStatusResponse> QueryTrackIdAsync(DgiiEnvironment environment,

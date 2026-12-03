@@ -2,14 +2,20 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Fiscal;
 
 namespace OJunnySyS.Infrastructure.Fiscal;
 
 /// <summary>Creates a DGII XSD-valid ECF32 from an immutable sale snapshot.</summary>
-public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidator validator)
+public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidator validator) : IDgiiConsumerInvoiceXmlBuilder
 {
+    private static readonly string[] RfceTotals = ["MontoGravadoTotal", "MontoGravadoI1", "MontoGravadoI2", "MontoGravadoI3",
+        "MontoExento", "TotalITBIS", "TotalITBIS1", "TotalITBIS2", "TotalITBIS3", "MontoImpuestoAdicional",
+        "ImpuestosAdicionales", "MontoTotal", "MontoNoFacturable", "MontoPeriodo"];
+
     public string Build(DgiiConsumerInvoiceDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -69,6 +75,43 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
         var xml = Encoding.UTF8.GetString(buffer.ToArray());
         validator.ValidateElectronicFiscalXml("32", xml, allowUnsignedDocument: true);
         return xml;
+    }
+
+    public DgiiConsumerInvoiceSummary BuildSummary(string signedEcfXml)
+    {
+        if (string.IsNullOrWhiteSpace(signedEcfXml) || signedEcfXml.Length > 2_000_000)
+            throw new DomainException("El e-CF firmado está vacío o supera el máximo permitido.");
+        validator.ValidateElectronicFiscalXml("32", signedEcfXml);
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+            MaxCharactersInDocument = 2_000_000, MaxCharactersFromEntities = 0 };
+        XDocument ecf;
+        using (var input = new StringReader(signedEcfXml))
+        using (var reader = XmlReader.Create(input, settings)) ecf = XDocument.Load(reader);
+        var root = ecf.Root ?? throw new DomainException("El XML e-CF firmado no tiene un elemento raíz.");
+        var header = Required(root, "Encabezado");
+        var idDoc = Required(header, "IdDoc");
+        var issuer = Required(header, "Emisor");
+        var buyer = Required(header, "Comprador");
+        var totals = Required(header, "Totales");
+        var signatureValue = root.Descendants().FirstOrDefault(x => x.Name.LocalName == "SignatureValue")?.Value;
+        if (string.IsNullOrWhiteSpace(signatureValue) || signatureValue.Length < 6)
+            throw new DomainException("No se pudo extraer el código de seguridad de la firma del e-CF.");
+        var securityCode = signatureValue[..6];
+        var eNcf = Value(idDoc, "eNCF");
+        var summary = new XDocument(new XElement("RFCE", new XElement("Encabezado",
+            new XElement("Version", "1.0"),
+            new XElement("IdDoc", CopyRequired(idDoc, "TipoeCF", "eNCF", "TipoIngresos", "TipoPago"),
+                CloneOptional(idDoc, "TablaFormasPago")),
+            new XElement("Emisor", CopyRequired(issuer, "RNCEmisor", "RazonSocialEmisor", "FechaEmision")),
+            new XElement("Comprador", CloneOptional(buyer, "RNCComprador", "IdentificadorExtranjero", "RazonSocialComprador")),
+            new XElement("Totales", CloneOptional(totals, RfceTotals)),
+            new XElement("CodigoSeguridadeCF", securityCode))));
+        using var buffer = new MemoryStream();
+        using (var writer = XmlWriter.Create(buffer, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = false, OmitXmlDeclaration = true }))
+            summary.Save(writer);
+        var xml = Encoding.UTF8.GetString(buffer.ToArray());
+        validator.ValidateElectronicFiscalXml("RFCE32", xml, allowUnsignedDocument: true);
+        return new(xml, securityCode, eNcf);
     }
 
     private static void Validate(DgiiConsumerInvoiceDraft draft)
@@ -138,4 +181,14 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
     private static decimal Sum(IReadOnlyDictionary<DgiiTaxIndicator, decimal> amounts, params DgiiTaxIndicator[] types) => types.Sum(x => Get(amounts, x));
     private static XElement Optional(string name, string? value) => string.IsNullOrWhiteSpace(value) ? null! : new XElement(name, value.Trim());
     private static XElement Optional(string name, XElement? value) => value is null ? null! : new XElement(name, value);
+
+    private static XElement Required(XElement parent, string name) => parent.Element(name)
+        ?? throw new DomainException($"El e-CF firmado no contiene el elemento requerido {name}.");
+
+    private static string Value(XElement parent, string name) => Required(parent, name).Value;
+
+    private static IEnumerable<XElement> CopyRequired(XElement parent, params string[] names) => names.Select(name => new XElement(Required(parent, name)));
+
+    private static IEnumerable<XElement> CloneOptional(XElement parent, params string[] names) => names
+        .Select(name => parent.Element(name)).Where(element => element is not null).Select(element => new XElement(element!));
 }

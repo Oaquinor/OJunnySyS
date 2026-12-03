@@ -97,10 +97,37 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
     {
         var profile = await repository.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
-        if (profile.Environment == DgiiEnvironment.Production && !profile.ProductionAuthorized)
-            throw new DomainException("La empresa no confirmó autorización de emisión en producción.");
+        EnsureProfileCanIssue(profile);
         using var certificate = LoadCertificate(profile);
         return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+    }
+
+    public async Task<DgiiSubmissionResponse> SubmitDocumentAsync(string signedXml, bool consumerInvoiceSummary,
+        CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        EnsureProfileCanIssue(profile);
+        using var certificate = LoadCertificate(profile);
+        return await dgiiGateway.SubmitAsync(profile.Environment, certificate, signedXml, cancellationToken, consumerInvoiceSummary);
+    }
+
+    public async Task<DgiiTrackStatusResponse> QueryDocumentAsync(string trackId, string environment, CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (!Enum.TryParse<DgiiEnvironment>(environment, true, out var documentEnvironment))
+            throw new DomainException("El ambiente guardado para este e-CF no es válido.");
+        using var certificate = LoadCertificate(profile);
+        return await dgiiGateway.QueryTrackIdAsync(documentEnvironment, certificate, trackId, cancellationToken);
+    }
+
+    private static void EnsureProfileCanIssue(ElectronicFiscalProfile profile)
+    {
+        if (profile.CertificateExpiresAtUtc <= DateTimeOffset.UtcNow)
+            throw new DomainException("El certificado digital configurado ya venció.");
+        if (profile.Environment == DgiiEnvironment.Production && !profile.ProductionAuthorized)
+            throw new DomainException("La empresa no confirmó autorización de emisión en producción.");
     }
 
     private X509Certificate2 LoadCertificate(ElectronicFiscalProfile profile)

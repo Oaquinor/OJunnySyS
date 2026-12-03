@@ -1,0 +1,29 @@
+using OJunnySyS.Domain.Fiscal;
+using OJunnySyS.Application.Contracts;
+
+namespace OJunnySyS.Application.Abstractions;
+
+public interface IElectronicFiscalDocumentRepository
+{
+    Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string incomeType, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> RecordSignatureAsync(Guid id, string signedEcfXml, string? signedSubmissionXml,
+        CancellationToken cancellationToken = default);
+    Task<bool> TryBeginSubmissionAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> RecordTrackSubmissionAsync(Guid id, string environment, string? trackId,
+        string? responseCode, string? responseMessage, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> RecordSummarySubmissionAsync(Guid id, string environment, string? returnedENcf,
+        string? responseCode, string? responseStatus, string? responseMessage, bool? sequenceUsed,
+        CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> RecordUnknownSubmissionAsync(Guid id, string environment, string message,
+        CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> RecordStatusAsync(Guid id, ElectronicFiscalDocumentStatus status,
+        string? responseCode, string? responseMessage, CancellationToken cancellationToken = default);
+}
+
+public interface IDgiiConsumerInvoiceXmlBuilder
+{
+    string Build(DgiiConsumerInvoiceDraft draft);
+    DgiiConsumerInvoiceSummary BuildSummary(string signedEcfXml);
+}

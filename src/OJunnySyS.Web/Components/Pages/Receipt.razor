@@ -5,6 +5,7 @@
 @inject TenantSettingsService TenantConfig
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject OJunnySyS.Application.Services.PosPaymentMethodService PaymentMethods
+@inject OJunnySyS.Application.Services.ElectronicFiscalDocumentService ElectronicFiscal
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
 @inject ILogger<Receipt> Logger
 @inject IJSRuntime JS
@@ -48,6 +49,28 @@ else
         <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer>
         </div>
     </article>
+    @if (_receipt.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf))
+    {
+        <section class="panel mt-5 grid min-w-0 gap-3 rounded-2xl p-4 sm:p-6 print:hidden">
+            <div class="grid gap-1"><span class="eyebrow">FACTURACIÓN ELECTRÓNICA</span><h2 class="m-0 font-display text-lg font-bold text-ink">Comprobante e-CF</h2>
+                <p class="m-0 text-sm leading-6 text-muted">Emite el comprobante electrónico de esta venta usando el rango e-NCF y el certificado DGII configurados para la empresa.</p></div>
+            @if (_electronicFiscal is not null)
+            {
+                <div class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center"><div class="grid gap-1"><strong class="mono">@_electronicFiscal.ENcf</strong><span class="text-sm text-muted">Estado: @FiscalStatus(_electronicFiscal.Status) · Ambiente: @_electronicFiscal.Environment</span>@if (!string.IsNullOrWhiteSpace(_electronicFiscal.TrackId)) { <span class="text-xs text-muted">TrackId: @_electronicFiscal.TrackId</span> }@if (!string.IsNullOrWhiteSpace(_electronicFiscal.ResponseMessage)) { <span class="text-sm text-muted">@_electronicFiscal.ResponseMessage</span> }</div>
+                    @if (_electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing) { <AuthorizeView Policy="CompanyManage"><Authorized><button class="button button-secondary" @onclick="QueryElectronicFiscalAsync" disabled="@_issuingElectronicFiscal">Consultar estado DGII</button></Authorized></AuthorizeView> }</div>
+            }
+            <AuthorizeView Policy="CompanyManage">
+                <Authorized>
+                    @if (_electronicFiscal is null || _electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
+                    {
+                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button class="button button-primary" @onclick="IssueElectronicFiscalAsync" disabled="@_issuingElectronicFiscal">@(_issuingElectronicFiscal ? "Transmitiendo…" : _electronicFiscal is null ? "Emitir e-CF" : "Continuar emisión")</button></div>
+                    }
+                </Authorized>
+            </AuthorizeView>
+            @if (!string.IsNullOrWhiteSpace(_electronicFiscalError)) { <div class="inline-error">@_electronicFiscalError</div> }
+            @if (!string.IsNullOrWhiteSpace(_electronicFiscalNotice)) { <div class="success-banner">✓ @_electronicFiscalNotice</div> }
+        </section>
+    }
     @if (_receipt.Status == SaleStatus.Completed)
     {
         <section class="panel mt-5 grid min-w-0 gap-4 overflow-hidden rounded-2xl p-4 sm:p-6 print:hidden">
@@ -84,6 +107,10 @@ else
     private Guid? _refundPaymentMethodId;
     private Guid? _returnIdempotencyKey;
     private string? _returnError, _returnNotice;
+    private OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto? _electronicFiscal;
+    private string _incomeType = "01";
+    private string? _electronicFiscalError, _electronicFiscalNotice;
+    private bool _issuingElectronicFiscal;
     private bool _returning;
     private bool HasReturnLines => _returnQuantities.Values.Any(x => x > 0);
     private decimal ReturnEstimate => _receipt is null ? 0m : _receipt.Lines.Sum(x => ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.LineTotal) + ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.TaxAmount));
@@ -97,7 +124,25 @@ else
     }
     private int Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
-    protected override async Task OnParametersSetAsync() { _loading = true; _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
+    protected override async Task OnParametersSetAsync() { _loading = true; _electronicFiscal = null; _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId); _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
+    private async Task IssueElectronicFiscalAsync()
+    {
+        _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
+        try { _electronicFiscal = await ElectronicFiscal.IssueConsumerInvoiceAsync(SaleId, new(_incomeType)); _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
+        catch (DomainException ex) { _electronicFiscalError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo emitir e-CF para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo confirmar la respuesta DGII. Consulta el estado antes de intentar otra transmisión."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
+    private async Task QueryElectronicFiscalAsync()
+    {
+        if (_electronicFiscal is null) return;
+        _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
+        try { _electronicFiscal = await ElectronicFiscal.QueryAsync(_electronicFiscal.Id); _electronicFiscalNotice = "Estado actualizado desde DGII."; }
+        catch (DomainException ex) { _electronicFiscalError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar el TrackId DGII {TrackId}.", _electronicFiscal.TrackId); _electronicFiscalError = "No se pudo consultar el estado. El TrackId quedó conservado para volver a intentarlo."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
+    private static string FiscalStatus(OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus status) => status switch { OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared => "Preparado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed => "Firmado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted => "Enviado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing => "Procesando", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted => "Aceptado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations => "Aceptado con observaciones", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Rejected => "Rechazado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown => "Respuesta pendiente de reconciliar", _ => "Fallido" };
     private async Task SubmitReturnAsync()
     {
         if (_receipt is null || !HasReturnLines) return;

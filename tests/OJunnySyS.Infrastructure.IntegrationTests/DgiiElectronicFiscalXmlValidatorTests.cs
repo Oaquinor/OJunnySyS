@@ -1,6 +1,10 @@
 using OJunnySyS.Domain.Common;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Fiscal;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using OJunnySyS.Infrastructure.Fiscal;
+using OJunnySyS.Infrastructure.Persistence;
 
 namespace OJunnySyS.Infrastructure.IntegrationTests;
 
@@ -66,5 +70,31 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             [new("SKU-1", "Producto de prueba", 1, 250_000m, 0m, 250_000m, 0m, DgiiTaxIndicator.Exempt, 0m)]);
 
         Assert.Throws<DomainException>(() => builder.Build(draft));
+    }
+
+    [TestMethod]
+    public void Converts_signed_ECF32_to_XSD_valid_RFCE_and_signs_the_summary()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=RFCE conversion test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            null, null, "Consumidor final", null, null, "E320000000001", DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow, "01", "1", [new("1", 118m)],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+        var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(), validator);
+        var signedEcf = gateway.SignXml("32", builder.Build(draft), certificate);
+
+        var summary = builder.BuildSummary(signedEcf);
+        var signedSummary = gateway.SignXml("RFCE32", summary.Xml, certificate);
+
+        Assert.AreEqual("E320000000001", summary.ENcf);
+        var signatureValue = System.Xml.Linq.XDocument.Parse(signedEcf).Descendants()
+            .First(element => element.Name.LocalName == "SignatureValue").Value;
+        Assert.AreEqual(signatureValue[..6], summary.SecurityCode);
+        StringAssert.Contains(signedSummary, "<RFCE>");
+        validator.ValidateElectronicFiscalXml("RFCE32", signedSummary);
     }
 }

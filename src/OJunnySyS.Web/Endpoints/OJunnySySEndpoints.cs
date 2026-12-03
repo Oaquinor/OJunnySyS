@@ -50,6 +50,7 @@ api.MapGet("/products/catalog", async (string? search, bool? includeInactive, in
 }).RequireAuthorization("CatalogWrite");
 app.MapCrmEndpoints();
 app.MapPosSalesEndpoints();
+        app.MapElectronicFiscalDocumentEndpoints();
 app.MapPurchaseRequestEndpoints();
 app.MapSupplierInvoiceEndpoints();
 app.MapSupplierCreditNoteEndpoints();
