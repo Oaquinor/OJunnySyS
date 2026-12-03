@@ -37,9 +37,25 @@ public sealed class RecurringExpenseIntegrationTests
         var clock = new TestClock(today);
         var guard = new TenantAccessGuard(factory, clock);
         var approvalRepository = new EfExpenseApprovalRepository(factory, new TestTenantContext(tenant.Id, requester.Id), guard);
+        var receiptBytes = "%PDF-1.7 recibo"u8.ToArray();
         var request = await approvalRepository.CreateAsync(new CreateExpenseApprovalRequest(today, "Servicio de internet", null, null,
-            null, 1200m, expenseAccount.Id, null, "Servicio mensual"), requester.Id);
+            null, 1200m, expenseAccount.Id, null, "Servicio mensual",
+            new CreateExpenseApprovalAttachmentRequest("recibo.pdf", "application/pdf", receiptBytes)), requester.Id);
         Assert.AreEqual(ExpenseApprovalStatus.PendingApproval, request.Status);
+        var evidence = request.Attachments!.Single();
+        var downloaded = await approvalRepository.GetAttachmentAsync(request.Id, evidence.Id);
+        CollectionAssert.AreEqual(receiptBytes, downloaded.Content);
+        var duplicate = await approvalRepository.AddAttachmentAsync(request.Id,
+            new CreateExpenseApprovalAttachmentRequest("copia.pdf", "application/pdf", receiptBytes), requester.Id);
+        Assert.AreEqual(evidence.Id, duplicate.Id);
+        var otherTenant = new Tenant("Empresa sin acceso " + suffix, "expense-approval-other-" + suffix, "expense-approval-other-" + suffix + "@example.test", "America/Santo_Domingo");
+        var otherEmail = "expense-other-user-" + suffix + "@example.test";
+        var otherUser = new ApplicationUser { Id = Guid.NewGuid(), TenantId = otherTenant.Id, DisplayName = "Otra empresa", UserName = otherEmail, NormalizedUserName = otherEmail.ToUpperInvariant(), Email = otherEmail, NormalizedEmail = otherEmail.ToUpperInvariant(), SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        await using (var db = new StoreDbContext(options) { CurrentTenantId = otherTenant.Id })
+        { db.Tenants.Add(otherTenant); db.Users.Add(otherUser); await db.SaveChangesAsync(); }
+        var otherRepository = new EfExpenseApprovalRepository(factory, new TestTenantContext(otherTenant.Id, otherUser.Id), guard);
+        await Assert.ThrowsAsync<DomainException>(() => otherRepository.GetAttachmentAsync(request.Id, evidence.Id),
+            "Una empresa distinta no debe descargar el comprobante.");
 
         var approverContext = new TestTenantContext(tenant.Id, approver.Id);
         var approverRepository = new EfExpenseApprovalRepository(factory, approverContext, guard);

@@ -44,6 +44,7 @@ public sealed class SupplierInvoiceAttachmentTests
         var pdf = "%PDF-1.7"u8.ToArray();
         var first = invoice.AddAttachment(uploader, "factura.pdf", "application/pdf", pdf);
         Assert.AreSame(first, invoice.AddAttachment(uploader, "copia.pdf", "application/pdf", pdf));
+        Assert.Throws<DomainException>(() => invoice.AddAttachment(uploader, "spoof.png", "image/png", pdf));
 
         for (var index = 1; index < 5; index++)
             invoice.AddAttachment(uploader, $"factura-{index}.pdf", "application/pdf", Encoding.UTF8.GetBytes($"%PDF-1.{index}"));

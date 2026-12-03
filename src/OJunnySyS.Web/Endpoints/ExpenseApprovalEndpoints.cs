@@ -9,6 +9,20 @@ public static class ExpenseApprovalEndpoints
 {
     public static void MapExpenseApprovalEndpoints(this WebApplication app)
     {
+        var attachmentReads = app.MapGroup("/api/v1/expense-approvals").RequireAuthorization("ExpensesAccess");
+        attachmentReads.MapGet("/{requestId:guid}/attachments/{attachmentId:guid}", async (Guid requestId, Guid attachmentId,
+            ExpenseApprovalService service, HttpContext context, CancellationToken ct) =>
+        {
+            try
+            {
+                var file = await service.GetAttachmentAsync(requestId, attachmentId, ct);
+                context.Response.Headers.CacheControl = "private, no-store";
+                context.Response.Headers.XContentTypeOptions = "nosniff";
+                return Results.File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: false);
+            }
+            catch (DomainException) { return Results.NotFound(); }
+        });
+
         var requests = app.MapGroup("/api/v1/expense-approvals").RequireAuthorization("ExpensesWrite");
         requests.MapGet("/", async (int? limit, ExpenseApprovalService service, CancellationToken ct) =>
             Results.Ok(await service.GetRecentAsync(limit ?? 100, ct)));
@@ -16,6 +30,17 @@ public static class ExpenseApprovalEndpoints
         {
             try { var result = await service.CreateAsync(request, CurrentActorId(user), ct); return Results.Created($"/api/v1/expense-approvals/{result.Id}", result); }
             catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["expenseApproval"] = [ex.Message] }); }
+        });
+        requests.MapPost("/{requestId:guid}/attachments", async (Guid requestId,
+            CreateExpenseApprovalAttachmentRequest request, ClaimsPrincipal user, ExpenseApprovalService service, CancellationToken ct) =>
+        {
+            try
+            {
+                if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)) return Results.Unauthorized();
+                return Results.Created($"/api/v1/expense-approvals/{requestId}/attachments",
+                    await service.AddAttachmentAsync(requestId, request, actorId, ct));
+            }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["attachment"] = [ex.Message] }); }
         });
         requests.MapPost("/{id:guid}/cancel", async (Guid id, long expectedRevision, ClaimsPrincipal user, ExpenseApprovalService service, CancellationToken ct) =>
         {

@@ -7,6 +7,7 @@ public enum ExpenseApprovalStatus { PendingApproval, Approved, Rejected, Paid, C
 /// <summary>A tenant-scoped request for an operating expense. Approval alone never posts money or accounting.</summary>
 public sealed class ExpenseApprovalRequest : TenantEntity
 {
+    private readonly List<ExpenseApprovalAttachment> _attachments = [];
     private ExpenseApprovalRequest() { }
 
     public ExpenseApprovalRequest(Guid tenantId, string number, Guid requestedByUserId, DateOnly issuedOn,
@@ -64,6 +65,21 @@ public sealed class ExpenseApprovalRequest : TenantEntity
     public string? DecisionNote { get; private set; }
     public Guid? ExpenseId { get; private set; }
     public long Revision { get; private set; }
+    public IReadOnlyCollection<ExpenseApprovalAttachment> Attachments => _attachments;
+
+    public ExpenseApprovalAttachment AddAttachment(Guid uploadedByUserId, string fileName, string contentType, byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (Status is ExpenseApprovalStatus.Rejected or ExpenseApprovalStatus.Cancelled)
+            throw new DomainException("No se puede adjuntar un archivo a una solicitud rechazada o cancelada.");
+        var file = PrivateAttachmentFile.Validate(fileName, contentType, content);
+        var hash = file.Sha256;
+        var existing = _attachments.SingleOrDefault(x => x.Sha256 == hash);
+        if (existing is not null) return existing;
+        if (_attachments.Count >= 5) throw new DomainException("Cada solicitud admite hasta cinco comprobantes adjuntos.");
+        var attachment = new ExpenseApprovalAttachment(TenantId, Id, uploadedByUserId, fileName, contentType, content);
+        _attachments.Add(attachment); MarkUpdated(); return attachment;
+    }
 
     public void Approve(Guid actorId, string? note, long expectedRevision, DateTimeOffset nowUtc)
     {

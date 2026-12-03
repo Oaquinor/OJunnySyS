@@ -1,3 +1,4 @@
+using System.Text;
 using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Common;
 
@@ -35,6 +36,34 @@ public sealed class ExpenseApprovalRequestTests
         request.Reject(Guid.NewGuid(), "Falta comprobante", 0, DateTimeOffset.UtcNow);
         Assert.AreEqual(ExpenseApprovalStatus.Rejected, request.Status);
         Assert.AreEqual("Falta comprobante", request.DecisionNote);
+    }
+
+    [TestMethod]
+    public void Approval_evidence_is_signature_checked_deduplicated_and_limited_to_five_files()
+    {
+        var request = NewRequest(out var requester);
+        var pdf = "%PDF-1.7 evidence"u8.ToArray();
+        var first = request.AddAttachment(requester, "../recibo.pdf", "application/pdf", pdf);
+        Assert.AreEqual("recibo.pdf", first.FileName);
+        Assert.AreEqual(PrivateAttachmentFile.ComputeSha256(pdf), first.Sha256);
+        Assert.AreSame(first, request.AddAttachment(requester, "duplicado.pdf", "application/pdf", pdf));
+        Assert.Throws<DomainException>(() => request.AddAttachment(requester, "tipo-incorrecto.png", "image/png", pdf));
+        for (var index = 1; index < 5; index++)
+            request.AddAttachment(requester, $"evidencia-{index}.pdf", "application/pdf", Encoding.UTF8.GetBytes($"%PDF-1.{index}"));
+        Assert.AreEqual(5, request.Attachments.Count);
+        Assert.Throws<DomainException>(() => request.AddAttachment(requester, "sexto.pdf", "application/pdf", "%PDF-2.0"u8.ToArray()));
+        Assert.Throws<DomainException>(() => request.AddAttachment(requester, "falso.pdf", "application/pdf", [0x89, 0x50, 0x4E, 0x47]));
+    }
+
+    [TestMethod]
+    public void Rejected_or_cancelled_request_cannot_accept_more_evidence()
+    {
+        var rejected = NewRequest(out var requester);
+        rejected.Reject(Guid.NewGuid(), "No procede", 0, DateTimeOffset.UtcNow);
+        Assert.Throws<DomainException>(() => rejected.AddAttachment(requester, "recibo.pdf", "application/pdf", "%PDF-1.0"u8.ToArray()));
+        var cancelled = NewRequest(out var owner);
+        cancelled.Cancel(owner, 0);
+        Assert.Throws<DomainException>(() => cancelled.AddAttachment(owner, "recibo.pdf", "application/pdf", "%PDF-1.0"u8.ToArray()));
     }
 
     private static ExpenseApprovalRequest NewRequest(out Guid requester)

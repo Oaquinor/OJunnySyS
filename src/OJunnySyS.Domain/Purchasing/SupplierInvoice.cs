@@ -62,9 +62,8 @@ public sealed class SupplierInvoice : TenantEntity
         byte[] content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        if (content.Length is 0 or > SupplierInvoiceAttachment.MaxFileBytes)
-            throw new DomainException("El comprobante debe tener un tamaño máximo de 8 MB.");
-        var hash = SupplierInvoiceAttachment.ComputeSha256(content);
+        var file = PrivateAttachmentFile.Validate(fileName, contentType, content);
+        var hash = file.Sha256;
         if (_attachments.Any(x => x.Sha256 == hash)) return _attachments.Single(x => x.Sha256 == hash);
         if (_attachments.Count >= 5) throw new DomainException("Cada factura admite hasta cinco comprobantes adjuntos.");
         var attachment = new SupplierInvoiceAttachment(TenantId, Id, uploadedByUserId, fileName, contentType, content);

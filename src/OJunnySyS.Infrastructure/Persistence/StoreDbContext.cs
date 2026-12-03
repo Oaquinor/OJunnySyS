@@ -93,6 +93,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseApprovalRequest> ExpenseApprovalRequests => Set<ExpenseApprovalRequest>();
+    public DbSet<ExpenseApprovalAttachment> ExpenseApprovalAttachments => Set<ExpenseApprovalAttachment>();
+    public DbSet<ExpenseApprovalAttachmentContent> ExpenseApprovalAttachmentContents => Set<ExpenseApprovalAttachmentContent>();
     public DbSet<RecurringExpenseSchedule> RecurringExpenseSchedules => Set<RecurringExpenseSchedule>();
     public DbSet<RecurringExpenseOccurrence> RecurringExpenseOccurrences => Set<RecurringExpenseOccurrence>();
     public Guid? CurrentTenantId { get; set; }
@@ -253,6 +255,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
         ApplyTenantQueryFilter<Expense>(modelBuilder);
         ApplyTenantQueryFilter<ExpenseApprovalRequest>(modelBuilder);
+        ApplyTenantQueryFilter<ExpenseApprovalAttachment>(modelBuilder);
+        ApplyTenantQueryFilter<ExpenseApprovalAttachmentContent>(modelBuilder);
         ApplyTenantQueryFilter<RecurringExpenseSchedule>(modelBuilder);
         ApplyTenantQueryFilter<RecurringExpenseOccurrence>(modelBuilder);
         ApplyTenantQueryFilter<SupplierInvoiceAttachment>(modelBuilder);
@@ -511,6 +515,32 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.DecisionNote).HasMaxLength(500);
             entity.Property(x => x.Status).HasConversion<int>();
             entity.Property(x => x.Revision).IsConcurrencyToken();
+            entity.HasMany<ExpenseApprovalAttachment>(nameof(ExpenseApprovalRequest.Attachments)).WithOne()
+                .HasForeignKey(x => new { x.TenantId, x.ExpenseApprovalRequestId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(nameof(ExpenseApprovalRequest.Attachments)).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<ExpenseApprovalAttachment>(entity =>
+        {
+            entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.ExpenseApprovalRequestId });
+            entity.Property(x => x.FileName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.SizeBytes).IsRequired(); entity.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+        });
+
+        modelBuilder.Entity<ExpenseApprovalAttachmentContent>(entity =>
+        {
+            entity.HasKey(x => x.Id); entity.HasIndex(x => new { x.TenantId, x.AttachmentId }).IsUnique();
+            entity.Property(x => x.Content).HasColumnType("longblob").IsRequired();
+            entity.HasOne<ExpenseApprovalAttachment>().WithOne().HasForeignKey<ExpenseApprovalAttachmentContent>(x => new { x.TenantId, x.AttachmentId })
+                .HasPrincipalKey<ExpenseApprovalAttachment>(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
         });
 
         modelBuilder.Entity<RecurringExpenseSchedule>(entity =>

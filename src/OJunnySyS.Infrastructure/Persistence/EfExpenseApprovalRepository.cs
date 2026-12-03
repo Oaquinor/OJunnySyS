@@ -15,7 +15,7 @@ public sealed class EfExpenseApprovalRepository(IDbContextFactory<StoreDbContext
     {
         var (tenantId, userId) = await EnsureAccessAsync(ct);
         await using var db = await CreateDbContextAsync(tenantId, userId, ct);
-        return await db.ExpenseApprovalRequests.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc)
+        return await db.ExpenseApprovalRequests.AsNoTracking().AsSplitQuery().Include(x => x.Attachments).OrderByDescending(x => x.CreatedAtUtc)
             .Take(Math.Clamp(take, 1, 250)).ToListAsync(ct);
     }
 
@@ -47,6 +47,11 @@ public sealed class EfExpenseApprovalRepository(IDbContextFactory<StoreDbContext
             request.Description, supplier?.Id, supplier?.Name, request.SupplierDocumentNumber,
             request.TaxProfileId, taxRate, request.Subtotal, account.Id, account.Code, account.Name,
             center?.Id, center?.Code, center?.Name, request.Justification);
+        if (request.Attachment is { } file)
+        {
+            var attachment = entity.AddAttachment(actorId, file.FileName, file.ContentType, file.Content);
+            db.ExpenseApprovalAttachmentContents.Add(new ExpenseApprovalAttachmentContent(tenantId, attachment.Id, file.Content));
+        }
         db.ExpenseApprovalRequests.Add(entity);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -67,6 +72,40 @@ public sealed class EfExpenseApprovalRepository(IDbContextFactory<StoreDbContext
         var entity = await LockRequestAsync(db, tenantId, id, ct);
         entity.Cancel(actorId, expectedRevision);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return entity;
+    }
+
+    public async Task<ExpenseApprovalAttachment> AddAttachmentAsync(Guid requestId,
+        CreateExpenseApprovalAttachmentRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (tenantId, userId) = await EnsureAccessAsync(ct); EnsureActor(actorId, userId);
+        await using var db = await CreateDbContextAsync(tenantId, userId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var entity = await LockRequestAsync(db, tenantId, requestId, ct);
+        await db.Entry(entity).Collection(x => x.Attachments).LoadAsync(ct);
+        var file = PrivateAttachmentFile.Validate(request.FileName, request.ContentType, request.Content);
+        var hash = file.Sha256;
+        var attachment = entity.Attachments.SingleOrDefault(x => x.Sha256 == hash);
+        if (attachment is null)
+        {
+            attachment = entity.AddAttachment(actorId, request.FileName, request.ContentType, request.Content);
+            db.ExpenseApprovalAttachmentContents.Add(new ExpenseApprovalAttachmentContent(tenantId, attachment.Id, request.Content));
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct); return attachment;
+    }
+
+    public async Task<ExpenseApprovalAttachmentFileDto> GetAttachmentAsync(Guid requestId, Guid attachmentId, CancellationToken ct = default)
+    {
+        var (tenantId, userId) = await EnsureAccessAsync(ct);
+        await using var db = await CreateDbContextAsync(tenantId, userId, ct);
+        var attachment = await db.ExpenseApprovalAttachments.AsNoTracking().SingleOrDefaultAsync(
+            x => x.ExpenseApprovalRequestId == requestId && x.Id == attachmentId, ct)
+            ?? throw new DomainException("El comprobante no existe en esta empresa o solicitud.");
+        var payload = await db.ExpenseApprovalAttachmentContents.AsNoTracking().SingleOrDefaultAsync(
+            x => x.AttachmentId == attachment.Id, ct)
+            ?? throw new DomainException("El contenido del comprobante no está disponible.");
+        return new ExpenseApprovalAttachmentFileDto(attachment.FileName, attachment.ContentType, payload.CopyContent());
     }
 
     private async Task<ExpenseApprovalRequest> DecideAsync(Guid id, Guid actorId, DecideExpenseApprovalRequest request,

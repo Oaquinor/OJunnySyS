@@ -22,6 +22,17 @@ public sealed class ExpenseApprovalService(IExpenseApprovalRepository repository
         }, actorId, ct)).ToDto();
     }
 
+    public async Task<ExpenseApprovalAttachmentDto> AddAttachmentAsync(Guid requestId,
+        CreateExpenseApprovalAttachmentRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        var attachment = await repository.AddAttachmentAsync(requestId, request, actorId, ct);
+        return new ExpenseApprovalAttachmentDto(attachment.Id, attachment.FileName, attachment.ContentType,
+            attachment.SizeBytes, attachment.Sha256, attachment.UploadedByUserId, attachment.CreatedAtUtc);
+    }
+
+    public Task<ExpenseApprovalAttachmentFileDto> GetAttachmentAsync(Guid requestId, Guid attachmentId, CancellationToken ct = default) =>
+        repository.GetAttachmentAsync(requestId, attachmentId, ct);
+
     public async Task<ExpenseApprovalDto> ApproveAsync(Guid id, Guid actorId, DecideExpenseApprovalRequest request, CancellationToken ct = default) =>
         (await repository.ApproveAsync(id, actorId, request, clock.UtcNow, ct)).ToDto();
     public async Task<ExpenseApprovalDto> RejectAsync(Guid id, Guid actorId, DecideExpenseApprovalRequest request, CancellationToken ct = default) =>
