@@ -346,11 +346,14 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         {
             entity.HasKey(x => x.Id);
             entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.HasIndex(x => new { x.TenantId, x.SaleId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SaleId });
+            entity.HasIndex(x => new { x.TenantId, x.SaleReturnId }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.ENcf }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.Status, x.SubmittedAtUtc });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SaleReturn>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleReturnId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.DocumentType).HasMaxLength(2).IsRequired();

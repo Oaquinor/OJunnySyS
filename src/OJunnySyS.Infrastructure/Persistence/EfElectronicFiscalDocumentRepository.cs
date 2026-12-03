@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Xml;
+using System.Xml.Linq;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
@@ -10,7 +12,7 @@ namespace OJunnySyS.Infrastructure.Persistence;
 
 public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock clock,
-    IDgiiConsumerInvoiceXmlBuilder xmlBuilder) : IElectronicFiscalDocumentRepository
+    IDgiiConsumerInvoiceXmlBuilder xmlBuilder, IDgiiElectronicCreditNoteXmlBuilder creditNoteBuilder) : IElectronicFiscalDocumentRepository
 {
     public async Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string incomeType, CancellationToken cancellationToken = default)
     {
@@ -63,11 +65,101 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         return document;
     }
 
+    public async Task<ElectronicFiscalDocument> PrepareFromReturnAsync(Guid returnId, string reason,
+        CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("La empresa activa no existe.");
+        var saleReturn = await db.SaleReturns.FromSqlInterpolated(
+                $"SELECT * FROM SaleReturns WHERE TenantId = {tenantId} AND Id = {returnId} FOR UPDATE")
+            .IgnoreQueryFilters().SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("La devolución no existe en esta empresa.");
+        var existing = await db.ElectronicFiscalDocuments.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.SaleReturnId == returnId, cancellationToken);
+        if (existing is not null) { await transaction.CommitAsync(cancellationToken); return existing; }
+        var sale = await db.Sales.FromSqlInterpolated(
+                $"SELECT * FROM Sales WHERE TenantId = {tenantId} AND Id = {saleReturn.SaleId} FOR UPDATE")
+            .IgnoreQueryFilters().SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("No se encontró la venta original de esta devolución.");
+        if (sale.FiscalNcf is not null || saleReturn.FiscalNcf is not null)
+            throw new DomainException("Esta operación ya tiene comprobantes fiscales en papel. No se emitirá una nota e-CF duplicada.");
+        await db.Entry(sale).Collection(nameof(Sale.Lines)).LoadAsync(cancellationToken);
+        await db.Entry(saleReturn).Collection(nameof(SaleReturn.Lines)).LoadAsync(cancellationToken);
+        var original = await db.ElectronicFiscalDocuments.IgnoreQueryFilters().SingleOrDefaultAsync(
+            x => x.TenantId == tenantId && x.SaleId == sale.Id && x.SaleReturnId == null, cancellationToken)
+            ?? throw new DomainException("La venta no tiene una factura e-CF original para referenciar.");
+        if (original.DocumentType is not ("31" or "32") || original.Status is not
+            (ElectronicFiscalDocumentStatus.Accepted or ElectronicFiscalDocumentStatus.AcceptedWithObservations))
+            throw new DomainException("La nota de crédito requiere una factura e-CF 31/32 aceptada por DGII.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 90)
+            throw new DomainException("Indica una razón de nota de crédito de hasta 90 caracteres.");
+
+        var businessNow = clock.ToBusinessTime(clock.UtcNow);
+        var sequence = await db.ElectronicFiscalSequences.FromSqlInterpolated(
+                $"SELECT * FROM ElectronicFiscalSequences WHERE TenantId = {tenantId} AND DocumentType = {"34"} AND IsActive = 1 AND ValidThrough >= {DateOnly.FromDateTime(businessNow.DateTime)} ORDER BY ValidThrough, FirstNumber LIMIT 1 FOR UPDATE")
+            .IgnoreQueryFilters().FirstOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("No hay un rango e-NCF E34 activo y vigente. Registra la autorización DGII antes de emitir.");
+        var eNcf = sequence.Issue(DateOnly.FromDateTime(businessNow.DateTime));
+        var lines = saleReturn.Lines.Select(returnedLine =>
+        {
+            var originalLine = sale.Lines.SingleOrDefault(x => x.Id == returnedLine.SaleLineId)
+                ?? throw new DomainException("Una línea de la devolución ya no coincide con la factura original.");
+            return new DgiiInvoiceLine(returnedLine.Sku, returnedLine.ProductName, returnedLine.Quantity,
+                returnedLine.UnitPrice, returnedLine.DiscountAmount, returnedLine.LineTotal, returnedLine.TaxAmount,
+                originalLine.DgiiTaxIndicator, returnedLine.TaxRate);
+        }).ToArray();
+        var sourceXml = ParseFiscalXml(original.UnsignedXml);
+        var header = sourceXml.Element("Encabezado") ?? throw new DomainException("La factura e-CF original no tiene encabezado fiscal.");
+        var issuer = header.Element("Emisor") ?? throw new DomainException("La factura e-CF original no contiene los datos del emisor.");
+        var buyer = header.Element("Comprador");
+        var idDoc = header.Element("IdDoc") ?? throw new DomainException("La factura e-CF original no contiene los datos del documento.");
+        var phone = issuer.Descendants("TelefonoEmisor").FirstOrDefault()?.Value;
+        var draft = new DgiiElectronicCreditNoteDraft(RequiredXmlValue(issuer, "RNCEmisor"), RequiredXmlValue(issuer, "RazonSocialEmisor"),
+            RequiredXmlValue(issuer, "DireccionEmisor"), phone, OptionalXmlValue(issuer, "CorreoEmisor"),
+            buyer is null ? null : OptionalXmlValue(buyer, "RNCComprador"),
+            buyer is null ? null : OptionalXmlValue(buyer, "RazonSocialComprador"),
+            buyer is null ? null : OptionalXmlValue(buyer, "CorreoComprador"),
+            buyer is null ? null : OptionalXmlValue(buyer, "DireccionComprador"), eNcf, businessNow, businessNow,
+            OptionalXmlValue(idDoc, "TipoIngresos") ?? "01", RequiredXmlValue(idDoc, "TipoPago"), original.ENcf,
+            original.IssuedAtUtc, saleReturn.Total == sale.Total ? 1 : 3, reason.Trim(), lines);
+        var unsignedXml = creditNoteBuilder.Build(draft);
+        var document = new ElectronicFiscalDocument(tenantId, sale.Id, "34", eNcf, unsignedXml, businessNow,
+            isConsumerSummary: false, saleReturnId: saleReturn.Id);
+        db.ElectronicFiscalDocuments.Add(document);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return document;
+    }
+
     public async Task<ElectronicFiscalDocument?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default)
     {
         var tenantId = await EnsureTenantAsync(cancellationToken);
         await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
-        return await db.ElectronicFiscalDocuments.AsNoTracking().SingleOrDefaultAsync(x => x.SaleId == saleId, cancellationToken);
+        return await db.ElectronicFiscalDocuments.AsNoTracking().Where(x => x.SaleId == saleId && x.SaleReturnId == null)
+            .OrderByDescending(x => x.IssuedAtUtc).FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<ElectronicFiscalDocument?> GetByReturnAsync(Guid returnId, CancellationToken cancellationToken = default)
+    {
+        var tenantId = await EnsureTenantAsync(cancellationToken);
+        await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
+        return await db.ElectronicFiscalDocuments.AsNoTracking().SingleOrDefaultAsync(x => x.SaleReturnId == returnId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ElectronicFiscalDocument>> GetByReturnsAsync(IReadOnlyCollection<Guid> returnIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (returnIds.Count == 0) return [];
+        if (returnIds.Count > 500) throw new DomainException("Consulta demasiadas devoluciones a la vez.");
+        var ids = returnIds.Where(x => x != Guid.Empty).Distinct().ToArray();
+        var tenantId = await EnsureTenantAsync(cancellationToken);
+        await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
+        return await db.ElectronicFiscalDocuments.AsNoTracking().Where(x => x.SaleReturnId != null && ids.Contains(x.SaleReturnId.Value))
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<ElectronicFiscalDocument> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -128,6 +220,26 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         var tenantId = tenantContext.GetRequiredTenantId();
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         return tenantId;
+    }
+
+    private static XElement ParseFiscalXml(string xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml) || xml.Length > 2_000_000)
+            throw new DomainException("La factura fiscal original está vacía o supera el tamaño permitido.");
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+            MaxCharactersInDocument = 2_000_000, MaxCharactersFromEntities = 0 };
+        using var input = new StringReader(xml);
+        using var reader = XmlReader.Create(input, settings);
+        return XDocument.Load(reader).Root ?? throw new DomainException("La factura fiscal original no tiene raíz XML.");
+    }
+
+    private static string RequiredXmlValue(XElement element, string name) => OptionalXmlValue(element, name)
+        ?? throw new DomainException($"Falta {name} en la factura e-CF original.");
+
+    private static string? OptionalXmlValue(XElement element, string name)
+    {
+        var value = element.Elements().FirstOrDefault(x => x.Name.LocalName == name)?.Value.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     private async Task<StoreDbContext> CreateDbContextAsync(Guid tenantId, CancellationToken cancellationToken)

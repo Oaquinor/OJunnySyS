@@ -6,7 +6,11 @@ namespace OJunnySyS.Application.Abstractions;
 public interface IElectronicFiscalDocumentRepository
 {
     Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string incomeType, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> PrepareFromReturnAsync(Guid returnId, string reason, CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument?> GetByReturnAsync(Guid returnId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ElectronicFiscalDocument>> GetByReturnsAsync(IReadOnlyCollection<Guid> returnIds,
+        CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument> RecordSignatureAsync(Guid id, string signedEcfXml, string? signedSubmissionXml,
         CancellationToken cancellationToken = default);
@@ -26,4 +30,9 @@ public interface IDgiiConsumerInvoiceXmlBuilder
 {
     string Build(DgiiConsumerInvoiceDraft draft);
     DgiiConsumerInvoiceSummary BuildSummary(string signedEcfXml);
+}
+
+public interface IDgiiElectronicCreditNoteXmlBuilder
+{
+    string Build(DgiiElectronicCreditNoteDraft draft);
 }

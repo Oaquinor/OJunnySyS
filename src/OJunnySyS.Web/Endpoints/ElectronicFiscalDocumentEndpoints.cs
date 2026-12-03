@@ -20,6 +20,18 @@ public static class ElectronicFiscalDocumentEndpoints
             try { return Results.Ok(await service.IssueConsumerInvoiceAsync(saleId, request, ct)); }
             catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["electronicFiscal"] = [ex.Message] }); }
         });
+        var returns = endpoints.MapGroup("/api/v1/returns/{returnId:guid}/electronic-fiscal").RequireAuthorization("CompanyManage");
+        returns.MapGet("", async (Guid returnId, ElectronicFiscalDocumentService service, CancellationToken ct) =>
+        {
+            var result = await service.GetByReturnAsync(returnId, ct);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        });
+        returns.MapPost("", async (Guid returnId, PrepareElectronicFiscalReturnRequest request,
+            ElectronicFiscalDocumentService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.IssueCreditNoteAsync(returnId, request, ct)); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["electronicFiscal"] = [ex.Message] }); }
+        });
         endpoints.MapPost("/api/v1/electronic-fiscal/{id:guid}/query", async (Guid id,
             ElectronicFiscalDocumentService service, CancellationToken ct) =>
         {

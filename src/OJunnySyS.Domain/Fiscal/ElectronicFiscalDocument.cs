@@ -21,16 +21,22 @@ public sealed class ElectronicFiscalDocument : TenantEntity
     private ElectronicFiscalDocument() { }
 
     public ElectronicFiscalDocument(Guid tenantId, Guid saleId, string documentType, string eNcf,
-        string unsignedXml, DateTimeOffset issuedAtUtc, bool isConsumerSummary = false) : base(tenantId)
+        string unsignedXml, DateTimeOffset issuedAtUtc, bool isConsumerSummary = false, Guid? saleReturnId = null) : base(tenantId)
     {
         if (saleId == Guid.Empty) throw new DomainException("La venta asociada al e-CF es obligatoria.");
+        if (saleReturnId == Guid.Empty || (saleReturnId is not null && isConsumerSummary))
+            throw new DomainException("La devolución asociada a un e-CF no es válida.");
         if (documentType is not ("31" or "32" or "33" or "34" or "41" or "43" or "44" or "45" or "46" or "47"))
             throw new DomainException("El tipo de e-CF no está admitido.");
+        if ((isConsumerSummary && documentType != "32") || (saleReturnId is not null && documentType != "34") ||
+            (documentType == "34" && saleReturnId is null))
+            throw new DomainException("La clase de documento e-CF no coincide con su flujo de emisión.");
         if (string.IsNullOrWhiteSpace(eNcf) || !System.Text.RegularExpressions.Regex.IsMatch(eNcf, $"^E{documentType}\\d{{10}}$"))
             throw new DomainException("El e-NCF no tiene el formato esperado para el tipo seleccionado.");
         if (string.IsNullOrWhiteSpace(unsignedXml) || unsignedXml.Length > 2_000_000)
             throw new DomainException("El XML fiscal está vacío o supera el tamaño permitido.");
         SaleId = saleId;
+        SaleReturnId = saleReturnId;
         DocumentType = documentType;
         ENcf = eNcf;
         UnsignedXml = unsignedXml;
@@ -40,6 +46,7 @@ public sealed class ElectronicFiscalDocument : TenantEntity
     }
 
     public Guid SaleId { get; private set; }
+    public Guid? SaleReturnId { get; private set; }
     public string DocumentType { get; private set; } = string.Empty;
     public string ENcf { get; private set; } = string.Empty;
     public DateTimeOffset IssuedAtUtc { get; private set; }

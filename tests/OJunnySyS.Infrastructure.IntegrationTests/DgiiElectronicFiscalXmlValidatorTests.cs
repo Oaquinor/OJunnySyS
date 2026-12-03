@@ -60,6 +60,28 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
     }
 
     [TestMethod]
+    public void Builds_and_validates_electronic_credit_note_with_reference_and_time_indicator()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiElectronicCreditNoteXmlBuilder(validator);
+        var invoiceDate = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.FromHours(-4));
+        var draft = new DgiiElectronicCreditNoteDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", "8095550101",
+            "facturacion@example.com", null, "Consumidor final", null, null, "E340000000001",
+            new DateTimeOffset(2026, 12, 3, 14, 30, 0, TimeSpan.FromHours(-4)),
+            new DateTimeOffset(2026, 12, 3, 14, 30, 1, TimeSpan.FromHours(-4)), "01", "1", "E320000000001",
+            invoiceDate, 3, "Devolución parcial", [new("SKU-1", "Producto devuelto", 1, 100m, 0m, 100m, 18m,
+                DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+
+        var xml = builder.Build(draft);
+
+        StringAssert.Contains(xml, "<TipoeCF>34</TipoeCF>");
+        StringAssert.Contains(xml, "<IndicadorNotaCredito>1</IndicadorNotaCredito>");
+        StringAssert.Contains(xml, "<NCFModificado>E320000000001</NCFModificado>");
+        StringAssert.Contains(xml, "<CodigoModificacion>3</CodigoModificacion>");
+        StringAssert.Contains(xml, "<MontoTotal>118.00</MontoTotal>");
+    }
+
+    [TestMethod]
     public void Requires_buyer_identity_for_consumer_eCF_of_250000_or_more()
     {
         var validator = new DgiiElectronicFiscalXmlValidator();

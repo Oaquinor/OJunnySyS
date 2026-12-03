@@ -14,6 +14,19 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         return document is null ? null : Map(document);
     }
 
+    public async Task<ElectronicFiscalDocumentDto?> GetByReturnAsync(Guid returnId, CancellationToken cancellationToken = default)
+    {
+        var document = await repository.GetByReturnAsync(returnId, cancellationToken);
+        return document is null ? null : Map(document);
+    }
+
+    public async Task<IReadOnlyList<ElectronicFiscalDocumentDto>> GetByReturnsAsync(IReadOnlyCollection<Guid> returnIds,
+        CancellationToken cancellationToken = default)
+    {
+        var documents = await repository.GetByReturnsAsync(returnIds, cancellationToken);
+        return documents.Select(Map).ToArray();
+    }
+
     public async Task<ElectronicFiscalDocumentDto> IssueConsumerInvoiceAsync(Guid saleId,
         PrepareElectronicFiscalSaleRequest request, CancellationToken cancellationToken = default)
     {
@@ -64,6 +77,43 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         }
     }
 
+    public async Task<ElectronicFiscalDocumentDto> IssueCreditNoteAsync(Guid returnId,
+        PrepareElectronicFiscalReturnRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var document = await repository.PrepareFromReturnAsync(returnId, request.Reason, cancellationToken);
+        if (document.Status == ElectronicFiscalDocumentStatus.Prepared)
+        {
+            var signedXml = await profileService.ValidateAndSignXmlAsync("34", document.UnsignedXml, cancellationToken);
+            document = await repository.RecordSignatureAsync(document.Id, signedXml, null, cancellationToken);
+        }
+        if (document.Status != ElectronicFiscalDocumentStatus.Signed) return Map(document);
+        var profile = await profileService.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura el certificado digital DGII antes de emitir.");
+        if (!await repository.TryBeginSubmissionAsync(document.Id, cancellationToken))
+            return Map(await repository.GetAsync(document.Id, cancellationToken));
+        var environment = profile.Environment.ToString().ToLowerInvariant();
+        try
+        {
+            var result = await profileService.SubmitDocumentAsync(document.SignedXml!, false, cancellationToken);
+            document = await repository.RecordTrackSubmissionAsync(document.Id, environment, result.TrackId,
+                result.ResponseCode, result.Message, cancellationToken);
+            return Map(document);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await repository.RecordUnknownSubmissionAsync(document.Id, environment,
+                "Se canceló la espera de respuesta DGII. Consulta el estado antes de volver a transmitir la nota.", CancellationToken.None);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await repository.RecordUnknownSubmissionAsync(document.Id, environment,
+                $"No se confirmó la respuesta DGII ({ex.GetType().Name}). No se reenviará automáticamente para evitar duplicar el e-NCF.", CancellationToken.None);
+            throw;
+        }
+    }
+
     public async Task<ElectronicFiscalDocumentDto> QueryAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var document = await repository.GetAsync(id, cancellationToken);
@@ -87,5 +137,5 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
     private static ElectronicFiscalDocumentDto Map(ElectronicFiscalDocument document) => new(document.Id, document.SaleId,
         document.DocumentType, document.ENcf, document.IssuedAtUtc, document.IsConsumerSummary, document.Status,
         document.Environment, document.TrackId, document.ResponseCode, document.ResponseMessage, document.SequenceUsed,
-        document.SubmissionAttempts, document.SubmittedAtUtc);
+        document.SubmissionAttempts, document.SubmittedAtUtc, document.SaleReturnId);
 }

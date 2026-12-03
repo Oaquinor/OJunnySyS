@@ -92,7 +92,26 @@ else
             </div>
             @if (_receipt.Returns is { Count: > 0 })
             {
-                <div class="grid gap-2 border-t border-slate-100 pt-4"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>@foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc)) { <p class="m-0 border-b border-slate-100 py-2 text-sm text-slate-600"><strong class="mono text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.FiscalNcf is not null) { <span class="block">NCF @item.FiscalNcf · modifica @item.ModifiedFiscalNcf</span> } @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> }</p> }</div>
+                <div class="grid gap-2 border-t border-slate-100 pt-4"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>
+                    @foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc))
+                    {
+                        _returnElectronicFiscal.TryGetValue(item.Id, out var creditNote);
+                        <div class="grid gap-2 border-b border-slate-100 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><p class="m-0 text-sm text-slate-600"><strong class="mono text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.FiscalNcf is not null) { <span class="block">NCF @item.FiscalNcf · modifica @item.ModifiedFiscalNcf</span> } @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> } @if (creditNote is not null) { <span class="block">E-CF34 @creditNote.ENcf · @FiscalStatus(creditNote.Status) @if (!string.IsNullOrWhiteSpace(creditNote.ResponseMessage)) { <span>· @creditNote.ResponseMessage</span> }</span> }</p>
+                            <AuthorizeView Policy="CompanyManage"><Authorized>
+                                @if (creditNote is null && item.FiscalNcf is null && _electronicFiscal?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations)
+                                {
+                                    <button type="button" class="button button-secondary" @onclick="() => IssueCreditNoteAsync(item.Id)" disabled="@_issuingElectronicFiscal">Emitir e-CF34</button>
+                                }
+                                @if (creditNote?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing)
+                                {
+                                    <button type="button" class="button button-secondary" @onclick="() => QueryCreditNoteAsync(creditNote.Id)" disabled="@_issuingElectronicFiscal">Consultar DGII</button>
+                                }
+                            </Authorized></AuthorizeView>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_creditNoteError)) { <div class="inline-error">@_creditNoteError</div> }
+                    @if (!string.IsNullOrWhiteSpace(_creditNoteNotice)) { <div class="success-banner">✓ @_creditNoteNotice</div> }
+                </div>
             }
         </section>
     }
@@ -108,8 +127,10 @@ else
     private Guid? _returnIdempotencyKey;
     private string? _returnError, _returnNotice;
     private OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto? _electronicFiscal;
+    private readonly Dictionary<Guid, OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto> _returnElectronicFiscal = [];
     private string _incomeType = "01";
     private string? _electronicFiscalError, _electronicFiscalNotice;
+    private string? _creditNoteError, _creditNoteNotice;
     private bool _issuingElectronicFiscal;
     private bool _returning;
     private bool HasReturnLines => _returnQuantities.Values.Any(x => x > 0);
@@ -124,7 +145,23 @@ else
     }
     private int Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
-    protected override async Task OnParametersSetAsync() { _loading = true; _electronicFiscal = null; _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId); _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
+    protected override async Task OnParametersSetAsync() { _loading = true; _electronicFiscal = null; _returnElectronicFiscal.Clear(); _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId); if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; } _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
+    private async Task IssueCreditNoteAsync(Guid returnId)
+    {
+        _issuingElectronicFiscal = true; _creditNoteError = null; _creditNoteNotice = null;
+        try { _returnElectronicFiscal[returnId] = await ElectronicFiscal.IssueCreditNoteAsync(returnId, new("Devolución de artículos")); _creditNoteNotice = "Resultado DGII: " + FiscalStatus(_returnElectronicFiscal[returnId].Status) + "."; }
+        catch (DomainException ex) { _creditNoteError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo emitir la nota e-CF34 de la devolución {ReturnId}.", returnId); _creditNoteError = "No se confirmó la respuesta de DGII. Consulta el estado antes de volver a transmitir la nota."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
+    private async Task QueryCreditNoteAsync(Guid documentId)
+    {
+        _issuingElectronicFiscal = true; _creditNoteError = null; _creditNoteNotice = null;
+        try { var document = await ElectronicFiscal.QueryAsync(documentId); _returnElectronicFiscal[document.SaleReturnId!.Value] = document; _creditNoteNotice = "Estado actualizado desde DGII."; }
+        catch (DomainException ex) { _creditNoteError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar la nota e-CF34 {DocumentId}.", documentId); _creditNoteError = "No se pudo consultar el estado. El TrackId quedó conservado."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
     private async Task IssueElectronicFiscalAsync()
     {
         _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
@@ -157,6 +194,8 @@ else
             await Store.ReturnSaleAsync(SaleId, actorId, new CreateSaleReturnRequest(_returnIdempotencyKey.Value, lines, _refundPaymentMethodId));
             _returnNotice = "Devolución registrada con su nota de crédito y movimiento contable.";
             _receipt = await Store.GetSaleReceiptAsync(SaleId);
+            _returnElectronicFiscal.Clear();
+            if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; }
             foreach (var line in _receipt!.Lines) _returnQuantities[line.SaleLineId] = 0;
             _refundPaymentMethodId = null;
             _returnIdempotencyKey = null;

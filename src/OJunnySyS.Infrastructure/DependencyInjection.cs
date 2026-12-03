@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
         services.AddSingleton<DgiiElectronicFiscalXmlValidator>();
         services.AddSingleton<IDgiiConsumerInvoiceXmlBuilder, DgiiConsumerInvoiceXmlBuilder>();
+        services.AddSingleton<IDgiiElectronicCreditNoteXmlBuilder, DgiiElectronicCreditNoteXmlBuilder>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();
         services.AddScoped<IExpenseRepository, EfExpenseRepository>();
         services.AddScoped<IRecurringExpenseRepository, EfRecurringExpenseRepository>();

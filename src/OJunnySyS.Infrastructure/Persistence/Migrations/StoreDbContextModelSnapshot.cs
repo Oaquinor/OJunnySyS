@@ -1814,6 +1814,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SaleId")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid?>("SaleReturnId")
+                        .HasColumnType("char(36)");
+
                     b.Property<bool?>("SequenceUsed")
                         .HasColumnType("tinyint(1)");
 
@@ -1853,7 +1856,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "ENcf")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "SaleId")
+                    b.HasIndex("TenantId", "SaleId");
+
+                    b.HasIndex("TenantId", "SaleReturnId")
                         .IsUnique();
 
                     b.HasIndex("TenantId", "Status", "SubmittedAtUtc");
@@ -5308,6 +5313,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Sales.SaleReturn", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleReturnId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Fiscal.ElectronicFiscalProfile", b =>
