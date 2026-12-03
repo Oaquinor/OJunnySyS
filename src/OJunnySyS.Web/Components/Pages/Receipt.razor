@@ -41,11 +41,41 @@ else
         <div class="table-wrap"><table><thead><tr><th>ARTÍCULO</th><th class="align-right">CANT.</th>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <th class="align-right">PRECIO</th> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <th class="align-right">IMPORTE</th> }</tr></thead><tbody>@foreach (var line in _receipt.Lines) { <tr><td><strong>@line.ProductName</strong><small class="receipt-sku">Impuesto @($"{line.TaxRate * 100m:0.##}%")</small>@if (line.DiscountAmount > 0) { <small class="receipt-sku">Descuento @($"{line.DiscountPercent:0.##}%") · −@Money(line.DiscountAmount)</small> }@if ((layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true)) { <small class="receipt-sku">@line.Sku</small> }</td><td class="align-right">@line.Quantity</td>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <td class="align-right">@Money(line.UnitPrice)</td> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <td class="align-right">@Money(line.LineTotal)</td> }</tr> }</tbody></table></div>
         <div class="receipt-totals"><div><span>Subtotal</span><strong>@Money(_receipt.Subtotal + _receipt.DiscountAmount)</strong></div>@if (_receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(_receipt.DiscountAmount)</strong></div> }<div><span>Base imponible</span><strong>@Money(_receipt.Subtotal)</strong></div>@if ((layout?.ShowTax ?? _settings?.ReceiptShowTax ?? true)) { @foreach (var tax in _receipt.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key)) { <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div> } }<div class="receipt-grand"><span>Total</span><strong>@Money(_receipt.Total)</strong></div></div>
         <div class="receipt-payment"><span>FORMA DE PAGO</span><strong>@(_receipt.Payments is { Count: > 0 } ? string.Join(" + ", _receipt.Payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}")) : DisplayFormat.PaymentLabel(_receipt.PaymentMethod))</strong></div>
+        @if (_electronicFiscal?.Representation is { } fiscalRepresentation)
+        {
+            <div class="grid justify-items-center gap-1 border-t border-slate-300 pt-3 text-center text-xs">
+                <strong>FACTURA DE CONSUMO ELECTRÓNICA</strong>
+                <span class="mono font-semibold">e-NCF @_electronicFiscal.ENcf</span>
+                <a class="print:hidden break-all text-brand-700 underline" href="@fiscalRepresentation.QueryUrl" target="_blank" rel="noopener noreferrer">Verificar comprobante en DGII</a>
+                <img class="size-28 object-contain" src="@fiscalRepresentation.QrCodeDataUri" alt="Código QR de verificación DGII para el comprobante @_electronicFiscal.ENcf" />
+                <span>Código de seguridad: <strong class="mono">@fiscalRepresentation.SecurityCode</strong></span>
+                <span>Fecha y hora de firma: @fiscalRepresentation.SignatureDate</span>
+            </div>
+        }
         @if (_receipt.Payments?.Any(x => !string.IsNullOrWhiteSpace(x.BankAccountName)) == true)
         {
             <div class="receipt-customer"><span>CUENTAS DE DESTINO</span><strong>@string.Join(" · ", _receipt.Payments.Where(x => !string.IsNullOrWhiteSpace(x.BankAccountName)).Select(x => $"{x.MethodName}: {x.BankAccountName}"))</strong></div>
         }
         @if (_receipt.Status == SaleStatus.Voided) { <div class="receipt-void">VENTA ANULADA</div> }
+        @if (_receipt.Returns is { Count: > 0 })
+        {
+            @foreach (var returned in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc))
+            {
+                if (_returnElectronicFiscal.TryGetValue(returned.Id, out var creditNote) && creditNote.Representation is { } creditNoteRepresentation)
+                {
+                    <div class="grid justify-items-center gap-1 border-t border-slate-300 pt-3 text-center text-xs">
+                        <strong>NOTA DE CRÉDITO ELECTRÓNICA</strong>
+                        <span>Devolución @_receipt.Number · @Money(returned.Total)</span>
+                        <span class="mono font-semibold">e-NCF @creditNote.ENcf</span>
+                        @if (creditNoteRepresentation.ModifiedENcf is { Length: > 0 } modifiedENcf) { <span>Modifica e-NCF @modifiedENcf</span> }
+                        <a class="print:hidden break-all text-brand-700 underline" href="@creditNoteRepresentation.QueryUrl" target="_blank" rel="noopener noreferrer">Verificar nota en DGII</a>
+                        <img class="size-28 object-contain" src="@creditNoteRepresentation.QrCodeDataUri" alt="Código QR de verificación DGII para la nota @_receipt.Number" />
+                        <span>Código de seguridad: <strong class="mono">@creditNoteRepresentation.SecurityCode</strong></span>
+                        <span>Fecha y hora de firma: @creditNoteRepresentation.SignatureDate</span>
+                    </div>
+                }
+            }
+        }
         <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer>
         </div>
     </article>

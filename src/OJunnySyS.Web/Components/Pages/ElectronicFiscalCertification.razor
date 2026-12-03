@@ -4,6 +4,7 @@
 @inject ElectronicFiscalProfileService FiscalProfile
 @inject ElectronicFiscalCertificationService Certification
 @inject ElectronicFiscalSequenceService Sequences
+@inject OJunnySyS.Application.Abstractions.IBusinessClock BusinessClock
 @inject ILogger<ElectronicFiscalCertification> Logger
 
 <PageTitle>Certificación DGII · OJunnySyS</PageTitle>
@@ -182,7 +183,8 @@ else
     private ElectronicFiscalCertificationAttemptDto? LatestAttempt(string documentType) => _attempts
         .Where(x => x.DocumentType == documentType).OrderByDescending(x => x.CreatedAtUtc).FirstOrDefault();
     private ElectronicFiscalSequenceDto? ActiveSequence(string documentType) => _sequences
-        .Where(x => x.DocumentType == documentType && x.IsActive && !x.IsExhausted && x.ValidThrough >= DateOnly.FromDateTime(DateTime.Today))
+        .Where(x => x.DocumentType == documentType && x.IsActive && !x.IsExhausted &&
+            x.ValidThrough >= DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime))
         .OrderBy(x => x.ValidThrough).ThenBy(x => x.FirstNumber).FirstOrDefault();
     private static string StatusName(ElectronicFiscalCertificationStatus status) => status switch
     {

@@ -19,7 +19,10 @@ public sealed record PrepareElectronicFiscalSaleRequest(string IncomeType = "01"
 public sealed record ElectronicFiscalDocumentDto(Guid Id, Guid SaleId, string DocumentType, string ENcf,
     DateTimeOffset IssuedAtUtc, bool IsConsumerSummary, ElectronicFiscalDocumentStatus Status, string Environment,
     string? TrackId, string? ResponseCode, string? ResponseMessage, bool? SequenceUsed,
-    int SubmissionAttempts, DateTimeOffset? SubmittedAtUtc, Guid? SaleReturnId = null);
+    int SubmissionAttempts, DateTimeOffset? SubmittedAtUtc, Guid? SaleReturnId = null,
+    ElectronicFiscalRepresentationDto? Representation = null);
+public sealed record ElectronicFiscalRepresentationDto(string QrCodeDataUri, string QueryUrl, string SecurityCode,
+    string SignatureDate, DateOnly IssueDate, string? ModifiedENcf = null);
 
 public sealed record DgiiConsumerInvoiceDraft(string IssuerRnc, string IssuerLegalName, string IssuerAddress,
     string? IssuerPhone, string? IssuerEmail, string? BuyerRnc, string? BuyerName, string? BuyerEmail,

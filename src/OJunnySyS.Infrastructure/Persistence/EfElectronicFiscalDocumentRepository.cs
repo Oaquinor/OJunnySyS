@@ -32,7 +32,7 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         await db.Entry(sale).Collection(nameof(Sale.Lines)).LoadAsync(cancellationToken);
         await db.Entry(sale).Collection(nameof(Sale.Payments)).LoadAsync(cancellationToken);
         await db.Entry(sale).Collection(nameof(Sale.Returns)).LoadAsync(cancellationToken);
-        if (sale.Returns.Count != 0) throw new DomainException("Esta venta tiene devoluciones. La emisión de notas de crédito electrónicas se habilitará en su flujo fiscal correspondiente.");
+        if (sale.Returns.Count != 0) throw new DomainException("La venta ya tiene devoluciones registradas. Emite el comprobante original antes de registrar devoluciones para mantener la secuencia fiscal.");
         var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.Id == tenantId, cancellationToken);
         var buyer = sale.CustomerId is { } customerId
             ? await db.Customers.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == customerId, cancellationToken)

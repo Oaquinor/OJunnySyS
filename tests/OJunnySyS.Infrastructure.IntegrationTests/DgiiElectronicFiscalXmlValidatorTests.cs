@@ -79,6 +79,16 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         StringAssert.Contains(xml, "<NCFModificado>E320000000001</NCFModificado>");
         StringAssert.Contains(xml, "<CodigoModificacion>3</CodigoModificacion>");
         StringAssert.Contains(xml, "<MontoTotal>118.00</MontoTotal>");
+
+        using var rsa = RSA.Create(2048);
+        var certificateRequest = new CertificateRequest("CN=e-CF34 representation test", rsa, HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var signedXml = new DgiiElectronicInvoicingGateway(new HttpClient(), validator).SignXml("34", xml, certificate);
+        var representation = new DgiiElectronicFiscalRepresentationBuilder().Build(signedXml, "34", isConsumerSummary: false);
+        Assert.AreEqual("E320000000001", representation.ModifiedENcf);
+        StringAssert.StartsWith(representation.QueryUrl, "https://ecf.dgii.gov.do/ecf/ConsultaTimbre?");
+        StringAssert.StartsWith(representation.QrCodeDataUri, "data:image/svg+xml;base64,");
     }
 
     [TestMethod]
@@ -118,5 +128,21 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         Assert.AreEqual(signatureValue[..6], summary.SecurityCode);
         StringAssert.Contains(signedSummary, "<RFCE>");
         validator.ValidateElectronicFiscalXml("RFCE32", signedSummary);
+
+        var representationBuilder = new DgiiElectronicFiscalRepresentationBuilder();
+        var summaryRepresentation = representationBuilder.Build(signedEcf, "32", isConsumerSummary: true);
+        StringAssert.StartsWith(summaryRepresentation.QueryUrl, "https://fc.dgii.gov.do/eCF/ConsultaTimbreFC?");
+        StringAssert.Contains(summaryRepresentation.QueryUrl, "RNCEmisor=101010101");
+        StringAssert.Contains(summaryRepresentation.QueryUrl, "ENCF=E320000000001");
+        Assert.AreEqual(signatureValue[..6], summaryRepresentation.SecurityCode);
+        StringAssert.StartsWith(summaryRepresentation.QrCodeDataUri, "data:image/svg+xml;base64,");
+
+        var standardRepresentation = representationBuilder.Build(signedEcf, "32", isConsumerSummary: false);
+        StringAssert.StartsWith(standardRepresentation.QueryUrl, "https://ecf.dgii.gov.do/ecf/ConsultaTimbre?");
+        var signedDocument = System.Xml.Linq.XDocument.Parse(signedEcf);
+        var sourceIssueDate = signedDocument.Descendants().First(x => x.Name.LocalName == "FechaEmision").Value;
+        var sourceSignatureDate = signedDocument.Descendants().First(x => x.Name.LocalName == "FechaHoraFirma").Value;
+        StringAssert.Contains(standardRepresentation.QueryUrl, $"FechaEmision={sourceIssueDate}");
+        StringAssert.Contains(standardRepresentation.QueryUrl, $"FechaFirma={Uri.EscapeDataString(sourceSignatureDate)}");
     }
 }

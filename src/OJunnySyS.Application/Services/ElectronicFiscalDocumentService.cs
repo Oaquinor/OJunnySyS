@@ -6,7 +6,8 @@ using OJunnySyS.Domain.Fiscal;
 namespace OJunnySyS.Application.Services;
 
 public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRepository repository,
-    ElectronicFiscalProfileService profileService, IDgiiConsumerInvoiceXmlBuilder invoiceBuilder)
+    ElectronicFiscalProfileService profileService, IDgiiConsumerInvoiceXmlBuilder invoiceBuilder,
+    IDgiiElectronicFiscalRepresentationBuilder representationBuilder)
 {
     public async Task<ElectronicFiscalDocumentDto?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default)
     {
@@ -134,8 +135,15 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         _ => null
     };
 
-    private static ElectronicFiscalDocumentDto Map(ElectronicFiscalDocument document) => new(document.Id, document.SaleId,
+    private ElectronicFiscalDocumentDto Map(ElectronicFiscalDocument document)
+    {
+        var representation = document.SignedXml is not null && document.Status is
+            (ElectronicFiscalDocumentStatus.Accepted or ElectronicFiscalDocumentStatus.AcceptedWithObservations)
+            ? representationBuilder.Build(document.SignedXml, document.DocumentType, document.IsConsumerSummary)
+            : null;
+        return new(document.Id, document.SaleId,
         document.DocumentType, document.ENcf, document.IssuedAtUtc, document.IsConsumerSummary, document.Status,
         document.Environment, document.TrackId, document.ResponseCode, document.ResponseMessage, document.SequenceUsed,
-        document.SubmissionAttempts, document.SubmittedAtUtc, document.SaleReturnId);
+        document.SubmissionAttempts, document.SubmittedAtUtc, document.SaleReturnId, representation);
+    }
 }
