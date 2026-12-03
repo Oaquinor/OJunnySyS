@@ -65,6 +65,10 @@ public sealed class ElectronicFiscalProfileServiceTests
             Assert.AreEqual(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("<scenario/> "))), refreshed.XmlSha256);
             Assert.AreEqual(1, refreshed.SubmissionAttempts);
             Assert.IsTrue(gateway.Submitted);
+            var duplicate = await Assert.ThrowsExactlyAsync<DomainException>(() =>
+                service.SubmitScenarioAsync("Scenario-31.xml", "31", "<scenario/> "));
+            Assert.IsTrue(duplicate.Message.Contains("ya tiene un intento", StringComparison.OrdinalIgnoreCase));
+            Assert.AreEqual(1, gateway.SubmissionCount, "An XML scenario with a stored TrackId must not be transmitted twice.");
         }
     }
 
@@ -115,6 +119,7 @@ public sealed class ElectronicFiscalProfileServiceTests
         public Task<ElectronicFiscalCertificationAttempt> CreateAsync(string scenarioName, string documentType, string xmlSha256,
             Guid actorUserId, CancellationToken cancellationToken = default)
         {
+            if (_attempt?.XmlSha256 == xmlSha256) throw new DomainException("Este XML ya tiene un intento registrado.");
             _attempt = new ElectronicFiscalCertificationAttempt(tenantContext.GetRequiredTenantId(), scenarioName, documentType, xmlSha256, actorUserId);
             return Task.FromResult(_attempt);
         }
@@ -139,12 +144,14 @@ public sealed class ElectronicFiscalProfileServiceTests
     private sealed class FakeGateway : IDgiiElectronicInvoicingGateway
     {
         public bool Submitted { get; private set; }
+        public int SubmissionCount { get; private set; }
         public string? QueriedTrackId { get; private set; }
         public Task<DateTimeOffset> AuthenticateAsync(DgiiEnvironment environment, X509Certificate2 certificate, CancellationToken cancellationToken = default) => Task.FromResult(DateTimeOffset.UtcNow.AddMinutes(5));
         public string SignXml(string documentType, string xml, X509Certificate2 certificate) => $"<signed type=\"{documentType}\">{xml}</signed>";
         public Task<DgiiSubmissionResponse> SubmitAsync(DgiiEnvironment environment, X509Certificate2 certificate, string signedXml, CancellationToken cancellationToken = default)
         {
             Submitted = environment == DgiiEnvironment.Certification && signedXml.Contains("<signed", StringComparison.Ordinal);
+            if (Submitted) SubmissionCount++;
             return Task.FromResult(new DgiiSubmissionResponse("TRACK-123", "0", "Recibido"));
         }
         public Task<DgiiTrackStatusResponse> QueryTrackIdAsync(DgiiEnvironment environment, X509Certificate2 certificate, string trackId, CancellationToken cancellationToken = default)

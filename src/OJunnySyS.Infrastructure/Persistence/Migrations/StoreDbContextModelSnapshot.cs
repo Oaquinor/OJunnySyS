@@ -1762,6 +1762,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "TrackId");
 
+                    b.HasIndex("TenantId", "XmlSha256")
+                        .IsUnique();
+
                     b.ToTable("ElectronicFiscalCertificationAttempts");
                 });
 

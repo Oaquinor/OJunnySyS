@@ -34,6 +34,13 @@ public sealed class EfElectronicFiscalCertificationRepository(IDbContextFactory<
         var db = await CreateDbContextAsync(cancellationToken);
         await using (db)
         {
+            var duplicate = await db.ElectronicFiscalCertificationAttempts.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.XmlSha256 == xmlSha256, cancellationToken);
+            if (duplicate is not null)
+            {
+                var trackIdMessage = string.IsNullOrWhiteSpace(duplicate.TrackId) ? string.Empty : $" TrackId: {duplicate.TrackId}.";
+                throw new DomainException($"Este XML ya tiene un intento registrado ({duplicate.Status}). Consulta el historial y CerteCF antes de reenviarlo.{trackIdMessage}");
+            }
             var attempt = new ElectronicFiscalCertificationAttempt(tenantId, scenarioName, documentType, xmlSha256, actorUserId);
             db.ElectronicFiscalCertificationAttempts.Add(attempt);
             await db.SaveChangesAsync(cancellationToken);
