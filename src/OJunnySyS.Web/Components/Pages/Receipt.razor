@@ -93,7 +93,8 @@ else
                 <Authorized>
                     @if (_electronicFiscal is null || _electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
                     {
-                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button class="button button-primary" @onclick="IssueElectronicFiscalAsync" disabled="@_issuingElectronicFiscal">@(_issuingElectronicFiscal ? "Transmitiendo…" : _electronicFiscal is null ? "Emitir e-CF" : "Continuar emisión")</button></div>
+                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button class="button button-primary" @onclick="IssueElectronicFiscalAsync" disabled="@_issuingElectronicFiscal">@(_issuingElectronicFiscal ? "Transmitiendo…" : _electronicFiscal is null ? "Emitir e-CF" : "Continuar emisión")</button></div>
+                        @if (_documentType == "31") { <p class="m-0 text-xs leading-5 text-muted">E31 necesita un cliente con RNC y razón social, además de un rango E31 vigente configurado en Certificación DGII.</p> }
                     }
                 </Authorized>
             </AuthorizeView>
@@ -158,7 +159,7 @@ else
     private string? _returnError, _returnNotice;
     private OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto? _electronicFiscal;
     private readonly Dictionary<Guid, OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto> _returnElectronicFiscal = [];
-    private string _incomeType = "01";
+    private string _incomeType = "01", _documentType = "32";
     private string? _electronicFiscalError, _electronicFiscalNotice;
     private string? _creditNoteError, _creditNoteNotice;
     private bool _issuingElectronicFiscal;
@@ -195,7 +196,7 @@ else
     private async Task IssueElectronicFiscalAsync()
     {
         _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
-        try { _electronicFiscal = await ElectronicFiscal.IssueConsumerInvoiceAsync(SaleId, new(_incomeType)); _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
+        try { _electronicFiscal = await ElectronicFiscal.IssueConsumerInvoiceAsync(SaleId, new(_incomeType, _documentType)); _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
         catch (DomainException ex) { _electronicFiscalError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo emitir e-CF para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo confirmar la respuesta DGII. Consulta el estado antes de intentar otra transmisión."; }
         finally { _issuingElectronicFiscal = false; }

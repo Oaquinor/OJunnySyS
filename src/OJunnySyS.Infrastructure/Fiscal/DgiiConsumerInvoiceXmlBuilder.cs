@@ -29,19 +29,25 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
         var nonBillable = Get(bases, DgiiTaxIndicator.NotBillable);
         var totalTax = taxes.Values.Sum();
         var total = draft.Lines.Sum(x => x.NetAmount + x.TaxAmount);
+        var documentType = draft.DocumentType;
 
         var idDoc = new XElement("IdDoc",
-            new XElement("TipoeCF", 32), new XElement("eNCF", draft.ENcf),
+            new XElement("TipoeCF", documentType), new XElement("eNCF", draft.ENcf),
+            documentType == "31" ? new XElement("FechaVencimientoSecuencia", Date(draft.SequenceExpiresAt!.Value.ToDateTime(TimeOnly.MinValue))) : null,
             new XElement("IndicadorMontoGravado", 0),
             new XElement("TipoIngresos", draft.IncomeType), new XElement("TipoPago", draft.PaymentType),
+            documentType == "31" && draft.PaymentDueDate is { } dueDate ? new XElement("FechaLimitePago", Date(dueDate.ToDateTime(TimeOnly.MinValue))) : null,
             draft.Payments.Count == 0 ? null : new XElement("TablaFormasPago", draft.Payments.Select(x =>
                 new XElement("FormaDePago", new XElement("FormaPago", x.Form), new XElement("MontoPago", Money(x.Amount))))));
         var issuer = new XElement("Emisor", new XElement("RNCEmisor", NormalizeRnc(draft.IssuerRnc)),
             new XElement("RazonSocialEmisor", draft.IssuerLegalName.Trim()), new XElement("DireccionEmisor", draft.IssuerAddress.Trim()),
             Optional("TablaTelefonoEmisor", draft.IssuerPhone is null ? null : new XElement("TelefonoEmisor", NormalizePhone(draft.IssuerPhone))),
             Optional("CorreoEmisor", draft.IssuerEmail), new XElement("FechaEmision", Date(draft.IssuedAt)));
-        var buyer = new XElement("Comprador", Optional("RNCComprador", draft.BuyerRnc is null ? null : NormalizeRnc(draft.BuyerRnc)),
-            Optional("RazonSocialComprador", draft.BuyerName), Optional("CorreoComprador", draft.BuyerEmail),
+        var buyer = new XElement("Comprador", documentType == "31"
+                ? new XElement("RNCComprador", NormalizeRnc(draft.BuyerRnc!))
+                : Optional("RNCComprador", draft.BuyerRnc is null ? null : NormalizeRnc(draft.BuyerRnc)),
+            documentType == "31" ? new XElement("RazonSocialComprador", draft.BuyerName!.Trim()) : Optional("RazonSocialComprador", draft.BuyerName),
+            Optional("CorreoComprador", draft.BuyerEmail),
             Optional("DireccionComprador", draft.BuyerAddress));
         var totals = new XElement("Totales",
             Optional("MontoGravadoTotal", taxableBase > 0 ? Money(taxableBase) : null),
@@ -73,7 +79,7 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
         using (var writer = XmlWriter.Create(buffer, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = false, OmitXmlDeclaration = true }))
             document.Save(writer);
         var xml = Encoding.UTF8.GetString(buffer.ToArray());
-        validator.ValidateElectronicFiscalXml("32", xml, allowUnsignedDocument: true);
+        validator.ValidateElectronicFiscalXml(documentType, xml, allowUnsignedDocument: true);
         return xml;
     }
 
@@ -116,8 +122,15 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
 
     private static void Validate(DgiiConsumerInvoiceDraft draft)
     {
-        if (draft.ENcf is null || !System.Text.RegularExpressions.Regex.IsMatch(draft.ENcf, "^E32\\d{10}$"))
-            throw new DomainException("El e-NCF debe corresponder a una secuencia E32 de diez dígitos.");
+        if (draft.DocumentType is not ("31" or "32") || draft.ENcf is null ||
+            !System.Text.RegularExpressions.Regex.IsMatch(draft.ENcf, $"^E{draft.DocumentType}\\d{{10}}$"))
+            throw new DomainException("El e-NCF debe corresponder a una secuencia E31 o E32 de diez dígitos.");
+        if (draft.DocumentType == "31" && (draft.SequenceExpiresAt is null || string.IsNullOrWhiteSpace(draft.BuyerRnc) ||
+            string.IsNullOrWhiteSpace(draft.BuyerName) || draft.BuyerName.Trim().Length > 150))
+            throw new DomainException("Una factura E31 requiere vigencia del rango, RNC del comprador y razón social o nombre legal.");
+        if (draft.DocumentType == "31" && draft.SequenceExpiresAt is { } sequenceExpiresAt &&
+            sequenceExpiresAt < DateOnly.FromDateTime(draft.IssuedAt.DateTime))
+            throw new DomainException("La secuencia E31 ya no está vigente en la fecha de emisión.");
         if (draft.IssuerLegalName?.Trim().Length is < 2 or > 150 || draft.IssuerAddress?.Trim().Length is < 2 or > 100)
             throw new DomainException("Completa la razón social y dirección fiscal del emisor (hasta 100 caracteres).");
         _ = NormalizeRnc(draft.IssuerRnc);

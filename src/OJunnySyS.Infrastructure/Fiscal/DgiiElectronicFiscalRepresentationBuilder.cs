@@ -19,7 +19,7 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder : IDgiiElectronicF
     {
         if (string.IsNullOrWhiteSpace(signedXml) || signedXml.Length > 2_000_000)
             throw new DomainException("El e-CF firmado está vacío o supera el máximo permitido.");
-        if (documentType is not ("32" or "34") || (isConsumerSummary && documentType != "32"))
+        if (documentType is not ("31" or "32" or "34") || (isConsumerSummary && documentType != "32"))
             throw new DomainException("El tipo de e-CF no admite esta representación impresa.");
 
         var xml = ParseXml(signedXml);

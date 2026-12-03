@@ -5,7 +5,7 @@ namespace OJunnySyS.Application.Abstractions;
 
 public interface IElectronicFiscalDocumentRepository
 {
-    Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string incomeType, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string documentType, string incomeType, CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument> PrepareFromReturnAsync(Guid returnId, string reason, CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument?> GetByReturnAsync(Guid returnId, CancellationToken cancellationToken = default);

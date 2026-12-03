@@ -14,8 +14,10 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
     ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock clock,
     IDgiiConsumerInvoiceXmlBuilder xmlBuilder, IDgiiElectronicCreditNoteXmlBuilder creditNoteBuilder) : IElectronicFiscalDocumentRepository
 {
-    public async Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string incomeType, CancellationToken cancellationToken = default)
+    public async Task<ElectronicFiscalDocument> PrepareFromSaleAsync(Guid saleId, string documentType, string incomeType, CancellationToken cancellationToken = default)
     {
+        documentType = documentType?.Trim() ?? string.Empty;
+        if (documentType is not ("31" or "32")) throw new DomainException("El tipo de factura electrónica debe ser E31 o E32.");
         var tenantId = tenantContext.GetRequiredTenantId();
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
@@ -37,11 +39,13 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         var buyer = sale.CustomerId is { } customerId
             ? await db.Customers.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == customerId, cancellationToken)
             : null;
-        var ecnfType = "32";
+        if (documentType == "31" && (string.IsNullOrWhiteSpace(buyer?.TaxIdentifier) || string.IsNullOrWhiteSpace(buyer.Company ?? buyer.FullName)))
+            throw new DomainException("La factura E31 requiere un cliente con RNC y razón social o nombre legal completos.");
+        var ecnfType = documentType;
         var sequence = await db.ElectronicFiscalSequences.FromSqlInterpolated(
                 $"SELECT * FROM ElectronicFiscalSequences WHERE TenantId = {tenantId} AND DocumentType = {ecnfType} AND IsActive = 1 AND ValidThrough >= {DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime)} ORDER BY ValidThrough, FirstNumber LIMIT 1 FOR UPDATE")
             .IgnoreQueryFilters().FirstOrDefaultAsync(cancellationToken)
-            ?? throw new DomainException("No hay un rango e-NCF E32 activo y vigente. Registra la autorización DGII antes de emitir.");
+            ?? throw new DomainException($"No hay un rango e-NCF E{documentType} activo y vigente. Registra la autorización DGII antes de emitir.");
         var issuedAt = clock.UtcNow;
         var businessDate = DateOnly.FromDateTime(clock.ToBusinessTime(issuedAt).DateTime);
         var eNcf = sequence.Issue(businessDate);
@@ -55,10 +59,10 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         var draft = new DgiiConsumerInvoiceDraft(tenant.TaxIdentifier, tenant.LegalName, tenant.BusinessAddress,
             tenant.BusinessPhone, tenant.OwnerEmail, buyer?.TaxIdentifier, buyer?.Company ?? buyer?.FullName,
             buyer?.Email, buyer?.BillingAddress, eNcf, issuedAt, issuedAt, incomeType,
-            paymentType, payments, lines);
+            paymentType, payments, lines, documentType, sequence.ValidThrough, sale.DueDate);
         var unsignedXml = xmlBuilder.Build(draft);
-        var document = new ElectronicFiscalDocument(tenantId, saleId, "32", eNcf, unsignedXml, issuedAt,
-            sale.Total < 250_000m);
+        var document = new ElectronicFiscalDocument(tenantId, saleId, documentType, eNcf, unsignedXml, issuedAt,
+            documentType == "32" && sale.Total < 250_000m);
         db.ElectronicFiscalDocuments.Add(document);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

@@ -32,10 +32,10 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         PrepareElectronicFiscalSaleRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var document = await repository.PrepareFromSaleAsync(saleId, request.IncomeType, cancellationToken);
+        var document = await repository.PrepareFromSaleAsync(saleId, request.DocumentType, request.IncomeType, cancellationToken);
         if (document.Status is ElectronicFiscalDocumentStatus.Prepared)
         {
-            var signedEcf = await profileService.ValidateAndSignXmlAsync("32", document.UnsignedXml, cancellationToken);
+            var signedEcf = await profileService.ValidateAndSignXmlAsync(document.DocumentType, document.UnsignedXml, cancellationToken);
             string? signedSubmission = null;
             if (document.IsConsumerSummary)
             {

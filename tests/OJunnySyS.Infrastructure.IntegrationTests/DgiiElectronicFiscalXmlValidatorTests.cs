@@ -47,6 +47,50 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
     }
 
     [TestMethod]
+    public void Builds_and_validates_E31_with_buyer_identity_and_authorized_sequence_expiration()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var issuedAt = new DateTimeOffset(2026, 12, 3, 14, 30, 0, TimeSpan.FromHours(-4));
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            "facturacion@example.com", "131880681", "Cliente Empresa SRL", null, "Calle Cliente 42", "E310000000001",
+            issuedAt, issuedAt, "01", "2", [],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            "31", new DateOnly(2027, 12, 31), new DateOnly(2027, 1, 2));
+
+        var xml = builder.Build(draft);
+
+        validator.ValidateElectronicFiscalXml("31", xml, allowUnsignedDocument: true);
+        StringAssert.Contains(xml, "<TipoeCF>31</TipoeCF>");
+        StringAssert.Contains(xml, "<eNCF>E310000000001</eNCF>");
+        StringAssert.Contains(xml, "<FechaVencimientoSecuencia>31-12-2027</FechaVencimientoSecuencia>");
+        StringAssert.Contains(xml, "<FechaLimitePago>02-01-2027</FechaLimitePago>");
+        StringAssert.Contains(xml, "<RNCComprador>131880681</RNCComprador>");
+        StringAssert.Contains(xml, "<RazonSocialComprador>Cliente Empresa SRL</RazonSocialComprador>");
+
+        using var rsa = RSA.Create(2048);
+        var certificateRequest = new CertificateRequest("CN=e-CF31 representation test", rsa, HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var signedXml = new DgiiElectronicInvoicingGateway(new HttpClient(), validator).SignXml("31", xml, certificate);
+        var representation = new DgiiElectronicFiscalRepresentationBuilder().Build(signedXml, "31", isConsumerSummary: false);
+        StringAssert.StartsWith(representation.QueryUrl, "https://ecf.dgii.gov.do/ecf/ConsultaTimbre?");
+        StringAssert.Contains(representation.QueryUrl, "RncComprador=131880681");
+    }
+
+    [TestMethod]
+    public void Rejects_E31_without_buyer_identity_or_sequence_expiration()
+    {
+        var builder = new DgiiConsumerInvoiceXmlBuilder(new DgiiElectronicFiscalXmlValidator());
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            null, null, null, null, null, "E310000000001", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+            "01", "2", [], [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m,
+                DgiiTaxIndicator.Itbis18Percent, 0.18m)], "31");
+
+        Assert.Throws<DomainException>(() => builder.Build(draft));
+    }
+
+    [TestMethod]
     public void Rejects_consumer_eCF_lines_without_tax_classification()
     {
         var validator = new DgiiElectronicFiscalXmlValidator();
