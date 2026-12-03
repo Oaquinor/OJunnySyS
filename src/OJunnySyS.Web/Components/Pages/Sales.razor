@@ -39,7 +39,7 @@
     private IReadOnlyList<SaleDto> _sales = [];
     private string _search = string.Empty;
     private string _status = string.Empty;
-    private int _page = 1, _total;
+    private int _page = 1, _total, _loadGeneration;
     private bool _loading;
     private string? _error;
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
@@ -50,15 +50,22 @@
 
     private async Task LoadAsync()
     {
+        var generation = ++_loadGeneration;
         _loading = true; _error = null;
         try
         {
             var state = Enum.TryParse<SaleStatus>(_status, out var parsed) ? parsed : (SaleStatus?)null;
             var result = await Store.GetSalesPageAsync(_search, state, _page, PageSize);
+            if (generation != _loadGeneration) return;
             _sales = result.Items; _page = result.Page; _total = result.TotalCount;
         }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el historial paginado de ventas."); _error = "No se pudo cargar el historial de ventas. Actualiza la pantalla e inténtalo de nuevo."; }
-        finally { _loading = false; }
+        catch (Exception ex)
+        {
+            if (generation != _loadGeneration) return;
+            Logger.LogError(ex, "No se pudo cargar el historial paginado de ventas.");
+            _error = "No se pudo cargar el historial de ventas. Actualiza la pantalla e inténtalo de nuevo.";
+        }
+        finally { if (generation == _loadGeneration) _loading = false; }
     }
 
     private Task SearchAsync() { _page = 1; return LoadAsync(); }

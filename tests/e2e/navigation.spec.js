@@ -251,3 +251,21 @@ test('anticipos de clientes abre su formulario y cartera', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Aplicar a una cuenta de crédito' })).toBeVisible();
   await expect(page.getByText('No hay anticipos pendientes')).toBeVisible();
 });
+
+test('configuración fiscal guarda provincia y municipio DGII y los conserva al volver', async ({ page }) => {
+  await signIn(page);
+  await navigateMenu(page, 'Empresa', /\/app\/settings$/);
+
+  const province = page.getByLabel('Provincia fiscal');
+  const municipality = page.getByLabel('Municipio fiscal');
+  await expect(municipality).toBeDisabled();
+  await province.selectOption({ label: 'DISTRITO NACIONAL' });
+  await expect(municipality).toBeEnabled();
+  await municipality.selectOption({ label: 'MUNICIPIO SANTO DOMINGO DE GUZMÁN' });
+  await page.getByRole('button', { name: 'Guardar configuración' }).click();
+  await expect(page.getByText('La configuración se guardó correctamente.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel('Provincia fiscal')).toHaveValue('010000');
+  await expect(page.getByLabel('Municipio fiscal')).toHaveValue('010100');
+});
