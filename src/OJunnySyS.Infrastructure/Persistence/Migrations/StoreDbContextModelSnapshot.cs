@@ -3295,6 +3295,82 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("SupplierInvoices");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("varchar(180)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SupplierInvoiceId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "SupplierInvoiceId");
+
+                    b.ToTable("SupplierInvoiceAttachments");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachmentContent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AttachmentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("longblob");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "AttachmentId")
+                        .IsUnique();
+
+                    b.ToTable("SupplierInvoiceAttachmentContents");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoiceLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5872,6 +5948,38 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachment", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Purchasing.SupplierInvoice", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("TenantId", "SupplierInvoiceId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachmentContent", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachment", null)
+                        .WithOne()
+                        .HasForeignKey("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachmentContent", "TenantId", "AttachmentId")
+                        .HasPrincipalKey("OJunnySyS.Domain.Purchasing.SupplierInvoiceAttachment", "TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoiceLine", b =>
                 {
                     b.HasOne("OJunnySyS.Domain.Purchasing.PurchaseOrderLine", null)
@@ -6327,6 +6435,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OJunnySyS.Domain.Purchasing.SupplierInvoice", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Lines");
                 });
 

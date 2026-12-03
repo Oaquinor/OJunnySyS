@@ -56,6 +56,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<PurchaseRequestLine> PurchaseRequestLines => Set<PurchaseRequestLine>();
     public DbSet<SupplierInvoice> SupplierInvoices => Set<SupplierInvoice>();
     public DbSet<SupplierInvoiceLine> SupplierInvoiceLines => Set<SupplierInvoiceLine>();
+    public DbSet<SupplierInvoiceAttachment> SupplierInvoiceAttachments => Set<SupplierInvoiceAttachment>();
+    public DbSet<SupplierInvoiceAttachmentContent> SupplierInvoiceAttachmentContents => Set<SupplierInvoiceAttachmentContent>();
     public DbSet<SupplierCreditNote> SupplierCreditNotes => Set<SupplierCreditNote>();
     public DbSet<SupplierCreditNoteLine> SupplierCreditNoteLines => Set<SupplierCreditNoteLine>();
     public DbSet<SupplierCreditApplication> SupplierCreditApplications => Set<SupplierCreditApplication>();
@@ -251,6 +253,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<Expense>(modelBuilder);
         ApplyTenantQueryFilter<RecurringExpenseSchedule>(modelBuilder);
         ApplyTenantQueryFilter<RecurringExpenseOccurrence>(modelBuilder);
+        ApplyTenantQueryFilter<SupplierInvoiceAttachment>(modelBuilder);
+        ApplyTenantQueryFilter<SupplierInvoiceAttachmentContent>(modelBuilder);
         modelBuilder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
         modelBuilder.Entity<ApplicationUser>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
 
@@ -935,6 +939,33 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
                 .HasForeignKey(x => new { x.TenantId, x.SupplierInvoiceId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Navigation(nameof(SupplierInvoice.Lines)).UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.HasMany<SupplierInvoiceAttachment>(nameof(SupplierInvoice.Attachments)).WithOne()
+                .HasForeignKey(x => new { x.TenantId, x.SupplierInvoiceId }).HasPrincipalKey(x => new { x.TenantId, x.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(nameof(SupplierInvoice.Attachments)).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<SupplierInvoiceAttachment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId });
+            entity.Property(x => x.FileName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.SizeBytes).IsRequired();
+            entity.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierInvoiceAttachmentContent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.TenantId, x.AttachmentId }).IsUnique();
+            entity.Property(x => x.Content).HasColumnType("longblob").IsRequired();
+            entity.HasOne<SupplierInvoiceAttachment>().WithOne().HasForeignKey<SupplierInvoiceAttachmentContent>(
+                    x => new { x.TenantId, x.AttachmentId })
+                .HasPrincipalKey<SupplierInvoiceAttachment>(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SupplierInvoiceLine>(entity =>

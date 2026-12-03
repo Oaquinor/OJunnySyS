@@ -108,11 +108,16 @@ public sealed record PurchaseRequestDto(Guid Id, string Number, Guid RequestedBy
 public sealed record PurchaseRequestLineDto(Guid Id, Guid ProductId, string Sku, string ProductName, int Quantity, decimal EstimatedUnitCost);
 public sealed record SupplierInvoiceLineRequest(Guid PurchaseOrderLineId, int Quantity);
 public sealed record CreateSupplierInvoiceRequest(Guid PurchaseOrderId, string InvoiceNumber, DateOnly IssuedOn,
-    DateOnly? DueDate, string? Reference, IReadOnlyCollection<SupplierInvoiceLineRequest> Lines);
+    DateOnly? DueDate, string? Reference, IReadOnlyCollection<SupplierInvoiceLineRequest> Lines,
+    CreateSupplierInvoiceAttachmentRequest? Attachment = null);
+public sealed record CreateSupplierInvoiceAttachmentRequest(string FileName, string ContentType, byte[] Content);
+public sealed record SupplierInvoiceAttachmentDto(Guid Id, string FileName, string ContentType, int SizeBytes,
+    string Sha256, Guid UploadedByUserId, DateTimeOffset UploadedAtUtc);
+public sealed record SupplierInvoiceAttachmentFileDto(string FileName, string ContentType, byte[] Content);
 public sealed record SupplierInvoiceDto(Guid Id, Guid PurchaseOrderId, string PurchaseOrderNumber, Guid SupplierId,
     string SupplierName, string InvoiceNumber, DateOnly IssuedOn, DateOnly? DueDate, string? Reference,
     decimal Subtotal, decimal TaxAmount, decimal Total, Guid MatchedByUserId, DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<SupplierInvoiceLineDto> Lines);
+    IReadOnlyList<SupplierInvoiceLineDto> Lines, IReadOnlyList<SupplierInvoiceAttachmentDto>? Attachments = null);
 public sealed record SupplierInvoiceLineDto(Guid Id, Guid PurchaseOrderLineId, Guid ProductId, string Sku,
     string ProductName, int Quantity, decimal UnitCost, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
 public sealed record PurchaseOrderInvoiceableLineDto(Guid PurchaseOrderLineId, Guid ProductId, string Sku, string ProductName,

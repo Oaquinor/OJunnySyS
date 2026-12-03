@@ -6,6 +6,7 @@ namespace OJunnySyS.Domain.Purchasing;
 public sealed class SupplierInvoice : TenantEntity
 {
     private readonly List<SupplierInvoiceLine> _lines = [];
+    private readonly List<SupplierInvoiceAttachment> _attachments = [];
     private SupplierInvoice() { }
 
     public SupplierInvoice(Guid tenantId, Guid purchaseOrderId, string purchaseOrderNumber, Guid supplierId, string supplierName,
@@ -55,6 +56,22 @@ public sealed class SupplierInvoice : TenantEntity
     public decimal TaxAmount { get; private set; }
     public decimal Total { get; private set; }
     public IReadOnlyCollection<SupplierInvoiceLine> Lines => _lines;
+    public IReadOnlyCollection<SupplierInvoiceAttachment> Attachments => _attachments;
+
+    public SupplierInvoiceAttachment AddAttachment(Guid uploadedByUserId, string fileName, string contentType,
+        byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.Length is 0 or > SupplierInvoiceAttachment.MaxFileBytes)
+            throw new DomainException("El comprobante debe tener un tamaño máximo de 8 MB.");
+        var hash = SupplierInvoiceAttachment.ComputeSha256(content);
+        if (_attachments.Any(x => x.Sha256 == hash)) return _attachments.Single(x => x.Sha256 == hash);
+        if (_attachments.Count >= 5) throw new DomainException("Cada factura admite hasta cinco comprobantes adjuntos.");
+        var attachment = new SupplierInvoiceAttachment(TenantId, Id, uploadedByUserId, fileName, contentType, content);
+        _attachments.Add(attachment);
+        MarkUpdated();
+        return attachment;
+    }
 }
 
 public sealed class SupplierInvoiceLine : TenantEntity

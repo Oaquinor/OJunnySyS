@@ -28,6 +28,7 @@
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha de emisión<InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_issuedOn" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_dueDate" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="160" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Comprobante digital <span class="font-normal text-muted">Opcional · PDF, JPEG o PNG hasta 8 MB</span><InputFile class="min-h-10 rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" OnChange="SelectAttachmentAsync" /><small class="font-normal text-muted">@(_attachment?.FileName ?? "El archivo se guarda de forma privada con la factura.")</small></label>
             </div>
             @if (_loadingLines) { <div class="rounded-xl bg-slate-50 p-4 text-sm text-muted" role="status">Consultando recibos disponibles…</div> }
             else if (_selectedOrderId != Guid.Empty)
@@ -58,7 +59,7 @@
             <div class="overflow-x-auto"><table class="w-full min-w-[50rem]"><thead><tr><th>FACTURA</th><th>PROVEEDOR / ORDEN</th><th>EMISIÓN / VENCIMIENTO</th><th>DETALLE</th><th class="text-right">SUBTOTAL / IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
                 @foreach (var invoice in _items)
                 {
-                    <tr><td><strong class="mono">@invoice.InvoiceNumber</strong><small class="mt-1 block text-xs text-muted">@invoice.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</small></td><td class="whitespace-normal">@invoice.SupplierName<small class="mt-1 block text-xs text-muted">Orden @invoice.PurchaseOrderNumber</small></td><td class="whitespace-nowrap">@invoice.IssuedOn.ToString("dd/MM/yyyy")<small class="mt-1 block text-xs text-muted">Vence @(invoice.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small></td><td>@invoice.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver productos</summary>@foreach (var line in invoice.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }</details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(invoice.Subtotal)<small class="mt-1 block">Imp. @Money(invoice.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(invoice.Total)</td></tr>
+                    <tr><td><strong class="mono">@invoice.InvoiceNumber</strong><small class="mt-1 block text-xs text-muted">@invoice.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</small></td><td class="whitespace-normal">@invoice.SupplierName<small class="mt-1 block text-xs text-muted">Orden @invoice.PurchaseOrderNumber</small></td><td class="whitespace-nowrap">@invoice.IssuedOn.ToString("dd/MM/yyyy")<small class="mt-1 block text-xs text-muted">Vence @(invoice.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small></td><td>@invoice.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver productos y comprobantes</summary>@foreach (var line in invoice.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }@if (invoice.Attachments is { Count: > 0 }) { @foreach (var attachment in invoice.Attachments) { <a class="mt-2 block font-semibold text-brand-700 underline" href="/api/v1/supplier-invoices/@invoice.Id/attachments/@attachment.Id" download="@attachment.FileName">Descargar @attachment.FileName</a><small class="block">@attachment.SizeBytes bytes · SHA-256 @attachment.Sha256[..12]…</small> } } else { <small class="mt-2 block">Sin archivo adjunto</small> }<label class="mt-2 grid gap-1 font-semibold text-brand-700">@(invoice.Attachments?.Count ?? 0)/5 comprobantes · agregar<InputFile class="max-w-72 font-normal text-muted" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled="@(invoice.Attachments?.Count >= 5)" OnChange="args => AddAttachmentAsync(invoice.Id, args)" /></label></details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(invoice.Subtotal)<small class="mt-1 block">Imp. @Money(invoice.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(invoice.Total)</td></tr>
                 }
             </tbody></table></div>
             <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de facturas"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)">Siguiente</button></div></nav>
@@ -70,6 +71,7 @@
     private const int PageSize = 25;
     private IReadOnlyList<SupplierInvoiceDto> _items = [];
     private List<InvoiceableRow> _invoiceableLines = [];
+    private CreateSupplierInvoiceAttachmentRequest? _attachment;
     private Guid _actorId, _selectedOrderId;
     private string _search = string.Empty, _invoiceNumber = string.Empty, _reference = string.Empty;
     private DateOnly? _issuedOn, _dueDate;
@@ -124,13 +126,65 @@
                 .Select(x => new SupplierInvoiceLineRequest(x.PurchaseOrderLineId, x.QuantityToInvoice)).ToArray();
             if (lines.Length == 0) throw new DomainException("Indica al menos una cantidad recibida para conciliar.");
             var invoice = await Invoices.RegisterAsync(new CreateSupplierInvoiceRequest(_selectedOrderId, _invoiceNumber,
-                _issuedOn.Value, _dueDate, _reference, lines), _actorId);
+                _issuedOn.Value, _dueDate, _reference, lines, _attachment), _actorId);
             _notice = $"Factura {invoice.InvoiceNumber} conciliada por {Money(invoice.Total)}.";
-            _selectedOrderId = Guid.Empty; _invoiceNumber = string.Empty; _reference = string.Empty; _dueDate = null; _invoiceableLines.Clear(); _page = 1;
+            _selectedOrderId = Guid.Empty; _invoiceNumber = string.Empty; _reference = string.Empty; _dueDate = null; _attachment = null; _invoiceableLines.Clear(); _page = 1;
             await LoadAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la factura del proveedor."); _formError = ex is DomainException ? ex.Message : "No se pudo registrar la factura. Recarga e inténtalo de nuevo."; }
         finally { _saving = false; }
+    }
+
+    private async Task SelectAttachmentAsync(InputFileChangeEventArgs args)
+    {
+        _formError = null; _attachment = null;
+        try
+        {
+            _attachment = await ReadAttachmentAsync(args.File);
+        }
+        catch (DomainException ex) { _formError = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "No se pudo leer el comprobante digital del proveedor.");
+            _formError = "No se pudo leer el archivo seleccionado. Vuelve a elegirlo.";
+        }
+    }
+
+    private async Task AddAttachmentAsync(Guid invoiceId, InputFileChangeEventArgs args)
+    {
+        _error = null; _notice = null;
+        try
+        {
+            var upload = await ReadAttachmentAsync(args.File);
+            var added = await Invoices.AddAttachmentAsync(invoiceId, upload, _actorId);
+            _notice = $"Se guardó {added.FileName} de forma privada con la factura.";
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo adjuntar el comprobante a la factura {SupplierInvoiceId}.", invoiceId);
+            _error = "No se pudo guardar el comprobante. Vuelve a intentarlo.";
+        }
+    }
+
+    private static async Task<CreateSupplierInvoiceAttachmentRequest> ReadAttachmentAsync(IBrowserFile file)
+    {
+        if (file.Size is <= 0 or > SupplierInvoiceAttachment.MaxFileBytes)
+            throw new DomainException("El comprobante debe tener un tamaño máximo de 8 MB.");
+        var extension = Path.GetExtension(file.Name).ToLowerInvariant();
+        var contentType = extension switch
+        {
+            ".pdf" => "application/pdf",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            _ => string.Empty
+        };
+        if (contentType.Length == 0) throw new DomainException("Adjunta un comprobante PDF, JPEG o PNG.");
+        await using var stream = file.OpenReadStream(SupplierInvoiceAttachment.MaxFileBytes);
+        using var buffer = new MemoryStream((int)file.Size);
+        await stream.CopyToAsync(buffer);
+        return new CreateSupplierInvoiceAttachmentRequest(file.Name, contentType, buffer.ToArray());
     }
 
     private Task SearchAsync() { _page = 1; return LoadAsync(); }

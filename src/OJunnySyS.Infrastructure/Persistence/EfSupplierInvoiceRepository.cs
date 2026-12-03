@@ -18,7 +18,7 @@ public sealed class EfSupplierInvoiceRepository(
         var db = await OpenTenantContextAsync(cancellationToken);
         await using (db)
         {
-            var invoices = Filter(db.SupplierInvoices.AsNoTracking().AsSplitQuery().Include(x => x.Lines), search);
+            var invoices = Filter(db.SupplierInvoices.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Attachments), search);
             var total = await invoices.CountAsync(cancellationToken);
             var size = Math.Clamp(pageSize, 1, 100);
             var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
@@ -80,11 +80,24 @@ public sealed class EfSupplierInvoiceRepository(
             var supplier = await db.Suppliers.FromSqlInterpolated($"SELECT * FROM Suppliers WHERE Id = {order.SupplierId} AND TenantId = {tenantId} FOR UPDATE")
                 .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El proveedor de la orden ya no existe.");
             var invoiceNumber = request.InvoiceNumber.Trim();
-            var existing = await db.SupplierInvoices.AsSplitQuery().Include(x => x.Lines)
+            var existing = await db.SupplierInvoices.AsSplitQuery().Include(x => x.Lines).Include(x => x.Attachments)
                 .SingleOrDefaultAsync(x => x.SupplierId == supplier.Id && x.InvoiceNumber == invoiceNumber, cancellationToken);
             if (existing is not null)
             {
                 EnsureSameInvoice(existing, order, request);
+                if (request.Attachment is { } existingAttachment)
+                {
+                    var knownAttachment = existing.Attachments.FirstOrDefault(x =>
+                        x.Sha256 == SupplierInvoiceAttachment.ComputeSha256(existingAttachment.Content));
+                    if (knownAttachment is null)
+                    {
+                        var added = existing.AddAttachment(actorId, existingAttachment.FileName,
+                            existingAttachment.ContentType, existingAttachment.Content);
+                        db.SupplierInvoiceAttachmentContents.Add(new SupplierInvoiceAttachmentContent(tenantId,
+                            added.Id, existingAttachment.Content));
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                }
                 await transaction.CommitAsync(cancellationToken);
                 return existing;
             }
@@ -117,6 +130,11 @@ public sealed class EfSupplierInvoiceRepository(
 
             var invoice = new SupplierInvoice(tenantId, order.Id, order.Number, supplier.Id, supplier.Name, invoiceNumber,
                 request.IssuedOn, request.DueDate, actorId, request.Reference, invoiceLines);
+            if (request.Attachment is { } attachment)
+            {
+                var added = invoice.AddAttachment(actorId, attachment.FileName, attachment.ContentType, attachment.Content);
+                db.SupplierInvoiceAttachmentContents.Add(new SupplierInvoiceAttachmentContent(tenantId, added.Id, attachment.Content));
+            }
             var payableAccounts = await db.ChartAccounts.Where(x => (x.Code == "2000" || x.Code == "2200") && x.IsActive)
                 .ToDictionaryAsync(x => x.Code, cancellationToken);
             if (!payableAccounts.TryGetValue("2000", out var accountsPayable)
@@ -140,6 +158,52 @@ public sealed class EfSupplierInvoiceRepository(
             }
             await transaction.CommitAsync(cancellationToken);
             return invoice;
+        }
+    }
+
+    public async Task<SupplierInvoiceAttachment> AddAttachmentAsync(Guid supplierInvoiceId,
+        CreateSupplierInvoiceAttachmentRequest request, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (actorId == Guid.Empty || actorId != tenantContext.CurrentUserId)
+            throw new DomainException("El usuario responsable no coincide con la sesión autenticada.");
+        var db = await OpenTenantContextAsync(cancellationToken);
+        await using (db)
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            var tenantId = tenantContext.GetRequiredTenantId();
+            var invoice = await db.SupplierInvoices.FromSqlInterpolated(
+                    $"SELECT * FROM SupplierInvoices WHERE TenantId = {tenantId} AND Id = {supplierInvoiceId} FOR UPDATE")
+                .IgnoreQueryFilters()
+                .SingleOrDefaultAsync(x => x.Id == supplierInvoiceId, cancellationToken)
+                ?? throw new DomainException("La factura no existe en esta empresa.");
+            await db.Entry(invoice).Collection(nameof(SupplierInvoice.Attachments)).LoadAsync(cancellationToken);
+            var hash = SupplierInvoiceAttachment.ComputeSha256(request.Content);
+            var attachment = invoice.Attachments.FirstOrDefault(x => x.Sha256 == hash);
+            if (attachment is null)
+            {
+                attachment = invoice.AddAttachment(actorId, request.FileName, request.ContentType, request.Content);
+                db.SupplierInvoiceAttachmentContents.Add(new SupplierInvoiceAttachmentContent(tenantId, attachment.Id, request.Content));
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return attachment;
+        }
+    }
+
+    public async Task<SupplierInvoiceAttachmentFileDto> GetAttachmentAsync(Guid supplierInvoiceId, Guid attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var db = await OpenTenantContextAsync(cancellationToken);
+        await using (db)
+        {
+            var attachment = await db.SupplierInvoiceAttachments.AsNoTracking().SingleOrDefaultAsync(
+                x => x.SupplierInvoiceId == supplierInvoiceId && x.Id == attachmentId, cancellationToken)
+                ?? throw new DomainException("El comprobante no existe en esta empresa o factura.");
+            var payload = await db.SupplierInvoiceAttachmentContents.AsNoTracking().SingleOrDefaultAsync(
+                x => x.AttachmentId == attachment.Id, cancellationToken)
+                ?? throw new DomainException("El contenido del comprobante no está disponible.");
+            return new SupplierInvoiceAttachmentFileDto(attachment.FileName, attachment.ContentType, payload.CopyContent());
         }
     }
 
