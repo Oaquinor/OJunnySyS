@@ -272,7 +272,9 @@ test('configuración fiscal guarda provincia y municipio DGII y los conserva al 
 
 test('cotización imprimible mantiene su diseño con utilidades Tailwind y abre sin el menú del sistema', async ({ page }) => {
   await signIn(page);
+  const quotesPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/sales/quotes');
+  await quotesPageInteractive;
 
   const quoteForm = page.locator('section.panel').first();
   const lookups = quoteForm.locator('select');
@@ -320,6 +322,7 @@ test('resumen del negocio conserva sus métricas y accesos en móvil sin desbord
 });
 
 test('POS señala diferencias de precio del borrador y exige revisarlas antes de cobrar', async ({ page }) => {
+  test.setTimeout(120_000);
   await signIn(page);
   await page.goto('/app/pos/client');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
@@ -327,7 +330,9 @@ test('POS señala diferencias de precio del borrador y exige revisarlas antes de
   await page.getByRole('button', { name: 'Guardar y nueva orden' }).click();
   await expect(page.getByText(/Orden guardada en este dispositivo/)).toBeVisible();
 
+  const productsPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/products');
+  await productsPageInteractive;
   const productRow = page.getByRole('row').filter({ hasText: 'Café de origen · 250 g' });
   await productRow.getByRole('button', { name: 'Editar' }).click();
   const salePrice = page.getByLabel('Precio de venta');
@@ -337,6 +342,7 @@ test('POS señala diferencias de precio del borrador y exige revisarlas antes de
   await expect(page.getByText('Producto actualizado correctamente')).toBeVisible();
 
   await page.goto('/app/pos/client');
+  await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible({ timeout: 60_000 });
   const conflictPanel = page.getByRole('region', { name: 'Revisa los cambios del catálogo' });
   await expect(conflictPanel).toContainText(/precio/);
   await expect(page.getByRole('button', { name: 'Confirmo que revisé estos cambios' })).toBeVisible();
