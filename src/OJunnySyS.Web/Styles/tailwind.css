@@ -242,6 +242,41 @@
     }
   }
 
+  .payment-config-row {
+    @apply grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] items-end gap-3 border-b border-line py-4;
+  }
+
+  .payment-config-row label {
+    @apply flex flex-col gap-1.25 text-[0.8125rem] text-slate-600;
+  }
+
+  .payment-config-title {
+    @apply flex flex-col gap-1 text-sm;
+  }
+
+  .payment-config-title small {
+    @apply text-xs text-slate-500;
+  }
+
+  .payment-config-actions {
+    @apply flex items-center justify-between gap-2;
+  }
+
+  .receipt-option {
+    @apply flex items-center gap-1.25;
+  }
+
+  @media (max-width: 47.5rem) {
+    .payment-config-row {
+      @apply grid-cols-2;
+    }
+
+    .payment-config-title,
+    .payment-config-actions {
+      @apply col-span-full;
+    }
+  }
+
   .button {
     @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 px-4 font-sans text-[0.8125rem] font-bold leading-normal no-underline transition duration-150 disabled:cursor-not-allowed disabled:opacity-[0.55];
   }
@@ -354,11 +389,16 @@
     @apply min-w-0 gap-2 leading-6;
   }
 
-  .settings-form input,
+  .settings-form input:not([type="checkbox"]):not([type="radio"]),
   .settings-form select,
-  .tax-profile-form input,
+  .tax-profile-form input:not([type="checkbox"]):not([type="radio"]),
   .tax-profile-form select {
     @apply min-h-12 w-full min-w-0 rounded-2xl px-4;
+  }
+
+  .settings-form .receipt-options input[type="checkbox"],
+  .receipt-option input[type="checkbox"] {
+    @apply size-4 shrink-0 appearance-auto accent-brand-600;
   }
 
   .settings-section-title {
