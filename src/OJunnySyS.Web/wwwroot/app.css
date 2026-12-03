@@ -20,13 +20,25 @@
 .receipt-note { font-weight:600; }
 @media print {
   @page { size:auto; margin:5mm; }
-  body { background:#fff !important; }
-  body:has(.receipt-paper) * { visibility:hidden !important; }
-  body:has(.receipt-paper) .receipt-paper, body:has(.receipt-paper) .receipt-paper * { visibility:visible !important; }
-  .receipt-paper { position:absolute; inset:0 auto auto 0; width:var(--receipt-width,80mm); max-width:100%; margin:0; padding:0; box-shadow:none; }
+  body { background:#fff; }
+  body:not(.print-fiscal-ri):has(.receipt-paper) * { visibility:hidden; }
+  body:not(.print-fiscal-ri):has(.receipt-paper) *:not(.receipt-paper):not(.receipt-paper *):not(:has(.receipt-paper)) { display:none; }
+  body:not(.print-fiscal-ri):has(.receipt-paper) *:not(.receipt-paper):not(.receipt-paper *):has(.receipt-paper) { display:contents; }
+  body:not(.print-fiscal-ri):has(.receipt-paper) .receipt-paper, body:not(.print-fiscal-ri):has(.receipt-paper) .receipt-paper * { visibility:visible; }
+  body:not(.print-fiscal-ri):has(.receipt-paper) .electronic-fiscal-sheet { display:none; }
+  .receipt-paper { width:var(--receipt-width,80mm); max-width:100%; margin:0 auto; padding:0; box-shadow:none; }
   .receipt-paper .table-wrap { overflow:visible; }
   .receipt-paper table { width:100%; font-size:9pt; }
   .receipt-paper th,.receipt-paper td { padding:4px 2px; }
+  body.print-fiscal-ri * { visibility:hidden; }
+  body.print-fiscal-ri *:not(.fiscal-print-target):not(.fiscal-print-target *):not(:has(.fiscal-print-target)) { display:none; }
+  body.print-fiscal-ri *:not(.fiscal-print-target):not(.fiscal-print-target *):has(.fiscal-print-target) { display:contents; }
+  body.print-fiscal-ri .fiscal-print-target,body.print-fiscal-ri .fiscal-print-target * { visibility:visible; }
+  body.print-fiscal-ri .electronic-fiscal-print-controls,body.print-fiscal-ri .electronic-fiscal-print-entry { display:contents; }
+  body.print-fiscal-ri .electronic-fiscal-print-entry>div:first-child { display:none; }
+  body.print-fiscal-ri .electronic-fiscal-sheet { width:100%; max-width:210mm; margin:0 auto; border:0; border-radius:0; padding:0; box-shadow:none; }
+  body.print-fiscal-ri .electronic-fiscal-sheet table { width:100%; }
+  body.print-fiscal-ri .electronic-fiscal-sheet img { width:28mm; height:28mm; }
 }
 .pos-register-layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(300px,.8fr); gap:16px; align-items:start; }
 .pos-register-list,.pos-register-form-panel { min-width:0; }

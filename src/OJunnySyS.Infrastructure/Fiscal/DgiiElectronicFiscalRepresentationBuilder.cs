@@ -32,7 +32,8 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder : IDgiiElectronicF
             throw new DomainException("La firma del e-CF no contiene el código de seguridad requerido por DGII.");
 
         var issuerRnc = Value(issuer, "RNCEmisor");
-        var buyerRnc = OptionalValue(header.Element("Comprador"), "RNCComprador") ?? string.Empty;
+        var buyer = header.Elements().FirstOrDefault(x => x.Name.LocalName == "Comprador");
+        var buyerRnc = OptionalValue(buyer, "RNCComprador") ?? OptionalValue(buyer, "IdentificadorExtranjero") ?? string.Empty;
         var eNcf = Value(idDoc, "eNCF");
         var issueDateText = Value(issuer, "FechaEmision");
         var issueDate = DateOnly.ParseExact(issueDateText, "dd-MM-yyyy", CultureInfo.InvariantCulture);
@@ -43,6 +44,26 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder : IDgiiElectronicF
             : null;
         var total = decimal.Parse(Value(totals, "MontoTotal"), NumberStyles.Number, CultureInfo.InvariantCulture)
             .ToString("0.00", CultureInfo.InvariantCulture);
+        var documentTitle = documentType switch
+        {
+            "31" => "Factura de Crédito Fiscal Electrónica",
+            "32" => "Factura de Consumo Electrónica",
+            "34" => "Nota de Crédito Electrónica",
+            _ => throw new DomainException("El tipo de e-CF no admite esta representación impresa.")
+        };
+        var lines = xml.Descendants().FirstOrDefault(x => x.Name.LocalName == "DetallesItems")?.Elements()
+            .Where(x => x.Name.LocalName == "Item").Select((item, index) => MapLine(item, index + 1)).ToArray() ?? [];
+        if (lines.Length == 0) throw new DomainException("El e-CF firmado no contiene bienes o servicios para imprimir.");
+        var references = xml.Descendants().FirstOrDefault(x => x.Name.LocalName == "InformacionReferencia");
+        var modificationCode = OptionalValue(references, "CodigoModificacion");
+        var modificationDescription = modificationCode switch
+        {
+            "1" => "Anula el comprobante modificado",
+            "2" => "Corrige el texto del comprobante modificado",
+            "3" => "Corrige montos del comprobante modificado",
+            "4" => "Reemplaza comprobante emitido en contingencia",
+            _ => null
+        };
         var securityCode = signature[..6];
 
         var query = isConsumerSummary
@@ -71,8 +92,37 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder : IDgiiElectronicF
         using var qrData = generator.CreateQrCode(queryUrl, QRCodeGenerator.ECCLevel.Q);
         var svg = new SvgQRCode(qrData).GetGraphic(5);
         var dataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
-        return new(dataUri, queryUrl, securityCode, signatureDate, issueDate, modifiedENcf);
+        return new(dataUri, queryUrl, securityCode, signatureDate, issueDate, modifiedENcf, documentTitle,
+            Value(issuer, "RazonSocialEmisor"), issuerRnc, Value(issuer, "DireccionEmisor"),
+            OptionalValue(buyer, "RazonSocialComprador"), string.IsNullOrEmpty(buyerRnc) ? null : buyerRnc,
+            OptionalValue(buyer, "DireccionComprador"),
+            OptionalValue(idDoc, "FechaVencimientoSecuencia") is { } expiry
+                ? DateOnly.ParseExact(expiry, "dd-MM-yyyy", CultureInfo.InvariantCulture) : null,
+            OptionalDecimal(totals, "MontoGravadoTotal"), OptionalDecimal(totals, "MontoExento"),
+            OptionalDecimal(totals, "TotalITBIS"), decimal.Parse(total, CultureInfo.InvariantCulture), lines,
+            modificationDescription);
     }
+
+    private static ElectronicFiscalRepresentationLineDto MapLine(XElement item, int index)
+    {
+        var quantity = ParseRequiredDecimal(item, "CantidadItem");
+        var unitPrice = ParseRequiredDecimal(item, "PrecioUnitarioItem");
+        var net = ParseRequiredDecimal(item, "MontoItem");
+        var discount = OptionalDecimal(item, "DescuentoMonto");
+        var billingIndicator = OptionalValue(item, "IndicadorFacturacion");
+        var taxRate = billingIndicator switch { "1" => .18m, "2" => .16m, _ => 0m };
+        var tax = decimal.Round(net * taxRate, 2, MidpointRounding.AwayFromZero);
+        return new(index, Value(item, "NombreItem"), OptionalValue(item, "UnidadMedida"), quantity,
+            unitPrice, discount, tax, net + tax, billingIndicator == "4");
+    }
+
+    private static decimal ParseRequiredDecimal(XElement element, string name) =>
+        decimal.Parse(Value(element, name), NumberStyles.Number, CultureInfo.InvariantCulture);
+
+    private static decimal OptionalDecimal(XElement element, string name) =>
+        OptionalValue(element, name) is { } value
+            ? decimal.Parse(value, NumberStyles.Number, CultureInfo.InvariantCulture)
+            : 0m;
 
     private static XElement ParseXml(string xml)
     {

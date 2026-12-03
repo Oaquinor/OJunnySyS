@@ -74,6 +74,21 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
         var signedXml = new DgiiElectronicInvoicingGateway(new HttpClient(), validator).SignXml("31", xml, certificate);
         var representation = new DgiiElectronicFiscalRepresentationBuilder().Build(signedXml, "31", isConsumerSummary: false);
+        Assert.AreEqual("Factura de Crédito Fiscal Electrónica", representation.DocumentTitle);
+        Assert.AreEqual("Comercio Demo SRL", representation.IssuerName);
+        Assert.AreEqual("101010101", representation.IssuerRnc);
+        Assert.AreEqual("Av. Principal 123", representation.IssuerAddress);
+        Assert.AreEqual("Cliente Empresa SRL", representation.BuyerName);
+        Assert.AreEqual("Calle Cliente 42", representation.BuyerAddress);
+        Assert.AreEqual(new DateOnly(2027, 12, 31), representation.SequenceExpirationDate);
+        Assert.AreEqual(100m, representation.TaxableSubtotal);
+        Assert.AreEqual(0m, representation.ExemptSubtotal);
+        Assert.AreEqual(18m, representation.TotalTax);
+        Assert.AreEqual(118m, representation.Total);
+        Assert.AreEqual(1, representation.Lines.Count);
+        Assert.AreEqual("Producto de prueba", representation.Lines[0].Description);
+        Assert.AreEqual(18m, representation.Lines[0].Tax);
+        Assert.AreEqual(118m, representation.Lines[0].Total);
         StringAssert.StartsWith(representation.QueryUrl, "https://ecf.dgii.gov.do/ecf/ConsultaTimbre?");
         StringAssert.Contains(representation.QueryUrl, "RncComprador=131880681");
     }
@@ -131,6 +146,8 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var signedXml = new DgiiElectronicInvoicingGateway(new HttpClient(), validator).SignXml("34", xml, certificate);
         var representation = new DgiiElectronicFiscalRepresentationBuilder().Build(signedXml, "34", isConsumerSummary: false);
         Assert.AreEqual("E320000000001", representation.ModifiedENcf);
+        Assert.AreEqual("Nota de Crédito Electrónica", representation.DocumentTitle);
+        Assert.AreEqual("Corrige montos del comprobante modificado", representation.ModificationDescription);
         StringAssert.StartsWith(representation.QueryUrl, "https://ecf.dgii.gov.do/ecf/ConsultaTimbre?");
         StringAssert.StartsWith(representation.QrCodeDataUri, "data:image/svg+xml;base64,");
     }

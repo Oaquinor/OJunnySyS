@@ -1,0 +1,72 @@
+<article id="@ElementId" class="electronic-fiscal-sheet grid min-w-0 gap-5 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm sm:p-8">
+    <header class="grid gap-4 border-b border-slate-300 pb-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+        <div class="grid gap-2">
+            <span class="text-xs font-bold uppercase tracking-[.14em] text-slate-500">@Document.IssuerName</span>
+            <h2 class="m-0 font-display text-xl font-bold">@Document.DocumentTitle</h2>
+            <p class="m-0 text-sm leading-6">RNC: <strong class="font-mono">@Document.IssuerRnc</strong><br />@Document.IssuerAddress</p>
+        </div>
+        <dl class="m-0 grid gap-2 text-sm sm:min-w-56">
+            <div class="grid grid-cols-[auto_1fr] gap-4"><dt class="text-slate-500">e-NCF</dt><dd class="m-0 text-right font-mono font-bold">@DocumentNumber</dd></div>
+            <div class="grid grid-cols-[auto_1fr] gap-4"><dt class="text-slate-500">Fecha de emisión</dt><dd class="m-0 text-right">@Document.IssueDate.ToString("dd-MM-yyyy")</dd></div>
+            @if (Document.SequenceExpirationDate is { } expiry)
+            {
+                <div class="grid grid-cols-[auto_1fr] gap-4"><dt class="text-slate-500">Vigencia secuencia</dt><dd class="m-0 text-right">@expiry.ToString("dd-MM-yyyy")</dd></div>
+            }
+        </dl>
+    </header>
+
+    @if (Document.BuyerName is not null || Document.BuyerRnc is not null || Document.BuyerAddress is not null)
+    {
+        <section class="grid gap-1 text-sm">
+            <h3 class="m-0 text-xs font-bold uppercase tracking-wide text-slate-500">Cliente o destinatario</h3>
+            @if (Document.BuyerName is not null) { <p class="m-0 font-semibold">@Document.BuyerName</p> }
+            @if (Document.BuyerRnc is not null) { <p class="m-0">RNC / identificación: <span class="font-mono">@Document.BuyerRnc</span></p> }
+            @if (Document.BuyerAddress is not null) { <p class="m-0">@Document.BuyerAddress</p> }
+        </section>
+    }
+
+    @if (Document.ModifiedENcf is not null)
+    {
+        <section class="grid gap-1 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+            <h3 class="m-0 text-xs font-bold uppercase tracking-wide text-slate-500">Documento modificado</h3>
+            <p class="m-0">e-NCF: <strong class="font-mono">@Document.ModifiedENcf</strong></p>
+            @if (Document.ModificationDescription is not null) { <p class="m-0">@Document.ModificationDescription</p> }
+        </section>
+    }
+
+    <div class="overflow-x-auto">
+        <table class="w-full min-w-[40rem] border-collapse text-sm">
+            <thead><tr class="border-b border-slate-300 text-left text-xs uppercase tracking-wide text-slate-500"><th class="px-2 py-2">Cant.</th><th class="px-2 py-2">Descripción</th><th class="px-2 py-2 text-right">Precio</th><th class="px-2 py-2 text-right">Descuento</th><th class="px-2 py-2 text-right">ITBIS</th><th class="px-2 py-2 text-right">Valor</th></tr></thead>
+            <tbody>
+                @foreach (var line in Document.Lines)
+                {
+                    <tr class="border-b border-slate-100 align-top"><td class="px-2 py-2">@line.Quantity.ToString("0.####")</td><td class="px-2 py-2">@(line.IsExempt ? "E · " : "")@line.Description</td><td class="px-2 py-2 text-right">@Money(line.UnitPrice)</td><td class="px-2 py-2 text-right">@Money(line.Discount)</td><td class="px-2 py-2 text-right">@Money(line.Tax)</td><td class="px-2 py-2 text-right">@Money(line.Total)</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <section class="grid justify-end gap-2 border-t border-slate-300 pt-4 text-sm">
+        @if (Document.TaxableSubtotal > 0) { <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6"><span>Subtotal gravado</span><strong>@Money(Document.TaxableSubtotal)</strong></div> }
+        @if (Document.ExemptSubtotal > 0) { <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6"><span>Subtotal exento</span><strong>@Money(Document.ExemptSubtotal)</strong></div> }
+        <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6"><span>Total ITBIS</span><strong>@Money(Document.TotalTax)</strong></div>
+        <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6 border-t border-slate-300 pt-2 text-base"><span>Total</span><strong>@Money(Document.Total)</strong></div>
+    </section>
+
+    <footer class="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-5 border-t border-slate-300 pt-5 text-xs leading-5">
+        <img class="size-28 object-contain" src="@Document.QrCodeDataUri" alt="Código QR DGII de @DocumentNumber" />
+        <div class="grid gap-1">
+            <span>Consulta de validez en DGII: <span class="break-all font-mono">@Document.QueryUrl</span></span>
+            <span>Código de seguridad: <strong class="font-mono">@Document.SecurityCode</strong></span>
+            <span>Fecha y hora de firma: <strong>@Document.SignatureDate</strong></span>
+        </div>
+    </footer>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ElectronicFiscalRepresentationDto Document { get; set; } = default!;
+    [Parameter, EditorRequired] public string DocumentNumber { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ElementId { get; set; } = string.Empty;
+
+    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+}

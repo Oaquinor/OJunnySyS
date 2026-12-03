@@ -44,7 +44,7 @@ else
         @if (_electronicFiscal?.Representation is { } fiscalRepresentation)
         {
             <div class="grid justify-items-center gap-1 border-t border-slate-300 pt-3 text-center text-xs">
-                <strong>FACTURA DE CONSUMO ELECTRÓNICA</strong>
+                <strong>@fiscalRepresentation.DocumentTitle</strong>
                 <span class="mono font-semibold">e-NCF @_electronicFiscal.ENcf</span>
                 <a class="print:hidden break-all text-brand-700 underline" href="@fiscalRepresentation.QueryUrl" target="_blank" rel="noopener noreferrer">Verificar comprobante en DGII</a>
                 <img class="size-28 object-contain" src="@fiscalRepresentation.QrCodeDataUri" alt="Código QR de verificación DGII para el comprobante @_electronicFiscal.ENcf" />
@@ -79,6 +79,20 @@ else
         <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer>
         </div>
     </article>
+    @if (_electronicFiscal?.Representation is not null || _returnElectronicFiscal.Values.Any(x => x.Representation is not null))
+    {
+        <section class="electronic-fiscal-print-controls print:hidden mt-5 grid min-w-0 gap-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
+            <div class="grid gap-1"><span class="eyebrow">DOCUMENTO FISCAL DGII</span><h2 class="m-0 font-display text-lg font-bold text-ink">Representación impresa del e-CF</h2><p class="m-0 text-sm leading-6 text-muted">La vista fiscal incluye la identificación de emisor y cliente, detalle, impuestos, vigencia cuando corresponde y timbre electrónico. Imprime cada documento aceptado por separado.</p></div>
+            @if (_electronicFiscal?.Representation is { } invoiceRepresentation)
+            {
+                <div class="electronic-fiscal-print-entry grid gap-3"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@invoiceRepresentation.DocumentTitle · @_electronicFiscal.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(_electronicFiscal.Id))">Imprimir representación fiscal</button></div><ElectronicFiscalRepresentation Document="invoiceRepresentation" DocumentNumber="_electronicFiscal.ENcf" ElementId="@FiscalRepresentationElementId(_electronicFiscal.Id)" /></div>
+            }
+            @foreach (var creditNote in _returnElectronicFiscal.Values.Where(x => x.Representation is not null).OrderBy(x => x.IssuedAtUtc))
+            {
+                <div class="electronic-fiscal-print-entry grid gap-3 border-t border-slate-200 pt-5"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@creditNote.Representation!.DocumentTitle · @creditNote.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(creditNote.Id))">Imprimir nota fiscal</button></div><ElectronicFiscalRepresentation Document="creditNote.Representation!" DocumentNumber="creditNote.ENcf" ElementId="@FiscalRepresentationElementId(creditNote.Id)" /></div>
+            }
+        </section>
+    }
     @if (_receipt.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf))
     {
         <section class="panel mt-5 grid min-w-0 gap-3 rounded-2xl p-4 sm:p-6 print:hidden">
@@ -237,5 +251,7 @@ else
     }
     private void ResetReturnKey() => _returnIdempotencyKey = null;
     private Task PrintAsync() => JS.InvokeVoidAsync("window.print").AsTask();
+    private Task PrintFiscalRepresentationAsync(string elementId) => JS.InvokeVoidAsync("printElectronicFiscalRepresentation", elementId).AsTask();
+    private static string FiscalRepresentationElementId(Guid documentId) => $"fiscal-ri-{documentId}";
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
 }

@@ -22,7 +22,12 @@ public sealed record ElectronicFiscalDocumentDto(Guid Id, Guid SaleId, string Do
     int SubmissionAttempts, DateTimeOffset? SubmittedAtUtc, Guid? SaleReturnId = null,
     ElectronicFiscalRepresentationDto? Representation = null);
 public sealed record ElectronicFiscalRepresentationDto(string QrCodeDataUri, string QueryUrl, string SecurityCode,
-    string SignatureDate, DateOnly IssueDate, string? ModifiedENcf = null);
+    string SignatureDate, DateOnly IssueDate, string? ModifiedENcf, string DocumentTitle, string IssuerName,
+    string IssuerRnc, string IssuerAddress, string? BuyerName, string? BuyerRnc, string? BuyerAddress,
+    DateOnly? SequenceExpirationDate, decimal TaxableSubtotal, decimal ExemptSubtotal, decimal TotalTax,
+    decimal Total, IReadOnlyList<ElectronicFiscalRepresentationLineDto> Lines, string? ModificationDescription);
+public sealed record ElectronicFiscalRepresentationLineDto(int Number, string Description, string? Unit,
+    decimal Quantity, decimal UnitPrice, decimal Discount, decimal Tax, decimal Total, bool IsExempt);
 
 public sealed record DgiiConsumerInvoiceDraft(string IssuerRnc, string IssuerLegalName, string IssuerAddress,
     string? IssuerPhone, string? IssuerEmail, string? BuyerRnc, string? BuyerName, string? BuyerEmail,
