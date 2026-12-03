@@ -108,6 +108,20 @@ async function decrypt(record) {
     return JSON.parse(new TextDecoder().decode(plainText));
 }
 
+function sanitizeDraft(draft) {
+    const safe = { ...draft };
+    delete safe.customerId;
+    delete safe.sellerId;
+    delete safe.isCredit;
+    delete safe.dueDate;
+    delete safe.tenders;
+    return safe;
+}
+
+function hasTransientCheckoutDetails(draft) {
+    return "customerId" in draft || "sellerId" in draft || "isCredit" in draft || "dueDate" in draft || "tenders" in draft;
+}
+
 async function generateSigningIdentity() {
     const generated = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const publicKey = new Uint8Array(await crypto.subtle.exportKey("spki", generated.publicKey));
@@ -159,7 +173,7 @@ export async function clearDeviceIdentity() {
 export async function saveDraft(draft) {
     if (!draft?.lines?.length) return clearDraft();
     const draftId = draft.draftId || crypto.randomUUID();
-    const nextDraft = { ...draft, draftId };
+    const nextDraft = sanitizeDraft({ ...draft, draftId });
     await write("draftItems", `${currentScope}:${draftId}`, await encrypt(nextDraft));
     return draftId;
 }
@@ -179,7 +193,12 @@ export async function loadDrafts() {
             try {
                 const stored = await read("draftItems", key);
                 const draft = await decrypt(stored);
-                if (draft?.lines?.length) drafts.push({ ...draft, draftId: draft.draftId || key.slice(prefix.length) });
+                if (draft?.lines?.length) {
+                    const restored = { ...draft, draftId: draft.draftId || key.slice(prefix.length) };
+                    const safe = sanitizeDraft(restored);
+                    if (hasTransientCheckoutDetails(restored)) await write("draftItems", key, await encrypt(safe));
+                    drafts.push(safe);
+                }
             }
             catch { await remove("draftItems", key); }
         }
@@ -192,7 +211,7 @@ export async function loadDrafts() {
         if (legacy) {
             const legacyDrafts = (Array.isArray(legacy) ? legacy : [legacy])
                 .filter(draft => draft?.lines?.length)
-                .map(draft => ({ ...draft, draftId: draft.draftId || crypto.randomUUID() }));
+                .map(draft => sanitizeDraft({ ...draft, draftId: draft.draftId || crypto.randomUUID() }));
             for (const draft of legacyDrafts) {
                 if (!drafts.some(item => item.draftId === draft.draftId)) {
                     await write("draftItems", `${prefix}${draft.draftId}`, await encrypt(draft));

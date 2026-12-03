@@ -29,13 +29,29 @@ test('cola POS cifrada mantiene borradores entre pestañas y aislados por usuari
 
     const draft = (draftId, name) => ({ draftId, registerCode: 'MAIN', savedAtUtc: new Date().toISOString(),
       lines: [{ product: { name }, quantity: 1 }] });
+    const sensitiveDraftFields = {
+      customerId: randomUUID(), sellerId: randomUUID(), isCredit: true, dueDate: '2026-12-31',
+      tenders: [{ paymentMethodId: randomUUID(), amount: 125.5 }],
+    };
+    const inFlightCheckout = {
+      customerId: randomUUID(), paymentMethod: 0, payments: [{ paymentMethodId: randomUUID(), amount: 125.5 }],
+      idempotencyKey: randomUUID(),
+    };
     await Promise.all([
-      firstTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), draft(firstDraftId, 'Producto privado pestaña uno')),
-      secondTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), draft(secondDraftId, 'Producto privado pestaña dos')),
+      firstTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), { ...draft(firstDraftId, 'Producto privado pestaña uno'), ...sensitiveDraftFields }),
+      secondTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), { ...draft(secondDraftId, 'Producto privado pestaña dos'), ...sensitiveDraftFields, pendingCheckout: inFlightCheckout }),
     ]);
 
     const draftsFromFirstTab = await firstTab.evaluate(() => window.posOfflineDrafts.loadDrafts());
     expect(draftsFromFirstTab.map(value => value.draftId).sort()).toEqual([firstDraftId, secondDraftId].sort());
+    for (const restored of draftsFromFirstTab) {
+      expect(restored).not.toHaveProperty('customerId');
+      expect(restored).not.toHaveProperty('sellerId');
+      expect(restored).not.toHaveProperty('isCredit');
+      expect(restored).not.toHaveProperty('dueDate');
+      expect(restored).not.toHaveProperty('tenders');
+    }
+    expect(draftsFromFirstTab.find(value => value.draftId === secondDraftId).pendingCheckout).toEqual(inFlightCheckout);
     const encryptedRecord = await firstTab.evaluate(async draftId => {
       const scopeHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${window.posTestTenantId}:${window.posTestUserId}`));
       const scope = Array.from(new Uint8Array(scopeHash), byte => byte.toString(16).padStart(2, '0')).join('');

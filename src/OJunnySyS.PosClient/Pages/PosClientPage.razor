@@ -769,14 +769,12 @@
         }
         else if (_offlineDraftSaved)
         {
-            _customerId = draft.CustomerId is { } customerId && _customers.Any(x => x.Id == customerId) ? customerId : null;
-            _sellerId = draft.SellerId is { } sellerId && _sellers.Any(x => x.Id == sellerId) ? sellerId : null;
-            _isCredit = draft.IsCredit;
-            _dueDate = draft.DueDate ?? DateOnly.FromDateTime(DateTime.Today).AddDays(30);
+            _customerId = null;
+            _sellerId = DefaultSellerFor(_registerCode);
+            _isCredit = false;
+            _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
             _tenders.Clear();
-            foreach (var tender in draft.Tenders ?? [])
-                if (_paymentOptions.Any(x => x.Id == tender.PaymentMethodId)) _tenders.Add(new TenderForm(tender.PaymentMethodId, tender.Amount));
-            if (!_isCredit && _tenders.Count == 0) SelectDefaultTender(_registerCode);
+            SelectDefaultTender(_registerCode);
             _notice = "Borrador local recuperado · verifica precios, caja e inventario antes de confirmar.";
         }
     }
@@ -850,7 +848,6 @@
         {
             var lines = _cart.Select(item => new OfflineDraftLine(_cartProducts[item.Key], item.Value, DiscountPercent(item.Key))).ToArray();
             var draft = new OfflineDraft(_registerCode, lines, DateTimeOffset.UtcNow, _pendingCheckoutRequest, _activeDraftId,
-                _customerId, _sellerId, _isCredit, _dueDate, _tenders.Select(x => new OfflineTender(x.PaymentMethodId, x.Amount)).ToArray(),
                 _priceListId, _settings?.DefaultTaxRate ?? _defaultTaxRate);
             await _offlineModule.InvokeVoidAsync("saveDraft", draft);
             _offlineDraftSaved = true; _offlineStorageError = null;
@@ -910,11 +907,9 @@
     }
 
     private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
-        CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? CustomerId = null, Guid? SellerId = null,
-        bool IsCredit = false, DateOnly? DueDate = null, IReadOnlyList<OfflineTender>? Tenders = null, Guid? PriceListId = null, decimal? DefaultTaxRate = null);
+        CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? PriceListId = null, decimal? DefaultTaxRate = null);
     private sealed record OfflineDraftConflict(Guid ProductId, string Name, string Sku, decimal PreviousPrice, decimal CurrentPrice,
         decimal PreviousTaxRate, decimal CurrentTaxRate, int PreviousStock, int CurrentStock, int Quantity, bool IsAvailable);
-    private sealed record OfflineTender(Guid PaymentMethodId, decimal Amount);
     private sealed record OfflineDraftLine(ProductDto Product, int Quantity, decimal DiscountPercent);
     private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate, Guid? PriceListId = null);
     private sealed record LocalDeviceIdentity(Guid DeviceId, string PublicKey);
