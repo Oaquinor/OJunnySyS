@@ -24,8 +24,10 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
     {
         ArgumentNullException.ThrowIfNull(certificate);
         if (string.IsNullOrWhiteSpace(xml) || xml.Length > 2_000_000) throw new DomainException("El XML a firmar está vacío o supera 2 MB.");
-        xmlValidator.ValidateElectronicFiscalXml(documentType, xml);
-        return SignXmlPayload(xml, certificate);
+        xmlValidator.ValidateElectronicFiscalXml(documentType, xml, allowUnsignedDocument: true);
+        var signedXml = SignXmlPayload(xml, certificate);
+        xmlValidator.ValidateElectronicFiscalXml(documentType, signedXml);
+        return signedXml;
     }
 
     public async Task<DgiiSubmissionResponse> SubmitAsync(DgiiEnvironment environment, X509Certificate2 certificate,

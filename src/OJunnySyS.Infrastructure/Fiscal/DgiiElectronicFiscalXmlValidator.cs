@@ -11,7 +11,7 @@ public sealed class DgiiElectronicFiscalXmlValidator
     private static readonly Lazy<IReadOnlyDictionary<string, XmlSchemaSet>> Schemas = new(LoadSchemas,
         LazyThreadSafetyMode.ExecutionAndPublication);
 
-    public void ValidateElectronicFiscalXml(string documentType, string xml)
+    public void ValidateElectronicFiscalXml(string documentType, string xml, bool allowUnsignedDocument = false)
     {
         var schemaName = documentType switch
         {
@@ -21,6 +21,7 @@ public sealed class DgiiElectronicFiscalXmlValidator
         };
         if (string.IsNullOrWhiteSpace(xml) || xml.Length > MaximumXmlCharacters)
             throw new DomainException("El XML está vacío o supera el máximo de 2 MB.");
+        var validationXml = allowUnsignedDocument ? AddSignaturePlaceholderForValidation(xml) : xml;
 
         var errors = new List<string>();
         var settings = new XmlReaderSettings
@@ -39,7 +40,7 @@ public sealed class DgiiElectronicFiscalXmlValidator
         };
         try
         {
-            using var input = new StringReader(xml);
+            using var input = new StringReader(validationXml);
             using var reader = XmlReader.Create(input, settings);
             while (reader.Read()) { }
         }
@@ -48,6 +49,20 @@ public sealed class DgiiElectronicFiscalXmlValidator
             throw new DomainException($"El XML fiscal no es válido: línea {ex.LineNumber}, posición {ex.LinePosition}.");
         }
         if (errors.Count != 0) throw new DomainException("El XML no cumple el XSD vigente de la DGII: " + string.Join("; ", errors));
+    }
+
+    private static string AddSignaturePlaceholderForValidation(string xml)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+            MaxCharactersInDocument = MaximumXmlCharacters, MaxCharactersFromEntities = 0 };
+        var document = new XmlDocument { XmlResolver = null };
+        using (var input = new StringReader(xml))
+        using (var reader = XmlReader.Create(input, settings)) document.Load(reader);
+        var root = document.DocumentElement ?? throw new DomainException("El XML fiscal no tiene un elemento raíz.");
+        if (root.ChildNodes.OfType<XmlElement>().Any(element => element.LocalName == "Signature" && element.NamespaceURI == "http://www.w3.org/2000/09/xmldsig#"))
+            return xml;
+        root.AppendChild(document.CreateElement("ds", "Signature", "http://www.w3.org/2000/09/xmldsig#"));
+        return document.OuterXml;
     }
 
     private static IReadOnlyDictionary<string, XmlSchemaSet> LoadSchemas()

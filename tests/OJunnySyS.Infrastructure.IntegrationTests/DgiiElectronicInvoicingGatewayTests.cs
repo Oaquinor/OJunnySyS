@@ -82,6 +82,27 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         Assert.IsFalse(requests.Any(x => x.Body?.Contains("hidden-token", StringComparison.Ordinal) == true));
     }
 
+    [TestMethod]
+    public void Signs_a_generated_consumer_eCF_and_validates_the_signed_document_against_DGII_XSD()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=OJunnySyS e-CF signing test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            null, null, "Consumidor final", null, null, "E320000000001", DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow, "01", "1", [new("1", 118m)],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+        var unsignedXml = builder.Build(draft);
+        var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(new StubHttpMessageHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)))), validator);
+
+        var signedXml = gateway.SignXml("32", unsignedXml, certificate);
+
+        StringAssert.Contains(signedXml, "<Signature");
+        validator.ValidateElectronicFiscalXml("32", signedXml);
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request);

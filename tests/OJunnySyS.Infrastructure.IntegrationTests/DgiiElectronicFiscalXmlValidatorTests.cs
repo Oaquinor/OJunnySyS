@@ -1,4 +1,5 @@
 using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Fiscal;
 using OJunnySyS.Infrastructure.Fiscal;
 
 namespace OJunnySyS.Infrastructure.IntegrationTests;
@@ -20,5 +21,37 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var validator = new DgiiElectronicFiscalXmlValidator();
         const string xml = "<!DOCTYPE ECF [<!ENTITY x SYSTEM 'file:///C:/Windows/win.ini'>]><ECF>&x;</ECF>";
         Assert.Throws<DomainException>(() => validator.ValidateElectronicFiscalXml("31", xml));
+    }
+
+    [TestMethod]
+    public void Builds_and_validates_a_consumer_eCF_from_fiscal_sale_snapshots()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", "8095550101",
+            "facturacion@example.com", null, "Consumidor final", null, null, "E320000000001",
+            new DateTimeOffset(2026, 12, 3, 14, 30, 0, TimeSpan.FromHours(-4)),
+            new DateTimeOffset(2026, 12, 3, 14, 30, 1, TimeSpan.FromHours(-4)), "01", "1",
+            [new("1", 118m)],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+
+        var xml = builder.Build(draft);
+
+        StringAssert.Contains(xml, "<TipoeCF>32</TipoeCF>");
+        StringAssert.Contains(xml, "<IndicadorFacturacion>1</IndicadorFacturacion>");
+        StringAssert.Contains(xml, "<MontoTotal>118.00</MontoTotal>");
+    }
+
+    [TestMethod]
+    public void Rejects_consumer_eCF_lines_without_tax_classification()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            null, null, null, null, null, "E320000000001", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "01", "1",
+            [new("1", 118m)],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, null, 0.18m)]);
+
+        Assert.Throws<DomainException>(() => builder.Build(draft));
     }
 }
