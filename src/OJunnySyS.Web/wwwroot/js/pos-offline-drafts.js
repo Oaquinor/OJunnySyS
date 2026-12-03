@@ -3,16 +3,24 @@ let currentScope;
 
 function openDatabase() {
     if (databasePromise) return databasePromise;
+    let blocked = false;
     databasePromise = new Promise((resolve, reject) => {
-        const request = indexedDB.open("ojunnysy-pos-private-v1", 1);
+        const request = indexedDB.open("ojunnysy-pos-private-v1", 2);
         request.onupgradeneeded = () => {
             const db = request.result;
-            db.createObjectStore("keys");
-            db.createObjectStore("drafts");
-            db.createObjectStore("catalogs");
+            if (!db.objectStoreNames.contains("keys")) db.createObjectStore("keys");
+            if (!db.objectStoreNames.contains("drafts")) db.createObjectStore("drafts");
+            if (!db.objectStoreNames.contains("draftItems")) db.createObjectStore("draftItems");
+            if (!db.objectStoreNames.contains("catalogs")) db.createObjectStore("catalogs");
         };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error("No se pudo abrir el almacenamiento local."));
+        request.onsuccess = () => {
+            const db = request.result;
+            if (blocked) { db.close(); return; }
+            db.onversionchange = () => { db.close(); databasePromise = undefined; };
+            resolve(db);
+        };
+        request.onerror = () => { databasePromise = undefined; reject(request.error || new Error("No se pudo abrir el almacenamiento local.")); };
+        request.onblocked = () => { blocked = true; databasePromise = undefined; reject(new Error("Cierra las otras pestañas del POS para actualizar el almacenamiento local.")); };
     });
     return databasePromise;
 }
@@ -129,10 +137,9 @@ export async function clearDeviceIdentity() {
 
 export async function saveDraft(draft) {
     if (!draft?.lines?.length) return clearDraft();
-    const drafts = await loadDrafts();
     const draftId = draft.draftId || crypto.randomUUID();
     const nextDraft = { ...draft, draftId };
-    await write("drafts", currentScope, await encrypt([...drafts.filter(item => item.draftId !== draftId), nextDraft]));
+    await write("draftItems", `${currentScope}:${draftId}`, await encrypt(nextDraft));
     return draftId;
 }
 
@@ -143,27 +150,67 @@ export async function loadDraft() {
 
 export async function loadDrafts() {
     try {
-        const stored = await decrypt(await read("drafts", currentScope));
-        if (!stored) return [];
-        const drafts = (Array.isArray(stored) ? stored : [stored])
-            .filter(draft => draft?.lines?.length)
-            .map(draft => ({ ...draft, draftId: draft.draftId || crypto.randomUUID() }));
-        if (!Array.isArray(stored) || drafts.some((draft, index) => draft.draftId !== stored[index]?.draftId))
-            await write("drafts", currentScope, await encrypt(drafts));
+        const db = await openDatabase();
+        const keys = await requestResult(db.transaction("draftItems", "readonly").objectStore("draftItems").getAllKeys());
+        const prefix = `${currentScope}:`;
+        const drafts = [];
+        for (const key of keys.filter(value => typeof value === "string" && value.startsWith(prefix))) {
+            try {
+                const stored = await read("draftItems", key);
+                const draft = await decrypt(stored);
+                if (draft?.lines?.length) drafts.push({ ...draft, draftId: draft.draftId || key.slice(prefix.length) });
+            }
+            catch { await remove("draftItems", key); }
+        }
+
+        // Migrate the v1 aggregate record lazily. Each order becomes an independent
+        // encrypted record so concurrent tabs cannot overwrite one another's queue.
+        let legacy;
+        try { legacy = await decrypt(await read("drafts", currentScope)); }
+        catch { await remove("drafts", currentScope); }
+        if (legacy) {
+            const legacyDrafts = (Array.isArray(legacy) ? legacy : [legacy])
+                .filter(draft => draft?.lines?.length)
+                .map(draft => ({ ...draft, draftId: draft.draftId || crypto.randomUUID() }));
+            for (const draft of legacyDrafts) {
+                if (!drafts.some(item => item.draftId === draft.draftId)) {
+                    await write("draftItems", `${prefix}${draft.draftId}`, await encrypt(draft));
+                    drafts.push(draft);
+                }
+            }
+            await remove("drafts", currentScope);
+        }
         return drafts;
     }
-    catch { await remove("drafts", currentScope); return []; }
+    catch { return []; }
 }
 
 export async function deleteDraft(draftId) {
     if (!currentScope || !draftId) return;
-    const drafts = (await loadDrafts()).filter(draft => draft.draftId !== draftId);
-    if (drafts.length) await write("drafts", currentScope, await encrypt(drafts));
-    else await clearDraft();
+    await remove("draftItems", `${currentScope}:${draftId}`);
+    const legacy = await decrypt(await read("drafts", currentScope));
+    if (legacy) {
+        const drafts = (Array.isArray(legacy) ? legacy : [legacy]).filter(draft => draft?.draftId !== draftId);
+        if (drafts.length) await write("drafts", currentScope, await encrypt(drafts));
+        else await remove("drafts", currentScope);
+    }
 }
 
 export async function clearDraft() {
-    if (currentScope) await remove("drafts", currentScope);
+    if (!currentScope) return;
+    const db = await openDatabase();
+    const store = db.transaction("draftItems", "readwrite").objectStore("draftItems");
+    const keys = await requestResult(store.getAllKeys());
+    const prefix = `${currentScope}:`;
+    const transaction = db.transaction("draftItems", "readwrite");
+    for (const key of keys.filter(value => typeof value === "string" && value.startsWith(prefix)))
+        transaction.objectStore("draftItems").delete(key);
+    await new Promise((resolve, reject) => {
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error("No se pudieron borrar los borradores locales."));
+        transaction.onabort = () => reject(transaction.error || new Error("Se canceló la limpieza de borradores."));
+    });
+    await remove("drafts", currentScope);
 }
 
 export async function saveCatalog(catalog) {
