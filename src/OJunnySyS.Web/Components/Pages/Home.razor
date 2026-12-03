@@ -17,7 +17,7 @@ else
 {
     @if (_workspace is not null)
     {
-        <AuthorizeView Roles="Administrator"><Authorized><a class="workspace-dashboard-banner" href="/app/workspace"><span><strong>@_workspace.CompanyName</strong><small>@(_workspace.Status == TenantStatus.Trial ? "Prueba gratuita" : $"Plan {_workspace.PlanCode}") · @_completedSteps de 4 pasos de puesta en marcha</small></span><span class="workspace-dashboard-action">Mi empresa <b>→</b></span></a></Authorized></AuthorizeView>
+        <AuthorizeView Roles="Administrator"><Authorized><a class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 text-ink no-underline sm:gap-5 sm:px-5" href="/app/workspace"><span class="grid min-w-0 gap-1"><strong class="text-sm">@_workspace.CompanyName</strong><small class="text-sm text-muted">@(_workspace.Status == TenantStatus.Trial ? "Prueba gratuita" : $"Plan {_workspace.PlanCode}") · @_completedSteps de 4 pasos de puesta en marcha</small></span><span class="flex items-center gap-2 font-semibold text-brand-600">Mi empresa <b class="font-display text-lg">→</b></span></a></Authorized></AuthorizeView>
     }
     <div class="stats-grid">
         <MetricCard Label="VENTAS DE HOY" Value="@DisplayFormat.Money(_summary.SalesToday)" Icon="↗" Tone="green"><span class="stat-trend">En el día</span></MetricCard>

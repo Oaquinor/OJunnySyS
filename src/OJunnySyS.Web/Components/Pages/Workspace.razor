@@ -17,44 +17,44 @@
 }
 else if (_workspace is not null)
 {
-    <section class="workspace-hero panel">
-        <div class="workspace-company-mark">@Initial(_workspace.CompanyName)</div>
-        <div class="workspace-company"><span class="eyebrow">ESPACIO ACTUAL</span><h2>@_workspace.CompanyName</h2><p><span class="mono">/@_workspace.Slug</span> · @_workspace.CurrencyCode · Responsable @_workspace.OwnerEmail</p></div>
-        <div class="workspace-state"><span class="status-pill @StatusClass"><i></i>@StatusLabel(_workspace.Status)</span><strong>@PlanLabel</strong><small>@PlanDetail</small></div>
+    <section class="mb-4 flex flex-wrap items-center gap-4 p-4 sm:p-5">
+        <div class="grid size-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 font-display text-lg font-extrabold text-emerald-800">@Initial(_workspace.CompanyName)</div>
+        <div class="min-w-0 flex-1"><span class="eyebrow">ESPACIO ACTUAL</span><h2 class="my-1 font-display text-lg font-bold text-ink">@_workspace.CompanyName</h2><p class="m-0 break-words text-sm text-muted"><span class="mono">/@_workspace.Slug</span> · @_workspace.CurrencyCode · Responsable @_workspace.OwnerEmail</p></div>
+        <div class="grid w-full justify-items-start gap-1 sm:w-auto sm:justify-items-end"><span class="status-pill @StatusClass"><i></i>@StatusLabel(_workspace.Status)</span><strong class="text-sm">@PlanLabel</strong><small class="text-sm text-muted">@PlanDetail</small></div>
     </section>
 
-    <div class="workspace-metrics">
-        <article class="panel workspace-metric"><span>PLAN</span><strong>@PlanLabel</strong><small>@PlanDetail</small></article>
-        <article class="panel workspace-metric"><span>PERSONAS CON ACCESO</span><strong>@_workspace.UserCount</strong><small>En el espacio actual</small></article>
-        <article class="panel workspace-metric"><span>PRODUCTOS ACTIVOS</span><strong>@_workspace.ActiveProductCount</strong><small>En el catálogo</small></article>
-        <article class="panel workspace-metric"><span>VENTAS REGISTRADAS</span><strong>@_workspace.SaleCount</strong><small>Historial del negocio</small></article>
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <article class="panel grid gap-2 p-4"><span class="text-xs font-bold tracking-[0.1em] text-slate-400">PLAN</span><strong class="font-display text-xl font-bold text-ink">@PlanLabel</strong><small class="text-sm text-muted">@PlanDetail</small></article>
+        <article class="panel grid gap-2 p-4"><span class="text-xs font-bold tracking-[0.1em] text-slate-400">PERSONAS CON ACCESO</span><strong class="font-display text-xl font-bold text-ink">@_workspace.UserCount</strong><small class="text-sm text-muted">En el espacio actual</small></article>
+        <article class="panel grid gap-2 p-4"><span class="text-xs font-bold tracking-[0.1em] text-slate-400">PRODUCTOS ACTIVOS</span><strong class="font-display text-xl font-bold text-ink">@_workspace.ActiveProductCount</strong><small class="text-sm text-muted">En el catálogo</small></article>
+        <article class="panel grid gap-2 p-4"><span class="text-xs font-bold tracking-[0.1em] text-slate-400">VENTAS REGISTRADAS</span><strong class="font-display text-xl font-bold text-ink">@_workspace.SaleCount</strong><small class="text-sm text-muted">Historial del negocio</small></article>
     </div>
 
-    <div class="workspace-content-grid">
-        <section class="panel workspace-checklist">
-            <div class="panel-heading"><div><span class="eyebrow">PRIMEROS PASOS</span><h2>Prepara tu espacio</h2><p>El progreso refleja los datos que ya están guardados en tu empresa.</p></div><span class="workspace-progress-count">@_completedSteps de @_steps.Count</span></div>
-            <div class="workspace-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="@_steps.Count" aria-valuenow="@_completedSteps"><span style="width:@ProgressPercent%"></span></div>
-            <div class="workspace-step-list">
+    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,.75fr)]">
+        <section class="panel min-w-0 p-4 sm:p-5">
+            <div class="panel-heading p-0"><div><span class="eyebrow">PRIMEROS PASOS</span><h2>Prepara tu espacio</h2><p>El progreso refleja los datos que ya están guardados en tu empresa.</p></div><span class="whitespace-nowrap rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm font-bold text-slate-600">@_completedSteps de @_steps.Count</span></div>
+            <div class="my-3 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin="0" aria-valuemax="@_steps.Count" aria-valuenow="@_completedSteps"><span class="block h-full rounded-full bg-gradient-to-r from-brand-600 to-lime-500 transition-[width]" style="width:@ProgressPercent%"></span></div>
+            <div class="grid">
                 @foreach (var step in _steps)
                 {
-                    <article class="workspace-step @(step.Done ? "is-done" : "")">
-                        <span class="workspace-step-icon" aria-hidden="true">@(step.Done ? "✓" : step.Number.ToString("00"))</span>
-                        <div><strong>@step.Title</strong><p>@step.Description</p></div>
-                        @if (step.Done) { <span class="workspace-step-status">Listo</span> }
-                        else { <a class="text-link" href="@step.Href">@step.Action <span>→</span></a> }
+                    <article class="flex min-h-[4.5rem] items-center gap-3 border-t border-line py-3">
+                        <span class="grid size-8 shrink-0 place-items-center rounded-full border text-xs font-bold @(step.Done ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-400")" aria-hidden="true">@(step.Done ? "✓" : step.Number.ToString("00"))</span>
+                        <div class="min-w-0 flex-1"><strong class="text-sm">@step.Title</strong><p class="mt-1 mb-0 text-sm leading-6 text-muted">@step.Description</p></div>
+                        @if (step.Done) { <span class="shrink-0 text-sm font-bold text-emerald-700">Listo</span> }
+                        else { <a class="text-link shrink-0 whitespace-nowrap" href="@step.Href">@step.Action <span>→</span></a> }
                     </article>
                 }
             </div>
         </section>
 
-        <aside class="panel workspace-access-card">
+        <aside class="panel grid min-w-0 content-start gap-3 p-4 sm:p-5">
             <span class="eyebrow">SESIÓN ACTUAL</span>
-            <h2>@_currentUser</h2>
-            <p>Acceso como <strong>Administrador</strong>. La cuenta administra este espacio y su configuración.</p>
-            <div class="workspace-detail-row"><span>Creado</span><strong>@TenantDate(_workspace.CreatedAtUtc)</strong></div>
-            <div class="workspace-detail-row"><span>Correo responsable</span><strong>@_workspace.OwnerEmail</strong></div>
-            <a class="button button-secondary workspace-settings-link" href="/app/settings">Empresa, impuestos e impresión</a>
-            <div class="workspace-plan-note"><strong>Sobre tu plan</strong><p>La prueba y el estado del espacio se controlan aquí. La contratación y el cobro de suscripciones en línea aún no están habilitados.</p></div>
+            <h2 class="m-0 break-words font-display text-lg font-bold text-ink">@_currentUser</h2>
+            <p class="m-0 text-sm leading-6 text-muted">Acceso como <strong class="text-slate-700">Administrador</strong>. La cuenta administra este espacio y su configuración.</p>
+            <div class="flex justify-between gap-3 border-t border-line pt-3 text-sm"><span class="text-muted">Creado</span><strong class="text-right">@TenantDate(_workspace.CreatedAtUtc)</strong></div>
+            <div class="flex justify-between gap-3 border-t border-line pt-3 text-sm"><span class="text-muted">Correo responsable</span><strong class="break-all text-right">@_workspace.OwnerEmail</strong></div>
+            <a class="button button-secondary mt-2 w-full justify-center" href="/app/settings">Empresa, impuestos e impresión</a>
+            <div class="mt-1 rounded-xl bg-slate-50 p-3"><strong class="text-sm">Sobre tu plan</strong><p class="mt-1 mb-0 text-sm leading-6 text-muted">La prueba y el estado del espacio se controlan aquí. La contratación y el cobro de suscripciones en línea aún no están habilitados.</p></div>
         </aside>
     </div>
 }
@@ -70,7 +70,7 @@ else
     private IReadOnlyList<SetupStep> _steps = [];
     private int _completedSteps => _steps.Count(x => x.Done);
     private int ProgressPercent => _steps.Count == 0 ? 0 : (int)Math.Round(_completedSteps * 100d / _steps.Count);
-    private string StatusClass => _workspace?.Status switch { TenantStatus.Trial => "workspace-trial", TenantStatus.Suspended or TenantStatus.Closed => "status-warning", _ => "workspace-active" };
+    private string StatusClass => _workspace?.Status switch { TenantStatus.Trial => "bg-amber-50 text-amber-800", TenantStatus.Suspended or TenantStatus.Closed => "status-warning", _ => "bg-emerald-50 text-emerald-700" };
     private string PlanLabel => _workspace?.Status == TenantStatus.Trial ? "Prueba gratuita" : $"Plan {_workspace?.PlanCode}";
     private string PlanDetail => _workspace is { Status: TenantStatus.Trial, TrialEndsAtUtc: { } end }
         ? end > DateTimeOffset.UtcNow ? $"Termina el {TenantDate(end)} · {Math.Max(0, (int)Math.Ceiling((end - DateTimeOffset.UtcNow).TotalDays))} días restantes" : $"Finalizó el {TenantDate(end)}"

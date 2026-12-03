@@ -296,3 +296,14 @@ test('cotización imprimible mantiene su diseño con utilidades Tailwind y abre 
   await expect(printPage.locator('article.quote-printable')).toContainText('Café de origen');
   await expect(printPage.getByText('Vista para cliente')).toBeVisible();
 });
+
+test('panel Mi empresa reorganiza pasos y métricas en móvil sin desbordamiento horizontal', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/app/workspace');
+
+  await expect(page.getByRole('heading', { name: 'Prepara tu espacio' })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '4');
+  await expect(page.getByText('PERSONAS CON ACCESO')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
