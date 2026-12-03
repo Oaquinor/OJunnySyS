@@ -19,56 +19,56 @@ else if (_quote is null || _settings is null)
 }
 else
 {
-    <div class="quote-print-toolbar print:hidden">
+    <div class="mx-auto mb-5 flex max-w-5xl flex-col items-stretch justify-between gap-3 text-sm text-muted sm:flex-row sm:items-center print:hidden">
         <a class="button button-secondary" href="/app/sales/quotes">← Volver a cotizaciones</a>
         <span>Vista para cliente · puedes imprimir o guardar como PDF desde el navegador.</span>
         <button type="button" class="button button-primary" @onclick="PrintAsync">Imprimir / guardar PDF</button>
     </div>
-    <article class="quote-printable">
-        <header class="quote-print-header">
-            <div class="quote-print-brand"><span class="quote-print-mark">O<span>.</span></span><div>
-                <strong>@(!string.IsNullOrWhiteSpace(_settings.LegalName) ? _settings.LegalName : _settings.Name)</strong>
-                @if (!string.IsNullOrWhiteSpace(_settings.TaxIdentifier)) { <span>RNC: @_settings.TaxIdentifier</span> }
-                @if (!string.IsNullOrWhiteSpace(_settings.BusinessAddress)) { <span>@_settings.BusinessAddress</span> }
-                @if (!string.IsNullOrWhiteSpace(_settings.BusinessPhone)) { <span>@_settings.BusinessPhone</span> }
+    <article class="quote-printable mx-auto mb-9 grid max-w-5xl gap-6 rounded-2xl border border-slate-200 bg-white p-4 text-slate-800 shadow-sm sm:p-8 lg:p-14 print:m-0 print:max-w-none print:gap-4 print:rounded-none print:border-0 print:p-0 print:text-[10pt] print:shadow-none">
+        <header class="flex items-start justify-between gap-3 border-b border-slate-200 pb-6 sm:gap-6 print:pb-4">
+            <div class="flex min-w-0 items-start gap-3 sm:gap-4"><span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-700 font-display text-xl font-extrabold text-white sm:size-12 sm:rounded-2xl sm:text-2xl">O<span class="text-emerald-300">.</span></span><div class="grid min-w-0 gap-1">
+                <strong class="font-display text-base font-bold text-[#20382a] sm:text-lg">@(!string.IsNullOrWhiteSpace(_settings.LegalName) ? _settings.LegalName : _settings.Name)</strong>
+                @if (!string.IsNullOrWhiteSpace(_settings.TaxIdentifier)) { <span class="text-sm leading-5 text-slate-500">RNC: @_settings.TaxIdentifier</span> }
+                @if (!string.IsNullOrWhiteSpace(_settings.BusinessAddress)) { <span class="text-sm leading-5 text-slate-500">@_settings.BusinessAddress</span> }
+                @if (!string.IsNullOrWhiteSpace(_settings.BusinessPhone)) { <span class="text-sm leading-5 text-slate-500">@_settings.BusinessPhone</span> }
             </div></div>
-            <div class="quote-print-title"><span>COTIZACIÓN</span><strong>@_quote.Number</strong><small>@StatusLabel(_quote.Status)</small></div>
+            <div class="grid justify-items-end gap-1 text-right"><span class="text-xs font-extrabold tracking-[0.14em] text-slate-500">COTIZACIÓN</span><strong class="font-display text-base font-extrabold text-brand-700 sm:text-xl">@_quote.Number</strong><small class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">@StatusLabel(_quote.Status)</small></div>
         </header>
 
-        <section class="quote-print-meta">
-            <div><span>PREPARADA PARA</span><strong>@_quote.CustomerName</strong></div>
-            <div><span>FECHA</span><strong>@Clock.ToBusinessTime(_quote.CreatedAtUtc).ToString("dd/MM/yyyy")</strong></div>
-            <div><span>VÁLIDA HASTA</span><strong>@_quote.ValidUntil.ToString("dd/MM/yyyy")</strong></div>
+        <section class="grid grid-cols-2 gap-4 border-b border-slate-200 py-5 sm:grid-cols-[1.5fr_1fr_1fr] sm:gap-5 print:py-4">
+            <div class="col-span-2 grid content-start gap-1.5 sm:col-span-1"><span class="text-xs font-extrabold tracking-[0.1em] text-slate-500">PREPARADA PARA</span><strong class="text-sm text-slate-700">@_quote.CustomerName</strong></div>
+            <div class="grid content-start gap-1.5"><span class="text-xs font-extrabold tracking-[0.1em] text-slate-500">FECHA</span><strong class="text-sm text-slate-700">@Clock.ToBusinessTime(_quote.CreatedAtUtc).ToString("dd/MM/yyyy")</strong></div>
+            <div class="grid content-start gap-1.5"><span class="text-xs font-extrabold tracking-[0.1em] text-slate-500">VÁLIDA HASTA</span><strong class="text-sm text-slate-700">@_quote.ValidUntil.ToString("dd/MM/yyyy")</strong></div>
         </section>
 
-        <div class="quote-print-table-wrap"><table class="quote-print-table">
-            <thead><tr><th>ARTÍCULO / DESCRIPCIÓN</th><th class="align-right">CANT.</th><th class="align-right">PRECIO</th><th class="align-right">IMPUESTO</th><th class="align-right">IMPORTE</th></tr></thead>
+        <div class="mt-2 overflow-x-auto sm:mt-3 print:mt-0 print:overflow-visible"><table class="w-full min-w-[39rem] border-collapse text-[0.8125rem] print:min-w-0 print:text-[9pt]">
+            <thead class="bg-slate-50 text-slate-600 print:[print-color-adjust:exact]"><tr><th class="p-2.5 text-left text-xs font-bold tracking-wide sm:px-3">ARTÍCULO / DESCRIPCIÓN</th><th class="p-2.5 text-right text-xs font-bold tracking-wide sm:px-3">CANT.</th><th class="p-2.5 text-right text-xs font-bold tracking-wide sm:px-3">PRECIO</th><th class="p-2.5 text-right text-xs font-bold tracking-wide sm:px-3">IMPUESTO</th><th class="p-2.5 text-right text-xs font-bold tracking-wide sm:px-3">IMPORTE</th></tr></thead>
             <tbody>
             @foreach (var line in _quote.Lines)
             {
-                <tr><td><strong>@line.ProductName</strong><small>@line.Sku · impuesto @($"{line.TaxRate * 100m:0.##}%")</small></td><td class="align-right">@line.Quantity</td><td class="align-right">@Money(line.UnitPrice)</td><td class="align-right">@Money(line.TaxAmount)</td><td class="align-right">@Money(line.LineTotal + line.TaxAmount)</td></tr>
+                <tr><td class="border-b border-slate-100 p-3 align-top sm:px-3"><div class="grid gap-1"><strong class="text-sm text-slate-700">@line.ProductName</strong><small class="text-xs text-slate-500">@line.Sku · impuesto @($"{line.TaxRate * 100m:0.##}%")</small></div></td><td class="border-b border-slate-100 p-3 text-right align-top sm:px-3">@line.Quantity</td><td class="border-b border-slate-100 p-3 text-right align-top sm:px-3">@Money(line.UnitPrice)</td><td class="border-b border-slate-100 p-3 text-right align-top sm:px-3">@Money(line.TaxAmount)</td><td class="border-b border-slate-100 p-3 text-right align-top sm:px-3">@Money(line.LineTotal + line.TaxAmount)</td></tr>
             }
             </tbody>
         </table></div>
 
-        <section class="quote-print-summary">
-            <div><span>Subtotal</span><strong>@Money(_quote.Subtotal)</strong></div>
+        <section class="ml-auto mt-1 grid w-full max-w-[21.25rem] gap-2.5 sm:mt-2">
+            <div class="flex justify-between gap-4 text-sm text-slate-500"><span>Subtotal</span><strong class="font-bold text-slate-700">@Money(_quote.Subtotal)</strong></div>
             @foreach (var tax in _quote.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key))
             {
-                <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div>
+                <div class="flex justify-between gap-4 text-sm text-slate-500"><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong class="font-bold text-slate-700">@Money(tax.Sum(x => x.TaxAmount))</strong></div>
             }
-            <div class="quote-print-total"><span>Total cotizado</span><strong>@Money(_quote.Total)</strong></div>
+            <div class="flex justify-between gap-4 border-t border-slate-200 pt-3 text-sm font-extrabold text-slate-800"><span>Total cotizado</span><strong class="font-display text-lg font-extrabold text-brand-700">@Money(_quote.Total)</strong></div>
         </section>
 
         @if (!string.IsNullOrWhiteSpace(_quote.Notes))
         {
-            <section class="quote-print-notes"><span>CONDICIONES / NOTAS</span><p>@_quote.Notes</p></section>
+            <section class="grid gap-2 rounded-xl bg-slate-50 p-4 text-slate-600 sm:p-5 print:[print-color-adjust:exact] break-inside-avoid"><span class="text-xs font-extrabold tracking-[0.1em] text-slate-500">CONDICIONES / NOTAS</span><p class="m-0 whitespace-pre-wrap text-sm leading-6">@_quote.Notes</p></section>
         }
 
-        <footer class="quote-print-footer">
-            <strong>Oferta comercial · no constituye factura ni comprobante fiscal.</strong>
+        <footer class="grid gap-1.5 border-t border-slate-200 pt-4 text-sm leading-6 text-slate-500 sm:pt-5 print:break-inside-avoid">
+            <strong class="text-sm text-slate-700">Oferta comercial · no constituye factura ni comprobante fiscal.</strong>
             <span>Los precios e impuestos reflejan esta cotización y su vigencia. La disponibilidad de inventario no queda reservada.</span>
-            <small>Documento generado por OJunnySyS</small>
+            <small class="mt-1 text-xs text-slate-400">Documento generado por OJunnySyS</small>
         </footer>
     </article>
 }

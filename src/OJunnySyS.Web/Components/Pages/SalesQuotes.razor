@@ -163,7 +163,11 @@
         CustomersService.GetPageAsync(search, page, pageSize, cancellationToken);
     private Task<PagedResult<ProductDto>> LoadProductOptionsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken) =>
         ProductCatalog.GetPageAsync(search, includeInactive: false, page, pageSize, cancellationToken);
-    private void CustomerSelected(CustomerDto? customer) => _customerLabel = customer?.Name;
+    private void CustomerSelected(CustomerDto? customer)
+    {
+        _customerLabel = customer?.Name;
+        _form.CustomerId = customer?.Id ?? Guid.Empty;
+    }
     private void ProductSelected(ProductDto? product) { _selectedProduct = product; _linePrice = product?.UnitPrice ?? 0m; }
 
     private void AddLine()

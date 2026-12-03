@@ -269,3 +269,30 @@ test('configuración fiscal guarda provincia y municipio DGII y los conserva al 
   await expect(page.getByLabel('Provincia fiscal')).toHaveValue('010000');
   await expect(page.getByLabel('Municipio fiscal')).toHaveValue('010100');
 });
+
+test('cotización imprimible mantiene su diseño con utilidades Tailwind y abre sin el menú del sistema', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/sales/quotes');
+
+  const quoteForm = page.locator('section.panel').first();
+  const lookups = quoteForm.locator('select');
+  await expect(lookups.nth(0)).toContainText('Carlos Méndez');
+  const customerValue = await lookups.nth(0).locator('option').filter({ hasText: 'Carlos Méndez' }).getAttribute('value');
+  await lookups.nth(0).selectOption(customerValue);
+  await expect(lookups.nth(0)).toHaveValue(customerValue);
+  await expect(lookups.nth(1)).toContainText(/Café de origen/);
+  const productValue = await lookups.nth(1).locator('option').filter({ hasText: 'Café de origen' }).first().getAttribute('value');
+  await lookups.nth(1).selectOption(productValue);
+  await expect(lookups.nth(0)).toHaveValue(customerValue);
+  await page.getByRole('button', { name: 'Agregar línea' }).click();
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Borrador .* guardado/ })).toBeVisible();
+
+  const quoteRow = page.locator('table tbody tr').filter({ hasText: 'Carlos Méndez' }).first();
+  const popupPromise = page.waitForEvent('popup');
+  await quoteRow.getByRole('link', { name: 'Ver / imprimir' }).click();
+  const printPage = await popupPromise;
+  await expect(printPage.locator('article.quote-printable')).toContainText('Oferta comercial');
+  await expect(printPage.locator('article.quote-printable')).toContainText('Café de origen');
+  await expect(printPage.getByText('Vista para cliente')).toBeVisible();
+});
