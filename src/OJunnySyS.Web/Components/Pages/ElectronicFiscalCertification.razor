@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "CompanyManage")]
 @inject ElectronicFiscalProfileService FiscalProfile
 @inject ElectronicFiscalCertificationService Certification
+@inject ElectronicFiscalSequenceService Sequences
 @inject ILogger<ElectronicFiscalCertification> Logger
 
 <PageTitle>Certificación DGII · OJunnySyS</PageTitle>
@@ -38,9 +39,20 @@ else
         <ul class="m-0 grid gap-3 p-0 text-sm leading-6 text-slate-700 sm:grid-cols-2">
             <li class="list-none rounded-xl border border-slate-200 p-4"><strong>1. Certificado digital</strong><p class="m-0 text-muted">@(_profile is null ? "Falta configurar el PFX de esta empresa." : $"PFX guardado; vence el {_profile.CertificateExpiresAtUtc.ToLocalTime():dd/MM/yyyy}.")</p></li>
             <li class="list-none rounded-xl border border-slate-200 p-4"><strong>2. Ambiente correcto</strong><p class="m-0 text-muted">@(_profile is null ? "Selecciona Certificación en la configuración DGII." : $"Ambiente actual: {EnvironmentName(_profile.Environment)}. Para completar este flujo se requiere CerteCF.")</p></li>
-            <li class="list-none rounded-xl border border-slate-200 p-4"><strong>3. Rangos autorizados</strong><p class="m-0 text-muted">Registra solo los rangos e-NCF asignados por la DGII; todavía no se consumen desde las ventas.</p><a class="font-semibold text-brand-700 underline" href="/app/settings/electronic-sequences">Administrar rangos e-NCF</a></li>
+            <li class="list-none rounded-xl border border-slate-200 p-4"><strong>3. Rangos autorizados</strong><p class="m-0 text-muted">Los rangos activos se asignan al preparar comprobantes de venta y notas de crédito. Registra únicamente rangos autorizados por la DGII y controla su vigencia y consumo.</p><a class="font-semibold text-brand-700 underline" href="/app/settings/electronic-sequences">Administrar rangos e-NCF</a></li>
             <li class="list-none rounded-xl border border-slate-200 p-4"><strong>4. Escenarios y aprobación</strong><p class="m-0 text-muted">Descarga los casos desde CerteCF, envía sus XML y registra allí las aprobaciones comerciales y la simulación.</p></li>
         </ul>
+        <section class="grid gap-3 border-t border-slate-200 pt-5">
+            <div><span class="eyebrow">EVIDENCIA TÉCNICA</span><h3 class="m-0 text-base font-bold text-ink">Seguimiento por tipo de e-CF</h3><p class="m-0 text-sm leading-6 text-muted">El estado refleja la última respuesta consultada a DGII. La aprobación oficial de cada escenario y la autorización de producción se confirman en CerteCF.</p></div>
+            <div class="overflow-x-auto"><table class="w-full min-w-[44rem]"><thead><tr><th>TIPO</th><th>ÚLTIMO ESCENARIO</th><th>RESPUESTA</th><th>RANGO e-NCF</th></tr></thead><tbody>
+                @foreach (var type in DocumentTypes)
+                {
+                    var attempt = LatestAttempt(type);
+                    var sequence = ActiveSequence(type);
+                    <tr><td><strong>E@type</strong></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
+                }
+            </tbody></table></div>
+        </section>
         <section class="grid gap-4 border-t border-slate-200 pt-5">
             <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 class="m-0 text-base font-bold text-ink">Enviar escenario de certificación</h3><p class="m-0 text-sm leading-6 text-muted">Descarga el XML del escenario desde CerteCF y súbelo aquí. El servidor valida el XSD oficial, firma con el PFX de la empresa y lo transmite al ambiente de certificación.</p></div>
             <div class="grid gap-3 sm:grid-cols-2">
@@ -108,6 +120,7 @@ else
     private DgiiAuthenticationCheck? _check;
     private ElectronicFiscalCertificationAttemptDto? _submission;
     private IReadOnlyList<ElectronicFiscalCertificationAttemptDto> _attempts = [];
+    private IReadOnlyList<ElectronicFiscalSequenceDto> _sequences = [];
     private string _documentType = "31";
     private string? _scenarioFileName, _scenarioXml;
     private string? _error;
@@ -115,7 +128,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        try { _profile = await FiscalProfile.GetAsync(); _attempts = await Certification.GetRecentAsync(); }
+        try { _profile = await FiscalProfile.GetAsync(); _attempts = await Certification.GetRecentAsync(); _sequences = await Sequences.GetAsync(); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la preparación de certificación DGII."); _error = "No se pudo consultar la configuración fiscal de esta empresa."; }
         finally { _loading = false; }
     }
@@ -166,6 +179,11 @@ else
     }
 
     private static bool CanQuery(ElectronicFiscalCertificationStatus status) => status is ElectronicFiscalCertificationStatus.Submitted or ElectronicFiscalCertificationStatus.Processing;
+    private ElectronicFiscalCertificationAttemptDto? LatestAttempt(string documentType) => _attempts
+        .Where(x => x.DocumentType == documentType).OrderByDescending(x => x.CreatedAtUtc).FirstOrDefault();
+    private ElectronicFiscalSequenceDto? ActiveSequence(string documentType) => _sequences
+        .Where(x => x.DocumentType == documentType && x.IsActive && !x.IsExhausted && x.ValidThrough >= DateOnly.FromDateTime(DateTime.Today))
+        .OrderBy(x => x.ValidThrough).ThenBy(x => x.FirstNumber).FirstOrDefault();
     private static string StatusName(ElectronicFiscalCertificationStatus status) => status switch
     {
         ElectronicFiscalCertificationStatus.Prepared => "Preparado",
