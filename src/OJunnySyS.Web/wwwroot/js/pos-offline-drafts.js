@@ -48,6 +48,25 @@ async function write(storeName, key, value) {
     });
 }
 
+async function addIfAbsent(storeName, key, value) {
+    const db = await openDatabase();
+    const transaction = db.transaction(storeName, "readwrite");
+    const request = transaction.objectStore(storeName).add(value, key);
+    let alreadyExists = false;
+    return new Promise((resolve, reject) => {
+        request.onerror = event => {
+            if (request.error?.name === "ConstraintError") {
+                alreadyExists = true;
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        };
+        transaction.oncomplete = () => resolve(!alreadyExists);
+        transaction.onerror = () => reject(transaction.error || new Error("No se pudo inicializar el almacenamiento local."));
+        transaction.onabort = () => reject(transaction.error || new Error("Se canceló la inicialización del almacenamiento local."));
+    });
+}
+
 async function remove(storeName, key) {
     const db = await openDatabase();
     const transaction = db.transaction(storeName, "readwrite");
@@ -66,8 +85,10 @@ export async function initialize(userId, tenantId) {
     currentScope = Array.from(new Uint8Array(scopeHash), byte => byte.toString(16).padStart(2, "0")).join("");
     let key = await read("keys", currentScope);
     if (!key) {
-        key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-        await write("keys", currentScope, key);
+        const generatedKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+        if (await addIfAbsent("keys", currentScope, generatedKey)) key = generatedKey;
+        else key = await read("keys", currentScope);
+        if (!key) throw new Error("No se pudo recuperar la clave cifrada de esta sesión.");
     }
 }
 
