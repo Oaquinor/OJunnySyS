@@ -20,7 +20,14 @@
 </head>
 
 <body>
-    <Routes @rendermode="PageRenderMode" />
+    @if (IsPosClientRoute)
+    {
+        <OJunnySyS.PosClient.App @rendermode="new InteractiveWebAssemblyRenderMode(prerender: false)" />
+    }
+    else
+    {
+        <Routes @rendermode="PageRenderMode" />
+    }
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="js/report-designer.js"></script>
@@ -40,4 +47,6 @@
 
     private IComponentRenderMode PageRenderMode =>
         HttpContext.GetEndpoint()?.Metadata.GetMetadata<RenderModeAttribute>()?.Mode ?? InteractiveServer;
+
+    private bool IsPosClientRoute => HttpContext.Request.Path.StartsWithSegments("/app/pos/client");
 }

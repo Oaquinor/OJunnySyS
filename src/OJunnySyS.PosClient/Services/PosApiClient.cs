@@ -39,8 +39,15 @@ public sealed class PosApiClient(HttpClient http)
         return GetAsync<IReadOnlyList<CustomerDto>>($"api/v1/customers{query}", ct);
     }
 
-    public Task<CashSessionDto?> GetCashSessionAsync(string registerCode, CancellationToken ct = default) =>
-        GetAsync<CashSessionDto?>($"api/v1/cash/session?registerCode={Uri.EscapeDataString(registerCode)}", ct);
+    public async Task<CashSessionDto?> GetCashSessionAsync(string registerCode, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/v1/cash/session?registerCode={Uri.EscapeDataString(registerCode)}", ct);
+        await EnsureSuccessAsync(response, ct);
+        var content = await response.Content.ReadAsStringAsync(ct);
+        return string.IsNullOrWhiteSpace(content)
+            ? null
+            : System.Text.Json.JsonSerializer.Deserialize<CashSessionDto>(content, System.Text.Json.JsonSerializerOptions.Web);
+    }
 
     public Task<IReadOnlyList<PosOfflineDeviceDto>> GetOfflineDevicesAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<PosOfflineDeviceDto>>("api/v1/pos/client/devices", ct);

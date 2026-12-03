@@ -1,6 +1,5 @@
 @page "/app/pos/client"
 @attribute [Authorize(Policy = "PosAccess")]
-@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
 @implements IAsyncDisposable
 @inject PosApiClient PosApi
 @inject AuthenticationStateProvider AuthenticationState
@@ -15,6 +14,22 @@
 
     @if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
     @if (!string.IsNullOrWhiteSpace(_notice)) { <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">@_notice</div> }
+    @if (_draftConflicts.Count > 0)
+    {
+        <section class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" aria-labelledby="draft-conflicts-heading">
+            <div><h2 id="draft-conflicts-heading" class="m-0 font-display text-base font-bold">Revisa los cambios del catálogo</h2><p class="m-0 mt-1 text-xs leading-5">La orden recuperada cambió desde que se guardó. Comprueba estos datos antes de confirmar; el servidor volverá a validar todo al cobrar.</p></div>
+            <ul class="grid gap-2 p-0 pl-5">@foreach (var conflict in _draftConflicts) { <li><strong>@conflict.Name · @conflict.Sku:</strong> @ConflictDescription(conflict)</li> }</ul>
+            @if (_canAcknowledgeDraftConflicts)
+            {
+                <button type="button" class="w-fit rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-bold text-amber-950" @onclick="AcknowledgeDraftConflicts">Confirmo que revisé estos cambios</button>
+            }
+            else
+            {
+                <p class="m-0 text-xs font-semibold">Resuelve los artículos retirados o reduce las cantidades que superan la existencia disponible. No se registrará esta orden mientras haya conflictos sin resolver.</p>
+            }
+            @if (_draftConflictsReviewed) { <span role="status" class="text-xs font-semibold text-emerald-800">Cambios revisados. El importe se calculará con los datos actuales del servidor.</span> }
+        </section>
+    }
     @if (_lastSaleId is { } saleId) { <a class="w-fit rounded-lg font-semibold text-brand-700 underline underline-offset-4" href="/app/receipts/@saleId">Abrir e imprimir el recibo</a> }
     @if (_offlineModule is not null)
     {
@@ -150,6 +165,8 @@
     private IJSObjectReference? _offlineModule;
     private OfflineDraft? _offlineDraft;
     private List<OfflineDraft> _offlineDrafts = [];
+    private List<OfflineDraftConflict> _draftConflicts = [];
+    private bool _draftConflictsReviewed = true;
     private Guid _activeDraftId = Guid.NewGuid();
     private CheckoutRequest? _pendingCheckoutRequest;
     private IReadOnlyList<PosOfflineDeviceDto> _offlineDevices = [];
@@ -179,7 +196,9 @@
     });
     private decimal EstimatedTotal => NetSubtotal + TaxTotal;
     private decimal TenderBalance => decimal.Round(EstimatedTotal - _tenders.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero);
-    private bool CanCheckout => !_busy && _online && (_pendingCheckoutRequest is { IdempotencyKey: var key } && key != Guid.Empty ||
+    private bool _canAcknowledgeDraftConflicts => _draftConflicts.Count > 0 && _draftConflicts.All(conflict => conflict.IsAvailable && _cart.GetValueOrDefault(conflict.ProductId) <= conflict.CurrentStock);
+    private bool CanCheckout => !_busy && _online && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
+        (_pendingCheckoutRequest is { IdempotencyKey: var key } && key != Guid.Empty ||
         _pendingCheckoutRequest is null && _cart.Count > 0 && _cartProducts.Count == _cart.Count && !string.IsNullOrWhiteSpace(_registerCode) &&
         (_isCredit ? _customerId is not null && _dueDate is not null : _cashSession?.Status == CashSessionStatus.Open && _tenders.Count > 0 &&
             _tenders.All(x => x.PaymentMethodId != Guid.Empty && x.Amount > 0m) && _tenders.Select(x => x.PaymentMethodId).Distinct().Count() == _tenders.Count && TenderBalance == 0m));
@@ -251,10 +270,12 @@
             }
             _registerCode = _registers.FirstOrDefault(x => x.Code == _offlineDraft?.RegisterCode)?.Code ?? _registers.FirstOrDefault()?.Code ?? string.Empty;
             _sellerId = DefaultSellerFor(_registerCode);
-            _priceListId = DefaultPriceListFor(_registerCode);
+            _priceListId = _offlineDraft?.PriceListId is { } savedPriceList && _priceLists.Any(x => x.Id == savedPriceList)
+                ? savedPriceList : DefaultPriceListFor(_registerCode);
             SelectDefaultTender(_registerCode);
             await LoadRegisterAsync();
             RestoreDraft(_offlineDraft);
+            if (_offlineDraft is { PendingCheckout: null } && _online) await CompareDraftWithCurrentCatalogAsync(_offlineDraft);
             if (_pendingCheckoutRequest is not null)
             {
                 _notice = "Resolviendo el cobro pendiente con la misma clave para evitar duplicados…";
@@ -344,6 +365,9 @@
         var quantity = _cart.GetValueOrDefault(product.Id) + delta;
         if (quantity <= 0) { _cart.Remove(product.Id); _cartProducts.Remove(product.Id); _discounts.Remove(product.Id); }
         else if (quantity <= product.StockOnHand) _cart[product.Id] = quantity;
+        _draftConflicts = _draftConflicts.Where(conflict => _cart.ContainsKey(conflict.ProductId))
+            .Select(conflict => conflict with { Quantity = _cart.GetValueOrDefault(conflict.ProductId) }).ToList();
+        _draftConflictsReviewed = _draftConflicts.Count == 0;
         ResetOrderKeys();
         await PersistOfflineDraftAsync();
     }
@@ -621,6 +645,7 @@
     {
         _pendingCheckoutRequest = null;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear(); _parkedSaleId = null; _isCredit = false;
+        _draftConflicts = []; _draftConflictsReviewed = true;
         _customerId = null; _sellerId = DefaultSellerFor(_registerCode); _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
         foreach (var tender in _tenders) tender.Amount = 0m;
         ResetOrderKeys();
@@ -656,6 +681,8 @@
     public async Task SetOnline(bool online)
     {
         var wasOnline = _online;
+        var savedLines = _cart.Where(item => _cartProducts.ContainsKey(item.Key))
+            .Select(item => new OfflineDraftLine(_cartProducts[item.Key], item.Value, DiscountPercent(item.Key))).ToArray();
         _online = online;
         if (!online) _error = null;
         else if (!wasOnline && !_loading && !string.IsNullOrWhiteSpace(_registerCode))
@@ -674,8 +701,9 @@
                 await LoadRegisterAsync();
                 if (_pendingCheckoutRequest is null)
                 {
-                    foreach (var entry in _cart.ToArray())
-                        if (_products.FirstOrDefault(x => x.Id == entry.Key) is { } current) _cartProducts[entry.Key] = current;
+                    if (savedLines.Length > 0)
+                        await CompareDraftWithCurrentCatalogAsync(new OfflineDraft(_registerCode, savedLines, DateTimeOffset.UtcNow,
+                            DraftId: _activeDraftId, PriceListId: _priceListId, DefaultTaxRate: _defaultTaxRate));
                     ResetCheckoutKey();
                 }
                 if (_pendingCheckoutRequest is not null && !_busy)
@@ -753,6 +781,67 @@
         }
     }
 
+    private async Task CompareDraftWithCurrentCatalogAsync(OfflineDraft draft)
+    {
+        if (!_online || string.IsNullOrWhiteSpace(_registerCode)) return;
+        var register = _registers.FirstOrDefault(x => string.Equals(x.Code, _registerCode, StringComparison.OrdinalIgnoreCase));
+        if (register is null) return;
+
+        var conflicts = new List<OfflineDraftConflict>();
+        foreach (var line in draft.Lines)
+        {
+            var previous = line.Product;
+            var current = _products.FirstOrDefault(x => x.Id == previous.Id);
+            if (current is null)
+            {
+                try { current = (await PosApi.SearchProductsAsync(register.WarehouseId, previous.Sku, _priceListId)).FirstOrDefault(x => x.Id == previous.Id); }
+                catch { }
+            }
+
+            if (current is null)
+            {
+                conflicts.Add(new OfflineDraftConflict(previous.Id, previous.Name, previous.Sku, previous.UnitPrice, 0m,
+                    EffectiveTaxRate(previous, draft.DefaultTaxRate ?? _defaultTaxRate), 0m,
+                    previous.StockOnHand, 0, line.Quantity, false));
+                continue;
+            }
+
+            _cartProducts[current.Id] = current;
+            var previousTaxRate = EffectiveTaxRate(previous, draft.DefaultTaxRate ?? _defaultTaxRate);
+            var currentTaxRate = EffectiveTaxRate(current, _settings?.DefaultTaxRate ?? _defaultTaxRate);
+            if (previous.UnitPrice != current.UnitPrice || previousTaxRate != currentTaxRate || previous.StockOnHand != current.StockOnHand)
+                conflicts.Add(new OfflineDraftConflict(current.Id, current.Name, current.Sku, previous.UnitPrice, current.UnitPrice,
+                    previousTaxRate, currentTaxRate, previous.StockOnHand, current.StockOnHand, line.Quantity, current.IsActive));
+        }
+
+        _draftConflicts = conflicts;
+        _draftConflictsReviewed = conflicts.Count == 0;
+        if (conflicts.Count > 0) _notice = "El catálogo cambió desde que se guardó la orden. Revisa los datos actualizados antes de continuar.";
+    }
+
+    private static decimal EffectiveTaxRate(ProductDto product, decimal defaultRate) =>
+        product.TaxProfileRate ?? product.TaxRateOverride ?? defaultRate;
+
+    private string ConflictDescription(OfflineDraftConflict conflict)
+    {
+        if (!conflict.IsAvailable) return "ya no está disponible en este almacén; elimínalo de la orden.";
+        var changes = new List<string>();
+        if (conflict.PreviousPrice != conflict.CurrentPrice)
+            changes.Add($"precio {Money(conflict.PreviousPrice)} → {Money(conflict.CurrentPrice)}");
+        if (conflict.PreviousTaxRate != conflict.CurrentTaxRate)
+            changes.Add($"impuesto {conflict.PreviousTaxRate:P} → {conflict.CurrentTaxRate:P}");
+        if (conflict.PreviousStock != conflict.CurrentStock)
+            changes.Add($"existencia {conflict.PreviousStock} → {conflict.CurrentStock}");
+        if (conflict.Quantity > conflict.CurrentStock)
+            changes.Add($"la orden pide {conflict.Quantity} y solo hay {conflict.CurrentStock}");
+        return string.Join("; ", changes) + ".";
+    }
+
+    private void AcknowledgeDraftConflicts()
+    {
+        if (_canAcknowledgeDraftConflicts) _draftConflictsReviewed = true;
+    }
+
     private async Task PersistOfflineDraftAsync()
     {
         if (_offlineModule is null) return;
@@ -761,7 +850,8 @@
         {
             var lines = _cart.Select(item => new OfflineDraftLine(_cartProducts[item.Key], item.Value, DiscountPercent(item.Key))).ToArray();
             var draft = new OfflineDraft(_registerCode, lines, DateTimeOffset.UtcNow, _pendingCheckoutRequest, _activeDraftId,
-                _customerId, _sellerId, _isCredit, _dueDate, _tenders.Select(x => new OfflineTender(x.PaymentMethodId, x.Amount)).ToArray(), _priceListId);
+                _customerId, _sellerId, _isCredit, _dueDate, _tenders.Select(x => new OfflineTender(x.PaymentMethodId, x.Amount)).ToArray(),
+                _priceListId, _settings?.DefaultTaxRate ?? _defaultTaxRate);
             await _offlineModule.InvokeVoidAsync("saveDraft", draft);
             _offlineDraftSaved = true; _offlineStorageError = null;
             _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
@@ -781,6 +871,7 @@
             catch (JSException) { _offlineStorageError = "No se pudo eliminar el borrador local cifrado."; }
         }
         _offlineDraft = null; _offlineDraftSaved = false; _pendingCheckoutRequest = null; _activeDraftId = Guid.NewGuid();
+        _draftConflicts = []; _draftConflictsReviewed = true;
     }
 
     private async Task SaveAndStartNewOrderAsync()
@@ -803,11 +894,10 @@
             return;
         }
         _registerCode = draft.RegisterCode;
+        _priceListId = draft.PriceListId is { } savedPriceList && _priceLists.Any(x => x.Id == savedPriceList) ? savedPriceList : DefaultPriceListFor(draft.RegisterCode);
         if (_online) await LoadRegisterAsync();
         RestoreDraft(draft);
-        if (_online)
-            foreach (var entry in _cart.ToArray())
-                if (_products.FirstOrDefault(x => x.Id == entry.Key) is { } currentProduct) _cartProducts[entry.Key] = currentProduct;
+        if (_online) await CompareDraftWithCurrentCatalogAsync(draft);
         _notice = "Borrador retomado. Revisa la información y valida el stock y los precios antes de cobrar.";
     }
 
@@ -821,7 +911,9 @@
 
     private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
         CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? CustomerId = null, Guid? SellerId = null,
-        bool IsCredit = false, DateOnly? DueDate = null, IReadOnlyList<OfflineTender>? Tenders = null, Guid? PriceListId = null);
+        bool IsCredit = false, DateOnly? DueDate = null, IReadOnlyList<OfflineTender>? Tenders = null, Guid? PriceListId = null, decimal? DefaultTaxRate = null);
+    private sealed record OfflineDraftConflict(Guid ProductId, string Name, string Sku, decimal PreviousPrice, decimal CurrentPrice,
+        decimal PreviousTaxRate, decimal CurrentTaxRate, int PreviousStock, int CurrentStock, int Quantity, bool IsAvailable);
     private sealed record OfflineTender(Guid PaymentMethodId, decimal Amount);
     private sealed record OfflineDraftLine(ProductDto Product, int Quantity, decimal DiscountPercent);
     private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate, Guid? PriceListId = null);

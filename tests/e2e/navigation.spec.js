@@ -318,3 +318,29 @@ test('resumen del negocio conserva sus métricas y accesos en móvil sin desbord
   await expect(page.getByRole('link', { name: /Registrar una venta/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('POS señala diferencias de precio del borrador y exige revisarlas antes de cobrar', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/pos/client');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  await page.getByRole('button', { name: 'Guardar y nueva orden' }).click();
+  await expect(page.getByText(/Orden guardada en este dispositivo/)).toBeVisible();
+
+  await page.goto('/app/products');
+  const productRow = page.getByRole('row').filter({ hasText: 'Café de origen · 250 g' });
+  await productRow.getByRole('button', { name: 'Editar' }).click();
+  const salePrice = page.getByLabel('Precio de venta');
+  const oldPrice = Number(await salePrice.inputValue());
+  await salePrice.fill((oldPrice + 1).toFixed(2));
+  await page.getByRole('button', { name: 'Guardar producto' }).click();
+  await expect(page.getByText('Producto actualizado correctamente')).toBeVisible();
+
+  await page.goto('/app/pos/client');
+  const conflictPanel = page.getByRole('region', { name: 'Revisa los cambios del catálogo' });
+  await expect(conflictPanel).toContainText(/precio/);
+  await expect(page.getByRole('button', { name: 'Confirmo que revisé estos cambios' })).toBeVisible();
+  await expect(page.locator('#pos-checkout')).toBeDisabled();
+  await page.getByRole('button', { name: 'Confirmo que revisé estos cambios' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cambios revisados' })).toBeVisible();
+});
