@@ -89,13 +89,21 @@ else
         </section>
         <section class="grid gap-3 border-t border-slate-200 pt-5">
             <div><span class="eyebrow">HISTORIAL</span><h3 class="m-0 text-base font-bold text-ink">Escenarios enviados</h3><p class="m-0 text-sm leading-6 text-muted">Se conserva el TrackId, el estado y la huella del XML por empresa; el archivo XML y las llaves privadas no se guardan.</p></div>
+            @if (_recoveryAttemptId is not null)
+            {
+                <form class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" @onsubmit="RecoverScenarioAsync" @onsubmit:preventDefault>
+                    <div class="grid gap-2"><label for="recovery-track-id" class="text-sm font-semibold text-amber-950">TrackId consultado en CerteCF</label><input id="recovery-track-id" class="min-h-10 rounded-xl border border-amber-300 bg-white px-3 text-sm" @bind="_recoveryTrackId" maxlength="120" autocomplete="off" required /><p class="m-0 text-xs leading-5 text-amber-900">Consulta el resultado oficial en CerteCF y pega aquí su TrackId. OJunnySyS consultará ese identificador; no volverá a transmitir el XML.</p></div>
+                    <div class="flex gap-2"><button class="button button-primary" type="submit" disabled="@(_checkingStatus || string.IsNullOrWhiteSpace(_recoveryTrackId))">@(_checkingStatus ? "Consultando…" : "Consultar sin reenviar")</button><button class="button button-secondary" type="button" @onclick="CancelRecovery" disabled="@_checkingStatus">Cancelar</button></div>
+                </form>
+            }
+            @if (_recoveryNotice is not null) { <div class="success-banner" role="status">@_recoveryNotice</div> }
             @if (_attempts.Count == 0) { <p class="m-0 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-muted">Aún no se han enviado escenarios desde OJunnySyS.</p> }
             else
             {
                 <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>ESCENARIO</th><th>TIPO</th><th>FECHA</th><th>TRACK ID</th><th>ESTADO DGII</th><th></th></tr></thead><tbody>
                     @foreach (var item in _attempts)
                     {
-                        <tr><td><strong>@item.ScenarioName</strong><small class="mt-1 block font-mono text-xs text-muted">SHA256 @item.XmlSha256[..12]…</small></td><td>E@item.DocumentType</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td class="max-w-48 break-all font-mono text-xs">@(item.TrackId ?? "—")</td><td>@StatusName(item.Status)<small class="mt-1 block text-xs text-muted">@(item.ResponseMessage ?? item.ResponseCode ?? "Sin detalle")</small></td><td>@if (CanQuery(item.Status)) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => QueryScenarioAsync(item.Id)">Consultar</button> }</td></tr>
+                        <tr><td><strong>@item.ScenarioName</strong><small class="mt-1 block font-mono text-xs text-muted">SHA256 @item.XmlSha256[..12]…</small></td><td>E@item.DocumentType</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td class="max-w-48 break-all font-mono text-xs">@(item.TrackId ?? "—")</td><td>@StatusName(item.Status)<small class="mt-1 block text-xs text-muted">@(item.ResponseMessage ?? item.ResponseCode ?? "Sin detalle")</small></td><td>@if (CanQuery(item.Status)) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => QueryScenarioAsync(item.Id)">Consultar</button> } else if (item.Status == ElectronicFiscalCertificationStatus.Failed && item.TrackId is null) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => StartRecovery(item.Id)">Recuperar TrackId</button> }</td></tr>
                     }
                 </tbody></table></div>
             }
@@ -124,6 +132,9 @@ else
     private IReadOnlyList<ElectronicFiscalSequenceDto> _sequences = [];
     private string _documentType = "31";
     private string? _scenarioFileName, _scenarioXml;
+    private string _recoveryTrackId = string.Empty;
+    private Guid? _recoveryAttemptId;
+    private string? _recoveryNotice;
     private string? _error;
     private bool _loading = true, _checking, _sending, _checkingStatus;
 
@@ -176,6 +187,38 @@ else
         try { _submission = await Certification.QueryAsync(attemptId); _attempts = await Certification.GetRecentAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogWarning(ex, "Falló la consulta DGII del TrackId de certificación."); _error = "No se pudo consultar el TrackId. Conserva el identificador y vuelve a intentarlo."; }
+        finally { _checkingStatus = false; }
+    }
+
+    private void StartRecovery(Guid attemptId)
+    {
+        _recoveryAttemptId = attemptId;
+        _recoveryTrackId = string.Empty;
+        _recoveryNotice = null;
+        _error = null;
+    }
+
+    private void CancelRecovery()
+    {
+        if (_checkingStatus) return;
+        _recoveryAttemptId = null;
+        _recoveryTrackId = string.Empty;
+    }
+
+    private async Task RecoverScenarioAsync()
+    {
+        if (_recoveryAttemptId is not { } attemptId || string.IsNullOrWhiteSpace(_recoveryTrackId)) return;
+        _checkingStatus = true; _error = null; _recoveryNotice = null;
+        try
+        {
+            _submission = await Certification.RecoverAndQueryAsync(attemptId, _recoveryTrackId);
+            _attempts = await Certification.GetRecentAsync();
+            _recoveryNotice = $"TrackId {_submission.TrackId} consultado. Estado: {StatusName(_submission.Status)}. El XML no se volvió a transmitir.";
+            _recoveryAttemptId = null;
+            _recoveryTrackId = string.Empty;
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogWarning(ex, "Falló la recuperación del TrackId DGII para el intento {AttemptId}.", attemptId); _error = "No se pudo consultar ese TrackId. Verifica el dato en CerteCF; el XML no se ha reenviado."; }
         finally { _checkingStatus = false; }
     }
 

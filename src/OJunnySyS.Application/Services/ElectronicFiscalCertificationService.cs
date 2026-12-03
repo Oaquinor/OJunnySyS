@@ -29,6 +29,8 @@ public sealed class ElectronicFiscalCertificationService(IElectronicFiscalCertif
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            await repository.RecordTransportFailureAsync(attempt.Id,
+                "La transmisión quedó sin respuesta confirmada. Consulta CerteCF antes de volver a enviar este escenario.", CancellationToken.None);
             throw;
         }
         catch (Exception)
@@ -49,6 +51,21 @@ public sealed class ElectronicFiscalCertificationService(IElectronicFiscalCertif
         var result = await profileService.QueryCertificationScenarioAsync(attempt.TrackId, cancellationToken);
         return Map(await repository.RecordStatusAsync(attempt.Id, result.TrackId, result.ResponseCode, result.Status,
             result.Message, cancellationToken));
+    }
+
+    public async Task<ElectronicFiscalCertificationAttemptDto> RecoverAndQueryAsync(Guid id, string trackId,
+        CancellationToken cancellationToken = default)
+    {
+        var attempt = await repository.GetAsync(id, cancellationToken);
+        if (attempt.Status != ElectronicFiscalCertificationStatus.Failed || !string.IsNullOrWhiteSpace(attempt.TrackId))
+            throw new DomainException("Solo se recupera un envío fallido sin TrackId. Usa la consulta normal para los demás escenarios.");
+        if (string.IsNullOrWhiteSpace(trackId) || trackId.Trim().Length > 120)
+            throw new DomainException("Escribe el TrackId que muestra CerteCF para este escenario.");
+
+        var recoveredTrackId = trackId.Trim();
+        var result = await profileService.QueryCertificationScenarioAsync(recoveredTrackId, cancellationToken);
+        return Map(await repository.RecordRecoveredStatusAsync(attempt.Id, recoveredTrackId, result.TrackId,
+            result.ResponseCode, result.Status, result.Message, cancellationToken));
     }
 
     private static ElectronicFiscalCertificationAttemptDto Map(ElectronicFiscalCertificationAttempt attempt) =>

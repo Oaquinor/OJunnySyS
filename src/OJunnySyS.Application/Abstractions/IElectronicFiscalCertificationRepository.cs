@@ -13,4 +13,6 @@ public interface IElectronicFiscalCertificationRepository
     Task RecordTransportFailureAsync(Guid id, string message, CancellationToken cancellationToken = default);
     Task<ElectronicFiscalCertificationAttempt> RecordStatusAsync(Guid id, string? returnedTrackId, string? responseCode,
         string? status, string? message, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalCertificationAttempt> RecordRecoveredStatusAsync(Guid id, string trackId, string? returnedTrackId,
+        string? responseCode, string? status, string? message, CancellationToken cancellationToken = default);
 }

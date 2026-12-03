@@ -67,6 +67,7 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
         if (Status != ElectronicFiscalCertificationStatus.Prepared)
             throw new DomainException("El escenario ya no está listo para registrar un fallo de transporte.");
         ResponseMessage = string.IsNullOrWhiteSpace(safeMessage) ? "No fue posible confirmar la respuesta DGII." : safeMessage[..Math.Min(2000, safeMessage.Length)];
+        SubmissionAttempts++;
         Status = ElectronicFiscalCertificationStatus.Failed;
         Revision++;
         MarkUpdated();
@@ -77,6 +78,29 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
     {
         if (string.IsNullOrWhiteSpace(TrackId) || Status is not (ElectronicFiscalCertificationStatus.Submitted or ElectronicFiscalCertificationStatus.Processing))
             throw new DomainException("Solo se consulta un escenario DGII con TrackId pendiente.");
+        ApplyOfficialStatus(returnedTrackId, responseCode, status, responseMessage, checkedAtUtc);
+    }
+
+    public void RecordRecoveredStatus(string trackId, string? returnedTrackId, string? responseCode, string? status,
+        string? responseMessage, DateTimeOffset checkedAtUtc)
+    {
+        if (Status != ElectronicFiscalCertificationStatus.Failed || !string.IsNullOrWhiteSpace(TrackId))
+            throw new DomainException("Solo se puede recuperar un escenario fallido que todavía no tiene TrackId.");
+        var recoveredTrackId = trackId?.Trim();
+        if (string.IsNullOrWhiteSpace(recoveredTrackId) || recoveredTrackId.Length > 120)
+            throw new DomainException("El TrackId recuperado no es válido.");
+        if (!string.IsNullOrWhiteSpace(returnedTrackId) && !string.Equals(recoveredTrackId, returnedTrackId.Trim(), StringComparison.Ordinal))
+            throw new DomainException("La respuesta DGII corresponde a otro TrackId.");
+        if (responseCode?.Length > 80 || responseMessage?.Length > 2000)
+            throw new DomainException("La respuesta DGII supera los límites permitidos.");
+        TrackId = recoveredTrackId;
+        Status = ElectronicFiscalCertificationStatus.Submitted;
+        ApplyOfficialStatus(returnedTrackId, responseCode, status, responseMessage, checkedAtUtc);
+    }
+
+    private void ApplyOfficialStatus(string? returnedTrackId, string? responseCode, string? status, string? responseMessage,
+        DateTimeOffset checkedAtUtc)
+    {
         if (!string.IsNullOrWhiteSpace(returnedTrackId) && !string.Equals(TrackId, returnedTrackId.Trim(), StringComparison.Ordinal))
             throw new DomainException("La respuesta DGII corresponde a otro TrackId.");
         if (responseCode?.Length > 80 || responseMessage?.Length > 2000) throw new DomainException("La respuesta DGII supera los límites permitidos.");

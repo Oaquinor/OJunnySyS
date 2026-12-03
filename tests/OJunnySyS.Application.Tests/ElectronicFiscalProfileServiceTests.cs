@@ -72,6 +72,32 @@ public sealed class ElectronicFiscalProfileServiceTests
         }
     }
 
+    [TestMethod]
+    public async Task Failed_certification_transport_can_recover_and_query_certecf_track_id_without_resubmitting_xml()
+    {
+        var profile = CreateProfile(DgiiEnvironment.Certification, out var certificate);
+        using (certificate)
+        {
+            var gateway = new FakeGateway();
+            var userId = Guid.NewGuid();
+            var tenantContext = new FakeTenantContext(userId, Guid.NewGuid());
+            var repository = new FakeCertificationRepository(tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, tenantContext);
+            var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
+            var attempt = await repository.CreateAsync("Scenario-31.xml", "31", new string('B', 64), userId);
+            await repository.RecordTransportFailureAsync(attempt.Id, "No se confirmó la respuesta DGII.");
+
+            var recovered = await service.RecoverAndQueryAsync(attempt.Id, "TRACK-RECOVERED");
+
+            Assert.AreEqual("TRACK-RECOVERED", recovered.TrackId);
+            Assert.AreEqual(ElectronicFiscalCertificationStatus.Accepted, recovered.Status);
+            Assert.AreEqual(1, recovered.SubmissionAttempts);
+            Assert.AreEqual("TRACK-RECOVERED", gateway.QueriedTrackId);
+            Assert.AreEqual(0, gateway.SubmissionCount, "Recovery queries CerteCF and never resubmits the scenario XML.");
+            await Assert.ThrowsExactlyAsync<DomainException>(() => service.RecoverAndQueryAsync(attempt.Id, "TRACK-ANOTHER"));
+        }
+    }
+
     private static ElectronicFiscalProfileService CreateService(ElectronicFiscalProfile profile, FakeGateway gateway) =>
         new(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeTenantContext());
 
@@ -137,6 +163,12 @@ public sealed class ElectronicFiscalProfileServiceTests
             string? status, string? message, CancellationToken cancellationToken = default)
         {
             (await GetAsync(id, cancellationToken)).RecordStatus(returnedTrackId, responseCode, status, message, DateTimeOffset.UtcNow);
+            return await GetAsync(id, cancellationToken);
+        }
+        public async Task<ElectronicFiscalCertificationAttempt> RecordRecoveredStatusAsync(Guid id, string trackId, string? returnedTrackId,
+            string? responseCode, string? status, string? message, CancellationToken cancellationToken = default)
+        {
+            (await GetAsync(id, cancellationToken)).RecordRecoveredStatus(trackId, returnedTrackId, responseCode, status, message, DateTimeOffset.UtcNow);
             return await GetAsync(id, cancellationToken);
         }
     }
