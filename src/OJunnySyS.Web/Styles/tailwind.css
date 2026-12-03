@@ -197,7 +197,7 @@
   }
 
   .table-wrap {
-    @apply w-full min-w-0 overflow-x-auto;
+    @apply w-full min-w-0 overflow-x-auto contain-paint;
   }
 
   .empty-state {
