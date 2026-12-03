@@ -71,8 +71,44 @@
 }
 
 @layer components {
+  .button {
+    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 px-4 font-sans text-[0.8125rem] font-bold leading-normal no-underline transition duration-150 disabled:cursor-not-allowed disabled:opacity-[0.55];
+  }
+
+  .button-primary {
+    @apply bg-brand-600 text-white shadow-sm;
+  }
+
+  .button-primary:hover {
+    @apply -translate-y-px bg-brand-700;
+  }
+
+  .button-secondary {
+    @apply border border-line bg-white text-slate-700;
+  }
+
+  .button-secondary:hover {
+    @apply bg-slate-50;
+  }
+
+  .button-quiet {
+    @apply inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border-0 bg-slate-100 px-2 text-xs font-bold text-slate-600 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .button-quiet-danger {
+    @apply bg-rose-50 text-rose-700 hover:bg-rose-100;
+  }
+
+  .button-quiet-success {
+    @apply bg-emerald-50 text-emerald-700 hover:bg-emerald-100;
+  }
+
+  .icon-button {
+    @apply grid size-8 cursor-pointer place-items-center rounded-lg border-0 bg-slate-100 text-lg text-slate-500 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
   .button-small {
-    @apply h-7 whitespace-nowrap px-2 text-xs;
+    @apply h-8 whitespace-nowrap px-2 text-xs;
   }
 
   .form-grid select,
