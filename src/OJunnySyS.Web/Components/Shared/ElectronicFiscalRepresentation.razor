@@ -3,7 +3,7 @@
         <div class="grid gap-2">
             <span class="text-xs font-bold uppercase tracking-[.14em] text-slate-500">@Document.IssuerName</span>
             <h2 class="m-0 font-display text-xl font-bold">@Document.DocumentTitle</h2>
-            <p class="m-0 text-sm leading-6">RNC: <strong class="font-mono">@Document.IssuerRnc</strong><br />@Document.IssuerAddress</p>
+            <p class="m-0 text-sm leading-6">RNC: <strong class="font-mono">@Document.IssuerRnc</strong><br />@Document.IssuerAddress<br />@Document.IssuerMunicipalityName · @Document.IssuerProvinceName</p>
         </div>
         <dl class="m-0 grid gap-2 text-sm sm:min-w-56">
             <div class="grid grid-cols-[auto_1fr] gap-4"><dt class="text-slate-500">e-NCF</dt><dd class="m-0 text-right font-mono font-bold">@DocumentNumber</dd></div>

@@ -25,7 +25,7 @@ public sealed class ElectronicFiscalSalesRepositoryIntegrationTests
         var tenantIdSuffix = Guid.NewGuid().ToString("N");
         var tenant = new Tenant("Comercio e-CF " + tenantIdSuffix, "ecf-sale-" + tenantIdSuffix,
             "owner-" + tenantIdSuffix + "@example.test", "America/Santo_Domingo");
-        tenant.UpdateReceiptSettings("Comercio Demo SRL", "101010101", "8095550101", "Av. Principal 123",
+        tenant.UpdateReceiptSettings("Comercio Demo SRL", "101010101", "8095550101", "Av. Principal 123", "010100", "010000",
             "", "", 80, true, true, true, "classic", false, "modern", 12, 0, 0, true, true);
         var userEmail = "ecf-user-" + tenantIdSuffix + "@example.test";
         var user = new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Admin", UserName = userEmail,

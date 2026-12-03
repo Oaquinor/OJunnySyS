@@ -23,7 +23,9 @@ public sealed record ElectronicFiscalDocumentDto(Guid Id, Guid SaleId, string Do
     ElectronicFiscalRepresentationDto? Representation = null);
 public sealed record ElectronicFiscalRepresentationDto(string QrCodeDataUri, string QueryUrl, string SecurityCode,
     string SignatureDate, DateOnly IssueDate, string? ModifiedENcf, string DocumentTitle, string IssuerName,
-    string IssuerRnc, string IssuerAddress, string? BuyerName, string? BuyerRnc, string? BuyerAddress,
+    string IssuerRnc, string IssuerAddress, string IssuerMunicipality, string IssuerMunicipalityName,
+    string IssuerProvince, string IssuerProvinceName,
+    string? BuyerName, string? BuyerRnc, string? BuyerAddress,
     DateOnly? SequenceExpirationDate, decimal TaxableSubtotal, decimal ExemptSubtotal, decimal TotalTax,
     decimal Total, IReadOnlyList<ElectronicFiscalRepresentationLineDto> Lines, string? ModificationDescription);
 public sealed record ElectronicFiscalRepresentationLineDto(int Number, string Description, string? Unit,
@@ -33,7 +35,8 @@ public sealed record DgiiConsumerInvoiceDraft(string IssuerRnc, string IssuerLeg
     string? IssuerPhone, string? IssuerEmail, string? BuyerRnc, string? BuyerName, string? BuyerEmail,
     string? BuyerAddress, string ENcf, DateTimeOffset IssuedAt, DateTimeOffset SignatureAt, string IncomeType,
     string PaymentType, IReadOnlyList<DgiiInvoicePayment> Payments, IReadOnlyList<DgiiInvoiceLine> Lines,
-    string DocumentType = "32", DateOnly? SequenceExpiresAt = null, DateOnly? PaymentDueDate = null);
+    string DocumentType = "32", DateOnly? SequenceExpiresAt = null, DateOnly? PaymentDueDate = null,
+    string? IssuerMunicipality = null, string? IssuerProvince = null);
 public sealed record DgiiInvoicePayment(string Form, decimal Amount);
 public sealed record DgiiInvoiceLine(string Sku, string Name, int Quantity, decimal UnitPrice, decimal DiscountAmount,
     decimal NetAmount, decimal TaxAmount, DgiiTaxIndicator? TaxIndicator, decimal TaxRate);
@@ -43,7 +46,7 @@ public sealed record DgiiElectronicCreditNoteDraft(string IssuerRnc, string Issu
     string? IssuerPhone, string? IssuerEmail, string? BuyerRnc, string? BuyerName, string? BuyerEmail,
     string? BuyerAddress, string ENcf, DateTimeOffset IssuedAt, DateTimeOffset SignatureAt, string IncomeType,
     string PaymentType, string ModifiedENcf, DateTimeOffset ModifiedIssuedAt, int ModificationCode, string Reason,
-    IReadOnlyList<DgiiInvoiceLine> Lines);
+    IReadOnlyList<DgiiInvoiceLine> Lines, string? IssuerMunicipality = null, string? IssuerProvince = null);
 
 public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string ScenarioName, string DocumentType,
     string XmlSha256, ElectronicFiscalCertificationStatus Status, string? TrackId, string? ResponseCode,

@@ -28,6 +28,17 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
     }
 
     [TestMethod]
+    public void Loads_DGII_province_and_municipality_codes_from_the_embedded_official_schema()
+    {
+        var catalog = new DgiiElectronicFiscalLocationCatalog();
+
+        Assert.IsTrue(catalog.GetProvinces().Any(x => x.Code == "010000" && x.Name == "DISTRITO NACIONAL"));
+        Assert.IsTrue(catalog.GetMunicipalities("010000").Any(x => x.Code == "010100" && x.Name == "MUNICIPIO SANTO DOMINGO DE GUZMÁN"));
+        Assert.IsTrue(catalog.IsValid("010000", "010100"));
+        Assert.IsFalse(catalog.IsValid("020000", "010100"));
+    }
+
+    [TestMethod]
     public void Builds_and_validates_a_consumer_eCF_from_fiscal_sale_snapshots()
     {
         var validator = new DgiiElectronicFiscalXmlValidator();
@@ -37,7 +48,8 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             new DateTimeOffset(2026, 12, 3, 14, 30, 0, TimeSpan.FromHours(-4)),
             new DateTimeOffset(2026, 12, 3, 14, 30, 1, TimeSpan.FromHours(-4)), "01", "1",
             [new("1", 118m)],
-            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
 
         var xml = builder.Build(draft);
 
@@ -56,7 +68,7 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             "facturacion@example.com", "131880681", "Cliente Empresa SRL", null, "Calle Cliente 42", "E310000000001",
             issuedAt, issuedAt, "01", "2", [],
             [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
-            "31", new DateOnly(2027, 12, 31), new DateOnly(2027, 1, 2));
+            "31", new DateOnly(2027, 12, 31), new DateOnly(2027, 1, 2), "010100", "010000");
 
         var xml = builder.Build(draft);
 
@@ -73,11 +85,13 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             RSASignaturePadding.Pkcs1);
         using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
         var signedXml = new DgiiElectronicInvoicingGateway(new HttpClient(), validator).SignXml("31", xml, certificate);
-        var representation = new DgiiElectronicFiscalRepresentationBuilder().Build(signedXml, "31", isConsumerSummary: false);
+        var representation = new DgiiElectronicFiscalRepresentationBuilder(new DgiiElectronicFiscalLocationCatalog()).Build(signedXml, "31", isConsumerSummary: false);
         Assert.AreEqual("Factura de Crédito Fiscal Electrónica", representation.DocumentTitle);
         Assert.AreEqual("Comercio Demo SRL", representation.IssuerName);
         Assert.AreEqual("101010101", representation.IssuerRnc);
         Assert.AreEqual("Av. Principal 123", representation.IssuerAddress);
+        Assert.AreEqual("MUNICIPIO SANTO DOMINGO DE GUZMÁN", representation.IssuerMunicipalityName);
+        Assert.AreEqual("DISTRITO NACIONAL", representation.IssuerProvinceName);
         Assert.AreEqual("Cliente Empresa SRL", representation.BuyerName);
         Assert.AreEqual("Calle Cliente 42", representation.BuyerAddress);
         Assert.AreEqual(new DateOnly(2027, 12, 31), representation.SequenceExpirationDate);
@@ -113,7 +127,8 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
             null, null, null, null, null, "E320000000001", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "01", "1",
             [new("1", 118m)],
-            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, null, 0.18m)]);
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, null, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
 
         Assert.Throws<DomainException>(() => builder.Build(draft));
     }
@@ -129,7 +144,7 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             new DateTimeOffset(2026, 12, 3, 14, 30, 0, TimeSpan.FromHours(-4)),
             new DateTimeOffset(2026, 12, 3, 14, 30, 1, TimeSpan.FromHours(-4)), "01", "1", "E320000000001",
             invoiceDate, 3, "Devolución parcial", [new("SKU-1", "Producto devuelto", 1, 100m, 0m, 100m, 18m,
-                DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+                DgiiTaxIndicator.Itbis18Percent, 0.18m)], "010100", "010000");
 
         var xml = builder.Build(draft);
 
@@ -144,7 +159,7 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             RSASignaturePadding.Pkcs1);
         using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
         var signedXml = new DgiiElectronicInvoicingGateway(new HttpClient(), validator).SignXml("34", xml, certificate);
-        var representation = new DgiiElectronicFiscalRepresentationBuilder().Build(signedXml, "34", isConsumerSummary: false);
+        var representation = new DgiiElectronicFiscalRepresentationBuilder(new DgiiElectronicFiscalLocationCatalog()).Build(signedXml, "34", isConsumerSummary: false);
         Assert.AreEqual("E320000000001", representation.ModifiedENcf);
         Assert.AreEqual("Nota de Crédito Electrónica", representation.DocumentTitle);
         Assert.AreEqual("Corrige montos del comprobante modificado", representation.ModificationDescription);
@@ -160,7 +175,8 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
             null, null, null, null, null, "E320000000001", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
             "01", "2", [],
-            [new("SKU-1", "Producto de prueba", 1, 250_000m, 0m, 250_000m, 0m, DgiiTaxIndicator.Exempt, 0m)]);
+            [new("SKU-1", "Producto de prueba", 1, 250_000m, 0m, 250_000m, 0m, DgiiTaxIndicator.Exempt, 0m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
 
         Assert.Throws<DomainException>(() => builder.Build(draft));
     }
@@ -176,7 +192,8 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
             null, null, "Consumidor final", null, null, "E320000000001", DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow, "01", "1", [new("1", 118m)],
-            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
         var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(), validator);
         var signedEcf = gateway.SignXml("32", builder.Build(draft), certificate);
 
@@ -190,7 +207,7 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         StringAssert.Contains(signedSummary, "<RFCE>");
         validator.ValidateElectronicFiscalXml("RFCE32", signedSummary);
 
-        var representationBuilder = new DgiiElectronicFiscalRepresentationBuilder();
+        var representationBuilder = new DgiiElectronicFiscalRepresentationBuilder(new DgiiElectronicFiscalLocationCatalog());
         var summaryRepresentation = representationBuilder.Build(signedEcf, "32", isConsumerSummary: true);
         StringAssert.StartsWith(summaryRepresentation.QueryUrl, "https://fc.dgii.gov.do/eCF/ConsultaTimbreFC?");
         StringAssert.Contains(summaryRepresentation.QueryUrl, "RNCEmisor=101010101");

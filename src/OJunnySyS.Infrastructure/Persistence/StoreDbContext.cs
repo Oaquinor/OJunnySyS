@@ -278,6 +278,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.TaxIdentifier).HasMaxLength(40).HasDefaultValue(string.Empty).IsRequired();
             entity.Property(x => x.BusinessPhone).HasMaxLength(40).HasDefaultValue(string.Empty).IsRequired();
             entity.Property(x => x.BusinessAddress).HasMaxLength(240).HasDefaultValue(string.Empty).IsRequired();
+            entity.Property(x => x.BusinessMunicipality).HasMaxLength(50).HasDefaultValue(string.Empty).IsRequired();
+            entity.Property(x => x.BusinessProvince).HasMaxLength(50).HasDefaultValue(string.Empty).IsRequired();
             entity.Property(x => x.ReceiptHeader).HasMaxLength(240).HasDefaultValue(string.Empty).IsRequired();
             entity.Property(x => x.ReceiptFooter).HasMaxLength(240).HasDefaultValue("Gracias por su compra.").IsRequired();
             entity.Property(x => x.ReceiptPaperWidthMm).HasDefaultValue(80);

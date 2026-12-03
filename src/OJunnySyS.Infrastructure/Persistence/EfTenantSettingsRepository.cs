@@ -39,7 +39,8 @@ public sealed class EfTenantSettingsRepository(
         catch (InvalidTimeZoneException) { throw new DomainException("La zona horaria configurada no es válida."); }
         tenant.UpdateBusinessSettings(request.TimeZoneId, request.CurrencyCode, request.DefaultTaxRate);
         tenant.UpdateReceiptSettings(request.LegalName, request.TaxIdentifier, request.BusinessPhone, request.BusinessAddress,
-            request.ReceiptHeader, request.ReceiptFooter, request.ReceiptPaperWidthMm, request.ReceiptShowCustomer, request.ReceiptShowSku,
+            request.BusinessMunicipality, request.BusinessProvince, request.ReceiptHeader, request.ReceiptFooter,
+            request.ReceiptPaperWidthMm, request.ReceiptShowCustomer, request.ReceiptShowSku,
             request.ReceiptShowTax, request.ReceiptDesign, request.ReceiptCompactLineSpacing, request.ReceiptFontFamily,
             request.ReceiptFontSize, request.ReceiptMarginLeftMm, request.ReceiptMarginRightMm,
             request.ReceiptShowUnitPrice, request.ReceiptShowLineTotals);
@@ -49,7 +50,8 @@ public sealed class EfTenantSettingsRepository(
 
     private static TenantBusinessSettingsDto Map(OJunnySyS.Domain.Tenancy.Tenant tenant) =>
         new(tenant.Name, tenant.Slug, tenant.TimeZoneId, tenant.CurrencyCode, tenant.DefaultTaxRate,
-            tenant.LegalName, tenant.TaxIdentifier, tenant.BusinessPhone, tenant.BusinessAddress, tenant.ReceiptHeader, tenant.ReceiptFooter,
+            tenant.LegalName, tenant.TaxIdentifier, tenant.BusinessPhone, tenant.BusinessAddress, tenant.BusinessMunicipality,
+            tenant.BusinessProvince, tenant.ReceiptHeader, tenant.ReceiptFooter,
             tenant.ReceiptPaperWidthMm, tenant.ReceiptShowCustomer, tenant.ReceiptShowSku, tenant.ReceiptShowTax, tenant.ReceiptDesign,
             tenant.ReceiptCompactLineSpacing, tenant.ReceiptFontFamily, tenant.ReceiptFontSize, tenant.ReceiptMarginLeftMm,
             tenant.ReceiptMarginRightMm, tenant.ReceiptShowUnitPrice, tenant.ReceiptShowLineTotals);

@@ -41,6 +41,8 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
                 new XElement("FormaDePago", new XElement("FormaPago", x.Form), new XElement("MontoPago", Money(x.Amount))))));
         var issuer = new XElement("Emisor", new XElement("RNCEmisor", NormalizeRnc(draft.IssuerRnc)),
             new XElement("RazonSocialEmisor", draft.IssuerLegalName.Trim()), new XElement("DireccionEmisor", draft.IssuerAddress.Trim()),
+            new XElement("Municipio", ValidateFiscalLocation(draft.IssuerProvince, draft.IssuerMunicipality)),
+            new XElement("Provincia", draft.IssuerProvince),
             Optional("TablaTelefonoEmisor", draft.IssuerPhone is null ? null : new XElement("TelefonoEmisor", NormalizePhone(draft.IssuerPhone))),
             Optional("CorreoEmisor", draft.IssuerEmail), new XElement("FechaEmision", Date(draft.IssuedAt)));
         var buyer = new XElement("Comprador", documentType == "31"
@@ -133,6 +135,7 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
             throw new DomainException("La secuencia E31 ya no está vigente en la fecha de emisión.");
         if (draft.IssuerLegalName?.Trim().Length is < 2 or > 150 || draft.IssuerAddress?.Trim().Length is < 2 or > 100)
             throw new DomainException("Completa la razón social y dirección fiscal del emisor (hasta 100 caracteres).");
+        _ = ValidateFiscalLocation(draft.IssuerProvince, draft.IssuerMunicipality);
         _ = NormalizeRnc(draft.IssuerRnc);
         if (draft.BuyerRnc is not null) _ = NormalizeRnc(draft.BuyerRnc);
         if (draft.BuyerName?.Length > 150 || draft.BuyerAddress?.Length > 100 || draft.BuyerEmail?.Length > 80)
@@ -185,6 +188,15 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
         var digits = new string(value.Where(char.IsDigit).ToArray());
         if (digits.Length != 10) throw new DomainException("El teléfono del emisor debe tener 10 dígitos para e-CF.");
         return $"{digits[..3]}-{digits[3..6]}-{digits[6..]}";
+    }
+
+    private static string ValidateFiscalLocation(string? province, string? municipality)
+    {
+        if (province is null || municipality is null || !System.Text.RegularExpressions.Regex.IsMatch(province, "^\\d{2}0000$") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(municipality, "^\\d{6}$") || !municipality.StartsWith(province[..2], StringComparison.Ordinal) ||
+            municipality == province)
+            throw new DomainException("Selecciona el municipio y la provincia fiscal desde la lista oficial DGII antes de emitir.");
+        return municipality;
     }
 
     private static string Date(DateTimeOffset value) => value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);

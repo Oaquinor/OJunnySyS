@@ -10,7 +10,7 @@ using QRCoder;
 namespace OJunnySyS.Infrastructure.Fiscal;
 
 /// <summary>Builds the locally generated DGII verification timbre for a signed fiscal document.</summary>
-public sealed class DgiiElectronicFiscalRepresentationBuilder : IDgiiElectronicFiscalRepresentationBuilder
+public sealed class DgiiElectronicFiscalRepresentationBuilder(IElectronicFiscalLocationCatalog locations) : IDgiiElectronicFiscalRepresentationBuilder
 {
     private const string StandardTimbreUrl = "https://ecf.dgii.gov.do/ecf/ConsultaTimbre";
     private const string ConsumerSummaryTimbreUrl = "https://fc.dgii.gov.do/eCF/ConsultaTimbreFC";
@@ -94,6 +94,8 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder : IDgiiElectronicF
         var dataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
         return new(dataUri, queryUrl, securityCode, signatureDate, issueDate, modifiedENcf, documentTitle,
             Value(issuer, "RazonSocialEmisor"), issuerRnc, Value(issuer, "DireccionEmisor"),
+            Value(issuer, "Municipio"), locations.GetName(Value(issuer, "Municipio")),
+            Value(issuer, "Provincia"), locations.GetName(Value(issuer, "Provincia")),
             OptionalValue(buyer, "RazonSocialComprador"), string.IsNullOrEmpty(buyerRnc) ? null : buyerRnc,
             OptionalValue(buyer, "DireccionComprador"),
             OptionalValue(idDoc, "FechaVencimientoSecuencia") is { } expiry

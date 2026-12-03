@@ -136,7 +136,8 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
             null, null, "Consumidor final", null, null, "E320000000001", DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow, "01", "1", [new("1", 118m)],
-            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
         var unsignedXml = builder.Build(draft);
         var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(new StubHttpMessageHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)))), validator);
 
@@ -152,7 +153,8 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
             null, null, "Consumidor final", null, null, "E320000000001", DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow, "01", "1", [new("1", 118m)],
-            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)]);
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
         var unsignedXml = builder.Build(draft);
         var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(new StubHttpMessageHandler(_ =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)))), validator);

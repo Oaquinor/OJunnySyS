@@ -22,7 +22,7 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE")
+        var tenant = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("La empresa activa no existe.");
         var sale = await db.Sales.FromSqlInterpolated($"SELECT * FROM Sales WHERE TenantId = {tenantId} AND Id = {saleId} FOR UPDATE")
             .IgnoreQueryFilters().SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("La venta no existe en esta empresa.");
@@ -35,7 +35,6 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         await db.Entry(sale).Collection(nameof(Sale.Payments)).LoadAsync(cancellationToken);
         await db.Entry(sale).Collection(nameof(Sale.Returns)).LoadAsync(cancellationToken);
         if (sale.Returns.Count != 0) throw new DomainException("La venta ya tiene devoluciones registradas. Emite el comprobante original antes de registrar devoluciones para mantener la secuencia fiscal.");
-        var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.Id == tenantId, cancellationToken);
         var buyer = sale.CustomerId is { } customerId
             ? await db.Customers.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == customerId, cancellationToken)
             : null;
@@ -59,7 +58,8 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         var draft = new DgiiConsumerInvoiceDraft(tenant.TaxIdentifier, tenant.LegalName, tenant.BusinessAddress,
             tenant.BusinessPhone, tenant.OwnerEmail, buyer?.TaxIdentifier, buyer?.Company ?? buyer?.FullName,
             buyer?.Email, buyer?.BillingAddress, eNcf, issuedAt, issuedAt, incomeType,
-            paymentType, payments, lines, documentType, sequence.ValidThrough, sale.DueDate);
+            paymentType, payments, lines, documentType, sequence.ValidThrough, sale.DueDate,
+            tenant.BusinessMunicipality, tenant.BusinessProvince);
         var unsignedXml = xmlBuilder.Build(draft);
         var document = new ElectronicFiscalDocument(tenantId, saleId, documentType, eNcf, unsignedXml, issuedAt,
             documentType == "32" && sale.Total < 250_000m);
@@ -76,7 +76,7 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
         await using var db = await CreateDbContextAsync(tenantId, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE")
+        var tenant = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("La empresa activa no existe.");
         var saleReturn = await db.SaleReturns.FromSqlInterpolated(
                 $"SELECT * FROM SaleReturns WHERE TenantId = {tenantId} AND Id = {returnId} FOR UPDATE")
@@ -129,7 +129,8 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
             buyer is null ? null : OptionalXmlValue(buyer, "CorreoComprador"),
             buyer is null ? null : OptionalXmlValue(buyer, "DireccionComprador"), eNcf, businessNow, businessNow,
             OptionalXmlValue(idDoc, "TipoIngresos") ?? "01", RequiredXmlValue(idDoc, "TipoPago"), original.ENcf,
-            original.IssuedAtUtc, saleReturn.Total == sale.Total ? 1 : 3, reason.Trim(), lines);
+            original.IssuedAtUtc, saleReturn.Total == sale.Total ? 1 : 3, reason.Trim(), lines,
+            tenant.BusinessMunicipality, tenant.BusinessProvince);
         var unsignedXml = creditNoteBuilder.Build(draft);
         var document = new ElectronicFiscalDocument(tenantId, sale.Id, "34", eNcf, unsignedXml, businessNow,
             isConsumerSummary: false, saleReturnId: saleReturn.Id);

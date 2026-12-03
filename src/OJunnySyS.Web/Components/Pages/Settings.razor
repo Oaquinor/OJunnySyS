@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CompanyManage")]
 @inject TenantSettingsService TenantConfig
+@inject IElectronicFiscalLocationCatalog FiscalLocations
 @inject ILogger<Settings> Logger
 
 <PageTitle>Empresa e impuestos · OJunnySyS</PageTitle>
@@ -27,6 +28,12 @@ else if (_model is not null)
                 <label>RNC / identificación fiscal<InputText @bind-Value="_model.TaxIdentifier" maxlength="40" /></label>
                 <label>Teléfono<InputText @bind-Value="_model.BusinessPhone" maxlength="40" /></label>
                 <label>Dirección<InputText @bind-Value="_model.BusinessAddress" maxlength="240" /></label>
+                <label>Provincia fiscal
+                    <InputSelect @bind-Value="_model.BusinessProvince" @bind-Value:after="ProvinceChanged"><option value="">Selecciona una provincia</option>@foreach (var province in _provinces) { <option value="@province.Code">@province.Name</option> }</InputSelect>
+                </label>
+                <label>Municipio fiscal
+                    <InputSelect @bind-Value="_model.BusinessMunicipality" disabled="@string.IsNullOrEmpty(_model.BusinessProvince)"><option value="">Selecciona un municipio</option>@foreach (var municipality in _municipalities) { <option value="@municipality.Code">@municipality.Name</option> }</InputSelect>
+                </label>
                 <label>Encabezado<InputText @bind-Value="_model.ReceiptHeader" maxlength="240" /></label>
                 <label>Mensaje al pie<InputText @bind-Value="_model.ReceiptFooter" maxlength="240" /></label>
                 <label>Ancho de papel<InputSelect @bind-Value="_model.ReceiptPaperWidthMm"><option value="58">58 mm · compacto</option><option value="80">80 mm · estándar</option><option value="210">210 mm · A4</option></InputSelect></label>
@@ -62,6 +69,8 @@ else
 
 @code {
     private SettingsForm? _model;
+    private IReadOnlyList<ElectronicFiscalLocationOption> _provinces = [];
+    private IReadOnlyList<ElectronicFiscalLocationOption> _municipalities = [];
     private bool _loading = true, _saving;
     private string? _error, _notice;
 
@@ -73,12 +82,15 @@ else
             _model = new SettingsForm { Name = settings.Name, Slug = settings.Slug, TimeZoneId = settings.TimeZoneId,
                 CurrencyCode = settings.CurrencyCode, TaxPercent = settings.DefaultTaxRate * 100m, LegalName = settings.LegalName,
                 TaxIdentifier = settings.TaxIdentifier, BusinessPhone = settings.BusinessPhone, BusinessAddress = settings.BusinessAddress,
+                BusinessMunicipality = settings.BusinessMunicipality, BusinessProvince = settings.BusinessProvince,
                 ReceiptHeader = settings.ReceiptHeader, ReceiptFooter = settings.ReceiptFooter, ReceiptPaperWidthMm = settings.ReceiptPaperWidthMm,
                 ReceiptShowCustomer = settings.ReceiptShowCustomer, ReceiptShowSku = settings.ReceiptShowSku, ReceiptShowTax = settings.ReceiptShowTax,
                 ReceiptDesign = settings.ReceiptDesign, ReceiptCompactLineSpacing = settings.ReceiptCompactLineSpacing,
                 ReceiptFontFamily = settings.ReceiptFontFamily, ReceiptFontSize = settings.ReceiptFontSize,
                 ReceiptMarginLeftMm = settings.ReceiptMarginLeftMm, ReceiptMarginRightMm = settings.ReceiptMarginRightMm,
                 ReceiptShowUnitPrice = settings.ReceiptShowUnitPrice, ReceiptShowLineTotals = settings.ReceiptShowLineTotals };
+            _provinces = FiscalLocations.GetProvinces();
+            _municipalities = string.IsNullOrEmpty(_model.BusinessProvince) ? [] : FiscalLocations.GetMunicipalities(_model.BusinessProvince);
         }
         catch (Exception ex)
         {
@@ -86,6 +98,13 @@ else
             _error = "No se pudo cargar la configuración. Recarga la página e inténtalo de nuevo.";
         }
         finally { _loading = false; }
+    }
+
+    private void ProvinceChanged()
+    {
+        if (_model is null) return;
+        _model.BusinessMunicipality = string.Empty;
+        _municipalities = string.IsNullOrEmpty(_model.BusinessProvince) ? [] : FiscalLocations.GetMunicipalities(_model.BusinessProvince);
     }
 
     private async Task SaveAsync()
@@ -96,7 +115,8 @@ else
         {
             var result = await TenantConfig.UpdateAsync(new UpdateTenantBusinessSettingsRequest(_model.TimeZoneId,
                 _model.CurrencyCode, _model.TaxPercent / 100m, _model.LegalName, _model.TaxIdentifier, _model.BusinessPhone,
-                _model.BusinessAddress, _model.ReceiptHeader, _model.ReceiptFooter, _model.ReceiptPaperWidthMm,
+                _model.BusinessAddress, _model.BusinessMunicipality, _model.BusinessProvince,
+                _model.ReceiptHeader, _model.ReceiptFooter, _model.ReceiptPaperWidthMm,
                 _model.ReceiptShowCustomer, _model.ReceiptShowSku, _model.ReceiptShowTax, _model.ReceiptDesign,
                 _model.ReceiptCompactLineSpacing, _model.ReceiptFontFamily, _model.ReceiptFontSize,
                 _model.ReceiptMarginLeftMm, _model.ReceiptMarginRightMm, _model.ReceiptShowUnitPrice, _model.ReceiptShowLineTotals));
@@ -123,6 +143,8 @@ else
         [StringLength(40)] public string TaxIdentifier { get; set; } = string.Empty;
         [StringLength(40)] public string BusinessPhone { get; set; } = string.Empty;
         [StringLength(240)] public string BusinessAddress { get; set; } = string.Empty;
+        [StringLength(50)] public string BusinessMunicipality { get; set; } = string.Empty;
+        [StringLength(50)] public string BusinessProvince { get; set; } = string.Empty;
         [StringLength(240)] public string ReceiptHeader { get; set; } = string.Empty;
         [StringLength(240)] public string ReceiptFooter { get; set; } = "Gracias por su compra.";
         [Range(58, 210)] public int ReceiptPaperWidthMm { get; set; } = 80;

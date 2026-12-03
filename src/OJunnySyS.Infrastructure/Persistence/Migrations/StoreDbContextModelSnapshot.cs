@@ -4795,11 +4795,25 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(240)")
                         .HasDefaultValue("");
 
+                    b.Property<string>("BusinessMunicipality")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("BusinessPhone")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("BusinessProvince")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
                         .HasDefaultValue("");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")

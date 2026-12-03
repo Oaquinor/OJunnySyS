@@ -89,7 +89,8 @@
         {
             if (_marginLeft is < 0 or > 20 || _marginRight is < 0 or > 20) throw new DomainException("Los márgenes deben estar entre 0 y 20 mm.");
             _current = await TenantSettings.UpdateAsync(new UpdateTenantBusinessSettingsRequest(_current.TimeZoneId, _current.CurrencyCode, _current.DefaultTaxRate,
-                _current.LegalName, _current.TaxIdentifier, _current.BusinessPhone, _current.BusinessAddress, _header, _footer,
+                _current.LegalName, _current.TaxIdentifier, _current.BusinessPhone, _current.BusinessAddress,
+                _current.BusinessMunicipality, _current.BusinessProvince, _header, _footer,
                 _paperWidth, _showCustomer, _showSku, _showTax, _design, _compact, _font, _fontSize, _marginLeft, _marginRight,
                 _showUnitPrice, _showLineTotals));
             _notice = "Opciones guardadas. Se usarán en los próximos recibos.";
