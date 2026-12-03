@@ -54,4 +54,17 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
 
         Assert.Throws<DomainException>(() => builder.Build(draft));
     }
+
+    [TestMethod]
+    public void Requires_buyer_identity_for_consumer_eCF_of_250000_or_more()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            null, null, null, null, null, "E320000000001", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+            "01", "2", [],
+            [new("SKU-1", "Producto de prueba", 1, 250_000m, 0m, 250_000m, 0m, DgiiTaxIndicator.Exempt, 0m)]);
+
+        Assert.Throws<DomainException>(() => builder.Build(draft));
+    }
 }

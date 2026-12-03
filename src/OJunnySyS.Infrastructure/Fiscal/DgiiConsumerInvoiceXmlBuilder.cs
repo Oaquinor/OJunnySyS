@@ -98,6 +98,9 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
             if (decimal.Round(line.UnitPrice * line.Quantity - line.DiscountAmount, 2, MidpointRounding.AwayFromZero) != line.NetAmount)
                 throw new DomainException("El importe neto de una línea no coincide con su precio y descuento.");
         }
+        if (draft.Lines.Sum(x => x.NetAmount + x.TaxAmount) >= 250_000m &&
+            (string.IsNullOrWhiteSpace(draft.BuyerRnc) || string.IsNullOrWhiteSpace(draft.BuyerName)))
+            throw new DomainException("Las facturas de consumo de RD$250,000 o más requieren RNC/cédula y nombre del comprador.");
         if (draft.PaymentType == "1" && draft.Payments.Count == 0)
             throw new DomainException("Un e-CF pagado de contado debe detallar sus formas de pago.");
         var invoiceTotal = draft.Lines.Sum(x => x.NetAmount + x.TaxAmount);
