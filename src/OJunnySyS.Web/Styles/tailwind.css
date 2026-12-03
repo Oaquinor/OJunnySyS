@@ -752,10 +752,6 @@
     @apply text-sm font-semibold tracking-normal text-slate-600;
   }
 
-  .report-stats {
-    @apply mb-3.5;
-  }
-
   .report-grid {
     @apply grid grid-cols-[1.5fr_1fr] gap-3.5;
   }

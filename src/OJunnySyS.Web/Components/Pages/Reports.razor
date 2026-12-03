@@ -40,7 +40,7 @@
 @if (_report is not null)
 {
     <div class="report-period">PERÍODO <strong>@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</strong></div>
-    <div class="stats-grid report-stats">
+    <div class="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard Label="VENTAS NETAS" Value="@DisplayFormat.Money(_report.Subtotal)" Icon="↗" Tone="green"><span class="muted-foot">@_report.SalesCount transacciones</span></MetricCard>
         <MetricCard Label="IMPUESTOS" Value="@DisplayFormat.Money(_report.TaxAmount)" Icon="◈" Tone="lilac"><span class="muted-foot">Impuestos calculados</span></MetricCard>
         <MetricCard Label="TOTAL COBRADO" Value="@DisplayFormat.Money(_report.Total)" Icon="▤" Tone="blue"><span class="muted-foot">Monto del período</span></MetricCard>
@@ -108,7 +108,7 @@
 {
     <section class="panel report-panel cash-report-panel">
         <div class="panel-heading"><div><span class="eyebrow">CAJA · ARQUEOS</span><h2>Turnos y movimientos de efectivo</h2><p>@_cashReport.Sessions turnos · @_cashReport.OpenSessions abiertos en el período</p></div></div>
-        <div class="stats-grid report-stats">
+        <div class="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard Label="VENTAS EN EFECTIVO" Value="@Money(_cashReport.CashSales)" Icon="＄" Tone="green" />
             <MetricCard Label="ENTRADAS DE CAJA" Value="@Money(_cashReport.CashIn)" Icon="↘" Tone="blue" />
             <MetricCard Label="RETIROS DE CAJA" Value="@Money(_cashReport.CashOut)" Icon="↗" Tone="amber" />

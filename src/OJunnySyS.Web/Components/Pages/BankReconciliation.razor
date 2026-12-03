@@ -18,7 +18,7 @@ else
 {
     <section class="panel banking-section bank-detail-header">
         <div class="bank-detail-title"><div><span class="eyebrow">@_statement.BankAccountName · @_statement.BankAccountCurrency</span><h2>@_statement.StatementNumber</h2><p>@_statement.PeriodStart.ToString("dd/MM/yyyy") — @_statement.PeriodEnd.ToString("dd/MM/yyyy") · Cuenta contable @_statement.LedgerAccountCode</p></div><span class="status-pill @(_statement.Status == BankReconciliationStatus.Reconciled ? "status-bank-reconciled" : "status-bank-open")"><i></i>@(_statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></div>
-        <div class="stats-grid bank-reconciliation-stats">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 bank-reconciliation-stats">
             <MetricCard Label="BALANCE DEL ESTADO" Value="@Money(_statement.ClosingBalance)" Icon="▤" Tone="blue" />
             <MetricCard Label="BALANCE AJUSTADO" Value="@Money(_statement.AdjustedStatementBalance)" Icon="↔" Tone="green" />
             <MetricCard Label="SALDO EN LIBROS" Value="@Money(_statement.BookBalance)" Icon="▥" Tone="blue" />
