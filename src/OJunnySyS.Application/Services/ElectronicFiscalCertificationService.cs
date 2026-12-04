@@ -57,8 +57,8 @@ public sealed class ElectronicFiscalCertificationService(IElectronicFiscalCertif
         CancellationToken cancellationToken = default)
     {
         var attempt = await repository.GetAsync(id, cancellationToken);
-        if (attempt.Status != ElectronicFiscalCertificationStatus.Failed || !string.IsNullOrWhiteSpace(attempt.TrackId))
-            throw new DomainException("Solo se recupera un envío fallido sin TrackId. Usa la consulta normal para los demás escenarios.");
+        if (attempt.Status is not (ElectronicFiscalCertificationStatus.Failed or ElectronicFiscalCertificationStatus.Prepared) || !string.IsNullOrWhiteSpace(attempt.TrackId))
+            throw new DomainException("Solo se recupera un envío fallido o interrumpido sin TrackId. Usa la consulta normal para los demás escenarios.");
         if (string.IsNullOrWhiteSpace(trackId) || trackId.Trim().Length > 120)
             throw new DomainException("Escribe el TrackId que muestra CerteCF para este escenario.");
 

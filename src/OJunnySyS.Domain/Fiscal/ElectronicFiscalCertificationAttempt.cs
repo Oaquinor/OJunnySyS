@@ -84,8 +84,8 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
     public void RecordRecoveredStatus(string trackId, string? returnedTrackId, string? responseCode, string? status,
         string? responseMessage, DateTimeOffset checkedAtUtc)
     {
-        if (Status != ElectronicFiscalCertificationStatus.Failed || !string.IsNullOrWhiteSpace(TrackId))
-            throw new DomainException("Solo se puede recuperar un escenario fallido que todavía no tiene TrackId.");
+        if (Status is not (ElectronicFiscalCertificationStatus.Failed or ElectronicFiscalCertificationStatus.Prepared) || !string.IsNullOrWhiteSpace(TrackId))
+            throw new DomainException("Solo se puede recuperar un escenario fallido o interrumpido que todavía no tiene TrackId.");
         var recoveredTrackId = trackId?.Trim();
         if (string.IsNullOrWhiteSpace(recoveredTrackId) || recoveredTrackId.Length > 120)
             throw new DomainException("El TrackId recuperado no es válido.");

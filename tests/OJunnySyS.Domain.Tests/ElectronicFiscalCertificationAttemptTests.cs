@@ -48,6 +48,18 @@ public sealed class ElectronicFiscalCertificationAttemptTests
     }
 
     [TestMethod]
+    public void Recovers_prepared_submission_interrupted_before_response_was_recorded()
+    {
+        var attempt = CreateAttempt();
+
+        attempt.RecordRecoveredStatus("TRACK-INTERRUPTED", "TRACK-INTERRUPTED", "0", "Procesando", "En revisión", DateTimeOffset.UtcNow);
+
+        Assert.AreEqual(ElectronicFiscalCertificationStatus.Processing, attempt.Status);
+        Assert.AreEqual("TRACK-INTERRUPTED", attempt.TrackId);
+        Assert.AreEqual(0, attempt.SubmissionAttempts);
+    }
+
+    [TestMethod]
     public void Does_not_mutate_failed_attempt_when_recovered_track_id_does_not_match_dgii()
     {
         var attempt = CreateAttempt();
