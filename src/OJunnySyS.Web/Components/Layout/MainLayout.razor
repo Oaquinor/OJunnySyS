@@ -3,12 +3,12 @@
 @inject TenantContext TenantScope
 @inject NavigationManager Navigation
 @using OJunnySyS.Web.Navigation
-<div class="flex min-h-screen flex-col md:flex-row">
+<div class="flex min-h-screen flex-col md:flex-row @(IsPosPage ? "md:h-dvh md:min-h-0 md:overflow-hidden" : "")">
     <aside class="flex w-full shrink-0 flex-col border-b border-line bg-white px-4 py-4 md:min-h-screen md:w-64 md:border-b-0 md:border-r md:px-4 md:py-6 print:hidden">
         <NavMenu />
     </aside>
-    <main class="min-w-0 flex-1">
-        <header class="flex min-h-16 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10 print:hidden">
+    <main class="min-w-0 flex-1 @(IsPosPage ? "md:flex md:min-h-0 md:flex-col md:overflow-hidden" : "")">
+        <header class="flex min-h-16 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10 print:hidden">
             <div class="grid gap-1">
                 <span class="text-xs font-bold tracking-[0.12em] text-muted">ESPACIO DE TRABAJO</span>
                 <strong class="text-sm font-semibold">OJunnySyS</strong>
@@ -33,7 +33,7 @@
                     }
                 </div><div class="flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-emerald-500 ring-4 ring-emerald-50"></span><span class="hidden sm:inline">Conectado</span></div></div>
         </header>
-        <section class="mx-auto w-full max-w-[98rem] px-4 sm:px-6 xl:px-10 @(IsCurrentModuleKey("sales") ? "py-3" : "py-7")">
+        <section class="mx-auto w-full max-w-[98rem] px-4 sm:px-6 xl:px-10 @(IsPosPage ? "md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-hidden py-2" : IsCurrentModuleKey("sales") ? "py-3" : "py-7")">
             @if (RequiresTenant && TenantScope.CurrentTenantId is null)
             {
                 <section class="mx-auto grid w-full max-w-2xl gap-4 rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-8">
@@ -69,6 +69,7 @@
     private IReadOnlyList<(NavigationModuleDefinition Module, string EntryPath)> VisibleModules => _currentUser is null
         ? [] : ModuleNavigationCatalog.GetVisibleModules(_currentUser);
     private string CurrentModuleKey => ModuleNavigationCatalog.GetModuleForPath(new Uri(Navigation.Uri).AbsolutePath)?.Key ?? "management";
+    private bool IsPosPage => new Uri(Navigation.Uri).AbsolutePath.Equals("/app/pos", StringComparison.OrdinalIgnoreCase);
     private bool RequiresTenant
     {
         get
