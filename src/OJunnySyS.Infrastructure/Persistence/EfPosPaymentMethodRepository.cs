@@ -26,6 +26,19 @@ public sealed class EfPosPaymentMethodRepository(
         return methods.Select(x => x.ToDto()).ToArray();
     }
 
+    public async Task<string?> GetQrPayloadAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        return await db.TenantPaymentMethods.AsNoTracking()
+            .Where(x => x.Id == id && x.IsActive)
+            .Select(x => x.QrPayload)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<TenantPaymentMethodDto> CreateAsync(CreatePaymentMethodRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

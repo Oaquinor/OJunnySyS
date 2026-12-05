@@ -119,11 +119,25 @@
                         <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50" @onclick="AddTenderAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)">＋ Dividir pago</button></div>
                         @foreach (var tender in _tenders)
                         {
+                            var selectedMethod = _paymentOptions.FirstOrDefault(x => x.Id == tender.PaymentMethodId);
                             <div class="grid grid-cols-[minmax(0,1fr)_minmax(6rem,.55fr)_auto] items-center gap-2">
                                 <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
                                 <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
                                 @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTenderAsync(tender)" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
                             </div>
+                            @if (!string.IsNullOrWhiteSpace(selectedMethod?.QrPayload))
+                            {
+                                <div class="grid gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center">
+                                    <img class="size-28 rounded-lg border border-slate-200 bg-white p-1" src="@PaymentQrImagePath(selectedMethod.Id)" alt="Código QR para pagar con @selectedMethod.Name" loading="lazy" />
+                                    <div class="grid gap-1 text-sm text-slate-700">
+                                        <strong>Escanea para pagar con @selectedMethod.Name</strong>
+                                        @if (!string.IsNullOrWhiteSpace(selectedMethod.AccountLabel)) { <span>@selectedMethod.AccountLabel</span> }
+                                        @if (!string.IsNullOrWhiteSpace(selectedMethod.AccountReference)) { <span class="font-mono text-xs">@selectedMethod.AccountReference</span> }
+                                        @if (!string.IsNullOrWhiteSpace(selectedMethod.Instructions)) { <span class="text-xs leading-5 text-slate-600">@selectedMethod.Instructions</span> }
+                                        <small class="text-xs leading-5 text-slate-500">Confirma en la aplicación bancaria que la cuenta y el importe sean correctos antes de completar la venta.</small>
+                                    </div>
+                                </div>
+                            }
                         }
                         <small class="text-xs font-semibold @(TenderBalance == 0 ? "text-emerald-700" : "text-amber-800")">@(TenderBalance == 0 ? "Pago completo" : TenderBalance > 0 ? $"Falta {Money(TenderBalance)}" : $"Exceso {Money(-TenderBalance)}")</small>
                     </div>
@@ -670,6 +684,7 @@
     }
 
     private string Money(decimal amount) => string.Format(System.Globalization.CultureInfo.GetCultureInfo("es-DO"), "{0} {1:N2}", _settings?.CurrencyCode ?? _currencyCode, amount);
+    private static string PaymentQrImagePath(Guid paymentMethodId) => $"/api/v1/pos/client/payment-options/{paymentMethodId:D}/qr";
 
     private sealed class TenderForm(Guid paymentMethodId, decimal amount)
     {

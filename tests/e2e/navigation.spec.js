@@ -46,6 +46,39 @@ test('navegación de escritorio permanece disponible sin desplegar el menú', as
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
 });
 
+test('POS presenta el QR configurado para un medio de pago y su endpoint devuelve SVG protegido', async ({ page }) => {
+  await signIn(page);
+  const paymentsPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/settings/payments');
+  await paymentsPageInteractive;
+
+  const createPanel = page.locator('.settings-panel').nth(1);
+  await createPanel.getByLabel('Nombre', { exact: true }).fill('Transferencia QR E2E');
+  await createPanel.getByLabel('Clasificación').selectOption('Transfer');
+  await createPanel.getByLabel('Nombre de cuenta').fill('Cuenta de prueba');
+  await createPanel.getByLabel('Cuenta / referencia').fill('123456789');
+  await createPanel.getByLabel(/Contenido QR opcional/).fill('bankapp://pay?account=123456789&amount=1250.00');
+  await createPanel.getByRole('button', { name: 'Agregar medio' }).click();
+  await expect(page.getByText(/Medio de pago creado\./)).toBeVisible();
+
+  const posPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/pos/client');
+  await posPageInteractive;
+  await page.getByLabel('Medio de pago', { exact: true }).selectOption({ label: 'Transferencia QR E2E' });
+  const qrImage = page.getByRole('img', { name: 'Código QR para pagar con Transferencia QR E2E' });
+  await expect(qrImage).toBeVisible();
+  await expect(page.getByText('Cuenta de prueba', { exact: true })).toBeVisible();
+  await expect(page.getByText('123456789', { exact: true })).toBeVisible();
+  await expect.poll(() => qrImage.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+
+  const qrUrl = await qrImage.getAttribute('src');
+  const response = await page.request.get(new URL(qrUrl, page.url()).toString());
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('image/svg+xml');
+  expect(response.headers()['cache-control']).toContain('no-store');
+  expect(await response.text()).toContain('<svg');
+});
+
 test('conciliación bancaria importa extractos con débito y crédito separados y exige revalidar cambios', async ({ page }) => {
   await signIn(page);
   const bankingPageInteractive = waitForInteractiveRender(page);

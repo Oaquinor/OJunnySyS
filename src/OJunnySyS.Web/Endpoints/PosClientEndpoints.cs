@@ -15,6 +15,20 @@ posClientApi.MapGet("/terminals", async (PosRegisterService service, Cancellatio
     Results.Ok(await service.GetAccessibleRegistersAsync(ct)));
 posClientApi.MapGet("/payment-options", async (PosPaymentMethodService service, CancellationToken ct) =>
     Results.Ok(await service.GetAsync(includeInactive: false, ct)));
+posClientApi.MapGet("/payment-options/{paymentMethodId:guid}/qr", async (Guid paymentMethodId, PosPaymentMethodService service,
+    HttpContext httpContext, CancellationToken ct) =>
+{
+    try
+    {
+        var svg = await service.GetQrCodeSvgAsync(paymentMethodId, ct);
+        httpContext.Response.Headers["Cache-Control"] = "private, no-store";
+        return Results.Content(svg, "image/svg+xml; charset=utf-8");
+    }
+    catch (DomainException)
+    {
+        return Results.NotFound();
+    }
+});
 posClientApi.MapGet("/sellers", async (TenantUserService service, CancellationToken ct) =>
     Results.Ok(await service.GetActiveSalespeopleAsync(ct)));
 posClientApi.MapGet("/business-settings", async (TenantSettingsService service, CancellationToken ct) =>
