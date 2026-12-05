@@ -19,6 +19,7 @@
 .receipt-note { font-weight:600; }
 @media print {
   @page { size:auto; margin:5mm; }
+  html:has(body.print-fiscal-ri), html:has(body.print-fiscal-ri) body { background:#fff; }
   body { background:#fff; }
   body:not(.print-fiscal-ri):has(.receipt-paper) * { visibility:hidden; }
   body:not(.print-fiscal-ri):has(.receipt-paper) *:not(.receipt-paper):not(.receipt-paper *):not(:has(.receipt-paper)) { display:none; }
@@ -37,11 +38,19 @@
   body.print-fiscal-ri .electronic-fiscal-print-controls,body.print-fiscal-ri .electronic-fiscal-print-entry { display:contents; }
   body.print-fiscal-ri .electronic-fiscal-print-entry>div:first-child { display:none; }
   body.print-fiscal-ri .electronic-fiscal-sheet { display:grid; width:100%; max-width:200mm; margin:0 auto; border:0; border-radius:0; padding:0; box-shadow:none; }
-  body.print-fiscal-ri .electronic-fiscal-sheet table { width:100%; min-width:0; }
+  body.print-fiscal-ri .electronic-fiscal-sheet table { width:100%; min-width:0; table-layout:fixed; }
+  body.print-fiscal-ri .electronic-fiscal-sheet th,
+  body.print-fiscal-ri .electronic-fiscal-sheet td { overflow-wrap:anywhere; white-space:normal; }
+  body.print-fiscal-ri .electronic-fiscal-sheet header { grid-template-columns:minmax(0,1fr) auto; }
+  body.print-fiscal-ri .electronic-fiscal-sheet header dl { min-width:0; }
+  body.print-fiscal-ri .electronic-fiscal-sheet header dl>div { grid-template-columns:auto minmax(0,1fr); column-gap:2mm; }
+  body.print-fiscal-ri .electronic-fiscal-sheet section.grid.justify-end { width:min(100%,80mm); justify-self:end; }
+  body.print-fiscal-ri .electronic-fiscal-sheet section.grid.justify-end>div { min-width:0; grid-template-columns:minmax(0,1fr) auto; column-gap:2mm; }
   body.print-fiscal-ri .electronic-fiscal-sheet thead { display:table-header-group; }
   body.print-fiscal-ri .electronic-fiscal-sheet img { width:28mm; height:28mm; }
   body.print-fiscal-ri .fiscal-ri-page { display:grid; break-inside:avoid; border:0; padding:0; }
   body.print-fiscal-ri .fiscal-ri-page:not(:last-child) { break-after:page; }
-  body.print-fiscal-ri .fiscal-ri-page footer>div:first-child { margin-left:15mm; }
+  body.print-fiscal-ri .fiscal-ri-page footer { grid-template-columns:28mm minmax(0,1fr); column-gap:5mm; }
+  body.print-fiscal-ri .fiscal-ri-page footer>div:first-child { margin-left:0; }
 }
 .receipt-sku{display:block}

@@ -9,7 +9,7 @@
                     <h2 class="m-0 font-display text-xl font-bold">@Document.DocumentTitle</h2>
                     <p class="m-0 text-sm leading-6">RNC: <strong class="font-mono">@Document.IssuerRnc</strong><br />@Document.IssuerAddress<br />@Document.IssuerMunicipalityName · @Document.IssuerProvinceName</p>
                 </div>
-                <dl class="m-0 grid gap-2 text-sm sm:min-w-56">
+                <dl class="m-0 grid gap-2 text-sm sm:min-w-56 print:min-w-0 print:text-[8px]">
                     <div class="grid grid-cols-[auto_1fr] gap-4"><dt class="text-slate-500">e-NCF</dt><dd class="m-0 text-right font-mono font-bold">@DocumentNumber</dd></div>
                     <div class="grid grid-cols-[auto_1fr] gap-4"><dt class="text-slate-500">Fecha de emisión</dt><dd class="m-0 text-right">@Document.IssueDate.ToString("dd-MM-yyyy")</dd></div>
                     @if (Document.SequenceExpirationDate is { } expiry)
@@ -42,13 +42,14 @@
                 </section>
             }
 
-            <div class="overflow-x-auto print:overflow-visible">
-                <table class="w-full min-w-[40rem] border-collapse text-xs sm:text-sm print:min-w-0">
-                    <thead><tr class="border-b border-slate-300 text-left text-[.65rem] uppercase tracking-wide text-slate-500"><th class="px-1 py-2">No.</th><th class="px-1 py-2">Cant.</th><th class="px-1 py-2">Descripción</th><th class="px-1 py-2">Unidad</th><th class="px-1 py-2 text-right">Precio</th><th class="px-1 py-2 text-right">Descuento</th><th class="px-1 py-2 text-right">ITBIS</th><th class="px-1 py-2 text-right">Valor</th></tr></thead>
+            <div class="min-w-0 overflow-x-auto print:overflow-visible">
+                <table class="w-full min-w-[40rem] table-fixed border-collapse text-xs sm:text-sm print:min-w-0 print:text-[8px]">
+                    <colgroup><col class="w-[5%] print:w-[5%]" /><col class="w-[7%] print:w-[7%]" /><col class="w-[28%] print:w-[28%]" /><col class="w-[9%] print:w-[9%]" /><col class="w-[12%] print:w-[12%]" /><col class="w-[12%] print:w-[12%]" /><col class="w-[12%] print:w-[12%]" /><col class="w-[15%] print:w-[15%]" /></colgroup>
+                    <thead><tr class="border-b border-slate-300 text-left text-[.65rem] uppercase tracking-wide text-slate-500"><th class="px-1 py-2 print:px-0.5 print:py-1">No.</th><th class="px-1 py-2 print:px-0.5 print:py-1">Cant.</th><th class="px-1 py-2 print:px-0.5 print:py-1">Descripción</th><th class="px-1 py-2 print:px-0.5 print:py-1">Unidad</th><th class="px-1 py-2 text-right print:px-0.5 print:py-1">Precio</th><th class="px-1 py-2 text-right print:px-0.5 print:py-1">Descuento</th><th class="px-1 py-2 text-right print:px-0.5 print:py-1">ITBIS</th><th class="px-1 py-2 text-right print:px-0.5 print:py-1">Valor</th></tr></thead>
                     <tbody>
                         @foreach (var line in page.Lines)
                         {
-                            <tr class="break-inside-avoid border-b border-slate-100 align-top"><td class="px-1 py-2">@line.Number</td><td class="px-1 py-2">@line.Quantity.ToString("0.####")</td><td class="px-1 py-2">@(line.IsExempt ? "E · " : "")@line.Description</td><td class="px-1 py-2">@line.Unit</td><td class="px-1 py-2 text-right">@Money(line.UnitPrice)</td><td class="px-1 py-2 text-right">@Money(line.Discount)</td><td class="px-1 py-2 text-right">@Money(line.Tax)</td><td class="px-1 py-2 text-right">@Money(line.Value)</td></tr>
+                            <tr class="break-inside-avoid border-b border-slate-100 align-top"><td class="break-words px-1 py-2 print:px-0.5 print:py-1">@line.Number</td><td class="break-words px-1 py-2 print:px-0.5 print:py-1">@line.Quantity.ToString("0.####")</td><td class="break-words px-1 py-2 print:px-0.5 print:py-1">@(line.IsExempt ? "E · " : "")@line.Description</td><td class="break-words px-1 py-2 print:px-0.5 print:py-1">@line.Unit</td><td class="break-words px-1 py-2 text-right print:px-0.5 print:py-1">@Money(line.UnitPrice)</td><td class="break-words px-1 py-2 text-right print:px-0.5 print:py-1">@Money(line.Discount)</td><td class="break-words px-1 py-2 text-right print:px-0.5 print:py-1">@Money(line.Tax)</td><td class="break-words px-1 py-2 text-right print:px-0.5 print:py-1">@Money(line.Value)</td></tr>
                         }
                     </tbody>
                 </table>
@@ -56,19 +57,19 @@
 
             @if (!isLastPage)
             {
-                <section class="grid justify-end gap-1 border-t border-slate-300 pt-2 text-xs">
-                    @if (page.TaxableSubtotal > 0) { <div class="grid min-w-56 grid-cols-[1fr_auto] gap-4"><span>Subtotal gravado página</span><strong>@Money(page.TaxableSubtotal)</strong></div> }
-                    @if (page.ExemptSubtotal > 0) { <div class="grid min-w-56 grid-cols-[1fr_auto] gap-4"><span>Subtotal exento página</span><strong>@Money(page.ExemptSubtotal)</strong></div> }
-                    <div class="grid min-w-56 grid-cols-[1fr_auto] gap-4"><span>Subtotal ITBIS página</span><strong>@Money(page.TotalTax)</strong></div>
+                <section class="grid justify-end gap-1 border-t border-slate-300 pt-2 text-xs print:text-[8px]">
+                    @if (page.TaxableSubtotal > 0) { <div class="grid min-w-56 grid-cols-[1fr_auto] gap-4 print:min-w-0 print:gap-2"><span>Subtotal gravado página</span><strong>@Money(page.TaxableSubtotal)</strong></div> }
+                    @if (page.ExemptSubtotal > 0) { <div class="grid min-w-56 grid-cols-[1fr_auto] gap-4 print:min-w-0 print:gap-2"><span>Subtotal exento página</span><strong>@Money(page.ExemptSubtotal)</strong></div> }
+                    <div class="grid min-w-56 grid-cols-[1fr_auto] gap-4 print:min-w-0 print:gap-2"><span>Subtotal ITBIS página</span><strong>@Money(page.TotalTax)</strong></div>
                 </section>
             }
             else
             {
-                <section class="grid justify-end gap-2 border-t border-slate-300 pt-3 text-sm">
-                    @if (Document.TaxableSubtotal > 0) { <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6"><span>Subtotal gravado</span><strong>@Money(Document.TaxableSubtotal)</strong></div> }
-                    @if (Document.ExemptSubtotal > 0) { <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6"><span>Subtotal exento</span><strong>@Money(Document.ExemptSubtotal)</strong></div> }
-                    <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6"><span>Total ITBIS</span><strong>@Money(Document.TotalTax)</strong></div>
-                    <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6 border-t border-slate-300 pt-2 text-base"><span>Total</span><strong>@Money(Document.Total)</strong></div>
+                <section class="grid justify-end gap-2 border-t border-slate-300 pt-3 text-sm print:text-[9px]">
+                    @if (Document.TaxableSubtotal > 0) { <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6 print:min-w-0 print:gap-2"><span>Subtotal gravado</span><strong>@Money(Document.TaxableSubtotal)</strong></div> }
+                    @if (Document.ExemptSubtotal > 0) { <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6 print:min-w-0 print:gap-2"><span>Subtotal exento</span><strong>@Money(Document.ExemptSubtotal)</strong></div> }
+                    <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6 print:min-w-0 print:gap-2"><span>Total ITBIS</span><strong>@Money(Document.TotalTax)</strong></div>
+                    <div class="grid min-w-64 grid-cols-[1fr_auto] gap-6 border-t border-slate-300 pt-2 text-base print:min-w-0 print:gap-2 print:text-[10px]"><span>Total</span><strong>@Money(Document.Total)</strong></div>
                 </section>
             }
 
