@@ -22,10 +22,10 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await createPlanForm.getByRole('button', { name: 'Crear plan' }).click();
 
   await expect(page.getByRole('status')).toHaveText('El plan Comercial E2E quedó guardado en el catálogo.');
-  await expect(page.locator(`option[value="${planCode}"]`)).toHaveText(/Comercial E2E.*1,499\.95/);
 
   const tenantRow = page.locator('tbody tr').filter({ hasText: '/ojunny-demo' });
   await expect(tenantRow).toHaveCount(1);
+  await expect(tenantRow.locator(`select[name="planCode"] option[value="${planCode}"]`)).toHaveText(/Comercial E2E.*1,499\.95/);
   await tenantRow.locator('select[name="planCode"]').selectOption(planCode);
   await tenantRow.locator('form[action*="/status"] button[type="submit"]').first().click();
   await expect(page.getByRole('status')).toHaveText(`Empresa activada con el plan ${planCode}.`);
