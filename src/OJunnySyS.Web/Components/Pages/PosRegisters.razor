@@ -24,8 +24,8 @@ else
     @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner">✓ @_notice</div> }
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
 
-    <div class="pos-register-layout">
-        <section class="panel pos-register-list">
+    <div class="grid grid-cols-1 items-start gap-4 min-[70rem]:grid-cols-[minmax(0,1.35fr)_minmax(18.75rem,.8fr)]">
+        <section class="panel min-w-0">
             <div class="panel-heading"><div><span class="eyebrow">PUNTOS DE ATENCIÓN</span><h2>Terminales configurados</h2><p>El código es permanente para conservar la trazabilidad de caja y ventas.</p></div></div>
             @if (_registers.Count == 0)
             {
@@ -39,16 +39,16 @@ else
                         <tr>
                             <td><strong>@register.Name</strong></td><td><span class="mono">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td><td>@(_priceLists.FirstOrDefault(x => x.Id == register.DefaultPriceListId)?.Name ?? "Precio general")</td><td>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</td><td>@(_paymentMethods.FirstOrDefault(x => x.Id == register.DefaultPaymentMethodId)?.Name ?? "Efectivo")</td><td>@(_costCenters.FirstOrDefault(x => x.Id == register.DefaultCostCenterId) is { } center ? $"{center.Code} · {center.Name}" : "Sin centro")</td><td>@AllowedUsersText(register)</td>
                             <td><span class="status-pill @(register.IsActive ? "" : "status-warning")"><i></i>@(register.IsActive ? "Activo" : "Inactivo")</span></td>
-                            <td class="pos-register-actions"><button class="button button-secondary" @onclick="() => Select(register)">Configurar</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)">@((register.IsActive ? "Desactivar" : "Activar"))</button></td>
+                            <td class="min-w-44"><div class="flex flex-wrap gap-1.5"><button class="button button-secondary" @onclick="() => Select(register)">Configurar</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)">@((register.IsActive ? "Desactivar" : "Activar"))</button></div></td>
                         </tr>
                     }
                 </tbody></table></div>
             }
         </section>
 
-        <section class="panel pos-register-form-panel">
+        <section class="panel min-w-0 overflow-hidden">
             <div class="panel-heading"><div><span class="eyebrow">NUEVO PUNTO DE ATENCIÓN</span><h2>Crear terminal</h2><p>Asigna un código corto para usarlo al abrir caja y vender.</p></div></div>
-            <EditForm Model="_createForm" OnValidSubmit="CreateAsync">
+            <EditForm Model="_createForm" OnValidSubmit="CreateAsync" class="grid gap-4 px-4 pb-5 sm:px-5">
                 <DataAnnotationsValidator />
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Código<InputText @bind-Value="_createForm.Code" maxlength="40" placeholder="SUCURSAL-02" /></label><label>Nombre visible<InputText @bind-Value="_createForm.Name" maxlength="120" placeholder="Sucursal Norte" /></label><label>Almacén<select @bind="_createForm.WarehouseId"><option value="">Selecciona el almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_createForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Medio de pago predeterminado<select @bind="_createForm.DefaultPaymentMethodId"><option value="">Efectivo</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_createForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _createForm.AllUsers || _createForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label><label>Centro de costo<select @bind="_createForm.DefaultCostCenterId"><option value="">Sin centro predeterminado</option>@foreach (var center in _costCenters) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label></div>
                     <fieldset class="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
@@ -72,9 +72,9 @@ else
 
             @if (_editForm is not null)
             {
-                <hr />
+                <hr class="mx-4 my-6 border-0 border-t border-line sm:mx-5" />
                 <div class="panel-heading"><div><span class="eyebrow">EDITAR TERMINAL</span><h2>@_editForm.Code</h2></div></div>
-                <EditForm Model="_editForm" OnValidSubmit="SaveNameAsync">
+                <EditForm Model="_editForm" OnValidSubmit="SaveNameAsync" class="grid gap-4 px-4 pb-5 sm:px-5">
                     <DataAnnotationsValidator />
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Nombre visible<InputText @bind-Value="_editForm.Name" maxlength="120" /></label><label>Almacén<select @bind="_editForm.WarehouseId">@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_editForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Medio de pago predeterminado<select @bind="_editForm.DefaultPaymentMethodId"><option value="">Efectivo</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_editForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _editForm.AllUsers || _editForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label><label>Centro de costo<select @bind="_editForm.DefaultCostCenterId"><option value="">Sin centro predeterminado</option>@foreach (var center in _costCenters) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label></div>
                     <fieldset class="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
@@ -141,8 +141,8 @@ else
                         <p class="muted-foot">El cobro se contabilizará en la cuenta bancaria elegida. Los medios sin asignación usan su cuenta contable habitual.</p>
                         @foreach (var method in _paymentMethods.Where(x => x.Type != PaymentMethodType.Cash))
                         {
-                            <label class="form-field">@method.Name
-                                <select value="@_editForm.PaymentDestinationIds.GetValueOrDefault(method.Id)" @onchange="e => SetPaymentDestination(method.Id, e)">
+                            <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-600">@method.Name
+                                <select class="w-full min-w-0 rounded-xl px-3" value="@_editForm.PaymentDestinationIds.GetValueOrDefault(method.Id)" @onchange="e => SetPaymentDestination(method.Id, e)">
                                     <option value="">Cuenta contable del medio</option>
                                     @foreach (var bank in _bankAccounts) { <option value="@bank.Id">@bank.Name · @bank.CurrencyCode</option> }
                                 </select>
@@ -157,7 +157,7 @@ else
         </section>
     </div>
 
-    <p class="muted-foot pos-register-note">No se puede desactivar un terminal con turno abierto ni dejar la empresa sin terminales POS activos. Cada terminal vende desde el almacén asignado; cambia esa asignación únicamente con la caja cerrada.</p>
+    <p class="mt-4 block text-sm leading-6 text-slate-500">No se puede desactivar un terminal con turno abierto ni dejar la empresa sin terminales POS activos. Cada terminal vende desde el almacén asignado; cambia esa asignación únicamente con la caja cerrada.</p>
 }
 
 @code {

@@ -40,12 +40,4 @@
   body.print-fiscal-ri .electronic-fiscal-sheet table { width:100%; }
   body.print-fiscal-ri .electronic-fiscal-sheet img { width:28mm; height:28mm; }
 }
-.pos-register-layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(300px,.8fr); gap:16px; align-items:start; }
-.pos-register-list,.pos-register-form-panel { min-width:0; }
-.pos-register-form-panel { padding-bottom:18px; }
-.pos-register-form-panel form { padding:0 18px; }
-.pos-register-form-panel .panel-heading { padding-left:18px; padding-right:18px; }
-.pos-register-form-panel hr { border:0; border-top:1px solid var(--line); margin:24px 18px; }
-.pos-register-note { margin-top:16px; }
-@media(max-width:1120px){.pos-register-layout{grid-template-columns:1fr}}
 .receipt-sku{display:block}

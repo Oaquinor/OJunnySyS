@@ -365,6 +365,29 @@ test('resumen del negocio conserva sus métricas y accesos en móvil sin desbord
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('terminal POS guarda su formato de impresión y se adapta al móvil', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const terminalPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/pos/registers');
+  await terminalPageInteractive;
+
+  const terminalRow = page.getByRole('row').filter({ hasText: 'MAIN' });
+  await expect(terminalRow).toBeVisible();
+  await terminalRow.getByRole('button', { name: 'Configurar' }).click();
+  await page.getByLabel('Ancho de papel').selectOption('80');
+  await page.getByLabel('Diseño').selectOption('minimal');
+  await page.getByLabel('Interlineado compacto').selectOption('true');
+  await page.getByRole('button', { name: 'Guardar configuración' }).click();
+  await expect(page.getByText('Terminal actualizado.')).toBeVisible();
+
+  await terminalRow.getByRole('button', { name: 'Configurar' }).click();
+  await expect(page.getByLabel('Ancho de papel')).toHaveValue('80');
+  await expect(page.getByLabel('Diseño')).toHaveValue('minimal');
+  await expect(page.getByLabel('Interlineado compacto')).toHaveValue('true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('POS señala diferencias de precio del borrador y exige revisarlas antes de cobrar', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
