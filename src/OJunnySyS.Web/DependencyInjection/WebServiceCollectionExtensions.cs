@@ -196,6 +196,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<ElectronicFiscalDocumentService>();
         services.AddScoped<ElectronicFiscalCertificationService>();
         services.AddScoped<ReportFavoriteService>();
+        services.AddScoped<DashboardWidgetPreferenceService>();
         services.AddScoped<ExpenseService>();
         services.AddScoped<ExpenseApprovalService>();
         services.AddScoped<RecurringExpenseService>();

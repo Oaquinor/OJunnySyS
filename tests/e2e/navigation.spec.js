@@ -553,6 +553,22 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
   await expect(page.getByText('CUENTAS POR PAGAR', { exact: true })).toBeVisible();
   await expect(page.getByText('RECIBIDO SIN FACTURA', { exact: true })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Organizar tablero' }).click();
+  await page.getByRole('button', { name: 'Restaurar valores iniciales' }).click();
+  await expect(page.getByRole('status')).toContainText('Se restauraron las secciones y el orden iniciales');
+  await page.getByRole('button', { name: 'Subir Indicadores de hoy e inventario' }).click();
+  await page.getByRole('checkbox', { name: 'Tendencia diaria de ventas' }).uncheck();
+  await page.getByRole('button', { name: 'Guardar tablero' }).click();
+  await expect(page.getByRole('status')).toContainText('Tu tablero se guardó');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Actividad y resultados' })).toBeVisible();
+  await expect(page.locator('[data-dashboard-widget="daily-sales"]')).toHaveCount(0);
+  await expect(page.locator('[data-dashboard-widget="today-operations"]')).toHaveCSS('order', '2');
+  await page.getByRole('button', { name: 'Organizar tablero' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Tendencia diaria de ventas' })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Restaurar valores iniciales' }).click();
+  await expect(page.locator('[data-dashboard-widget="daily-sales"]')).toBeVisible();
+
   const from = page.getByLabel('Desde');
   const to = page.getByLabel('Hasta');
   const initialFrom = await from.inputValue();

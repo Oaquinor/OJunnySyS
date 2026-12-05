@@ -92,6 +92,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<ElectronicFiscalSequence> ElectronicFiscalSequences => Set<ElectronicFiscalSequence>();
     public DbSet<ElectronicFiscalCertificationAttempt> ElectronicFiscalCertificationAttempts => Set<ElectronicFiscalCertificationAttempt>();
     public DbSet<ReportFavorite> ReportFavorites => Set<ReportFavorite>();
+    public DbSet<DashboardWidgetPreference> DashboardWidgetPreferences => Set<DashboardWidgetPreference>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseApprovalRequest> ExpenseApprovalRequests => Set<ExpenseApprovalRequest>();
     public DbSet<ExpenseApprovalAttachment> ExpenseApprovalAttachments => Set<ExpenseApprovalAttachment>();
@@ -254,6 +255,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<ElectronicFiscalSequence>(modelBuilder);
         ApplyTenantQueryFilter<ElectronicFiscalCertificationAttempt>(modelBuilder);
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
+        ApplyTenantQueryFilter<DashboardWidgetPreference>(modelBuilder);
         ApplyTenantQueryFilter<Expense>(modelBuilder);
         ApplyTenantQueryFilter<ExpenseApprovalRequest>(modelBuilder);
         ApplyTenantQueryFilter<ExpenseApprovalAttachment>(modelBuilder);
@@ -456,6 +458,18 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.ReportKey).HasMaxLength(40).IsRequired();
+        });
+
+        modelBuilder.Entity<DashboardWidgetPreference>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.WidgetKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.SortOrder }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.WidgetKey).HasMaxLength(40).IsRequired();
         });
 
         modelBuilder.Entity<Expense>(entity =>
