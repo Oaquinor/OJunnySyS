@@ -1,0 +1,91 @@
+@page "/app/reports/product-profitability"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ReportsRead")]
+@inject StoreService Store
+@inject TenantSettingsService TenantSettings
+@inject WarehouseService Warehouses
+@inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+
+<PageTitle>Rentabilidad por producto · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="ANÁLISIS / PRODUCTOS" Title="Rentabilidad por producto" Description="Revisa ventas netas, costo histórico conocido y margen después de devoluciones.">
+    <Actions><a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a><a class="button button-secondary" href="/app/reports">Todos los reportes</a></Actions>
+</PageHeader>
+
+<div class="my-4 flex flex-wrap gap-2" aria-label="Reportes relacionados">
+    <a class="button button-secondary" href="/app/reports">Ventas y caja</a>
+    <a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a>
+    <a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a>
+</div>
+
+<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.2fr)_auto] sm:p-5">
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
+    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Almacén<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_warehouseId"><option value="">Todos los almacenes</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
+    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Generando…" : "Generar reporte")</button>
+    <small class="text-xs leading-5 text-muted sm:col-span-4">La utilidad descuenta el costo guardado en cada venta y reversa el costo de los artículos devueltos. Los artículos sin costo histórico conocido se identifican y no se incluyen en el costo ni en el margen. El período máximo es de 366 días.</small>
+</section>
+
+@if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (_report is not null)
+{
+    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard Label="PRODUCTOS" Value="@_report.Products.ToString()" Icon="▦" Tone="blue"><span class="muted-foot">Con movimiento neto en el período</span></MetricCard>
+        <MetricCard Label="VENTA NETA" Value="@Money(_report.NetRevenue)" Icon="↗" Tone="green"><span class="muted-foot">Después de notas de crédito</span></MetricCard>
+        <MetricCard Label="COSTO CONOCIDO" Value="@Money(_report.KnownCostOfGoods)" Icon="▤" Tone="amber"><span class="muted-foot">Costo histórico neto de devoluciones</span></MetricCard>
+        <MetricCard Label="UTILIDAD BRUTA" Value="@Money(_report.GrossProfit)" Icon="◈" Tone="lilac"><span class="muted-foot">Venta neta menos costo conocido</span></MetricCard>
+    </div>
+    <section class="panel grid min-w-0 gap-4 p-4 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div><span class="eyebrow">PERÍODO COMERCIAL</span><h2 class="mt-1 font-display text-lg font-bold text-ink">@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</h2><p class="mt-1 text-sm text-muted">@_report.UnitsSold unidades vendidas · @_report.UnitsReturned devueltas · @_report.UncostedUnits netas sin costo conocido</p></div>
+            <span class="result-count">@_report.Items.Count artículos</span>
+        </div>
+        @if (_report.Items.Count == 0)
+        {
+            <EmptyState Icon="◈" Title="Sin ventas de productos" Description="No hay ventas ni devoluciones de productos para este almacén y período." />
+        }
+        else
+        {
+            <div class="table-wrap"><table class="min-w-[66rem]"><thead><tr><th>SKU</th><th>PRODUCTO</th><th class="align-right">TRANSACCIONES</th><th class="align-right">VENDIDAS</th><th class="align-right">DEVUELTAS</th><th class="align-right">NETAS</th><th class="align-right">VENTA NETA</th><th class="align-right">COSTO CONOCIDO</th><th class="align-right">UTILIDAD BRUTA</th><th class="align-right">MARGEN</th><th class="align-right">SIN COSTO</th></tr></thead><tbody>
+                @foreach (var item in _report.Items)
+                {
+                    <tr><td class="mono">@item.Sku</td><td><strong>@item.ProductName</strong></td><td class="align-right">@item.Transactions</td><td class="align-right">@item.UnitsSold</td><td class="align-right">@item.UnitsReturned</td><td class="align-right">@item.NetUnits</td><td class="align-right">@Money(item.NetRevenue)</td><td class="align-right">@Money(item.KnownCostOfGoods)</td><td class="align-right amount">@Money(item.GrossProfit)</td><td class="align-right">@(item.GrossMarginPercent is { } margin ? $"{margin:N2}%" : "Parcial")</td><td class="align-right">@item.UncostedUnits</td></tr>
+                }
+            </tbody><tfoot><tr class="font-bold"><td colspan="6">TOTALES</td><td class="align-right">@Money(_report.NetRevenue)</td><td class="align-right">@Money(_report.KnownCostOfGoods)</td><td class="align-right amount">@Money(_report.GrossProfit)</td><td></td><td class="align-right">@_report.UncostedUnits</td></tr></tfoot></table></div>
+        }
+    </section>
+}
+
+@code {
+    private DateOnly _from, _to;
+    private Guid? _warehouseId;
+    private string _currencyCode = "DOP";
+    private IReadOnlyList<WarehouseDto> _warehouses = [];
+    private ProductProfitabilityReportDto? _report;
+    private bool _loading;
+    private string? _error;
+    private DateOnly Today => DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+    private string ExportUrl => $"/api/v1/reports/product-profitability.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}{(_warehouseId is { } id ? $"&warehouseId={id:D}" : string.Empty)}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _to = Today;
+        _from = new DateOnly(_to.Year, _to.Month, 1);
+        var settingsTask = TenantSettings.GetAsync();
+        var warehousesTask = Warehouses.GetAsync(includeInactive: false);
+        await Task.WhenAll(settingsTask, warehousesTask);
+        _currencyCode = (await settingsTask).CurrencyCode;
+        _warehouses = await warehousesTask;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try { _report = await Store.GetProductProfitabilityReportAsync(_from, _to, _warehouseId); }
+        catch (DomainException ex) { _report = null; _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+}

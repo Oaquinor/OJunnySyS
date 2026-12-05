@@ -51,6 +51,46 @@ public sealed class SalesReportBuilderTests
         Assert.AreEqual("V-REPORT", report.Documents[1].RelatedSaleNumber);
     }
 
+    [TestMethod]
+    public void ProductProfitability_DeductsReturnsAndMarksMarginPartialWhenCostIsUnknown()
+    {
+        var tenantId = Guid.NewGuid();
+        var customer = new Customer(tenantId, "Ana", "Demo", "ana-profit@example.test", "8095550101");
+        var costUnknownProductId = Guid.NewGuid();
+        var fullyCostedProductId = Guid.NewGuid();
+        var unknownCostLine = new SaleLine(costUnknownProductId, "SKU-UNKNOWN", "Costo no conocido", 50m, 2,
+            unitCost: 20m, uncostedQuantity: 1);
+        var fullyCostedLine = new SaleLine(fullyCostedProductId, "SKU-COSTED", "Costo conocido", 100m, 1,
+            unitCost: 40m);
+        var sale = new Sale(tenantId, "V-PROFIT", customer, PaymentMethod.Cash,
+            [unknownCostLine, fullyCostedLine], Guid.NewGuid(), Guid.NewGuid(), idempotencyKey: Guid.NewGuid(), warehouseId: Guid.NewGuid());
+        var returnId = Guid.NewGuid();
+        var returnLine = new SaleReturnLine(tenantId, Guid.NewGuid(), returnId, unknownCostLine.Id, costUnknownProductId,
+            unknownCostLine.Sku, unknownCostLine.ProductName, 1, 1, unknownCostLine.UnitPrice, unknownCostLine.TaxRate,
+            unknownCostLine.UnitCost);
+        sale.RecordReturn(new SaleReturn(tenantId, returnId, sale.Id, "NC-PROFIT", Guid.NewGuid(), [returnLine],
+            receivableCredit: 50m, refundAmount: 0m, paymentMethodId: null, paymentMethodName: null,
+            ledgerAccountId: null, paymentMethodType: null, cashSessionId: null));
+
+        var clock = new UtcBusinessClock();
+        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        var (start, end) = clock.GetUtcRange(today, today);
+        var report = ProductProfitabilityReportBuilder.Build(today, today, start, end, [sale]);
+        var unknownCost = report.Items.Single(x => x.ProductId == costUnknownProductId);
+        var fullyCosted = report.Items.Single(x => x.ProductId == fullyCostedProductId);
+
+        Assert.AreEqual(3, report.UnitsSold);
+        Assert.AreEqual(1, report.UnitsReturned);
+        Assert.AreEqual(150m, report.NetRevenue);
+        Assert.AreEqual(100m, fullyCosted.NetRevenue);
+        Assert.AreEqual(40m, fullyCosted.KnownCostOfGoods);
+        Assert.AreEqual(60m, fullyCosted.GrossProfit);
+        Assert.AreEqual(60m, fullyCosted.GrossMarginPercent);
+        Assert.AreEqual(1, unknownCost.NetUnits);
+        Assert.AreEqual(1, unknownCost.UncostedUnits);
+        Assert.IsNull(unknownCost.GrossMarginPercent, "El margen debe quedar parcial si hay unidades con costo desconocido.");
+    }
+
     private sealed class UtcBusinessClock : IBusinessClock
     {
         public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;

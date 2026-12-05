@@ -31,6 +31,16 @@ public sealed class StoreService(ISalesRepository salesRepository, ICashSessionR
         return SalesReportBuilder.Build(from, to, startUtc, endUtc, sales, clock);
     }
 
+    public async Task<ProductProfitabilityReportDto> GetProductProfitabilityReportAsync(DateOnly from, DateOnly to,
+        Guid? warehouseId = null, CancellationToken ct = default)
+    {
+        if (from > to) throw new OJunnySyS.Domain.Common.DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");
+        if (to.DayNumber - from.DayNumber > 365) throw new OJunnySyS.Domain.Common.DomainException("El período máximo del informe es de 366 días.");
+        var (startUtc, endUtc) = clock.GetUtcRange(from, to);
+        var sales = await salesRepository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, cancellationToken: ct);
+        return ProductProfitabilityReportBuilder.Build(from, to, startUtc, endUtc, sales);
+    }
+
     public async Task<SaleDto> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken ct = default)
     {
         var sale = await salesRepository.CheckoutAsync(request, cashierUserId, ct);

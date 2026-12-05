@@ -77,6 +77,20 @@ api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? wareho
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
+api.MapGet("/reports/product-profitability.csv", async (DateOnly from, DateOnly to, Guid? warehouseId,
+    StoreService store, AuditLogService audit, CancellationToken ct) =>
+{
+    try
+    {
+        var report = await store.GetProductProfitabilityReportAsync(from, to, warehouseId, ct);
+        var content = ProductProfitabilityCsvWriter.Write(report);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.ProductProfitability, from, to,
+            HasWarehouseFilter: warehouseId is not null), ct);
+        return Results.File(content, "text/csv; charset=utf-8",
+            $"ojunny-rentabilidad-productos-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
+}).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, PayablesService payables, CancellationToken ct) =>
     Results.Ok(await payables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
     .RequireAuthorization("PayablesRead");

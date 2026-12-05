@@ -8,10 +8,11 @@ public static class ReportFavoriteKeys
     public const string FinancialStatements = "financial-statements";
     public const string CashFlow = "cash-flow";
     public const string CostCenters = "cost-centers";
+    public const string ProductProfitability = "product-profitability";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        Sales, FinancialStatements, CashFlow, CostCenters
+        Sales, FinancialStatements, CashFlow, CostCenters, ProductProfitability
     };
 }
 

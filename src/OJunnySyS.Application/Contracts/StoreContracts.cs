@@ -81,6 +81,11 @@ public sealed record CustomerStatementReport(Guid CustomerId, string CustomerNam
 public sealed record DashboardSummary(decimal SalesToday, int OrdersToday, int ActiveCustomers, int LowStockProducts, IReadOnlyList<SaleDto> RecentSales);
 public sealed record PaymentBreakdown(string Method, int Sales, decimal Total);
 public sealed record ProductSalesSummary(string ProductName, int Quantity, decimal Revenue, decimal Cost, decimal GrossProfit, int UncostedUnits);
+public sealed record ProductProfitabilityLine(Guid ProductId, string Sku, string ProductName, int Transactions, int UnitsSold, int UnitsReturned,
+    int NetUnits, decimal NetRevenue, decimal KnownCostOfGoods, decimal GrossProfit, decimal? GrossMarginPercent, int UncostedUnits);
+public sealed record ProductProfitabilityReportDto(DateOnly From, DateOnly To, int Products, int UnitsSold, int UnitsReturned,
+    decimal NetRevenue, decimal KnownCostOfGoods, decimal GrossProfit, int UncostedUnits,
+    IReadOnlyList<ProductProfitabilityLine> Items);
 public sealed record InventoryValuationDto(decimal CostedInventoryValue, int UncostedUnits);
 public sealed record SellerSalesSummary(string SellerName, int Sales, decimal Revenue);
 public sealed record DailySalesSummary(DateOnly Date, decimal Total);

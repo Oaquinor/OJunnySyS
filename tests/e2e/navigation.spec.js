@@ -508,3 +508,32 @@ test('POS señala diferencias de precio del borrador y exige revisarlas antes de
   await page.getByRole('button', { name: 'Confirmo que revisé estos cambios' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Cambios revisados' })).toBeVisible();
 });
+
+test('reporte de rentabilidad muestra costos por producto y exporta CSV', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const cashPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/cash');
+  await cashPageInteractive;
+  await page.getByLabel('Fondo inicial').fill('1000');
+  await page.getByRole('button', { name: 'Abrir caja' }).click();
+  await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+
+  await page.goto('/app/pos/client');
+  const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
+  await expect(product).toBeVisible({ timeout: 60_000 });
+  await product.click();
+  await page.locator('#pos-checkout').click();
+  await expect(page.getByRole('status').filter({ hasText: /Venta .* confirmada por el servidor/ })).toBeVisible();
+
+  await page.goto('/app/reports/product-profitability');
+  await expect(page.getByRole('heading', { name: 'Rentabilidad por producto' })).toBeVisible();
+  const productRow = page.getByRole('row').filter({ hasText: 'CAF-001' });
+  await expect(productRow).toBeVisible();
+  await expect(productRow).toContainText('Café de origen · 250 g');
+  await expect(productRow.locator('td').nth(7)).not.toBeEmpty();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('link', { name: /Descargar CSV/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/rentabilidad-productos-.*\.csv$/);
+});
