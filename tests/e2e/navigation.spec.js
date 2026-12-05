@@ -614,6 +614,11 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Actividad y resultados' })).toBeVisible();
   await expect(page.locator('[data-dashboard-widget="daily-sales"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Organizar tablero' }).click();
+  const todayWidgetSettings = page.locator('ol li').filter({ has: page.getByRole('checkbox', { name: 'Indicadores de hoy e inventario' }) });
+  await expect(todayWidgetSettings.getByRole('checkbox')).toBeChecked();
+  await expect(todayWidgetSettings).toContainText('Posición 2');
+  await page.getByRole('button', { name: 'Cerrar organización' }).click();
   await expect(page.locator('[data-dashboard-widget="today-operations"]')).toHaveCSS('order', '2');
   await page.getByRole('button', { name: 'Organizar tablero' }).click();
   await expect(page.getByRole('checkbox', { name: 'Tendencia diaria de ventas' })).not.toBeChecked();

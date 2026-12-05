@@ -17,7 +17,7 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await createPlanForm.locator('[name="Name"]').fill('Comercial E2E');
   await createPlanForm.locator('[name="MonthlyPrice"]').fill('1499.95');
   await createPlanForm.locator('[name="CurrencyCode"]').fill('DOP');
-  await createPlanForm.locator('[name="MaxUsers"]').fill('1');
+  await createPlanForm.locator('[name="MaxUsers"]').fill('2');
   await createPlanForm.locator('[name="MaxProducts"]').fill('5');
   await createPlanForm.getByRole('button', { name: 'Crear plan' }).click();
 
@@ -45,7 +45,7 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await page.getByLabel('Nombre completo').fill('Usuario sobre límite');
   await page.getByLabel('Correo electrónico').fill(`sobre-limite-${Date.now().toString(36)}@ojunny.test`);
   await page.getByRole('button', { name: 'Enviar invitación' }).click();
-  await expect(page.getByRole('alert')).toContainText('El plan permite 1 cuentas activas');
+  await expect(page.getByRole('alert')).toContainText('El plan permite 2 cuentas activas');
 });
 
 function waitForInteractiveRender(page) {

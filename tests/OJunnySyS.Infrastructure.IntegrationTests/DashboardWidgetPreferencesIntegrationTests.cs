@@ -34,13 +34,17 @@ public sealed class DashboardWidgetPreferencesIntegrationTests
         var tenantContext = new DashboardTestTenantContext(tenant.Id, firstUser.Id);
         var factory = new DashboardTestContextFactory(options);
         var repository = new EfDashboardWidgetPreferenceRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
-        var layout = DashboardWidgetKeys.All.Select((key, index) => new DashboardWidgetPreferenceSetting(key, index + 1, key != DashboardWidgetKeys.DailySales)).ToArray();
+        var reorderedKeys = new[] { DashboardWidgetKeys.PeriodSummary, DashboardWidgetKeys.TodayOperations,
+            DashboardWidgetKeys.DailySales, DashboardWidgetKeys.RecentActivity };
+        var layout = reorderedKeys.Select((key, index) => new DashboardWidgetPreferenceSetting(key, index + 1, key != DashboardWidgetKeys.DailySales)).ToArray();
         await repository.SaveAsync(layout);
 
         var firstUserLayout = await repository.GetAsync();
         Assert.AreEqual(4, firstUserLayout.Count);
         Assert.AreEqual(DashboardWidgetKeys.PeriodSummary, firstUserLayout[0].WidgetKey);
         Assert.IsFalse(firstUserLayout.Single(x => x.WidgetKey == DashboardWidgetKeys.DailySales).IsVisible);
+        Assert.IsTrue(firstUserLayout.Single(x => x.WidgetKey == DashboardWidgetKeys.TodayOperations).IsVisible);
+        Assert.AreEqual(2, firstUserLayout.Single(x => x.WidgetKey == DashboardWidgetKeys.TodayOperations).SortOrder);
 
         tenantContext.SetUserId(secondUser.Id);
         Assert.AreEqual(0, (await repository.GetAsync()).Count, "Otro usuario de la misma empresa comienza con su propio diseño predeterminado.");
