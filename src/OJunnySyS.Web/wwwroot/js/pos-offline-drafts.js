@@ -180,7 +180,8 @@ export async function saveDraft(draft) {
 
 export async function loadDraft() {
     const drafts = await loadDrafts();
-    return drafts.sort((left, right) => Date.parse(right.savedAtUtc) - Date.parse(left.savedAtUtc))[0] ?? null;
+    return drafts.sort((left, right) => Number(right.pendingCheckout != null) - Number(left.pendingCheckout != null)
+        || Date.parse(right.savedAtUtc) - Date.parse(left.savedAtUtc))[0] ?? null;
 }
 
 export async function loadDrafts() {

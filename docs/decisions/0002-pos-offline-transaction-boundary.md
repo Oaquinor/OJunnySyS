@@ -17,6 +17,7 @@ Checkout valida en MySQL el tenant, la sesión de caja, los precios e impuestos 
 4. Los borradores offline se guardarán localmente cifrados y con alcance a tenant/usuario/dispositivo. El cliente no conservará secretos de autenticación reutilizables ni persistirá clientes, crédito o medios/importes de pago. La política de eliminación y revocación del dispositivo debe estar definida antes de habilitar ventas completas offline.
 5. Al sincronizar, el servidor revalida permisos, vigencia de caja, stock, catálogo, impuestos y pagos. La misma clave con el mismo contenido devuelve el resultado anterior; la misma clave con contenido distinto se rechaza. Las diferencias requieren resolución explícita y registro auditable; no se corrigen silenciosamente.
 6. El servidor asigna numeración definitiva y genera recibos solo después de aceptar el checkout. El efectivo de una venta pendiente no altera el esperado de caja hasta la sincronización confirmada; el flujo de arqueo debe mostrar las operaciones locales todavía no conciliadas.
+7. Si hay varios borradores, el cliente recupera primero un checkout enviado cuya respuesta es incierta, aunque exista una orden ordinaria guardada después. La lista identifica esos intentos como "cobro pendiente de confirmar" y ofrece resolverlos con la misma clave antes de retomar otra orden.
 
 ## Consecuencias
 

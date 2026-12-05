@@ -27,7 +27,7 @@ test('cola POS cifrada mantiene borradores entre pestañas y aislados por usuari
     }, { userId, tenantId });
     await Promise.all([initializeTab(firstTab), initializeTab(secondTab)]);
 
-    const draft = (draftId, name) => ({ draftId, registerCode: 'MAIN', savedAtUtc: new Date().toISOString(),
+    const draft = (draftId, name, savedAtUtc = new Date().toISOString()) => ({ draftId, registerCode: 'MAIN', savedAtUtc,
       lines: [{ product: { name }, quantity: 1 }] });
     const sensitiveDraftFields = {
       customerId: randomUUID(), sellerId: randomUUID(), isCredit: true, dueDate: '2026-12-31',
@@ -39,7 +39,7 @@ test('cola POS cifrada mantiene borradores entre pestañas y aislados por usuari
     };
     await Promise.all([
       firstTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), { ...draft(firstDraftId, 'Producto privado pestaña uno'), ...sensitiveDraftFields }),
-      secondTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), { ...draft(secondDraftId, 'Producto privado pestaña dos'), ...sensitiveDraftFields, pendingCheckout: inFlightCheckout }),
+      secondTab.evaluate(value => window.posOfflineDrafts.saveDraft(value), { ...draft(secondDraftId, 'Producto privado pestaña dos', '2026-01-01T00:00:00.000Z'), ...sensitiveDraftFields, pendingCheckout: inFlightCheckout }),
     ]);
 
     const draftsFromFirstTab = await firstTab.evaluate(() => window.posOfflineDrafts.loadDrafts());
@@ -52,6 +52,7 @@ test('cola POS cifrada mantiene borradores entre pestañas y aislados por usuari
       expect(restored).not.toHaveProperty('tenders');
     }
     expect(draftsFromFirstTab.find(value => value.draftId === secondDraftId).pendingCheckout).toEqual(inFlightCheckout);
+    expect(await firstTab.evaluate(() => window.posOfflineDrafts.loadDraft())).toMatchObject({ draftId: secondDraftId });
     const encryptedRecord = await firstTab.evaluate(async draftId => {
       const scopeHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${window.posTestTenantId}:${window.posTestUserId}`));
       const scope = Array.from(new Uint8Array(scopeHash), byte => byte.toString(16).padStart(2, '0')).join('');
