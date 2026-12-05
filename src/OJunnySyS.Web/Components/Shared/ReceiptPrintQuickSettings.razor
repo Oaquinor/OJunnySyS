@@ -101,7 +101,7 @@
         finally { _saving = false; }
     }
 
-    private Task PrintSampleAsync() => JS.InvokeVoidAsync("window.print").AsTask();
+    private Task PrintSampleAsync() => JS.InvokeVoidAsync("printReceipt", ".receipt-preview-paper").AsTask();
 
     private void Close() => _open = false;
 }

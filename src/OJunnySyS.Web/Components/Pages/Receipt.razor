@@ -250,7 +250,7 @@ else
         finally { _returning = false; }
     }
     private void ResetReturnKey() => _returnIdempotencyKey = null;
-    private Task PrintAsync() => JS.InvokeVoidAsync("window.print").AsTask();
+    private Task PrintAsync() => JS.InvokeVoidAsync("printReceipt").AsTask();
     private Task PrintFiscalRepresentationAsync(string elementId) => JS.InvokeVoidAsync("printElectronicFiscalRepresentation", elementId).AsTask();
     private static string FiscalRepresentationElementId(Guid documentId) => $"fiscal-ri-{documentId}";
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
