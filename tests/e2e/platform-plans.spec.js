@@ -10,8 +10,10 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await page.goto('/platform/tenants');
 
   await expect(page.getByRole('heading', { name: 'Empresas y accesos' })).toBeVisible();
+  const planCode = `e2e-retail-${Date.now().toString(36)}`;
+  const productSku = `PLAN-LIMIT-${Date.now().toString(36)}`;
   const createPlanForm = page.locator('form[action="/platform/plans"]').last();
-  await createPlanForm.locator('[name="Code"]').fill('e2e-retail');
+  await createPlanForm.locator('[name="Code"]').fill(planCode);
   await createPlanForm.locator('[name="Name"]').fill('Comercial E2E');
   await createPlanForm.locator('[name="MonthlyPrice"]').fill('1499.95');
   await createPlanForm.locator('[name="CurrencyCode"]').fill('DOP');
@@ -20,17 +22,18 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await createPlanForm.getByRole('button', { name: 'Crear plan' }).click();
 
   await expect(page.getByRole('status')).toHaveText('El plan Comercial E2E quedó guardado en el catálogo.');
-  await expect(page.locator('option[value="e2e-retail"]')).toHaveText(/Comercial E2E.*1,499\.95/);
+  await expect(page.locator(`option[value="${planCode}"]`)).toHaveText(/Comercial E2E.*1,499\.95/);
 
-  const tenantRow = page.locator('tbody tr').first();
-  await tenantRow.locator('select[name="planCode"]').selectOption('e2e-retail');
+  const tenantRow = page.locator('tbody tr').filter({ hasText: '/ojunny-demo' });
+  await expect(tenantRow).toHaveCount(1);
+  await tenantRow.locator('select[name="planCode"]').selectOption(planCode);
   await tenantRow.locator('form[action*="/status"] button[type="submit"]').first().click();
-  await expect(page.getByRole('status')).toHaveText('Empresa activada con el plan e2e-retail.');
+  await expect(page.getByRole('status')).toHaveText(`Empresa activada con el plan ${planCode}.`);
   await expect(tenantRow).toContainText('Comercial E2E');
   await expect(tenantRow).toContainText('Activa');
 
   const productLimit = await page.request.post('/api/v1/products', {
-    data: { sku: 'PLAN-LIMIT-001', name: 'No debe agregarse', category: 'Accesorios', unitPrice: 10, stockOnHand: 0, barcode: null },
+    data: { sku: productSku, name: 'No debe agregarse', category: 'Accesorios', unitPrice: 10, stockOnHand: 0, barcode: null },
   });
   expect(productLimit.status()).toBe(400);
   expect(await productLimit.text()).toContain('El plan permite 5 productos');
@@ -40,7 +43,7 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await usersPageInteractive;
   await page.getByRole('button', { name: /Agregar usuario/ }).click();
   await page.getByLabel('Nombre completo').fill('Usuario sobre límite');
-  await page.getByLabel('Correo electrónico').fill('sobre-limite@ojunny.test');
+  await page.getByLabel('Correo electrónico').fill(`sobre-limite-${Date.now().toString(36)}@ojunny.test`);
   await page.getByRole('button', { name: 'Enviar invitación' }).click();
   await expect(page.getByRole('alert')).toContainText('El plan permite 1 cuentas activas');
 });

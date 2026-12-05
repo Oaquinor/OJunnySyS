@@ -6,6 +6,8 @@
 @inject StoreService Store
 @inject ProductCatalogService ProductCatalog
 @inject TenantSettingsService TenantSettings
+@inject AuditLogService Audit
+@inject IBusinessClock BusinessClock
 @inject ILogger<ReportDesigner> Logger
 @inject IJSRuntime JS
 
@@ -208,7 +210,8 @@ else
             _settings = await TenantSettings.GetAsync();
             _products = (await ProductCatalog.GetPageAsync(null, includeInactive: false, page: 1, pageSize: 5)).Items.ToList();
             _productSummary = await ProductCatalog.GetSummaryAsync();
-            var report = await Store.GetSalesReportAsync(DateOnly.FromDateTime(DateTime.Today.AddDays(-29)), DateOnly.FromDateTime(DateTime.Today));
+            var today = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+            var report = await Store.GetSalesReportAsync(today.AddDays(-29), today);
             _salesCount = report.SalesCount; _salesSubtotal = report.Subtotal; _salesTax = report.TaxAmount; _salesTotal = report.Total; _dailySales = report.DailySales.ToList();
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo iniciar el diseñador de reportes."); _error = "No se pudieron cargar los datos del diseñador."; }
@@ -324,9 +327,12 @@ else
     }
     private async Task ExportCsvAsync()
     {
+        var today = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+        var from = today.AddDays(-29);
         var rows = new List<string> { "Fecha,Total" };
         rows.AddRange(_dailySales.Select(x => $"{x.Date:yyyy-MM-dd},{x.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
         var csv = "\uFEFF" + string.Join("\r\n", rows);
+        await Audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.DesignerPreview, from, today));
         await JS.InvokeVoidAsync("ojunny.downloadText", $"{MakeCode(_name)}.csv", csv, "text/csv;charset=utf-8");
     }
     private static (string Accent, bool IsFavorite) ReadMetadata(string json)

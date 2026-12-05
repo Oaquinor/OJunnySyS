@@ -124,7 +124,12 @@ test('conciliación bancaria importa extractos con débito y crédito separados 
 });
 
 test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado', async ({ page }) => {
+  test.setTimeout(120_000);
   await signIn(page);
+  await ensureCashClosed(page);
+  const posPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/pos');
+  await posPageInteractive;
 
   await page.getByRole('button', { name: 'Abrir turno', exact: true }).click();
   const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
@@ -166,12 +171,8 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
 test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin duplicar la venta', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
-  const cashPageInteractive = waitForInteractiveRender(page);
-  await page.goto('/app/cash');
-  await cashPageInteractive;
-  await page.getByLabel('Fondo inicial').fill('1000');
-  await page.getByRole('button', { name: 'Abrir caja' }).click();
-  await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+  await ensureCashClosed(page);
+  await ensureCashOpen(page);
 
   let checkoutAttempts = 0;
   let firstIdempotencyKey;
@@ -215,12 +216,8 @@ test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin dup
 test('POS cliente conserva el borrador al perder la red y valida el catálogo al reconectar', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
-  const cashPageInteractive = waitForInteractiveRender(page);
-  await page.goto('/app/cash');
-  await cashPageInteractive;
-  await page.getByLabel('Fondo inicial').fill('1000');
-  await page.getByRole('button', { name: 'Abrir caja' }).click();
-  await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+  await ensureCashClosed(page);
+  await ensureCashOpen(page);
 
   await page.goto('/app/pos/client');
   await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible({ timeout: 60_000 });
@@ -241,7 +238,7 @@ test('el historial conserva, busca y filtra la venta con devolución', async ({ 
   await signIn(page);
   await page.goto('/app/sales');
 
-  const row = page.locator('table tbody tr').filter({ hasText: 'Consumidor final' });
+  const row = page.locator('table tbody tr').filter({ hasText: 'Consumidor final' }).filter({ hasText: 'Con devolución' }).first();
   await expect(row).toBeVisible();
   await expect(row).toContainText('Con devolución');
   await page.locator('#sales-search').fill('Consumidor final');
@@ -570,12 +567,8 @@ test('POS señala diferencias de precio del borrador y exige revisarlas antes de
 test('reporte de rentabilidad muestra costos por producto y exporta CSV', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
-  const cashPageInteractive = waitForInteractiveRender(page);
-  await page.goto('/app/cash');
-  await cashPageInteractive;
-  await page.getByLabel('Fondo inicial').fill('1000');
-  await page.getByRole('button', { name: 'Abrir caja' }).click();
-  await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+  await ensureCashClosed(page);
+  await ensureCashOpen(page);
 
   await page.goto('/app/pos/client');
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
@@ -640,3 +633,24 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
   await page.getByRole('button', { name: 'Este mes' }).click();
   await expect(from).toHaveValue(/^\d{4}-\d{2}-01$/);
 });
+
+async function ensureCashClosed(page) {
+  const cashPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/cash');
+  await cashPageInteractive;
+  if (await page.getByLabel('Fondo inicial').count()) return;
+  await expect(page.getByLabel('Efectivo contado')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar caja y guardar arqueo' }).click();
+  await expect(page.getByLabel('Fondo inicial')).toBeVisible();
+}
+
+async function ensureCashOpen(page) {
+  const cashPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/cash');
+  await cashPageInteractive;
+  if (await page.getByLabel('Fondo inicial').count()) {
+    await page.getByLabel('Fondo inicial').fill('1000');
+    await page.getByRole('button', { name: 'Abrir caja' }).click();
+    await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+  }
+}
