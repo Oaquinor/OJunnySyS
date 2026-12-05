@@ -25,10 +25,17 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        ports:
+          - 1025:1025
+          - 8025:8025
 
     env:
       OJUNNYSYS_TEST_CONNECTION: Server=127.0.0.1;Port=3306;Database=OJunnySyS_IntegrationTests;User ID=root;Password=test-root-password;Allow User Variables=True
       OJUNNYSYS_E2E_CONNECTION: Server=127.0.0.1;Port=3306;Database=OJunnySyS_IntegrationTests;User ID=root;Password=test-root-password;Allow User Variables=True
+      OJUNNYSYS_E2E_SMTP_HOST: 127.0.0.1
+      OJUNNYSYS_E2E_MAILPIT_API: http://127.0.0.1:8025
 
     steps:
       - name: Checkout
