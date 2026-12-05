@@ -153,22 +153,6 @@
     @apply m-0 text-[0.8125rem] text-slate-500;
   }
 
-  .form-grid {
-    @apply grid grid-cols-2 gap-[0.8125rem];
-  }
-
-  .form-grid label {
-    @apply flex flex-col gap-1.5 text-[0.8125rem] font-semibold text-slate-600;
-  }
-
-  .form-grid input {
-    @apply min-h-10 rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-normal outline-emerald-400;
-  }
-
-  .full-span {
-    @apply col-span-full;
-  }
-
   .optional {
     @apply font-normal text-slate-400;
   }
@@ -191,9 +175,6 @@
       @apply p-[1.125rem];
     }
 
-    .form-grid {
-      @apply gap-2.5;
-    }
   }
 
   .table-wrap {
@@ -315,15 +296,6 @@
 
   .button-small {
     @apply h-8 whitespace-nowrap px-2 text-xs;
-  }
-
-  .form-grid select,
-  .form-grid textarea {
-    @apply rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm text-slate-600 outline-brand-500;
-  }
-
-  .form-grid textarea {
-    @apply min-h-20 resize-y;
   }
 
   .status-warning {
