@@ -41,19 +41,19 @@
 {
     <div class="report-period">PERÍODO <strong>@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</strong></div>
     <div class="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard Label="VENTAS NETAS" Value="@DisplayFormat.Money(_report.Subtotal)" Icon="↗" Tone="green"><span class="muted-foot">@_report.SalesCount transacciones</span></MetricCard>
-        <MetricCard Label="IMPUESTOS" Value="@DisplayFormat.Money(_report.TaxAmount)" Icon="◈" Tone="lilac"><span class="muted-foot">Impuestos calculados</span></MetricCard>
-        <MetricCard Label="TOTAL COBRADO" Value="@DisplayFormat.Money(_report.Total)" Icon="▤" Tone="blue"><span class="muted-foot">Monto del período</span></MetricCard>
-        <MetricCard Label="PROMEDIO POR VENTA" Value="@DisplayFormat.Money(Average)" Icon="◷" Tone="amber"><span class="muted-foot">Por transacción completada</span></MetricCard>
+        <MetricCard Label="VENTAS NETAS" Value="@DisplayFormat.Money(_report.Subtotal)" Icon="↗" Tone="green"><span class="text-slate-400">@_report.SalesCount transacciones</span></MetricCard>
+        <MetricCard Label="IMPUESTOS" Value="@DisplayFormat.Money(_report.TaxAmount)" Icon="◈" Tone="lilac"><span class="text-slate-400">Impuestos calculados</span></MetricCard>
+        <MetricCard Label="TOTAL COBRADO" Value="@DisplayFormat.Money(_report.Total)" Icon="▤" Tone="blue"><span class="text-slate-400">Monto del período</span></MetricCard>
+        <MetricCard Label="PROMEDIO POR VENTA" Value="@DisplayFormat.Money(Average)" Icon="◷" Tone="amber"><span class="text-slate-400">Por transacción completada</span></MetricCard>
     </div>
     @if (_report.Documents is { Count: > 0 })
     {
         <section class="panel report-document-panel">
             <div class="panel-heading"><div><span class="eyebrow">DOCUMENTOS DEL PERÍODO</span><h2>Ventas y notas de crédito</h2><p>Importes netos de impuestos, cobros registrados y saldo actual por venta.</p></div><span class="result-count">@_report.Documents.Count documentos</span></div>
-            <div class="table-wrap"><table><thead><tr><th>NÚMERO</th><th>TIPO</th><th>FECHA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FORMA DE PAGO</th><th class="align-right">SUBTOTAL</th><th class="align-right">IMPUESTO</th><th class="align-right">TOTAL</th><th class="align-right">COBRADO</th><th class="align-right">SALDO ACTUAL</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>NÚMERO</th><th>TIPO</th><th>FECHA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FORMA DE PAGO</th><th class="text-right">SUBTOTAL</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th><th class="text-right">COBRADO</th><th class="text-right">SALDO ACTUAL</th></tr></thead><tbody>
             @foreach (var document in _report.Documents)
             {
-                <tr><td class="mono"><strong>@document.Number</strong>@if (document.RelatedSaleNumber is not null) { <small class="bank-subline">Venta @document.RelatedSaleNumber</small> }</td><td>@document.Type</td><td>@Clock.ToBusinessTime(document.Date).ToString("dd/MM/yyyy HH:mm")</td><td>@document.CustomerName</td><td>@(document.SellerName ?? "—")</td><td>@document.PaymentMethod</td><td class="align-right">@Money(document.Subtotal)</td><td class="align-right">@Money(document.TaxAmount)</td><td class="align-right amount">@Money(document.Total)</td><td class="align-right">@Money(document.Collected)</td><td class="align-right">@Money(document.Balance)</td></tr>
+                <tr><td class="font-mono text-xs text-slate-400"><strong>@document.Number</strong>@if (document.RelatedSaleNumber is not null) { <small class="bank-subline">Venta @document.RelatedSaleNumber</small> }</td><td>@document.Type</td><td>@Clock.ToBusinessTime(document.Date).ToString("dd/MM/yyyy HH:mm")</td><td>@document.CustomerName</td><td>@(document.SellerName ?? "—")</td><td>@document.PaymentMethod</td><td class="text-right">@Money(document.Subtotal)</td><td class="text-right">@Money(document.TaxAmount)</td><td class="text-right amount">@Money(document.Total)</td><td class="text-right">@Money(document.Collected)</td><td class="text-right">@Money(document.Balance)</td></tr>
             }
             </tbody></table></div>
         </section>
@@ -87,7 +87,7 @@
             </section>
             <section class="panel report-panel top-products-panel">
                 <div class="panel-heading"><div><h2>Productos más vendidos</h2><p>Margen calculado sobre unidades con costo conocido</p></div></div>
-                <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th class="align-right">UNIDADES</th><th class="align-right">INGRESOS</th><th class="align-right">COSTO CONOCIDO</th><th class="align-right">MARGEN BRUTO*</th><th class="align-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="align-right">@product.Quantity</td><td class="align-right amount">@Money(product.Revenue)</td><td class="align-right">@Money(product.Cost)</td><td class="align-right amount">@Money(product.GrossProfit)</td><td class="align-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="report-filter-note">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
+                <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th class="text-right">UNIDADES</th><th class="text-right">INGRESOS</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">MARGEN BRUTO*</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="text-right">@product.Quantity</td><td class="text-right amount">@Money(product.Revenue)</td><td class="text-right">@Money(product.Cost)</td><td class="text-right amount">@Money(product.GrossProfit)</td><td class="text-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="report-filter-note">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
             </section>
             <section class="panel report-panel">
                 <div class="panel-heading"><div><h2>Ventas por vendedor</h2><p>Ventas completadas atribuidas en el período</p></div></div>
@@ -118,7 +118,7 @@
         else
         {
             <div class="table-wrap"><table><thead><tr><th>CAJA</th><th>APERTURA</th><th>CIERRE</th><th>FONDO</th><th>VENTAS EFECTIVO</th><th>ENTRADAS</th><th>RETIROS</th><th>ARQUEO</th><th>DIFERENCIA</th><th>ESTADO</th></tr></thead><tbody>
-            @foreach (var item in _cashReport.Items) { <tr><td><strong>@item.RegisterCode</strong></td><td>@Clock.ToBusinessTime(item.OpenedAtUtc).ToString("dd/MM/yy HH:mm")</td><td>@(item.ClosedAtUtc is { } closed ? Clock.ToBusinessTime(closed).ToString("dd/MM/yy HH:mm") : "—")</td><td class="align-right">@Money(item.OpeningFloat)</td><td class="align-right">@Money(item.CashSales)</td><td class="align-right">@Money(item.CashIn)</td><td class="align-right">@Money(item.CashOut)</td><td class="align-right">@(item.CountedCash is { } counted ? Money(counted) : "—")</td><td class="align-right">@Money(item.Difference ?? 0m)</td><td>@(item.Status == CashSessionStatus.Open ? "Abierta" : "Cerrada")</td></tr> }
+            @foreach (var item in _cashReport.Items) { <tr><td><strong>@item.RegisterCode</strong></td><td>@Clock.ToBusinessTime(item.OpenedAtUtc).ToString("dd/MM/yy HH:mm")</td><td>@(item.ClosedAtUtc is { } closed ? Clock.ToBusinessTime(closed).ToString("dd/MM/yy HH:mm") : "—")</td><td class="text-right">@Money(item.OpeningFloat)</td><td class="text-right">@Money(item.CashSales)</td><td class="text-right">@Money(item.CashIn)</td><td class="text-right">@Money(item.CashOut)</td><td class="text-right">@(item.CountedCash is { } counted ? Money(counted) : "—")</td><td class="text-right">@Money(item.Difference ?? 0m)</td><td>@(item.Status == CashSessionStatus.Open ? "Abierta" : "Cerrada")</td></tr> }
             </tbody></table></div>
         }
     </section>

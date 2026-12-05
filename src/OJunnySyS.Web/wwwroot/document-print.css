@@ -1,9 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-:root{font-family:'DM Sans',Arial,sans-serif;color:#132b27;background:#f3f6f2;font-synthesis:none;text-rendering:optimizeLegibility;--ink:#132b27;--muted:#70857c;--line:#e0e9e3;--green:#19815e;--soft-green:#e4f5e9;--surface:#fff}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#f3f6f2}body{font-size:0.875rem}.brand-mark{width:37px;height:37px;background:#155f43;color:#fff;border-radius:12px;display:grid;place-items:center;font:800 1.25rem Manrope,sans-serif;position:relative}.brand-mark span{color:#83d6a8}.muted-foot{color:#929c95}.customer-cell,.product-cell{display:flex;align-items:center;gap:9px}.mini-avatar{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#e9f0e9;color:#4a7758;font-size:0.75rem;font-weight:700}.mono{font-family:ui-monospace,Consolas,monospace;font-size:0.75rem;color:#95a099}.align-right{text-align:right}.category-pill{background:#f4f6f3;color:#69756c;border-radius:5px;padding:5px 7px;font-size:0.75rem}.inventory-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:11px;background:#fff;margin-bottom:13px}.inventory-summary>div{padding:14px 17px;border-right:1px solid #eef0ed;display:flex;flex-direction:column;gap:7px}.inventory-summary>div:last-child{border:0}.inventory-summary span{color:#9aa49d;font-size:0.75rem;font-weight:700;letter-spacing:.08em}.inventory-summary strong{font:700 1.125rem Manrope,sans-serif;color:#35463b}.toast{position:fixed;right:25px;bottom:24px;background:#1e6848;color:white;border-radius:8px;padding:12px 16px;font-size:0.8125rem;box-shadow:0 8px 20px #16362530}.pos-search{width:100%;max-width:480px;height:38px}.success-banner button{border:0;background:none;color:inherit;font-size:1rem}
-#blazor-error-ui{display:none;position:fixed;bottom:0;width:100%;background:#fff2d0;padding:12px 20px;z-index:20;color:#5c4b25;font-size:0.875rem}#blazor-error-ui .dismiss{float:right;cursor:pointer}
-@media(max-width:1200px){.inventory-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:760px){.brand>div:nth-child(2),.nav-caption,.nav-link:not(.active)::after,.nav-count,.nav-live,.nav-link:not(.active){font-size:0}.inventory-summary{grid-template-columns:repeat(2,1fr)}.inventory-summary>div:nth-child(2){border-right:0}.inventory-summary>div:nth-child(3),.inventory-summary>div:nth-child(4){border-top:1px solid #eef0ed}}
-@media(max-width:430px){.pos-search-row .result-count{display:none}}
+/* Diseño de documentos y reglas de impresión que dependen del papel y del selector de destino. */
 .receipt-paper { width:min(100%,var(--receipt-width,80mm)); margin:24px auto; padding:24px; background:#fff; color:#17202b; box-shadow:0 16px 45px rgba(15,23,42,.12); }
 .receipt-content { padding-inline:var(--receipt-margin-left,0mm) var(--receipt-margin-right,0mm); font-size:var(--receipt-font-size,12pt); }
 .receipt-font-classic .receipt-content { font-family:Consolas,"Lucida Console",monospace; }
@@ -11,7 +6,6 @@
 .receipt-font-compact .receipt-content { font-family:"Arial Narrow",Arial,sans-serif; letter-spacing:-.02em; }
 .receipt-compact-lines table th,.receipt-compact-lines table td { padding-block:2px; }
 .receipt-minimal .receipt-brand { justify-content:center; text-align:center; }
-.receipt-minimal .receipt-brand .brand-mark { display:none; }
 .receipt-minimal .receipt-rule { border-style:dotted; }
 .receipt-detailed .receipt-brand { padding-bottom:10px; border-bottom:2px solid #17202b; }
 .receipt-detailed .receipt-grand { border-top:2px solid #17202b; }
@@ -53,4 +47,3 @@
   body.print-fiscal-ri .fiscal-ri-page footer { grid-template-columns:28mm minmax(0,1fr); column-gap:5mm; }
   body.print-fiscal-ri .fiscal-ri-page footer>div:first-child { margin-left:0; }
 }
-.receipt-sku{display:block}

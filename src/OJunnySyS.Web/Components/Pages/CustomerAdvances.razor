@@ -12,7 +12,7 @@
 <PageHeader Eyebrow="VENTAS / CARTERA" Title="Anticipos de clientes" Description="Registra fondos recibidos antes de una venta a crédito y aplícalos después a la cuenta del mismo cliente.">
     <Actions><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a><a class="button button-secondary" href="/app/customers">Clientes</a></Actions>
 </PageHeader>
-@if (_notice is not null) { <div class="toast" role="status">✓ @_notice</div> }
+@if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">✓ @_notice</div> }
 @if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
 
 <div class="grid items-start gap-4 xl:grid-cols-[minmax(20rem,.8fr)_minmax(0,1.3fr)]">
@@ -30,7 +30,7 @@
     <section class="panel min-w-0 overflow-hidden">
         <div class="border-b border-line p-4"><span class="eyebrow">SALDOS DISPONIBLES</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Anticipos pendientes</h2></div>
         @if (_balances.Count == 0) { <EmptyState Icon="✓" Title="No hay anticipos pendientes" Description="Los saldos no aplicados aparecerán aquí." /> }
-        else { <div class="overflow-x-auto"><table class="w-full min-w-[38rem]"><thead><tr><th>DOCUMENTO / FECHA</th><th>CLIENTE</th><th>MEDIO</th><th class="text-right">ORIGINAL</th><th class="text-right">APLICADO</th><th class="text-right">DISPONIBLE</th></tr></thead><tbody>@foreach (var item in _balances) { <tr><td><strong class="mono">@item.Number</strong><small class="mt-1 block text-xs text-muted">@item.IssuedOn.ToString("dd/MM/yyyy")</small></td><td>@item.CustomerName</td><td>@item.MethodName</td><td class="text-right">@Money(item.Amount)</td><td class="text-right">@Money(item.AppliedAmount)</td><td class="text-right font-bold">@Money(item.RemainingAmount)</td></tr> }</tbody></table></div> }
+        else { <div class="overflow-x-auto"><table class="w-full min-w-[38rem]"><thead><tr><th>DOCUMENTO / FECHA</th><th>CLIENTE</th><th>MEDIO</th><th class="text-right">ORIGINAL</th><th class="text-right">APLICADO</th><th class="text-right">DISPONIBLE</th></tr></thead><tbody>@foreach (var item in _balances) { <tr><td><strong class="font-mono text-xs text-slate-400">@item.Number</strong><small class="mt-1 block text-xs text-muted">@item.IssuedOn.ToString("dd/MM/yyyy")</small></td><td>@item.CustomerName</td><td>@item.MethodName</td><td class="text-right">@Money(item.Amount)</td><td class="text-right">@Money(item.AppliedAmount)</td><td class="text-right font-bold">@Money(item.RemainingAmount)</td></tr> }</tbody></table></div> }
     </section>
 </div>
 
@@ -45,7 +45,7 @@
 </section>
 <section class="panel mt-5 overflow-hidden"><div class="border-b border-line p-4"><span class="eyebrow">TRAZABILIDAD</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Aplicaciones recientes</h2></div>
     @if (_history.Count == 0) { <EmptyState Icon="↗" Title="Sin aplicaciones registradas" Description="El historial de aplicación de anticipos aparecerá aquí." /> }
-    else { <div class="overflow-x-auto"><table class="w-full min-w-[36rem]"><thead><tr><th>FECHA</th><th>ANTICIPO / CLIENTE</th><th>CUENTA</th><th class="text-right">MONTO</th></tr></thead><tbody>@foreach (var row in _history) { <tr><td>@row.AppliedOn.ToString("dd/MM/yyyy")</td><td><strong class="mono">@row.AdvanceNumber</strong><small class="mt-1 block text-xs text-muted">@row.CustomerName</small></td><td><a href="/app/receipts/@row.SaleId">@row.SaleNumber</a></td><td class="text-right font-bold">@Money(row.Amount)</td></tr> }</tbody></table></div> }
+    else { <div class="overflow-x-auto"><table class="w-full min-w-[36rem]"><thead><tr><th>FECHA</th><th>ANTICIPO / CLIENTE</th><th>CUENTA</th><th class="text-right">MONTO</th></tr></thead><tbody>@foreach (var row in _history) { <tr><td>@row.AppliedOn.ToString("dd/MM/yyyy")</td><td><strong class="font-mono text-xs text-slate-400">@row.AdvanceNumber</strong><small class="mt-1 block text-xs text-muted">@row.CustomerName</small></td><td><a href="/app/receipts/@row.SaleId">@row.SaleNumber</a></td><td class="text-right font-bold">@Money(row.Amount)</td></tr> }</tbody></table></div> }
 </section>
 
 @code {

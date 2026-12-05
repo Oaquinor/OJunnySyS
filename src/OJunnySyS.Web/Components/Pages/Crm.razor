@@ -98,7 +98,7 @@
         </EditForm>
     </section></div>
 }
-@if (_notice is not null) { <div class="toast">✓ @_notice</div> }
+@if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
 
 @code {
     private List<OpportunityDto> _opportunities = [];

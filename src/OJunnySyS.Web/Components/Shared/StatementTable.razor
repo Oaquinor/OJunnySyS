@@ -6,9 +6,9 @@
     }
     else
     {
-        <div class="overflow-x-auto"><table class="min-w-[38rem]"><thead><tr><th>CÓDIGO</th><th>CUENTA</th><th class="align-right">ANÁLISIS VERTICAL</th><th class="align-right">SALDO</th></tr></thead><tbody>
-            @foreach (var line in Lines) { <tr><td class="mono">@line.Code</td><td>@line.Name</td><td class="min-w-36 text-right tabular-nums"><span>@FinancialStatementAnalysisBuilder.VerticalPercent(line.Amount, BaseAmount).ToString("0.0") %</span><span class="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><i class="block h-full rounded-full bg-emerald-500" style="width:@VerticalWidth(line.Amount)%"></i></span></td><td class="align-right amount">@Money(line.Amount)</td></tr> }
-        </tbody><tfoot><tr><th colspan="2">TOTAL @Title.ToUpperInvariant()</th><th></th><th class="align-right">@Money(Total)</th></tr></tfoot></table></div>
+        <div class="overflow-x-auto"><table class="min-w-[38rem]"><thead><tr><th>CÓDIGO</th><th>CUENTA</th><th class="text-right">ANÁLISIS VERTICAL</th><th class="text-right">SALDO</th></tr></thead><tbody>
+            @foreach (var line in Lines) { <tr><td class="font-mono text-xs text-slate-400">@line.Code</td><td>@line.Name</td><td class="min-w-36 text-right tabular-nums"><span>@FinancialStatementAnalysisBuilder.VerticalPercent(line.Amount, BaseAmount).ToString("0.0") %</span><span class="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><i class="block h-full rounded-full bg-emerald-500" style="width:@VerticalWidth(line.Amount)%"></i></span></td><td class="text-right amount">@Money(line.Amount)</td></tr> }
+        </tbody><tfoot><tr><th colspan="2">TOTAL @Title.ToUpperInvariant()</th><th></th><th class="text-right">@Money(Total)</th></tr></tfoot></table></div>
     }
 </section>
 

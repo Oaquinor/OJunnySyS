@@ -64,7 +64,7 @@
             <div class="overflow-x-auto"><table class="w-full min-w-[58rem]"><thead><tr><th>SOLICITUD</th><th>PRODUCTOS</th><th>FECHA REQUERIDA</th><th>ESTADO</th><th>DECISIÓN / ORDEN</th><th>ACCIONES</th></tr></thead><tbody>
                 @foreach (var item in _items)
                 {
-                    <tr><td><strong class="mono">@item.Number</strong><small class="mt-1 block text-xs text-muted">@Clock.ToBusinessTime(item.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</small>@if (!string.IsNullOrWhiteSpace(item.Justification)) { <small class="mt-1 block max-w-52 whitespace-normal text-muted">@item.Justification</small> }</td>
+                    <tr><td><strong class="font-mono text-xs text-slate-400">@item.Number</strong><small class="mt-1 block text-xs text-muted">@Clock.ToBusinessTime(item.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</small>@if (!string.IsNullOrWhiteSpace(item.Justification)) { <small class="mt-1 block max-w-52 whitespace-normal text-muted">@item.Justification</small> }</td>
                         <td class="whitespace-normal">@foreach (var line in item.Lines) { <span class="mb-1 block text-sm">@line.ProductName <small class="text-muted">× @line.Quantity</small></span> }</td>
                         <td>@item.NeededBy.ToString("dd/MM/yyyy")</td><td><span class="status-pill @(item.Status == PurchaseRequestStatus.Approved ? "" : "status-warning")"><i></i>@StatusLabel(item.Status)</span></td>
                         <td class="whitespace-normal">@if (item.PurchaseOrderId is not null) { <a class="font-semibold text-brand-700 underline" href="/app/purchases">Orden generada</a> } else if (item.DecisionNote is not null) { <span class="text-sm text-muted">@item.DecisionNote</span> } else { <span class="text-muted">—</span> }</td>

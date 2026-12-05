@@ -36,10 +36,10 @@
             </div>
             @if (_form.Lines.Count > 0)
             {
-                <div class="table-wrap max-h-64 overflow-auto rounded-xl border border-slate-200"><table class="min-w-[31.25rem]"><thead><tr><th>PRODUCTO</th><th class="align-right">CANT.</th><th class="align-right">PRECIO</th><th class="align-right">IMPUESTO</th><th class="align-right">TOTAL</th><th></th></tr></thead><tbody>
+                <div class="table-wrap max-h-64 overflow-auto rounded-xl border border-slate-200"><table class="min-w-[31.25rem]"><thead><tr><th>PRODUCTO</th><th class="text-right">CANT.</th><th class="text-right">PRECIO</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th><th></th></tr></thead><tbody>
                     @foreach (var line in _form.Lines)
                     {
-                        <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-xs text-slate-500">@line.Sku · Tasa @(line.TaxRate * 100m)%</small></td><td class="align-right">@line.Quantity</td><td class="align-right">@Money(line.UnitPrice)</td><td class="align-right">@Money(line.LineTotal * line.TaxRate)</td><td class="align-right amount">@Money(line.LineTotal * (1 + line.TaxRate))</td><td><button type="button" class="grid size-8 place-items-center rounded-lg bg-rose-50 text-lg text-rose-800 hover:bg-rose-100" @onclick="() => RemoveLine(line.ProductId)" aria-label="Quitar @line.ProductName">×</button></td></tr>
+                        <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-xs text-slate-500">@line.Sku · Tasa @(line.TaxRate * 100m)%</small></td><td class="text-right">@line.Quantity</td><td class="text-right">@Money(line.UnitPrice)</td><td class="text-right">@Money(line.LineTotal * line.TaxRate)</td><td class="text-right amount">@Money(line.LineTotal * (1 + line.TaxRate))</td><td><button type="button" class="grid size-8 place-items-center rounded-lg bg-rose-50 text-lg text-rose-800 hover:bg-rose-100" @onclick="() => RemoveLine(line.ProductId)" aria-label="Quitar @line.ProductName">×</button></td></tr>
                     }
                 </tbody></table></div>
                 <div class="flex flex-col gap-2 px-0.5 py-3 text-[.8125rem] text-slate-500 sm:flex-row sm:items-center sm:justify-between"><span>Subtotal @Money(_form.Lines.Sum(x => x.LineTotal)) · Impuesto @Money(_form.Lines.Sum(x => x.LineTotal * x.TaxRate))</span><strong class="whitespace-nowrap text-sm font-bold text-ink">Total @Money(_form.Lines.Sum(x => x.LineTotal * (1 + x.TaxRate)))</strong></div>
@@ -64,7 +64,7 @@
         }
         else
         {
-            <div class="table-wrap"><table class="min-w-[45rem]"><thead><tr><th>NÚMERO / CLIENTE</th><th>VIGENCIA</th><th>ESTADO</th><th class="align-right">TOTAL</th><th>ACCIONES</th></tr></thead><tbody>
+            <div class="table-wrap"><table class="min-w-[45rem]"><thead><tr><th>NÚMERO / CLIENTE</th><th>VIGENCIA</th><th>ESTADO</th><th class="text-right">TOTAL</th><th>ACCIONES</th></tr></thead><tbody>
             @foreach (var quote in _quotes)
             {
                 <tr class="@(quote.Id == _selectedQuote?.Id ? "bg-brand-50/60" : "")"><td class="align-middle"><button type="button" class="border-0 bg-transparent p-0 text-left text-sm font-bold text-brand-600 hover:underline" @onclick="() => SelectQuote(quote)">@quote.Number</button><small class="mt-1 block text-xs text-slate-500">@quote.CustomerName</small></td><td class="align-middle">@quote.ValidUntil.ToString("dd/MM/yyyy")</td><td class="align-middle"><span class="status-pill @StatusClass(quote)"><i></i>@StatusName(quote)</span></td><td class="align-middle text-right tabular-nums">@Money(quote.Total)</td><td class="align-middle"><div class="flex min-w-[11.25rem] flex-wrap justify-end gap-1.5 max-sm:justify-start">

@@ -9,10 +9,10 @@ async function main() {
   if (!markupPath || !pdfPath) throw new Error('Uso: node print-fiscal-ri.js <marcado-renderizado.html> <salida.pdf>');
 
   const root = path.resolve(__dirname, '../..');
-  const [markup, tailwind, appStyles] = await Promise.all([
+  const [markup, tailwind, printStyles] = await Promise.all([
     fs.readFile(markupPath, 'utf8'),
     fs.readFile(path.join(root, 'src/OJunnySyS.Web/wwwroot/tailwind.css'), 'utf8'),
-    fs.readFile(path.join(root, 'src/OJunnySyS.Web/wwwroot/app.css'), 'utf8'),
+    fs.readFile(path.join(root, 'src/OJunnySyS.Web/wwwroot/document-print.css'), 'utf8'),
   ]);
   const expectedPages = (markup.match(/class="fiscal-ri-page\b/g) || []).length;
   const browser = await chromium.launch({ headless: true });
@@ -20,7 +20,7 @@ async function main() {
     const page = await browser.newPage();
     await page.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body class="print-fiscal-ri">${markup}</body></html>`);
     await page.addStyleTag({ content: tailwind });
-    await page.addStyleTag({ content: appStyles.replace(/^@import\s+url\([^;]+;\s*/, '') });
+    await page.addStyleTag({ content: printStyles });
     await page.locator('#fiscal-ri-preview').evaluate(element => element.classList.add('fiscal-print-target'));
     const renderedPages = await page.locator('.fiscal-ri-page').count();
     assert.equal(renderedPages, expectedPages, 'El marcado debe contener las páginas que planificó el paginador.');

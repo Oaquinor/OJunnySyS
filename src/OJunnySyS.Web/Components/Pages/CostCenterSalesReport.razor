@@ -27,9 +27,9 @@
 @if (_report is not null)
 {
     <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <MetricCard Label="INGRESOS NETOS" Value="@Money(_report.TotalRevenue)" Icon="↗" Tone="green"><span class="muted-foot">Después de devoluciones</span></MetricCard>
-        <MetricCard Label="COSTO DE VENTAS" Value="@Money(_report.TotalCostOfGoods)" Icon="▤" Tone="amber"><span class="muted-foot">Inventario vendido neto de devoluciones</span></MetricCard>
-        <MetricCard Label="UTILIDAD BRUTA" Value="@Money(_report.GrossProfit)" Icon="◈" Tone="blue"><span class="muted-foot">Ingresos netos menos costo de ventas</span></MetricCard>
+        <MetricCard Label="INGRESOS NETOS" Value="@Money(_report.TotalRevenue)" Icon="↗" Tone="green"><span class="text-slate-400">Después de devoluciones</span></MetricCard>
+        <MetricCard Label="COSTO DE VENTAS" Value="@Money(_report.TotalCostOfGoods)" Icon="▤" Tone="amber"><span class="text-slate-400">Inventario vendido neto de devoluciones</span></MetricCard>
+        <MetricCard Label="UTILIDAD BRUTA" Value="@Money(_report.GrossProfit)" Icon="◈" Tone="blue"><span class="text-slate-400">Ingresos netos menos costo de ventas</span></MetricCard>
     </div>
     <section class="panel grid min-w-0 gap-4 p-4 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -42,12 +42,12 @@
         }
         else
         {
-            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CÓDIGO</th><th>CENTRO DE COSTO</th><th class="align-right">VENTAS</th><th class="align-right">INGRESOS NETOS</th><th class="align-right">COSTO DE VENTAS</th><th class="align-right">UTILIDAD BRUTA</th></tr></thead><tbody>
+            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CÓDIGO</th><th>CENTRO DE COSTO</th><th class="text-right">VENTAS</th><th class="text-right">INGRESOS NETOS</th><th class="text-right">COSTO DE VENTAS</th><th class="text-right">UTILIDAD BRUTA</th></tr></thead><tbody>
                 @foreach (var center in _report.Centers)
                 {
-                    <tr><td class="mono">@center.Code</td><td><strong>@center.Name</strong></td><td class="align-right">@center.SalesCount</td><td class="align-right">@Money(center.Revenue)</td><td class="align-right">@Money(center.CostOfGoods)</td><td class="align-right amount">@Money(center.GrossProfit)</td></tr>
+                    <tr><td class="font-mono text-xs text-slate-400">@center.Code</td><td><strong>@center.Name</strong></td><td class="text-right">@center.SalesCount</td><td class="text-right">@Money(center.Revenue)</td><td class="text-right">@Money(center.CostOfGoods)</td><td class="text-right amount">@Money(center.GrossProfit)</td></tr>
                 }
-                <tr class="font-bold"><td colspan="2">TOTALES</td><td class="align-right">@_report.Centers.Sum(x => x.SalesCount)</td><td class="align-right">@Money(_report.TotalRevenue)</td><td class="align-right">@Money(_report.TotalCostOfGoods)</td><td class="align-right amount">@Money(_report.GrossProfit)</td></tr>
+                <tr class="font-bold"><td colspan="2">TOTALES</td><td class="text-right">@_report.Centers.Sum(x => x.SalesCount)</td><td class="text-right">@Money(_report.TotalRevenue)</td><td class="text-right">@Money(_report.TotalCostOfGoods)</td><td class="text-right amount">@Money(_report.GrossProfit)</td></tr>
             </tbody></table></div>
         }
     </section>

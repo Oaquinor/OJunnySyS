@@ -46,7 +46,7 @@
             <div class="overflow-x-auto"><table class="w-full min-w-[42rem]"><thead><tr><th>DOCUMENTO / FECHA</th><th>PROVEEDOR</th><th class="text-right">ORIGINAL</th><th class="text-right">APLICADO</th><th class="text-right">DISPONIBLE</th></tr></thead><tbody>
                 @foreach (var item in _balances)
                 {
-                    <tr><td><strong class="mono">@item.Number</strong><small class="mt-1 block text-xs text-muted">@item.IssuedOn.ToString("dd/MM/yyyy") · @MethodLabel(item.Method)</small></td><td>@item.SupplierName</td><td class="text-right">@Money(item.Amount)</td><td class="text-right">@Money(item.AppliedAmount)</td><td class="text-right font-bold text-ink">@Money(item.RemainingAmount)</td></tr>
+                    <tr><td><strong class="font-mono text-xs text-slate-400">@item.Number</strong><small class="mt-1 block text-xs text-muted">@item.IssuedOn.ToString("dd/MM/yyyy") · @MethodLabel(item.Method)</small></td><td>@item.SupplierName</td><td class="text-right">@Money(item.Amount)</td><td class="text-right">@Money(item.AppliedAmount)</td><td class="text-right font-bold text-ink">@Money(item.RemainingAmount)</td></tr>
                 }
             </tbody></table></div>
         }
@@ -71,7 +71,7 @@
 <section class="panel mt-5 overflow-hidden">
     <div class="border-b border-line p-4"><span class="eyebrow">TRAZABILIDAD</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Aplicaciones recientes</h2></div>
     @if (_history.Count == 0) { <EmptyState Icon="↗" Title="Sin aplicaciones registradas" Description="El historial de aplicación de anticipos aparecerá aquí." /> }
-    else { <div class="overflow-x-auto"><table class="w-full min-w-[40rem]"><thead><tr><th>FECHA</th><th>ANTICIPO / PROVEEDOR</th><th>FACTURA</th><th class="text-right">MONTO</th></tr></thead><tbody>@foreach (var row in _history) { <tr><td>@row.AppliedOn.ToString("dd/MM/yyyy")</td><td><strong class="mono">@row.AdvanceNumber</strong><small class="mt-1 block text-xs text-muted">@row.SupplierName</small></td><td>@row.InvoiceNumber</td><td class="text-right font-bold">@Money(row.Amount)</td></tr> }</tbody></table></div> }
+    else { <div class="overflow-x-auto"><table class="w-full min-w-[40rem]"><thead><tr><th>FECHA</th><th>ANTICIPO / PROVEEDOR</th><th>FACTURA</th><th class="text-right">MONTO</th></tr></thead><tbody>@foreach (var row in _history) { <tr><td>@row.AppliedOn.ToString("dd/MM/yyyy")</td><td><strong class="font-mono text-xs text-slate-400">@row.AdvanceNumber</strong><small class="mt-1 block text-xs text-muted">@row.SupplierName</small></td><td>@row.InvoiceNumber</td><td class="text-right font-bold">@Money(row.Amount)</td></tr> }</tbody></table></div> }
 </section>
 
 @code {

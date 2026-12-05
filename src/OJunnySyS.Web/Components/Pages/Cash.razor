@@ -47,7 +47,7 @@ else
 }
 
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error my-3">@_error</div> }
-@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="toast">✓ @_notice</div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
 
     <section class="panel mt-5 overflow-hidden rounded-2xl"><div class="grid gap-1 p-5"><span class="eyebrow">TRAZABILIDAD</span><h2 class="m-0 font-display text-lg font-bold text-ink">Turnos recientes</h2><p class="m-0 text-sm text-muted">El historial conserva los arqueos de todos los terminales.</p></div>
     @if (_sessions.Count == 0) { <EmptyState Icon="＄" Title="Todavía no hay turnos" Description="Los turnos de caja aparecerán aquí cuando abras la caja principal." /> }
@@ -56,7 +56,7 @@ else
 
 @if (_current is not null && _current.Movements.Count > 0)
 {
-    <section class="panel mt-5 overflow-hidden rounded-2xl"><div class="grid gap-1 p-5"><span class="eyebrow">@_current.RegisterCode</span><h2 class="m-0 font-display text-lg font-bold text-ink">Movimientos recientes</h2></div><div class="table-wrap"><table><thead><tr><th>FECHA</th><th>NÚMERO</th><th>TIPO</th><th>DESCRIPCIÓN</th><th class="align-right">IMPORTE</th></tr></thead><tbody>@foreach (var movement in _current.Movements) { <tr><td>@Clock.ToBusinessTime(movement.CreatedAtUtc).ToString("dd MMM, HH:mm")</td><td><span class="mono">@movement.Number</span></td><td>@(movement.Kind == CashMovementKind.CashIn ? "Entrada" : "Retiro")</td><td>@movement.Description</td><td class="align-right amount">@(movement.Kind == CashMovementKind.CashIn ? "+" : "−")@Money(movement.Amount)</td></tr> }</tbody></table></div></section>
+    <section class="panel mt-5 overflow-hidden rounded-2xl"><div class="grid gap-1 p-5"><span class="eyebrow">@_current.RegisterCode</span><h2 class="m-0 font-display text-lg font-bold text-ink">Movimientos recientes</h2></div><div class="table-wrap"><table><thead><tr><th>FECHA</th><th>NÚMERO</th><th>TIPO</th><th>DESCRIPCIÓN</th><th class="text-right">IMPORTE</th></tr></thead><tbody>@foreach (var movement in _current.Movements) { <tr><td>@Clock.ToBusinessTime(movement.CreatedAtUtc).ToString("dd MMM, HH:mm")</td><td><span class="font-mono text-xs text-slate-400">@movement.Number</span></td><td>@(movement.Kind == CashMovementKind.CashIn ? "Entrada" : "Retiro")</td><td>@movement.Description</td><td class="text-right amount">@(movement.Kind == CashMovementKind.CashIn ? "+" : "−")@Money(movement.Amount)</td></tr> }</tbody></table></div></section>
 }
 
 @code {

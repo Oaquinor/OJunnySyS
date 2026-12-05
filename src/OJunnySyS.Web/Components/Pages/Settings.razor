@@ -15,7 +15,7 @@
 else if (_model is not null)
 {
     <section class="panel settings-panel">
-        <div class="panel-heading"><div><h2>@_model.Name</h2><p>Espacio <span class="mono">@_model.Slug</span></p></div></div>
+        <div class="panel-heading"><div><h2>@_model.Name</h2><p>Espacio <span class="font-mono text-xs text-slate-400">@_model.Slug</span></p></div></div>
         <EditForm Model="_model" OnValidSubmit="SaveAsync" class="grid gap-6 px-6 pb-6 max-sm:px-4">
             <DataAnnotationsValidator />
             <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1">
@@ -54,10 +54,10 @@ else if (_model is not null)
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowLineTotals" /> Mostrar importe por artículo</label>
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowTax" /> Mostrar impuestos</label>
             </div>
-            <p class="muted-foot">Esta tasa se calcula en el servidor y queda guardada en cada venta como snapshot. Configura el porcentaje que corresponda a tu negocio. Los NCF en papel y la emisión e-CF se administran en sus secciones fiscales separadas.</p>
+            <p class="text-slate-400">Esta tasa se calcula en el servidor y queda guardada en cada venta como snapshot. Configura el porcentaje que corresponda a tu negocio. Los NCF en papel y la emisión e-CF se administran en sus secciones fiscales separadas.</p>
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error">@_error</div> }
-            @if (_notice is not null) { <div class="toast">✓ @_notice</div> }
+            @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
             <div class="modal-actions"><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
         </EditForm>
     </section>

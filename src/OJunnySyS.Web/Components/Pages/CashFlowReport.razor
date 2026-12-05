@@ -30,10 +30,10 @@
         @if (_report.Accounts.Count == 0) { <EmptyState Icon="＄" Title="Sin cuentas de caja o banco" Description="El plan contable no tiene cuentas de activo con código iniciado en 10." /> }
         else
         {
-            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CUENTA</th><th class="align-right">SALDO INICIAL</th><th class="align-right">ENTRADAS</th><th class="align-right">SALIDAS</th><th class="align-right">SALDO FINAL</th></tr></thead><tbody>
+            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CUENTA</th><th class="text-right">SALDO INICIAL</th><th class="text-right">ENTRADAS</th><th class="text-right">SALIDAS</th><th class="text-right">SALDO FINAL</th></tr></thead><tbody>
             @foreach (var account in _report.Accounts)
             {
-                <tr><td><strong class="mono">@account.Code</strong><small class="bank-subline">@account.Name</small></td><td class="align-right">@Money(account.OpeningBalance)</td><td class="align-right">@Money(account.Inflows)</td><td class="align-right">@Money(account.Outflows)</td><td class="align-right amount">@Money(account.ClosingBalance)</td></tr>
+                <tr><td><strong class="font-mono text-xs text-slate-400">@account.Code</strong><small class="bank-subline">@account.Name</small></td><td class="text-right">@Money(account.OpeningBalance)</td><td class="text-right">@Money(account.Inflows)</td><td class="text-right">@Money(account.Outflows)</td><td class="text-right amount">@Money(account.ClosingBalance)</td></tr>
             }
             </tbody></table></div>
         }
@@ -43,10 +43,10 @@
         @if (_report.Days.Count == 0) { <EmptyState Icon="◷" Title="Sin movimientos en este período" Description="El saldo final es igual al saldo inicial de caja y bancos." /> }
         else
         {
-            <div class="table-wrap"><table class="min-w-[36rem]"><thead><tr><th>FECHA</th><th class="align-right">ENTRADAS</th><th class="align-right">SALIDAS</th><th class="align-right">SALDO ACUMULADO</th></tr></thead><tbody>
+            <div class="table-wrap"><table class="min-w-[36rem]"><thead><tr><th>FECHA</th><th class="text-right">ENTRADAS</th><th class="text-right">SALIDAS</th><th class="text-right">SALDO ACUMULADO</th></tr></thead><tbody>
             @foreach (var day in _report.Days)
             {
-                <tr><td>@day.Date.ToString("dd MMM yyyy")</td><td class="align-right text-emerald-700">@Money(day.Inflows)</td><td class="align-right text-amber-700">@Money(day.Outflows)</td><td class="align-right amount">@Money(day.ClosingBalance)</td></tr>
+                <tr><td>@day.Date.ToString("dd MMM yyyy")</td><td class="text-right text-emerald-700">@Money(day.Inflows)</td><td class="text-right text-amber-700">@Money(day.Outflows)</td><td class="text-right amount">@Money(day.ClosingBalance)</td></tr>
             }
             </tbody></table></div>
         }

@@ -31,13 +31,13 @@
     </section>
     <section class="panel min-w-0 overflow-hidden rounded-2xl">
         @if (_statement.Entries.Count == 0) { <p class="m-0 border-b border-line px-4 py-3 text-sm text-muted">El cliente no registra ventas ni cobros en estas fechas; se muestra su saldo anterior.</p> }
-        <div class="overflow-x-auto print:overflow-visible"><table class="min-w-[56rem] print:min-w-0 print:w-full"><thead><tr><th>FECHA</th><th>REFERENCIA</th><th>DETALLE</th><th>VENCE</th><th class="align-right">DÉBITO</th><th class="align-right">CRÉDITO</th><th class="align-right">SALDO</th></tr></thead><tbody>
-            <tr class="bg-slate-50 font-bold text-ink"><td colspan="6">Saldo anterior al @_statement.From.ToString("dd/MM/yyyy")</td><td class="align-right amount">@Money(_statement.OpeningBalance)</td></tr>
+        <div class="overflow-x-auto print:overflow-visible"><table class="min-w-[56rem] print:min-w-0 print:w-full"><thead><tr><th>FECHA</th><th>REFERENCIA</th><th>DETALLE</th><th>VENCE</th><th class="text-right">DÉBITO</th><th class="text-right">CRÉDITO</th><th class="text-right">SALDO</th></tr></thead><tbody>
+            <tr class="bg-slate-50 font-bold text-ink"><td colspan="6">Saldo anterior al @_statement.From.ToString("dd/MM/yyyy")</td><td class="text-right amount">@Money(_statement.OpeningBalance)</td></tr>
             @foreach (var entry in _statement.Entries)
             {
-                <tr><td>@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@if (entry.SaleId == Guid.Empty) { <span class="mono">@entry.Reference</span> } else { <a class="mono" href="/app/receipts/@entry.SaleId">@entry.Reference</a> }</td><td>@entry.Description</td><td>@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td><td class="align-right">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td><td class="align-right">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td><td class="align-right amount">@Money(entry.Balance)</td></tr>
+                <tr><td>@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@if (entry.SaleId == Guid.Empty) { <span class="font-mono text-xs text-slate-400">@entry.Reference</span> } else { <a class="font-mono text-xs text-slate-400" href="/app/receipts/@entry.SaleId">@entry.Reference</a> }</td><td>@entry.Description</td><td>@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td><td class="text-right">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td><td class="text-right">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td><td class="text-right amount">@Money(entry.Balance)</td></tr>
             }
-            <tr class="border-t border-slate-200 bg-slate-50 font-bold text-ink"><td colspan="4">Totales del período</td><td class="align-right">@Money(_statement.Invoiced)</td><td class="align-right">@Money(_statement.Collected)</td><td class="align-right amount">@Money(_statement.ClosingBalance)</td></tr>
+            <tr class="border-t border-slate-200 bg-slate-50 font-bold text-ink"><td colspan="4">Totales del período</td><td class="text-right">@Money(_statement.Invoiced)</td><td class="text-right">@Money(_statement.Collected)</td><td class="text-right amount">@Money(_statement.ClosingBalance)</td></tr>
         </tbody></table></div>
     </section>
 }

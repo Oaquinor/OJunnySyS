@@ -37,7 +37,7 @@
                 {
                     <tr class="@(supplier.IsActive ? "" : "opacity-70")">
                         <td><strong class="font-semibold text-ink">@supplier.Name</strong>@if (!string.IsNullOrWhiteSpace(supplier.Notes)) { <p class="m-0 mt-1 max-w-sm truncate text-xs text-muted" title="@supplier.Notes">@supplier.Notes</p> }</td>
-                        <td class="mono">@(supplier.TaxIdentifier ?? "—")</td>
+                        <td class="font-mono text-xs text-slate-400">@(supplier.TaxIdentifier ?? "—")</td>
                         <td><span class="block">@(string.IsNullOrWhiteSpace(supplier.Email) ? "Sin correo" : supplier.Email)</span><span class="text-xs text-muted">@(string.IsNullOrWhiteSpace(supplier.Phone) ? "Sin teléfono" : supplier.Phone)</span></td>
                         <td><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold @(supplier.IsActive ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")">@(supplier.IsActive ? "Activo" : "Inactivo")</span></td>
                         <td><div class="flex flex-wrap justify-end gap-2"><button class="button button-secondary button-small" @onclick="() => OpenEdit(supplier)">Editar</button><button class="button button-secondary button-small" @onclick="() => _pendingStatus = supplier">@(supplier.IsActive ? "Desactivar" : "Reactivar")</button></div></td>

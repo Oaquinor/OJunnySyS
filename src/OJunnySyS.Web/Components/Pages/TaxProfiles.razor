@@ -46,14 +46,14 @@
         }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th class="align-right">TASA</th><th>CLASIFICACIÓN DGII</th><th>ESTADO</th><th class="align-right">ACCIONES</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th class="text-right">TASA</th><th>CLASIFICACIÓN DGII</th><th>ESTADO</th><th class="text-right">ACCIONES</th></tr></thead><tbody>
                 @foreach (var profile in _profiles)
                 {
-                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="mono">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="align-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="align-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)">Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving">@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
+                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="font-mono text-xs text-slate-400">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="text-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="text-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)">Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving">@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
                 }
             </tbody></table></div>
         }
-        @if (_notice is not null) { <div class="toast">✓ @_notice</div> }
+        @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
     </section>
 </div>
 

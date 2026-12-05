@@ -29,10 +29,10 @@
 @if (_report is not null)
 {
     <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard Label="PRODUCTOS" Value="@_report.Products.ToString()" Icon="▦" Tone="blue"><span class="muted-foot">Con movimiento neto en el período</span></MetricCard>
-        <MetricCard Label="VENTA NETA" Value="@Money(_report.NetRevenue)" Icon="↗" Tone="green"><span class="muted-foot">Después de notas de crédito</span></MetricCard>
-        <MetricCard Label="COSTO CONOCIDO" Value="@Money(_report.KnownCostOfGoods)" Icon="▤" Tone="amber"><span class="muted-foot">Costo histórico neto de devoluciones</span></MetricCard>
-        <MetricCard Label="UTILIDAD BRUTA" Value="@Money(_report.GrossProfit)" Icon="◈" Tone="lilac"><span class="muted-foot">Venta neta menos costo conocido</span></MetricCard>
+        <MetricCard Label="PRODUCTOS" Value="@_report.Products.ToString()" Icon="▦" Tone="blue"><span class="text-slate-400">Con movimiento neto en el período</span></MetricCard>
+        <MetricCard Label="VENTA NETA" Value="@Money(_report.NetRevenue)" Icon="↗" Tone="green"><span class="text-slate-400">Después de notas de crédito</span></MetricCard>
+        <MetricCard Label="COSTO CONOCIDO" Value="@Money(_report.KnownCostOfGoods)" Icon="▤" Tone="amber"><span class="text-slate-400">Costo histórico neto de devoluciones</span></MetricCard>
+        <MetricCard Label="UTILIDAD BRUTA" Value="@Money(_report.GrossProfit)" Icon="◈" Tone="lilac"><span class="text-slate-400">Venta neta menos costo conocido</span></MetricCard>
     </div>
     <section class="panel grid min-w-0 gap-4 p-4 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -45,12 +45,12 @@
         }
         else
         {
-            <div class="table-wrap"><table class="min-w-[66rem]"><thead><tr><th>SKU</th><th>PRODUCTO</th><th class="align-right">TRANSACCIONES</th><th class="align-right">VENDIDAS</th><th class="align-right">DEVUELTAS</th><th class="align-right">NETAS</th><th class="align-right">VENTA NETA</th><th class="align-right">COSTO CONOCIDO</th><th class="align-right">UTILIDAD BRUTA</th><th class="align-right">MARGEN</th><th class="align-right">SIN COSTO</th></tr></thead><tbody>
+            <div class="table-wrap"><table class="min-w-[66rem]"><thead><tr><th>SKU</th><th>PRODUCTO</th><th class="text-right">TRANSACCIONES</th><th class="text-right">VENDIDAS</th><th class="text-right">DEVUELTAS</th><th class="text-right">NETAS</th><th class="text-right">VENTA NETA</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">UTILIDAD BRUTA</th><th class="text-right">MARGEN</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>
                 @foreach (var item in _report.Items)
                 {
-                    <tr><td class="mono">@item.Sku</td><td><strong>@item.ProductName</strong></td><td class="align-right">@item.Transactions</td><td class="align-right">@item.UnitsSold</td><td class="align-right">@item.UnitsReturned</td><td class="align-right">@item.NetUnits</td><td class="align-right">@Money(item.NetRevenue)</td><td class="align-right">@Money(item.KnownCostOfGoods)</td><td class="align-right amount">@Money(item.GrossProfit)</td><td class="align-right">@(item.GrossMarginPercent is { } margin ? $"{margin:N2}%" : "Parcial")</td><td class="align-right">@item.UncostedUnits</td></tr>
+                    <tr><td class="font-mono text-xs text-slate-400">@item.Sku</td><td><strong>@item.ProductName</strong></td><td class="text-right">@item.Transactions</td><td class="text-right">@item.UnitsSold</td><td class="text-right">@item.UnitsReturned</td><td class="text-right">@item.NetUnits</td><td class="text-right">@Money(item.NetRevenue)</td><td class="text-right">@Money(item.KnownCostOfGoods)</td><td class="text-right amount">@Money(item.GrossProfit)</td><td class="text-right">@(item.GrossMarginPercent is { } margin ? $"{margin:N2}%" : "Parcial")</td><td class="text-right">@item.UncostedUnits</td></tr>
                 }
-            </tbody><tfoot><tr class="font-bold"><td colspan="6">TOTALES</td><td class="align-right">@Money(_report.NetRevenue)</td><td class="align-right">@Money(_report.KnownCostOfGoods)</td><td class="align-right amount">@Money(_report.GrossProfit)</td><td></td><td class="align-right">@_report.UncostedUnits</td></tr></tfoot></table></div>
+            </tbody><tfoot><tr class="font-bold"><td colspan="6">TOTALES</td><td class="text-right">@Money(_report.NetRevenue)</td><td class="text-right">@Money(_report.KnownCostOfGoods)</td><td class="text-right amount">@Money(_report.GrossProfit)</td><td></td><td class="text-right">@_report.UncostedUnits</td></tr></tfoot></table></div>
         }
     </section>
 }

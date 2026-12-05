@@ -43,15 +43,15 @@ else
         @if (_statement.Lines.Count == 0) { <EmptyState Icon="▤" Title="Estado sin movimientos" Description="Este período no contiene transacciones bancarias." /> }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>DESCRIPCIÓN / REFERENCIA</th><th class="align-right">IMPORTE</th><th>ASIENTO CONTABLE</th><th>ESTADO</th><th></th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>DESCRIPCIÓN / REFERENCIA</th><th class="text-right">IMPORTE</th><th>ASIENTO CONTABLE</th><th>ESTADO</th><th></th></tr></thead><tbody>
                 @foreach (var row in _lineRows)
                 {
                     var candidates = Candidates(row.Line.Amount);
-                    <tr><td>@row.Line.TransactionDate.ToString("dd/MM/yyyy")</td><td><strong>@row.Line.Description</strong><small class="mt-1 block text-xs text-muted">@(row.Line.Reference ?? "Sin referencia bancaria")</small></td><td class="align-right amount">@Money(row.Line.Amount)</td><td class="min-w-48">
+                    <tr><td>@row.Line.TransactionDate.ToString("dd/MM/yyyy")</td><td><strong>@row.Line.Description</strong><small class="mt-1 block text-xs text-muted">@(row.Line.Reference ?? "Sin referencia bancaria")</small></td><td class="text-right amount">@Money(row.Line.Amount)</td><td class="min-w-48">
                         @if (row.Line.JournalEntryLineId is { } matchedId)
                         {
                             var matched = _statement.MatchedBookMovements.FirstOrDefault(x => x.JournalEntryLineId == matchedId);
-                            <span class="mono">@(matched is null ? "Asiento conciliado" : matched.EntryNumber + " · " + matched.Description)</span>
+                            <span class="font-mono text-xs text-slate-400">@(matched is null ? "Asiento conciliado" : matched.EntryNumber + " · " + matched.Description)</span>
                         }
                         else if (_statement.Status == BankReconciliationStatus.Open && candidates.Count > 0)
                         {
@@ -72,12 +72,12 @@ else
         @if (_statement.UnmatchedBookMovements.Count == 0) { <EmptyState Icon="✓" Title="Sin movimientos contables pendientes" Description="No hay depósitos en tránsito ni cheques pendientes hasta la fecha de corte." /> }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>ASIENTO</th><th>DESCRIPCIÓN</th><th>DETALLE</th><th class="align-right">IMPORTE</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>FECHA</th><th>ASIENTO</th><th>DESCRIPCIÓN</th><th>DETALLE</th><th class="text-right">IMPORTE</th></tr></thead><tbody>
                 @foreach (var movement in _statement.UnmatchedBookMovements)
                 {
-                    <tr><td>@movement.TransactionDate.ToString("dd/MM/yyyy")</td><td class="mono">@movement.EntryNumber</td><td>@movement.Description</td><td>@(movement.Memo ?? "—")</td><td class="align-right amount">@Money(movement.Amount)</td></tr>
+                    <tr><td>@movement.TransactionDate.ToString("dd/MM/yyyy")</td><td class="font-mono text-xs text-slate-400">@movement.EntryNumber</td><td>@movement.Description</td><td>@(movement.Memo ?? "—")</td><td class="text-right amount">@Money(movement.Amount)</td></tr>
                 }
-            </tbody><tfoot><tr><th colspan="4">SALDO PENDIENTE EN LIBROS</th><th class="align-right">@Money(_statement.OutstandingBookBalance)</th></tr></tfoot></table></div>
+            </tbody><tfoot><tr><th colspan="4">SALDO PENDIENTE EN LIBROS</th><th class="text-right">@Money(_statement.OutstandingBookBalance)</th></tr></tfoot></table></div>
         }
     </section>
 }

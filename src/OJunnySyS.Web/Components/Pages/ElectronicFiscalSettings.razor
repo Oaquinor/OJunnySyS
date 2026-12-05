@@ -54,7 +54,7 @@
                 <span>Confirmo que esta empresa tiene autorización vigente de la DGII como emisor electrónico para usar producción.</span>
             </label>
             @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-            @if (_notice is not null) { <div class="toast" role="status">✓ @_notice</div> }
+            @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">✓ @_notice</div> }
             <div><button class="button button-primary" type="submit" disabled="@(_saving || _certificate is null)">@(_saving ? "Validando y guardando…" : _profile is null ? "Guardar certificado" : "Actualizar configuración")</button></div>
         </EditForm>
         @if (_profile is not null)

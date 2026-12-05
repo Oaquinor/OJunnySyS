@@ -109,7 +109,7 @@ else
             }
         </section>
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-        @if (_check is not null) { <div class="toast" role="status">@_check.Message</div> }
+        @if (_check is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">@_check.Message</div> }
         <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
             <button class="button button-secondary" type="button" disabled="@(_profile is null || _checking)" @onclick="CheckConnectionAsync">@(_checking ? "Validando conexión…" : "Validar autenticación DGII")</button>
             <span class="text-sm text-muted">Comprueba el certificado contra el ambiente configurado; no envía escenarios.</span>

@@ -5,6 +5,7 @@
 OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, EF Core y MySQL. La solución es un monolito modular con Domain, Application, Infrastructure y Web; la misma aplicación entrega la experiencia web y PWA.
 
 - [x] Solución .NET 10 dividida en proyectos Domain, Application, Infrastructure y Web.
+- [x] Las pantallas de CRM, caja, compras, informes y finanzas usan utilidades Tailwind para sus estilos de pantalla; se retiró la hoja general `app.css`. `document-print.css` conserva solo la composición configurable del recibo y los selectores de impresión térmica/fiscal, y `quote-document.css` la salida impresa de cotizaciones. El helper Playwright de la representación fiscal lee la hoja dedicada.
 - [x] Composición Web por extensiones enfocadas; `Program.cs` se limita al arranque, el pipeline y el mapeo del host. El scaffolder crea listados protegidos y paginados, y documenta permisos explícitos, persistencia tenant-scoped, migraciones y pruebas.
 - [x] Persistencia MySQL con EF Core y migraciones versionadas.
 - [x] Landing en español con SEO básico, datos estructurados, sitemap y robots.

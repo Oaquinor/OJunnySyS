@@ -43,10 +43,10 @@
     }
     else
     {
-        <div class="table-wrap"><table><thead><tr><th>CUENTA / BANCO</th><th>CUENTA CONTABLE</th><th>MONEDA</th><th>ESTADO</th><th class="align-right">SALDO EN LIBROS</th><th></th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>CUENTA / BANCO</th><th>CUENTA CONTABLE</th><th>MONEDA</th><th>ESTADO</th><th class="text-right">SALDO EN LIBROS</th><th></th></tr></thead><tbody>
             @foreach (var account in _accounts)
             {
-                <tr><td><strong>@account.Name</strong><small class="mt-1 block text-xs text-muted">@account.Institution · @(account.AccountSuffix is null ? "sin sufijo" : "•••• " + account.AccountSuffix)</small></td><td><span class="mono">@account.LedgerAccountCode</span> · @account.LedgerAccountName</td><td>@account.CurrencyCode</td><td><span class="status-pill @(account.IsActive ? "" : "status-inactive")"><i></i>@(account.IsActive ? "Activa" : "Inactiva")</span></td><td class="align-right amount">@Money(account.BookBalance, account.CurrencyCode)</td><td><button class="button button-small @(account.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleAccountAsync(account)">@(account.IsActive ? "Desactivar" : "Activar")</button></td></tr>
+                <tr><td><strong>@account.Name</strong><small class="mt-1 block text-xs text-muted">@account.Institution · @(account.AccountSuffix is null ? "sin sufijo" : "•••• " + account.AccountSuffix)</small></td><td><span class="font-mono text-xs text-slate-400">@account.LedgerAccountCode</span> · @account.LedgerAccountName</td><td>@account.CurrencyCode</td><td><span class="status-pill @(account.IsActive ? "" : "status-inactive")"><i></i>@(account.IsActive ? "Activa" : "Inactiva")</span></td><td class="text-right amount">@Money(account.BookBalance, account.CurrencyCode)</td><td><button class="button button-small @(account.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleAccountAsync(account)">@(account.IsActive ? "Desactivar" : "Activar")</button></td></tr>
             }
         </tbody></table></div>
     }
@@ -92,7 +92,7 @@
                 <label>Balance final<NumericInput @bind-Value="_statementForm.ClosingBalance" min="-999999999" step="0.01" /></label>
             </div>
             <div class="mt-0.5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 class="mb-0 text-base font-semibold">Movimientos del estado</h3><p class="mt-1 text-sm text-muted">Depósito con importe positivo; retiro/cargo con importe negativo.</p></div><button class="button button-secondary" type="button" @onclick="AddStatementLine" disabled="@(_statementForm.Lines.Count >= 5000)">＋ Agregar movimiento</button></div>
-            <div class="table-wrap overflow-x-auto rounded-xl border border-line [&_td]:min-w-28"><table><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>REFERENCIA</th><th class="align-right">IMPORTE (+/−)</th><th></th></tr></thead><tbody>
+            <div class="table-wrap overflow-x-auto rounded-xl border border-line [&_td]:min-w-28"><table><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>REFERENCIA</th><th class="text-right">IMPORTE (+/−)</th><th></th></tr></thead><tbody>
                 @foreach (var line in _statementForm.Lines)
                 {
                     <tr><td><InputDate @bind-Value="line.TransactionDate" /></td><td><InputText @bind-Value="line.Description" maxlength="180" placeholder="Depósito, comisión, pago…" /></td><td><InputText @bind-Value="line.Reference" maxlength="120" placeholder="Opcional" /></td><td><NumericInput @bind-Value="line.Amount" step="0.01" /></td><td><button type="button" class="icon-button" aria-label="Quitar movimiento" disabled="@(_statementForm.Lines.Count <= 1)" @onclick="() => RemoveStatementLine(line)">×</button></td></tr>
@@ -110,10 +110,10 @@
     @if (_statements.Count == 0) { <EmptyState Icon="▤" Title="Sin estados bancarios" Description="Los estados y resultados de conciliación aparecerán aquí." /> }
     else
     {
-        <div class="table-wrap"><table><thead><tr><th>PERÍODO</th><th>CUENTA</th><th>REFERENCIA</th><th>ESTADO</th><th>MOVIMIENTOS</th><th class="align-right">BALANCE FINAL</th><th></th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>PERÍODO</th><th>CUENTA</th><th>REFERENCIA</th><th>ESTADO</th><th>MOVIMIENTOS</th><th class="text-right">BALANCE FINAL</th><th></th></tr></thead><tbody>
             @foreach (var statement in _statements)
             {
-                <tr><td>@statement.PeriodStart.ToString("dd/MM/yyyy") — @statement.PeriodEnd.ToString("dd/MM/yyyy")</td><td>@statement.BankAccountName</td><td>@statement.StatementNumber</td><td><span class="status-pill @(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-500" : "bg-amber-500")"></i>@(statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></td><td>@statement.MatchedLineCount / @statement.LineCount conciliados</td><td class="align-right amount">@Money(statement.ClosingBalance, _accounts.FirstOrDefault(x => x.Id == statement.BankAccountId)?.CurrencyCode ?? _currencyCode)</td><td><a class="button button-small button-secondary" href="/app/banking/reconciliations/@statement.Id">@(statement.Status == BankReconciliationStatus.Reconciled ? "Ver detalle" : "Conciliar")</a></td></tr>
+                <tr><td>@statement.PeriodStart.ToString("dd/MM/yyyy") — @statement.PeriodEnd.ToString("dd/MM/yyyy")</td><td>@statement.BankAccountName</td><td>@statement.StatementNumber</td><td><span class="status-pill @(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-500" : "bg-amber-500")"></i>@(statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></td><td>@statement.MatchedLineCount / @statement.LineCount conciliados</td><td class="text-right amount">@Money(statement.ClosingBalance, _accounts.FirstOrDefault(x => x.Id == statement.BankAccountId)?.CurrencyCode ?? _currencyCode)</td><td><a class="button button-small button-secondary" href="/app/banking/reconciliations/@statement.Id">@(statement.Status == BankReconciliationStatus.Reconciled ? "Ver detalle" : "Conciliar")</a></td></tr>
             }
         </tbody></table></div>
     }
