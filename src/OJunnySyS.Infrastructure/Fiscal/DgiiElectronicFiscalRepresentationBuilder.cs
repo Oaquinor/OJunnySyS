@@ -115,7 +115,7 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder(IElectronicFiscalL
         var taxRate = billingIndicator switch { "1" => .18m, "2" => .16m, _ => 0m };
         var tax = decimal.Round(net * taxRate, 2, MidpointRounding.AwayFromZero);
         return new(index, Value(item, "NombreItem"), OptionalValue(item, "UnidadMedida"), quantity,
-            unitPrice, discount, tax, net + tax, billingIndicator == "4");
+            unitPrice, discount, tax, net, billingIndicator == "4");
     }
 
     private static decimal ParseRequiredDecimal(XElement element, string name) =>

@@ -102,7 +102,7 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         Assert.AreEqual(1, representation.Lines.Count);
         Assert.AreEqual("Producto de prueba", representation.Lines[0].Description);
         Assert.AreEqual(18m, representation.Lines[0].Tax);
-        Assert.AreEqual(118m, representation.Lines[0].Total);
+        Assert.AreEqual(100m, representation.Lines[0].Value);
         StringAssert.StartsWith(representation.QueryUrl, "https://ecf.dgii.gov.do/ecf/ConsultaTimbre?");
         StringAssert.Contains(representation.QueryUrl, "RncComprador=131880681");
     }
