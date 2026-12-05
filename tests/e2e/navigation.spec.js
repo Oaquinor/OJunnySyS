@@ -516,7 +516,8 @@ test('usuarios permite crear roles con permisos y asignar varios roles por perso
   const cashierRole = page.locator('label').filter({ has: page.getByText('Cajero', { exact: true }) });
   await cashierRole.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Enviar invitación' }).click();
-  await expect(page.getByRole('heading', { name: 'La invitación está pendiente' })).toBeVisible();
+  const invitationHeading = process.env.OJUNNYSYS_E2E_SMTP_HOST ? 'Invitación enviada' : 'La invitación está pendiente';
+  await expect(page.getByRole('heading', { name: invitationHeading })).toBeVisible();
   await page.getByRole('button', { name: 'Entendido' }).click();
 
   const member = page.locator('tr').filter({ hasText: 'Operador con roles E2E' });
