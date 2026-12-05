@@ -23,6 +23,29 @@ public sealed class EfPlatformManagementRepository(
         return tenants.Select(x => (x, counts.GetValueOrDefault(x.Id))).ToArray();
     }
 
+    public async Task<IReadOnlyList<TenantPlan>> GetPlansAsync(CancellationToken cancellationToken = default) =>
+        await db.TenantPlans.AsNoTracking().OrderBy(x => x.MonthlyPrice).ThenBy(x => x.Name).ToListAsync(cancellationToken);
+
+    public async Task<TenantPlan> SavePlanAsync(Guid? planId, TenantPlan plan, CancellationToken cancellationToken = default)
+    {
+        if (planId is null)
+        {
+            if (await db.TenantPlans.AnyAsync(x => x.Code == plan.Code, cancellationToken))
+                throw new DomainException("Ese código ya existe. Edita el plan existente desde el catálogo.");
+            db.TenantPlans.Add(plan);
+            await db.SaveChangesAsync(cancellationToken);
+            return plan;
+        }
+
+        var existing = await db.TenantPlans.SingleOrDefaultAsync(x => x.Id == planId, cancellationToken)
+            ?? throw new DomainException("No se encontró el plan que intentas editar.");
+        if (!string.Equals(existing.Code, plan.Code, StringComparison.Ordinal))
+            throw new DomainException("El código de un plan no se puede cambiar después de crearlo.");
+        existing.Update(plan.Name, plan.MonthlyPrice, plan.CurrencyCode, plan.IsAvailable);
+        await db.SaveChangesAsync(cancellationToken);
+        return existing;
+    }
+
     public async Task<Tenant> CreateTenantAsync(Tenant tenant, string administratorName, string administratorEmail, string initialPassword, CancellationToken cancellationToken = default)
     {
         db.CurrentUserId = tenantContext.CurrentUserId;
@@ -67,7 +90,13 @@ public sealed class EfPlatformManagementRepository(
         db.CurrentTenantId = tenantId;
         db.CurrentUserId = tenantContext.CurrentUserId;
         if (status == TenantStatus.Suspended) tenant.Suspend();
-        else if (status == TenantStatus.Active) tenant.Activate(planCode ?? tenant.PlanCode);
+        else if (status == TenantStatus.Active)
+        {
+            var selectedPlanCode = planCode?.Trim().ToLowerInvariant() ?? tenant.PlanCode;
+            if (!await db.TenantPlans.AnyAsync(x => x.Code == selectedPlanCode && x.IsAvailable, cancellationToken))
+                throw new DomainException("Selecciona un plan disponible del catálogo antes de activar la empresa.");
+            tenant.Activate(selectedPlanCode);
+        }
         else throw new DomainException("Solo se puede suspender o activar desde este panel.");
         await db.SaveChangesAsync(cancellationToken);
         return tenant;

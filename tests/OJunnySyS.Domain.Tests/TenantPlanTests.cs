@@ -1,5 +1,5 @@
-using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Tenancy;
 
 namespace OJunnySyS.Domain.Tests;
 
@@ -7,25 +7,36 @@ namespace OJunnySyS.Domain.Tests;
 public sealed class TenantPlanTests
 {
     [TestMethod]
-    public void Activates_tenant_with_normalized_plan_code_and_ends_trial()
+    public void Normalizes_plan_code_and_currency_and_round_trips_monthly_price()
     {
-        var tenant = CreateTenant();
+        var plan = new TenantPlan("  POS-PRO ", "  POS profesional ", 1499.95m, "dop");
 
-        tenant.Activate("  Pro-2026  ");
-
-        Assert.AreEqual("pro-2026", tenant.PlanCode);
-        Assert.AreEqual(TenantStatus.Active, tenant.Status);
-        Assert.IsNull(tenant.TrialEndsAtUtc);
+        Assert.AreEqual("pos-pro", plan.Code);
+        Assert.AreEqual("POS profesional", plan.Name);
+        Assert.AreEqual(1499.95m, plan.MonthlyPrice);
+        Assert.AreEqual("DOP", plan.CurrencyCode);
+        Assert.IsTrue(plan.IsAvailable);
     }
 
     [TestMethod]
-    public void Rejects_plan_codes_that_do_not_match_the_catalog_code_format()
+    public void Rejects_invalid_plan_code_price_name_and_currency()
     {
-        var tenant = CreateTenant();
-
-        Assert.Throws<DomainException>(() => tenant.Activate("two words"));
-        Assert.Throws<DomainException>(() => tenant.Activate(new string('a', 41)));
+        Assert.Throws<DomainException>(() => new TenantPlan("plan pro", "Plan", 0m, "DOP"));
+        Assert.Throws<DomainException>(() => new TenantPlan("plan", "Plan", -0.01m, "DOP"));
+        Assert.Throws<DomainException>(() => new TenantPlan("plan", "Plan", 1.001m, "DOP"));
+        Assert.Throws<DomainException>(() => new TenantPlan("plan", " ", 0m, "DOP"));
+        Assert.Throws<DomainException>(() => new TenantPlan("plan", "Plan", 0m, "US"));
     }
 
-    private static Tenant CreateTenant() => new("Demo", "demo", "owner@example.test", "America/Santo_Domingo");
+    [TestMethod]
+    public void Can_disable_plan_for_future_assignments_without_losing_its_price()
+    {
+        var plan = new TenantPlan("basic", "Básico", 0m, "DOP");
+
+        plan.Update("Básico", 250m, "USD", false);
+
+        Assert.IsFalse(plan.IsAvailable);
+        Assert.AreEqual(250m, plan.MonthlyPrice);
+        Assert.AreEqual("USD", plan.CurrencyCode);
+    }
 }

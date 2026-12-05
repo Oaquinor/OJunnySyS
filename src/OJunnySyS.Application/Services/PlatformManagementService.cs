@@ -9,6 +9,24 @@ public sealed class PlatformManagementService(IPlatformManagementRepository repo
     public async Task<IReadOnlyList<TenantSummary>> GetTenantsAsync(CancellationToken ct = default) =>
         (await repository.GetTenantsAsync(ct)).Select(x => Map(x.Tenant, x.UserCount)).ToArray();
 
+    public async Task<PlatformManagementPage> GetManagementPageAsync(CancellationToken ct = default)
+    {
+        var tenants = await repository.GetTenantsAsync(ct);
+        var plans = await repository.GetPlansAsync(ct);
+        return new PlatformManagementPage(
+            tenants.Select(x => Map(x.Tenant, x.UserCount)).ToArray(),
+            plans.Select(x => new TenantPlanSummary(x.Id, x.Code, x.Name, x.MonthlyPrice, x.CurrencyCode, x.IsAvailable)).ToArray());
+    }
+
+    public async Task<TenantPlanSummary> SavePlanAsync(SaveTenantPlanRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var plan = new TenantPlan(request.Code, request.Name, request.MonthlyPrice, request.CurrencyCode);
+        plan.Update(request.Name, request.MonthlyPrice, request.CurrencyCode, request.IsAvailable);
+        var saved = await repository.SavePlanAsync(request.Id, plan, ct);
+        return new TenantPlanSummary(saved.Id, saved.Code, saved.Name, saved.MonthlyPrice, saved.CurrencyCode, saved.IsAvailable);
+    }
+
     public async Task<TenantSummary> CreateTenantAsync(CreateTenantRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);

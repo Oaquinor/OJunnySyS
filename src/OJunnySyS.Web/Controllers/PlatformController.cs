@@ -21,7 +21,7 @@ public sealed class PlatformController(
     ILogger<PlatformController> logger) : Controller
 {
     [HttpGet("tenants")]
-    public async Task<IActionResult> Tenants(CancellationToken ct) => View(await service.GetTenantsAsync(ct));
+    public async Task<IActionResult> Tenants(CancellationToken ct) => View(await service.GetManagementPageAsync(ct));
 
     [HttpPost("tenants")]
     [ValidateAntiForgeryToken]
@@ -30,13 +30,13 @@ public sealed class PlatformController(
         if (!ModelState.IsValid)
         {
             ViewData["Input"] = input;
-            return View("Tenants", await service.GetTenantsAsync(ct));
+            return View("Tenants", await service.GetManagementPageAsync(ct));
         }
         if (!emailSender.IsConfigured && !environment.IsDevelopment())
         {
             ModelState.AddModelError(string.Empty, "El alta desde plataforma requiere correo saliente para que la persona administradora confirme su cuenta.");
             ViewData["Input"] = input;
-            return View("Tenants", await service.GetTenantsAsync(ct));
+            return View("Tenants", await service.GetManagementPageAsync(ct));
         }
 
         try
@@ -75,8 +75,27 @@ public sealed class PlatformController(
         {
             ModelState.AddModelError(string.Empty, ex.Message);
             ViewData["Input"] = input;
-            return View("Tenants", await service.GetTenantsAsync(ct));
+            return View("Tenants", await service.GetManagementPageAsync(ct));
         }
+    }
+
+    [HttpPost("plans")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePlan(SaveTenantPlanInput input, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Revisa el nombre, código, precio y moneda del plan.";
+            return RedirectToAction(nameof(Tenants));
+        }
+
+        try
+        {
+            await service.SavePlanAsync(new SaveTenantPlanRequest(input.Id, input.Code, input.Name, input.MonthlyPrice, input.CurrencyCode, input.IsAvailable), ct);
+            TempData["Success"] = $"El plan {input.Name} quedó guardado en el catálogo.";
+        }
+        catch (DomainException ex) { TempData["Error"] = ex.Message; }
+        return RedirectToAction(nameof(Tenants));
     }
 
     [HttpPost("tenants/{tenantId:guid}/status")]
@@ -111,4 +130,18 @@ public sealed class CreateTenantInput
     public string AdministratorEmail { get; set; } = string.Empty;
     [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(128, MinimumLength = 12)]
     public string InitialPassword { get; set; } = string.Empty;
+}
+
+public sealed class SaveTenantPlanInput
+{
+    public Guid? Id { get; set; }
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.RegularExpression("^[a-z0-9]+(?:-[a-z0-9]+)*$"), System.ComponentModel.DataAnnotations.StringLength(40)]
+    public string Code { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(80)]
+    public string Name { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0", "999999999.99")]
+    public decimal MonthlyPrice { get; set; }
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.RegularExpression("^[A-Za-z]{3}$"), System.ComponentModel.DataAnnotations.StringLength(3)]
+    public string CurrencyCode { get; set; } = "DOP";
+    public bool IsAvailable { get; set; } = true;
 }
