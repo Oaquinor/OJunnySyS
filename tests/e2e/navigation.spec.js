@@ -388,6 +388,48 @@ test('terminal POS guarda su formato de impresión y se adapta al móvil', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('usuarios permite crear roles con permisos y asignar varios roles por persona', async ({ page }) => {
+  await signIn(page);
+  const usersPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/users');
+  await usersPageInteractive;
+
+  const roleName = `Auditor E2E ${Date.now()}`;
+  await page.getByRole('button', { name: /Crear rol/ }).click();
+  await page.getByLabel('Nombre del rol').fill(roleName);
+  const reportsPermission = page.locator('label').filter({ has: page.getByText('Reportes', { exact: true }) });
+  await reportsPermission.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Guardar rol' }).click();
+  await expect(page.getByRole('status')).toContainText('Rol guardado.');
+  const customRole = page.locator('li').filter({ hasText: roleName });
+  await expect(customRole).toContainText('1 permisos');
+
+  await page.getByRole('button', { name: /Agregar usuario/ }).click();
+  await page.getByLabel('Nombre completo').fill('Operador con roles E2E');
+  await page.getByLabel('Correo electrónico').fill(`operador-${Date.now()}@example.test`);
+  const inviteRole = page.locator('label').filter({ has: page.getByText(roleName, { exact: true }) });
+  await inviteRole.getByRole('checkbox').check();
+  const cashierRole = page.locator('label').filter({ has: page.getByText('Cajero', { exact: true }) });
+  await cashierRole.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Enviar invitación' }).click();
+  await expect(page.getByRole('heading', { name: 'La invitación está pendiente' })).toBeVisible();
+  await page.getByRole('button', { name: 'Entendido' }).click();
+
+  const member = page.locator('tr').filter({ hasText: 'Operador con roles E2E' });
+  await expect(member).toContainText(roleName);
+  await expect(member).toContainText('Cajero');
+  await member.getByRole('button', { name: 'Asignar roles' }).click();
+  await expect(page.getByRole('heading', { name: 'Roles de Operador con roles E2E' })).toBeVisible();
+  await expect(page.locator('label').filter({ has: page.getByText(roleName, { exact: true }) }).getByRole('checkbox')).toBeChecked();
+  await expect(page.locator('label').filter({ has: page.getByText('Cajero', { exact: true }) }).getByRole('checkbox')).toBeChecked();
+  await page.locator('label').filter({ has: page.getByText('Gerente', { exact: true }) }).getByRole('checkbox').uncheck();
+  await page.getByRole('button', { name: 'Guardar roles' }).click();
+  await expect(page.getByRole('status')).toContainText('Roles actualizados.');
+  await expect(member).toContainText(roleName);
+  await expect(member).toContainText('Cajero');
+  await expect(member).not.toContainText('Gerente');
+});
+
 test('POS señala diferencias de precio del borrador y exige revisarlas antes de cobrar', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
