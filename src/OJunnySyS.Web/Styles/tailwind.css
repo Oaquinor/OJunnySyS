@@ -362,73 +362,6 @@
     @apply grid gap-2 text-sm font-semibold text-slate-700;
   }
 
-  .settings-form {
-    @apply grid gap-6 px-6 pb-6;
-  }
-
-  .settings-form .form-grid,
-  .tax-profile-form .form-grid {
-    @apply gap-x-6 gap-y-5;
-  }
-
-  .settings-form .settings-base-grid,
-  .tax-profile-form .form-grid {
-    @apply grid-cols-2;
-  }
-
-  .settings-form .receipt-options {
-    @apply my-4 grid grid-cols-2 gap-x-4 gap-y-3;
-  }
-
-  .settings-form .receipt-options label {
-    @apply flex-row items-center gap-2;
-  }
-
-  .settings-form label,
-  .tax-profile-form .form-grid label {
-    @apply min-w-0 gap-2 leading-6;
-  }
-
-  .settings-form input:not([type="checkbox"]):not([type="radio"]),
-  .settings-form select,
-  .tax-profile-form input:not([type="checkbox"]):not([type="radio"]),
-  .tax-profile-form select {
-    @apply min-h-12 w-full min-w-0 rounded-2xl px-4;
-  }
-
-  .settings-form .receipt-options input[type="checkbox"],
-  .receipt-option input[type="checkbox"] {
-    @apply size-4 shrink-0 appearance-auto accent-brand-600;
-  }
-
-  .settings-section-title {
-    @apply mt-7 mb-4 text-base;
-  }
-
-  .tax-profile-form {
-    @apply grid gap-5 pb-0;
-  }
-
-  .tax-profile-form .form-grid label:last-child {
-    @apply col-span-full;
-  }
-
-  .tax-profile-form .report-filter-note {
-    @apply leading-6;
-  }
-
-  .tax-profile-layout {
-    @apply grid items-start gap-6 lg:grid-cols-[minmax(18rem,.8fr)_minmax(0,1.2fr)];
-  }
-
-  .tax-profile-layout > .panel {
-    @apply min-w-0 p-6;
-  }
-
-  .tax-profile-layout .report-filter-note {
-    @apply col-span-full m-0 block text-xs leading-6 text-slate-500;
-  }
-
   .product-photo {
     @apply h-full w-full rounded-[inherit] object-cover;
   }
@@ -614,25 +547,6 @@
 }
 
 @media (max-width: 40rem) {
-  .settings-form {
-    @apply px-4;
-  }
-
-  .settings-form .form-grid,
-  .settings-form .settings-base-grid,
-  .settings-form .receipt-options,
-  .tax-profile-form .form-grid {
-    @apply grid-cols-1;
-  }
-
-  .tax-profile-form {
-    @apply px-0;
-  }
-
-  .tax-profile-layout > .panel {
-    @apply p-4;
-  }
-
   .print-quick-card {
     @apply p-4;
   }
@@ -646,9 +560,6 @@
   .report-designer-page { @apply gap-5 p-5; }
   .report-designer-client { @apply grid-cols-1; }
 
-  .tax-profile-form .form-grid label:last-child {
-    @apply col-auto;
-  }
 }
 
 @supports (appearance: base-select) {

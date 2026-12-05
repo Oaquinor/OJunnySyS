@@ -8,17 +8,17 @@
 <PageTitle>Impuestos · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="CONFIGURACIÓN FISCAL" Title="Perfiles de impuesto" Description="Guarda tasas reutilizables y asígnalas a productos. Las ventas conservan la tasa y la clasificación DGII vigentes al facturar." />
 
-<div class="tax-profile-layout">
-    <section class="panel list-panel">
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(18rem,.8fr)_minmax(0,1.2fr)]">
+    <section class="panel list-panel min-w-0 p-6 max-sm:p-4">
         <div class="modal-heading"><div><span class="eyebrow">CATÁLOGO DE LA EMPRESA</span><h2>@(_editingId is null ? "Nuevo perfil" : "Editar perfil")</h2><p>El código debe ser único dentro de esta empresa.</p></div></div>
-        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="tax-profile-form">
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="grid gap-5 pb-0 [&_.validation-summary-errors]:text-xs [&_.validation-summary-errors]:text-rose-700">
             <DataAnnotationsValidator />
-            <div class="form-grid">
+            <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:col-span-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4 [&>label:last-child]:col-span-full max-sm:[&>label:last-child]:col-span-1">
                 <label>Código interno<InputText @bind-Value="_form.Code" maxlength="24" placeholder="Ej. TASA-GENERAL" disabled="@(_editingId is not null)" /></label>
                 <label>Nombre visible<InputText @bind-Value="_form.Name" maxlength="80" placeholder="Ej. Impuesto general" /></label>
                 <label>Tasa (%)<NumericInput @bind-Value="_form.RatePercent" min="0" max="100" step="0.01" /></label>
                 <label>Clasificación DGII
-                    <InputSelect TValue="DgiiTaxIndicator?" @bind-Value="_form.DgiiTaxIndicator" @bind-Value:after="ApplyIndicatorRate" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20">
+                    <InputSelect TValue="DgiiTaxIndicator?" @bind-Value="_form.DgiiTaxIndicator" @bind-Value:after="ApplyIndicatorRate" class="min-h-12 w-full min-w-0 rounded-2xl px-4">
                         <option value="">Sin clasificar</option>
                         <option value="0">No facturable</option>
                         <option value="1">ITBIS 18 %</option>

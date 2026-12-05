@@ -16,14 +16,14 @@ else if (_model is not null)
 {
     <section class="panel settings-panel">
         <div class="panel-heading"><div><h2>@_model.Name</h2><p>Espacio <span class="mono">@_model.Slug</span></p></div></div>
-        <EditForm Model="_model" OnValidSubmit="SaveAsync" class="settings-form">
+        <EditForm Model="_model" OnValidSubmit="SaveAsync" class="grid gap-6 px-6 pb-6 max-sm:px-4">
             <DataAnnotationsValidator />
-            <div class="form-grid settings-base-grid">
+            <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1">
                 <label>Moneda (código ISO)<InputText @bind-Value="_model.CurrencyCode" maxlength="3" /></label>
                 <label>Tasa general de impuesto (%)<NumericInput @bind-Value="_model.TaxPercent" min="0" max="100" step="0.01" /></label>
             </div>
-            <h2 class="settings-section-title">Identidad y formato del recibo</h2>
-            <div class="form-grid">
+            <h2 class="mt-7 mb-4 text-base font-semibold text-slate-800">Identidad y formato del recibo</h2>
+            <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4">
                 <label>Nombre legal<InputText @bind-Value="_model.LegalName" maxlength="160" /></label>
                 <label>RNC / identificación fiscal<InputText @bind-Value="_model.TaxIdentifier" maxlength="40" /></label>
                 <label>Teléfono<InputText @bind-Value="_model.BusinessPhone" maxlength="40" /></label>
@@ -38,15 +38,15 @@ else if (_model is not null)
                 <label>Mensaje al pie<InputText @bind-Value="_model.ReceiptFooter" maxlength="240" /></label>
                 <label>Ancho de papel<InputSelect @bind-Value="_model.ReceiptPaperWidthMm"><option value="58">58 mm · compacto</option><option value="80">80 mm · estándar</option><option value="210">210 mm · A4</option></InputSelect></label>
             </div>
-            <h2 class="settings-section-title">Diseñador de impresión</h2>
-            <div class="form-grid">
+            <h2 class="mt-7 mb-4 text-base font-semibold text-slate-800">Diseñador de impresión</h2>
+            <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4">
                 <label>Diseño<InputSelect @bind-Value="_model.ReceiptDesign"><option value="classic">Clásico</option><option value="minimal">Minimalista</option><option value="detailed">Detallado</option></InputSelect></label>
                 <label>Tipografía<InputSelect @bind-Value="_model.ReceiptFontFamily"><option value="classic">Clásica · monoespaciada</option><option value="modern">Moderna</option><option value="compact">Compacta</option></InputSelect></label>
                 <label>Tamaño de letra<InputSelect @bind-Value="_model.ReceiptFontSize"><option value="11">Pequeña</option><option value="12">Mediana</option><option value="13">Grande</option></InputSelect></label>
                 <label>Margen izquierdo (mm)<NumericInput @bind-Value="_model.ReceiptMarginLeftMm" min="0" max="10" /></label>
                 <label>Margen derecho (mm)<NumericInput @bind-Value="_model.ReceiptMarginRightMm" min="0" max="10" /></label>
             </div>
-            <div class="receipt-options">
+            <div class="my-4 grid grid-cols-2 gap-x-4 gap-y-3 max-sm:grid-cols-1 [&>label]:flex [&>label]:flex-row [&>label]:items-center [&>label]:gap-2 [&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:shrink-0 [&_input[type=checkbox]]:accent-brand-600">
                 <label><InputCheckbox @bind-Value="_model.ReceiptCompactLineSpacing" /> Interlineado reducido</label>
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowCustomer" /> Mostrar cliente</label>
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowSku" /> Mostrar referencia/SKU</label>
