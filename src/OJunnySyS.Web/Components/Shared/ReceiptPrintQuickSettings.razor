@@ -1,5 +1,6 @@
 @inject TenantSettingsService TenantSettings
 @inject ILogger<ReceiptPrintQuickSettings> Logger
+@inject IJSRuntime JS
 
 <button type="button" class="button button-secondary" @onclick="OpenAsync">⚙ Impresión rápida</button>
 @if (_open)
@@ -38,7 +39,8 @@
                 </div>
                 <details class="print-quick-preview">
                     <summary>Vista previa del formato</summary>
-                    <article class="receipt-paper receipt-@_design receipt-font-@_font @(_compact ? "receipt-compact-lines" : "")" style="--receipt-width:@(_paperWidth + "mm");--receipt-font-size:@(_fontSize + "pt");--receipt-margin-left:@(_marginLeft + "mm");--receipt-margin-right:@(_marginRight + "mm")">
+                    <div class="flex flex-wrap items-center justify-between gap-2 py-3 print:hidden"><span class="text-xs text-slate-600">La muestra usa los ajustes actuales, aunque todavía no los hayas guardado.</span><button class="button button-secondary" type="button" @onclick="PrintSampleAsync">Imprimir muestra</button></div>
+                    <article class="receipt-paper receipt-preview-paper receipt-@_design receipt-font-@_font @(_compact ? "receipt-compact-lines" : "")" style="--receipt-width:@(_paperWidth + "mm");--receipt-font-size:@(_fontSize + "pt");--receipt-margin-left:@(_marginLeft + "mm");--receipt-margin-right:@(_marginRight + "mm")">
                         <div class="receipt-content">
                             <header class="receipt-brand"><span class="brand-mark">O<span>.</span></span><div><strong>@(_current?.LegalName is { Length: > 0 } ? _current.LegalName : _current?.Name ?? "OJunnySyS")</strong><small>COMPROBANTE DE VENTA</small></div></header>
                             @if (!string.IsNullOrWhiteSpace(_header)) { <div class="receipt-note">@_header</div> }
@@ -98,6 +100,8 @@
         catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar la impresión rápida."); _error = "No se pudieron guardar los cambios. Inténtalo de nuevo."; }
         finally { _saving = false; }
     }
+
+    private Task PrintSampleAsync() => JS.InvokeVoidAsync("window.print").AsTask();
 
     private void Close() => _open = false;
 }

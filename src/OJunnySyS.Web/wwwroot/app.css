@@ -24,6 +24,7 @@
   body:not(.print-fiscal-ri):has(.receipt-paper) *:not(.receipt-paper):not(.receipt-paper *):not(:has(.receipt-paper)) { display:none; }
   body:not(.print-fiscal-ri):has(.receipt-paper) *:not(.receipt-paper):not(.receipt-paper *):has(.receipt-paper) { display:contents; }
   body:not(.print-fiscal-ri):has(.receipt-paper) .receipt-paper, body:not(.print-fiscal-ri):has(.receipt-paper) .receipt-paper * { visibility:visible; }
+  body:not(.print-fiscal-ri):has(.receipt-preview-paper) .receipt-paper:not(.receipt-preview-paper) { display:none; }
   body:not(.print-fiscal-ri):has(.receipt-paper) .electronic-fiscal-sheet { display:none; }
   .receipt-paper { width:var(--receipt-width,80mm); max-width:100%; margin:0 auto; padding:0; box-shadow:none; }
   .receipt-paper .table-wrap { overflow:visible; }
