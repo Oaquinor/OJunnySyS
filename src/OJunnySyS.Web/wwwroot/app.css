@@ -36,8 +36,12 @@
   body.print-fiscal-ri .fiscal-print-target,body.print-fiscal-ri .fiscal-print-target * { visibility:visible; }
   body.print-fiscal-ri .electronic-fiscal-print-controls,body.print-fiscal-ri .electronic-fiscal-print-entry { display:contents; }
   body.print-fiscal-ri .electronic-fiscal-print-entry>div:first-child { display:none; }
-  body.print-fiscal-ri .electronic-fiscal-sheet { width:100%; max-width:210mm; margin:0 auto; border:0; border-radius:0; padding:0; box-shadow:none; }
-  body.print-fiscal-ri .electronic-fiscal-sheet table { width:100%; }
+  body.print-fiscal-ri .electronic-fiscal-sheet { display:grid; width:100%; max-width:200mm; margin:0 auto; border:0; border-radius:0; padding:0; box-shadow:none; }
+  body.print-fiscal-ri .electronic-fiscal-sheet table { width:100%; min-width:0; }
+  body.print-fiscal-ri .electronic-fiscal-sheet thead { display:table-header-group; }
   body.print-fiscal-ri .electronic-fiscal-sheet img { width:28mm; height:28mm; }
+  body.print-fiscal-ri .fiscal-ri-page { display:grid; break-inside:avoid; border:0; padding:0; }
+  body.print-fiscal-ri .fiscal-ri-page:not(:last-child) { break-after:page; }
+  body.print-fiscal-ri .fiscal-ri-page footer>div:first-child { margin-left:15mm; }
 }
 .receipt-sku{display:block}

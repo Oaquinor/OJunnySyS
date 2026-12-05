@@ -29,7 +29,11 @@ public sealed record ElectronicFiscalRepresentationDto(string QrCodeDataUri, str
     DateOnly? SequenceExpirationDate, decimal TaxableSubtotal, decimal ExemptSubtotal, decimal TotalTax,
     decimal Total, IReadOnlyList<ElectronicFiscalRepresentationLineDto> Lines, string? ModificationDescription);
 public sealed record ElectronicFiscalRepresentationLineDto(int Number, string Description, string? Unit,
-    decimal Quantity, decimal UnitPrice, decimal Discount, decimal Tax, decimal Value, bool IsExempt);
+    decimal Quantity, decimal UnitPrice, decimal Discount, decimal Tax, decimal Value, bool IsExempt,
+    int BillingIndicator);
+public sealed record ElectronicFiscalRepresentationPageDto(int Number, int Count,
+    IReadOnlyList<ElectronicFiscalRepresentationLineDto> Lines, decimal TaxableSubtotal,
+    decimal ExemptSubtotal, decimal TotalTax, bool IsLastPage);
 
 public sealed record DgiiConsumerInvoiceDraft(string IssuerRnc, string IssuerLegalName, string IssuerAddress,
     string? IssuerPhone, string? IssuerEmail, string? BuyerRnc, string? BuyerName, string? BuyerEmail,
