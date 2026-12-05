@@ -4,10 +4,54 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#102b29" />
+    <meta name="robots" content="noindex, nofollow" />
     <title>Sin conexión · OJunnySyS</title>
-    <style>
-        *{box-sizing:border-box}body{min-height:100vh;margin:0;display:grid;place-items:center;padding:24px;background:#f6f8f5;color:#132b27;font:16px/1.6 system-ui,sans-serif}.card{width:min(100%,520px);padding:36px;border:1px solid #dce7e0;border-radius:20px;background:#fff;box-shadow:0 25px 80px #102b2915;text-align:center}.mark{width:54px;height:54px;margin:0 auto 18px;display:grid;place-items:center;border-radius:17px;background:#102b29;color:white;font-size:26px;font-weight:800}.mark b{color:#dbff8b}h1{margin:0 0 10px;font-size:27px;letter-spacing:-.04em}p{margin:0;color:#698079}.hint{margin-top:22px;padding:13px;border-radius:11px;background:#f0f6f1;color:#45665b;font-size:14px}
-    </style>
+    <link rel="stylesheet" href="/tailwind.css" />
 </head>
-<body><main class="card"><div class="mark">O<b>.</b></div><h1>Tu equipo está sin conexión</h1><p>La interfaz se puede instalar en el dispositivo, pero las operaciones comerciales necesitan conexión para confirmarse y guardarse.</p><div class="hint">Conéctate a internet y vuelve a cargar para continuar.</div></main></body>
+<body class="grid min-h-screen place-items-center bg-[#f6f8f5] p-5 font-sans text-[#132b27]">
+    <main class="grid w-full max-w-xl gap-5 rounded-3xl border border-[#dce7e0] bg-white p-6 shadow-xl sm:p-9" aria-labelledby="offline-title">
+        <div class="grid size-14 place-items-center rounded-2xl bg-[#102b29] text-2xl font-extrabold text-white" aria-hidden="true">O<span class="text-lime-200">.</span></div>
+        <div class="grid gap-2">
+            <span class="text-xs font-bold tracking-[.14em] text-emerald-700">OJUNNYSYS · POS WEB</span>
+            <h1 id="offline-title" class="m-0 font-display text-2xl font-bold tracking-tight sm:text-3xl">Tu equipo está sin conexión</h1>
+            <p class="m-0 text-sm leading-6 text-slate-600">No podemos consultar caja, precios ni existencias. Una venta solo se confirma cuando el servidor responde.</p>
+        </div>
+        <section class="grid gap-2 rounded-2xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950" aria-label="Estado de los borradores POS">
+            <strong>Sobre tus borradores</strong>
+            <p class="m-0">Si guardaste una orden en el POS cliente, su borrador se conserva cifrado en este dispositivo. Al reconectar, abre el POS cliente y revisa los precios y existencias antes de cobrar.</p>
+            <p class="m-0 text-xs">No borres los datos del sitio ni cambies de usuario en este dispositivo mientras haya una orden pendiente.</p>
+        </section>
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="retry" class="min-h-11 rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60" type="button">Comprobar conexión</button>
+            <span id="connection-status" class="text-sm text-slate-600" role="status" aria-live="polite">Esperando conexión al servidor…</span>
+        </div>
+        <a class="w-fit text-sm font-semibold text-emerald-800 underline underline-offset-4" href="/app/pos/client">Ir al POS cliente al reconectar</a>
+    </main>
+    <script>
+        const button = document.getElementById('retry');
+        const status = document.getElementById('connection-status');
+        let checking = false;
+
+        async function checkConnection() {
+            if (checking) return;
+            checking = true;
+            button.disabled = true;
+            status.textContent = 'Comprobando el servidor…';
+            try {
+                const response = await fetch('/health/live', { cache: 'no-store', credentials: 'same-origin' });
+                if (!response.ok) throw new Error('El servidor todavía no responde.');
+                status.textContent = 'Conexión restablecida. Abriendo el POS…';
+                window.location.reload();
+            } catch {
+                status.textContent = 'Aún no podemos conectar. Tu borrador local permanece en este dispositivo.';
+            } finally {
+                checking = false;
+                button.disabled = false;
+            }
+        }
+
+        button.addEventListener('click', checkConnection);
+        window.addEventListener('online', checkConnection);
+    </script>
+</body>
 </html>
