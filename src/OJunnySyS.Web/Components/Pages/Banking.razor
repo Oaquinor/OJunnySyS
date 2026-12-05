@@ -68,12 +68,15 @@
                 @if (_csvTable is not null)
                 {
                     <div class="grid grid-cols-1 items-end gap-3.5 sm:grid-cols-2 xl:grid-cols-3 [&_button]:justify-self-start">
-                        <label>Columna de fecha<InputSelect @bind-Value="_csvMapping.DateColumn">@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
-                        <label>Columna de descripción<InputSelect @bind-Value="_csvMapping.DescriptionColumn">@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
-                        <label>Columna de importe firmado<InputSelect @bind-Value="_csvMapping.AmountColumn">@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
-                        <label>Referencia <span class="optional">Opcional</span><InputSelect @bind-Value="_csvMapping.ReferenceColumn"><option value="">Sin referencia</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
-                        <label>Formato de fecha<InputSelect @bind-Value="_csvMapping.DateFormat"><option value="@BankCsvDateFormat.DayMonthYear">DD/MM/AAAA</option><option value="@BankCsvDateFormat.YearMonthDay">AAAA-MM-DD</option><option value="@BankCsvDateFormat.MonthDayYear">MM/DD/AAAA</option></InputSelect></label>
-                        <label>Formato decimal<InputSelect @bind-Value="_csvMapping.NumberFormat"><option value="@BankCsvNumberFormat.DecimalPoint">Punto decimal · 1,234.56</option><option value="@BankCsvNumberFormat.DecimalComma">Coma decimal · 1.234,56</option></InputSelect></label>
+                        <label>Columna de fecha<InputSelect @bind-Value="_csvMapping.DateColumn" @bind-Value:after="InvalidateCsvImport">@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <label>Columna de descripción<InputSelect @bind-Value="_csvMapping.DescriptionColumn" @bind-Value:after="InvalidateCsvImport">@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <label>Columna de importe firmado <span class="optional">Se ignora al usar débito y crédito</span><InputSelect @bind-Value="_csvMapping.AmountColumn" @bind-Value:after="InvalidateCsvImport">@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <label>Columna de débitos <span class="optional">Opcional · salidas</span><InputSelect TValue="int?" @bind-Value="_csvMapping.DebitColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin columna</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <label>Columna de créditos <span class="optional">Opcional · entradas</span><InputSelect TValue="int?" @bind-Value="_csvMapping.CreditColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin columna</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <p class="m-0 text-xs leading-5 text-slate-500 xl:col-span-3">Para extractos con débito y crédito separados, selecciona ambas columnas. El crédito se registra positivo y el débito negativo; una fila que tenga ambos importes se marcará como error.</p>
+                        <label>Referencia <span class="optional">Opcional</span><InputSelect @bind-Value="_csvMapping.ReferenceColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin referencia</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <label>Formato de fecha<InputSelect @bind-Value="_csvMapping.DateFormat" @bind-Value:after="InvalidateCsvImport"><option value="@BankCsvDateFormat.DayMonthYear">DD/MM/AAAA</option><option value="@BankCsvDateFormat.YearMonthDay">AAAA-MM-DD</option><option value="@BankCsvDateFormat.MonthDayYear">MM/DD/AAAA</option></InputSelect></label>
+                        <label>Formato decimal<InputSelect @bind-Value="_csvMapping.NumberFormat" @bind-Value:after="InvalidateCsvImport"><option value="@BankCsvNumberFormat.DecimalPoint">Punto decimal · 1,234.56</option><option value="@BankCsvNumberFormat.DecimalComma">Coma decimal · 1.234,56</option></InputSelect></label>
                         <button type="button" class="button button-secondary sm:col-span-2 xl:col-span-3" @onclick="ApplyCsv">Validar e importar @(_csvTable.Rows.Count) filas</button>
                     </div>
                     @if (_csvErrors.Count > 0) { <div class="inline-error" role="alert"><strong>Corrige el formato antes de guardar el estado.</strong><ul>@foreach (var error in _csvErrors.Take(8)) { <li>@error</li> }</ul>@if (_csvErrors.Count > 8) { <small>Y otros @(_csvErrors.Count - 8) errores.</small> }</div> }
@@ -177,6 +180,7 @@
 
     private void AddStatementLine() => _statementForm.Lines.Add(new() { TransactionDate = _statementForm.PeriodEnd });
     private void RemoveStatementLine(StatementLineForm line) => _statementForm.Lines.Remove(line);
+    private void InvalidateCsvImport() { _csvImportApplied = false; _csvErrors = []; }
 
     private async Task ReadCsvAsync(InputFileChangeEventArgs args)
     {
@@ -188,14 +192,17 @@
             using var reader = new StreamReader(stream);
             var content = await reader.ReadToEndAsync();
             _csvTable = BankStatementCsvParser.ReadTable(content);
+            var suggestedMapping = BankStatementCsvParser.SuggestMapping(_csvTable);
             _csvMapping = new CsvMappingForm
             {
-                DateColumn = GuessColumn(_csvTable.Headers, "fecha", "date", "posting date", "transaction date"),
-                DescriptionColumn = GuessColumn(_csvTable.Headers, "descripción", "descripcion", "description", "detail", "concepto"),
-                AmountColumn = GuessColumn(_csvTable.Headers, "importe", "amount", "monto", "valor", "total"),
-                ReferenceColumn = GuessOptionalColumn(_csvTable.Headers, "referencia", "reference", "ref", "documento"),
-                DateFormat = BankCsvDateFormat.DayMonthYear,
-                NumberFormat = BankCsvNumberFormat.DecimalPoint
+                DateColumn = suggestedMapping.DateColumn,
+                DescriptionColumn = suggestedMapping.DescriptionColumn,
+                AmountColumn = suggestedMapping.AmountColumn,
+                ReferenceColumn = suggestedMapping.ReferenceColumn,
+                DebitColumn = suggestedMapping.DebitColumn,
+                CreditColumn = suggestedMapping.CreditColumn,
+                DateFormat = suggestedMapping.DateFormat,
+                NumberFormat = suggestedMapping.NumberFormat
             };
         }
         catch (DomainException ex) { _error = ex.Message; }
@@ -210,7 +217,7 @@
         {
             var mapped = BankStatementCsvParser.MapLines(_csvTable, new BankCsvMapping(_csvMapping.DateColumn,
                 _csvMapping.DescriptionColumn, _csvMapping.AmountColumn, _csvMapping.ReferenceColumn,
-                _csvMapping.DateFormat, _csvMapping.NumberFormat));
+                _csvMapping.DateFormat, _csvMapping.NumberFormat, _csvMapping.DebitColumn, _csvMapping.CreditColumn));
             _csvErrors = mapped.Errors.ToList();
             if (_csvErrors.Count > 0) { _csvImportApplied = false; return; }
             _statementForm.Lines = mapped.Lines.Select(x => new StatementLineForm
@@ -223,22 +230,6 @@
         }
         catch (DomainException ex) { _error = ex.Message; }
     }
-
-    private static int GuessColumn(IReadOnlyList<string> headers, params string[] names)
-    {
-        for (var i = 0; i < headers.Count; i++)
-            if (names.Any(name => string.Equals(NormalizeHeader(headers[i]), NormalizeHeader(name), StringComparison.Ordinal))) return i;
-        return 0;
-    }
-
-    private static int? GuessOptionalColumn(IReadOnlyList<string> headers, params string[] names)
-    {
-        for (var i = 0; i < headers.Count; i++)
-            if (names.Any(name => string.Equals(NormalizeHeader(headers[i]), NormalizeHeader(name), StringComparison.Ordinal))) return i;
-        return null;
-    }
-
-    private static string NormalizeHeader(string value) => new(value.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
     private async Task CreateStatementAsync()
     {
@@ -290,6 +281,8 @@
         public int DescriptionColumn { get; set; }
         public int AmountColumn { get; set; }
         public int? ReferenceColumn { get; set; }
+        public int? DebitColumn { get; set; }
+        public int? CreditColumn { get; set; }
         public BankCsvDateFormat DateFormat { get; set; }
         public BankCsvNumberFormat NumberFormat { get; set; }
     }

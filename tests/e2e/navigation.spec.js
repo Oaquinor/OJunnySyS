@@ -46,6 +46,37 @@ test('navegación de escritorio permanece disponible sin desplegar el menú', as
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
 });
 
+test('conciliación bancaria importa extractos con débito y crédito separados y exige revalidar cambios', async ({ page }) => {
+  await signIn(page);
+  const bankingPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/banking');
+  await bankingPageInteractive;
+
+  await page.getByLabel('Nombre de la cuenta').fill('Cuenta bancaria E2E');
+  await page.getByLabel('Banco o institución').fill('Banco de prueba');
+  await page.getByLabel('Cuenta contable').selectOption({ label: '1010 · Bancos' });
+  await page.getByRole('button', { name: 'Agregar cuenta' }).click();
+  await expect(page.getByText('La cuenta bancaria quedó vinculada al mayor contable.')).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'extracto-bancario.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Fecha de transacción;Descripción;Débito RD$;Crédito RD$;No. Referencia\n27/11/2026;Pago a proveedor;15,00;;OP-8\n28/11/2026;Depósito;;125,50;DP-9', 'utf8'),
+  });
+
+  const debitColumn = page.getByLabel(/Columna de débitos/);
+  const creditColumn = page.getByLabel(/Columna de créditos/);
+  await expect(debitColumn).toHaveValue('2');
+  await expect(creditColumn).toHaveValue('3');
+  await expect(page.getByLabel('Formato de fecha')).toHaveValue('DayMonthYear');
+  await expect(page.getByLabel('Formato decimal')).toHaveValue('DecimalComma');
+  await page.getByRole('button', { name: 'Validar e importar 2 filas' }).click();
+  await expect(page.getByText('2 movimientos CSV validados y cargados en el formulario.')).toBeVisible();
+
+  await debitColumn.selectOption('');
+  await expect(page.getByRole('button', { name: 'Guardar estado bancario' })).toBeDisabled();
+});
+
 test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado', async ({ page }) => {
   await signIn(page);
 
