@@ -11,7 +11,7 @@ public static class WebApplicationBuilderExtensions
     {
         builder.Services.AddOJunnySySDataProtection(builder.Configuration, builder.Environment.ContentRootPath);
         builder.Services.AddOJunnySySPresentation();
-        builder.Services.AddOJunnySySRateLimiting();
+        builder.Services.AddOJunnySySRateLimiting(builder.Configuration);
         builder.Services.AddOJunnySySIdentity(builder.Environment);
         builder.Services.AddOJunnySySAuthorization();
 

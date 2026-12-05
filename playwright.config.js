@@ -30,6 +30,7 @@ module.exports = defineConfig({
       'BootstrapAdmin__Email': 'e2e-admin@ojunny.test',
       'BootstrapAdmin__Password': 'E2e-local-2026!',
       'BootstrapAdmin__DisplayName': 'E2E Administrator',
+      'RateLimiting__Authentication__PermitLimit': '100',
       'PublicBaseUrl': baseURL,
       'OJUNNYSYS_E2E_WEB_DLL': process.env.OJUNNYSYS_E2E_WEB_DLL || path.resolve('src/OJunnySyS.Web/bin/Release/net10.0/OJunnySyS.Web.dll'),
       'Logging__LogLevel__Default': 'Warning',
