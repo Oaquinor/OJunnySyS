@@ -537,3 +537,30 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/rentabilidad-productos-.*\.csv$/);
 });
+
+test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluciones y cartera', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  await page.goto('/app');
+  await expect(page.getByRole('heading', { name: 'Actividad y resultados' })).toBeVisible();
+  await expect(page.getByText('VENTAS BRUTAS', { exact: true })).toBeVisible();
+  await expect(page.getByText('DEVOLUCIONES', { exact: true })).toBeVisible();
+  await expect(page.getByText('VENTAS NETAS', { exact: true })).toBeVisible();
+  await expect(page.getByText('IMPUESTOS DE VENTA', { exact: true })).toBeVisible();
+  await expect(page.getByText('PRODUCTOS VENDIDOS', { exact: true })).toBeVisible();
+  await expect(page.getByText('CLIENTES CON VENTAS', { exact: true })).toBeVisible();
+  await expect(page.getByText('CUENTAS POR COBRAR', { exact: true })).toBeVisible();
+
+  const from = page.getByLabel('Desde');
+  const to = page.getByLabel('Hasta');
+  const initialFrom = await from.inputValue();
+  await page.getByRole('button', { name: 'Últimos 7 días' }).click();
+  await expect(from).not.toHaveValue(initialFrom);
+  const sevenDaysFrom = await from.inputValue();
+  const sevenDaysTo = await to.inputValue();
+  expect(new Date(sevenDaysTo).getTime() - new Date(sevenDaysFrom).getTime()).toBe(6 * 24 * 60 * 60 * 1000);
+  await expect(page.getByRole('heading', { name: 'Ventas netas por día' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Este mes' }).click();
+  await expect(from).toHaveValue(/^\d{4}-\d{2}-01$/);
+});
