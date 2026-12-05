@@ -99,3 +99,88 @@ test('cola POS cifrada mantiene borradores entre pestañas y aislados por usuari
     await context.close();
   }
 });
+
+test('migrar la cola agregada simultáneamente desde dos pestañas no duplica los borradores', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const firstTab = await context.newPage();
+  const secondTab = await context.newPage();
+  const tenantId = randomUUID();
+  const userId = randomUUID();
+  const moduleSource = await fs.readFile(path.resolve(__dirname, '../../src/OJunnySyS.Web/wwwroot/js/pos-offline-drafts.js'), 'utf8');
+
+  try {
+    for (const page of [firstTab, secondTab])
+      await page.route('**/js/pos-offline-drafts.js', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: moduleSource }));
+    await Promise.all([firstTab.goto(baseURL), secondTab.goto(baseURL)]);
+    const initializeTab = async page => page.evaluate(async ({ userId, tenantId }) => {
+      const drafts = await import('/js/pos-offline-drafts.js');
+      await drafts.initialize(userId, tenantId);
+      window.posOfflineDrafts = drafts;
+      window.posTestScope = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${tenantId}:${userId}`))
+        .then(hash => Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join(''));
+    }, { userId, tenantId });
+    await Promise.all([initializeTab(firstTab), initializeTab(secondTab)]);
+
+    await firstTab.evaluate(async () => {
+      const dbRequest = indexedDB.open('ojunnysy-pos-private-v1', 2);
+      const db = await new Promise((resolve, reject) => { dbRequest.onsuccess = () => resolve(dbRequest.result); dbRequest.onerror = () => reject(dbRequest.error); });
+      const key = await new Promise((resolve, reject) => {
+        const request = db.transaction('keys', 'readonly').objectStore('keys').get(window.posTestScope);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const legacy = [{ registerCode: 'MAIN', savedAtUtc: '2026-01-02T00:00:00.000Z', lines: [{ product: { name: 'Borrador migrado' }, quantity: 2 }] }];
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipherText = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(legacy)));
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('drafts', 'readwrite');
+        transaction.objectStore('drafts').put({ iv: Array.from(iv), cipherText }, window.posTestScope);
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      db.close();
+    });
+
+    const results = await Promise.all([firstTab, secondTab].map(page => page.evaluate(() => window.posOfflineDrafts.loadDrafts())));
+    expect(results[0]).toHaveLength(1);
+    expect(results[1]).toHaveLength(1);
+    expect(results[0][0].draftId).toMatch(/^legacy-/);
+    expect(results[0][0].draftId).toBe(results[1][0].draftId);
+    expect(results[0][0].lines[0].product.name).toBe('Borrador migrado');
+
+    const remainingRecords = await firstTab.evaluate(async () => {
+      const dbRequest = indexedDB.open('ojunnysy-pos-private-v1', 2);
+      const db = await new Promise((resolve, reject) => { dbRequest.onsuccess = () => resolve(dbRequest.result); dbRequest.onerror = () => reject(dbRequest.error); });
+      const result = await new Promise((resolve, reject) => {
+        const transaction = db.transaction(['drafts', 'draftItems'], 'readonly');
+        const legacyRequest = transaction.objectStore('drafts').get(window.posTestScope);
+        const draftsRequest = transaction.objectStore('draftItems').getAllKeys();
+        transaction.oncomplete = () => resolve({ legacy: legacyRequest.result ?? null, drafts: draftsRequest.result.filter(key => key.startsWith(`${window.posTestScope}:`)) });
+        transaction.onerror = () => reject(transaction.error);
+      });
+      db.close();
+      return result;
+    });
+    expect(remainingRecords.legacy).toBeNull();
+    expect(remainingRecords.drafts).toHaveLength(1);
+  } finally {
+    await firstTab.evaluate(async ({ tenantId, userId }) => {
+      const scope = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${tenantId}:${userId}`))
+        .then(hash => Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join(''));
+      const request = indexedDB.open('ojunnysy-pos-private-v1', 2);
+      const db = await new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+      const transaction = db.transaction(['keys', 'drafts', 'draftItems', 'catalogs'], 'readwrite');
+      transaction.objectStore('keys').delete(scope);
+      transaction.objectStore('keys').delete(`${scope}:signing`);
+      transaction.objectStore('drafts').delete(scope);
+      transaction.objectStore('catalogs').delete(scope);
+      const draftStore = transaction.objectStore('draftItems');
+      const allKeys = draftStore.getAllKeys();
+      allKeys.onsuccess = () => allKeys.result.filter(key => typeof key === 'string' && key.startsWith(`${scope}:`)).forEach(key => draftStore.delete(key));
+      await new Promise((resolve, reject) => { transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error); });
+      db.close();
+    }, { tenantId, userId }).catch(() => {});
+    await context.close();
+  }
+});

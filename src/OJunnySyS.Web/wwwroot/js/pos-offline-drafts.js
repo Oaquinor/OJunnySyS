@@ -108,6 +108,14 @@ async function decrypt(record) {
     return JSON.parse(new TextDecoder().decode(plainText));
 }
 
+async function getLegacyDraftId(draft, index) {
+    const payload = JSON.stringify(draft);
+    const input = new TextEncoder().encode(`${currentScope}:legacy:${index}:${payload}`);
+    const digest = await crypto.subtle.digest("SHA-256", input);
+    const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    return `legacy-${fingerprint}`;
+}
+
 function sanitizeDraft(draft) {
     const safe = { ...draft };
     delete safe.customerId;
@@ -210,9 +218,12 @@ export async function loadDrafts() {
         try { legacy = await decrypt(await read("drafts", currentScope)); }
         catch { await remove("drafts", currentScope); }
         if (legacy) {
-            const legacyDrafts = (Array.isArray(legacy) ? legacy : [legacy])
+            const legacyDrafts = await Promise.all((Array.isArray(legacy) ? legacy : [legacy])
                 .filter(draft => draft?.lines?.length)
-                .map(draft => sanitizeDraft({ ...draft, draftId: draft.draftId || crypto.randomUUID() }));
+                .map(async (draft, index) => sanitizeDraft({
+                    ...draft,
+                    draftId: draft.draftId || await getLegacyDraftId(draft, index),
+                })));
             for (const draft of legacyDrafts) {
                 if (!drafts.some(item => item.draftId === draft.draftId)) {
                     await write("draftItems", `${prefix}${draft.draftId}`, await encrypt(draft));
