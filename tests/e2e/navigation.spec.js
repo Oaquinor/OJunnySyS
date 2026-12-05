@@ -550,6 +550,8 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
   await expect(page.getByText('PRODUCTOS VENDIDOS', { exact: true })).toBeVisible();
   await expect(page.getByText('CLIENTES CON VENTAS', { exact: true })).toBeVisible();
   await expect(page.getByText('CUENTAS POR COBRAR', { exact: true })).toBeVisible();
+  await expect(page.getByText('CUENTAS POR PAGAR', { exact: true })).toBeVisible();
+  await expect(page.getByText('RECIBIDO SIN FACTURA', { exact: true })).toBeVisible();
 
   const from = page.getByLabel('Desde');
   const to = page.getByLabel('Hasta');

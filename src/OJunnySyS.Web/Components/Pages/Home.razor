@@ -5,6 +5,7 @@
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject TenantWorkspaceService Workspace
 @inject ReceivablesService Receivables
+@inject PayablesService PayablesData
 
 <PageTitle>Resumen · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="INICIO / RESUMEN" Title="Buenos días, Ojunny" Description="Aquí tienes el pulso de tu negocio hoy.">
@@ -47,6 +48,8 @@ else
             <MetricCard Label="PRODUCTOS VENDIDOS" Value="@((_profitability?.UnitsSold ?? 0).ToString())" Icon="▦" Tone="blue"><span>@(_profitability?.UnitsReturned ?? 0) unidades devueltas · neto @(_profitability?.UnitsSold - _profitability?.UnitsReturned ?? 0)</span></MetricCard>
             <MetricCard Label="CLIENTES CON VENTAS" Value="@((_salesReport.Customers?.Count(x => x.Sales > 0) ?? 0).ToString())" Icon="♧" Tone="green"><span>En el período seleccionado</span></MetricCard>
             <MetricCard Label="CUENTAS POR COBRAR" Value="@DisplayFormat.Money(_receivableBalance)" Icon="◷" Tone="amber"><span>@_openReceivables facturas pendientes vigentes</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/receivables">Ver cartera <span>→</span></a></MetricCard>
+            <MetricCard Label="CUENTAS POR PAGAR" Value="@DisplayFormat.Money(_payableBalance)" Icon="↘" Tone="amber"><span>@_openPayables facturas pendientes vigentes</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/payables">Ver proveedores <span>→</span></a></MetricCard>
+            <MetricCard Label="RECIBIDO SIN FACTURA" Value="@DisplayFormat.Money(_receivedNotInvoicedBalance)" Icon="▤" Tone="lilac"><span>Mercancía recibida aún no facturada</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/purchases">Revisar compras <span>→</span></a></MetricCard>
         </div>
         <section class="panel mb-4 min-w-0"><div class="panel-heading"><div><h2>Ventas netas por día</h2><p>@_from.ToString("dd/MM/yyyy") – @_to.ToString("dd/MM/yyyy") · Las notas de crédito reducen el día en que fueron emitidas.</p></div><a class="text-link" href="/app/reports">Abrir reportes <span>→</span></a></div>
             @if (_salesReport.DailySales.Count == 0) { <div class="px-4 pb-4"><EmptyState Icon="⌁" Title="Sin movimientos en este período" Description="Cuando registres ventas o devoluciones aparecerán resumidas por día." /></div> }
@@ -87,6 +90,8 @@ else
     private DateOnly _from, _to;
     private decimal _receivableBalance;
     private int _openReceivables;
+    private decimal _payableBalance, _receivedNotInvoicedBalance;
+    private int _openPayables;
     private bool _loadingPeriod;
     private string? _periodError;
     private int _completedSteps => _workspace is null ? 0 : (_workspace.BusinessIdentityComplete ? 1 : 0) + (_workspace.ActiveProductCount > 0 ? 1 : 0) + (_workspace.ActiveCustomerCount > 0 ? 1 : 0) + (_workspace.SaleCount > 0 ? 1 : 0);
@@ -114,6 +119,10 @@ else
             var receivables = await Receivables.GetAgingPageAsync(null, 1, 1);
             _receivableBalance = receivables.TotalBalance;
             _openReceivables = receivables.OpenInvoices;
+            var payables = await PayablesData.GetAgingPageAsync(null, 1, 1);
+            _payableBalance = payables.TotalBalance;
+            _openPayables = payables.OpenItems;
+            _receivedNotInvoicedBalance = payables.GoodsReceivedNotInvoicedBalance;
         }
         catch (Exception ex) when (ex is DomainException or ArgumentOutOfRangeException)
         {

@@ -11,7 +11,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 - [x] PWA instalable con manifest, iconos y página de reconexión.
 - [x] Cliente POS dedicado en Blazor WebAssembly, servido por el mismo host y API protegida; permite buscar artículos, seleccionar cliente/vendedor/terminal/medio de pago, confirmar el checkout con precios/impuestos/stock recalculados por el servidor, abrir el recibo y usar atajos F2/F3/F4/F6/F9.
 - [x] Inicio local con Laragon y configuración fuera del repositorio.
-- [x] Resumen comercial por rango seleccionable (hoy, últimos siete días, mes o fechas propias): ventas brutas/netas, notas de crédito, impuestos netos, unidades vendidas/devueltas, clientes con compras, cartera vigente y tendencia diaria reutilizando reportes tenant-scoped.
+- [x] Resumen comercial por rango seleccionable (hoy, últimos siete días, mes o fechas propias): ventas brutas/netas, notas de crédito, impuestos netos, unidades vendidas/devueltas, clientes con compras, carteras por cobrar/pagar, mercancía recibida sin factura y tendencia diaria reutilizando reportes tenant-scoped.
 - [x] Autenticación, roles de plataforma y negocio, bloqueo de acceso y cambio de contraseña inicial.
 - [x] Separación de datos y autorización por empresa en CRM, ventas, compras, caja e inventario.
 - [x] CRM de clientes, historial de actividad, oportunidades, tareas, etiquetas y segmentos; fichas de cliente con RNC/cédula, dirección de facturación, ciudad, provincia, código postal, notas internas, contactos múltiples/cargo/medios de contacto/principal y cronología tenant-scoped de cotizaciones, ventas, cobros, recibos, devoluciones, oportunidades y actividades; búsqueda por identificación fiscal y migración compatible con registros existentes.
