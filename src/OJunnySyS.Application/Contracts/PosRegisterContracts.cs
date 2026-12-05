@@ -18,9 +18,9 @@ public static class PosRegisterMappings
             register.SaleNumberPrefix, register.ReturnNumberPrefix, register.CashReceiptNumberPrefix, register.CashExpenseNumberPrefix,
             register.NumberWidth, register.SaleNextNumber, register.ReturnNextNumber, register.CashReceiptNextNumber, register.CashExpenseNextNumber,
             register.DefaultCostCenterId, register.ReceiptLegalName, register.ReceiptTaxIdentifier, register.ReceiptBusinessPhone,
-            register.ReceiptBusinessAddress, register.ReceiptHeader, register.ReceiptFooter, register.ReceiptLayout is null ? null : new PosReceiptLayoutDto(
-                register.ReceiptLayout.PaperWidthMm, register.ReceiptLayout.Design, register.ReceiptLayout.CompactLineSpacing,
-                register.ReceiptLayout.FontFamily, register.ReceiptLayout.FontSize, register.ReceiptLayout.MarginLeftMm,
-                register.ReceiptLayout.MarginRightMm, register.ReceiptLayout.ShowCustomer, register.ReceiptLayout.ShowSku,
-                register.ReceiptLayout.ShowTax, register.ReceiptLayout.ShowUnitPrice, register.ReceiptLayout.ShowLineTotals), register.DefaultPaymentMethodId);
+            register.ReceiptBusinessAddress, register.ReceiptHeader, register.ReceiptFooter, register.ReceiptLayout is { HasOverrides: true } layout ? new PosReceiptLayoutDto(
+                layout.PaperWidthMm, layout.Design, layout.CompactLineSpacing,
+                layout.FontFamily, layout.FontSize, layout.MarginLeftMm,
+                layout.MarginRightMm, layout.ShowCustomer, layout.ShowSku,
+                layout.ShowTax, layout.ShowUnitPrice, layout.ShowLineTotals) : null, register.DefaultPaymentMethodId);
 }

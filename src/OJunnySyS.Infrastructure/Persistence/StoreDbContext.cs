@@ -1260,8 +1260,9 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
                 layout.Property(x => x.ShowTax).HasColumnName("ReceiptLayoutShowTax");
                 layout.Property(x => x.ShowUnitPrice).HasColumnName("ReceiptLayoutShowUnitPrice");
                 layout.Property(x => x.ShowLineTotals).HasColumnName("ReceiptLayoutShowLineTotals");
+                layout.Ignore(x => x.HasOverrides);
             });
-            entity.Navigation(x => x.ReceiptLayout).IsRequired(false);
+            entity.Navigation(x => x.ReceiptLayout).IsRequired();
             entity.Property(x => x.SaleNextNumber).HasDefaultValue(1L);
             entity.Property(x => x.ReturnNextNumber).HasDefaultValue(1L);
             entity.Property(x => x.CashReceiptNextNumber).HasDefaultValue(1L);

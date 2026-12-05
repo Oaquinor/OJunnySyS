@@ -335,7 +335,7 @@ public sealed partial class EfSalesRepository
         var register = await db.PosRegisters.AsNoTracking().SingleOrDefaultAsync(x => x.Code == registerCode, cancellationToken);
         var branch = register is null ? null : new ReceiptBranchPrintDetailsDto(register.ReceiptLegalName,
             register.ReceiptTaxIdentifier, register.ReceiptBusinessPhone, register.ReceiptBusinessAddress,
-            register.ReceiptHeader, register.ReceiptFooter, register.ReceiptLayout is { } layout ? new PosReceiptLayoutDto(
+            register.ReceiptHeader, register.ReceiptFooter, register.ReceiptLayout is { HasOverrides: true } layout ? new PosReceiptLayoutDto(
                 layout.PaperWidthMm, layout.Design, layout.CompactLineSpacing, layout.FontFamily, layout.FontSize,
                 layout.MarginLeftMm, layout.MarginRightMm, layout.ShowCustomer, layout.ShowSku, layout.ShowTax,
                 layout.ShowUnitPrice, layout.ShowLineTotals) : null);

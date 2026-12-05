@@ -42,4 +42,9 @@ public sealed record PosReceiptLayout
     public bool? ShowTax { get; private set; }
     public bool? ShowUnitPrice { get; private set; }
     public bool? ShowLineTotals { get; private set; }
+
+    /// <summary>Returns false when EF materialized an empty owned value from a legacy row with no overrides.</summary>
+    public bool HasOverrides => PaperWidthMm is not null || Design is not null || CompactLineSpacing is not null ||
+        FontFamily is not null || FontSize is not null || MarginLeftMm is not null || MarginRightMm is not null ||
+        ShowCustomer is not null || ShowSku is not null || ShowTax is not null || ShowUnitPrice is not null || ShowLineTotals is not null;
 }
