@@ -2,7 +2,7 @@
 @inject ILogger<ReceiptPrintQuickSettings> Logger
 @inject IJSRuntime JS
 
-<button type="button" class="button button-secondary" @onclick="OpenAsync">⚙ Impresión rápida</button>
+<button type="button" class="button button-secondary" @onclick="OpenAsync"><AppIcon Name="print" />Impresión rápida</button>
 @if (_open)
 {
     <div class="modal-backdrop print-quick-backdrop" @onclick="Close">

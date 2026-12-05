@@ -53,8 +53,9 @@ else if (_workspace is not null)
             <p class="m-0 text-sm leading-6 text-muted">Acceso como <strong class="text-slate-700">Administrador</strong>. La cuenta administra este espacio y su configuración.</p>
             <div class="flex justify-between gap-3 border-t border-line pt-3 text-sm"><span class="text-muted">Creado</span><strong class="text-right">@TenantDate(_workspace.CreatedAtUtc)</strong></div>
             <div class="flex justify-between gap-3 border-t border-line pt-3 text-sm"><span class="text-muted">Correo responsable</span><strong class="break-all text-right">@_workspace.OwnerEmail</strong></div>
-            <a class="button button-secondary mt-2 w-full justify-center" href="/app/settings">Empresa, impuestos e impresión</a>
-            <div class="mt-1 rounded-xl bg-slate-50 p-3"><strong class="text-sm">Sobre tu plan</strong><p class="mt-1 mb-0 text-sm leading-6 text-muted">La prueba y el estado del espacio se controlan aquí. La contratación y el cobro de suscripciones en línea aún no están habilitados.</p></div>
+            <a class="button button-secondary mt-2 w-full justify-center" href="/app/settings"><AppIcon Name="settings" />Empresa, impuestos e impresión</a>
+            <a class="button button-primary w-full justify-center" href="/app/workspace/billing"><AppIcon Name="document" />Plan y facturas</a>
+            <div class="mt-1 rounded-xl bg-slate-50 p-3"><strong class="text-sm">Sobre tu plan</strong><p class="mt-1 mb-0 text-sm leading-6 text-muted">Consulta los planes, genera la factura de suscripción y reporta una transferencia. El pago se activa cuando la administración concilia el depósito.</p></div>
         </aside>
     </div>
 }

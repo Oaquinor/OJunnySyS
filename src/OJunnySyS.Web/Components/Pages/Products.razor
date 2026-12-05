@@ -11,7 +11,7 @@
 
 <PageTitle>Productos · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="INVENTARIO / PRODUCTOS" Title="Productos" Description="Administra el catálogo sin perder las referencias del historial de ventas.">
-    <Actions><a class="button button-secondary" href="/app/products/import">Importar CSV</a><button class="button button-primary" @onclick="OpenCreate"><span>＋</span> Nuevo producto</button></Actions>
+    <Actions><a class="button button-secondary" href="/app/products/import"><AppIcon Name="document" />Importar CSV</a><button class="button button-primary" @onclick="OpenCreate"><AppIcon Name="add" />Nuevo producto</button></Actions>
 </PageHeader>
 <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">PRODUCTOS ACTIVOS</span><strong class="text-xl font-bold text-ink">@_summary.ActiveProducts</strong></article>
@@ -29,7 +29,7 @@
     @if (_products.Count == 0) { <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay productos que coincidan</strong><p class="m-0 max-w-prose text-sm text-muted">Prueba otra búsqueda o crea el primer artículo de tu catálogo.</p></div> }
     <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de productos">
         <span class="text-sm text-muted">@(_totalProducts == 0 ? 0 : ((_page - 1) * _pageSize) + 1)–@Math.Min(_page * _pageSize, _totalProducts) de @_totalProducts</span>
-        <div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_page <= 1)" @onclick="PreviousPageAsync">Anterior</button><span class="min-w-24 text-center text-sm font-semibold text-ink">Página @_page de @TotalPages</span><button class="button button-secondary button-small" disabled="@(_page >= TotalPages)" @onclick="NextPageAsync">Siguiente</button></div>
+        <div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_page <= 1)" @onclick="PreviousPageAsync"><AppIcon Name="arrow-left" />Anterior</button><span class="min-w-24 text-center text-sm font-semibold text-ink">Página @_page de @TotalPages</span><button class="button button-secondary button-small" disabled="@(_page >= TotalPages)" @onclick="NextPageAsync">Siguiente<AppIcon Name="arrow-right" /></button></div>
     </nav>
 </div>
     @if (_showForm)
@@ -42,7 +42,7 @@
                         <h2 class="m-0 font-display text-xl font-bold text-ink">@(_form.Id == Guid.Empty ? "Agregar producto" : "Editar producto")</h2>
                         <p class="m-0 text-sm leading-6 text-muted">@(_form.Id == Guid.Empty ? "Define el artículo y registra las existencias iniciales." : "El stock se mantiene por movimientos de inventario y no se altera al editar el catálogo.")</p>
                     </div>
-                    <button class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-lg text-slate-500 hover:bg-slate-50" @onclick="CloseFormAsync" aria-label="Cerrar">×</button>
+                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-slate-500 hover:bg-slate-50" @onclick="CloseFormAsync" aria-label="Cerrar"><AppIcon Name="close" /></button>
                 </div>
                 <EditForm Model="_form" OnValidSubmit="SaveAsync">
                     <DataAnnotationsValidator />
@@ -55,7 +55,7 @@
                         @if (_form.Group == NewGroupOption)
                         {
                             <label>Nombre del grupo nuevo<InputText @bind-Value="_form.NewGroup" placeholder="Ej. Bebidas" /></label>
-                            <button type="button" class="button button-secondary button-small self-end" @onclick="CreateGroupAsync">Guardar grupo</button>
+                            <button type="button" class="button button-secondary button-small self-end" @onclick="CreateGroupAsync"><AppIcon Name="save" />Guardar grupo</button>
                         }
                         @if (_form.Group != NewGroupOption && !string.IsNullOrWhiteSpace(_form.Group))
                         {
@@ -65,7 +65,7 @@
                             @if (_form.Subgroup == NewSubgroupOption)
                             {
                                 <label>Nombre del subgrupo<InputText @bind-Value="_form.NewSubgroup" placeholder="Ej. Café molido" /></label>
-                                <button type="button" class="button button-secondary button-small self-end" @onclick="CreateSubgroupAsync">Guardar subgrupo</button>
+                                <button type="button" class="button button-secondary button-small self-end" @onclick="CreateSubgroupAsync"><AppIcon Name="save" />Guardar subgrupo</button>
                             }
                         }
                         <label>Familia de variantes <span class="optional">Ej. Camiseta deportiva</span><InputText @bind-Value="_form.VariantFamily" maxlength="120" placeholder="Opcional" /></label>
@@ -90,7 +90,7 @@
                     <small class="report-filter-note mt-3 block">El grupo organiza el catálogo; el subgrupo refina la búsqueda. Cada combinación de variante conserva SKU, código de barras, precio, impuestos, imagen y existencias propios y se busca por familia o atributos.</small>
                     <ValidationSummary />
                     @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3">@_formError</div> }
-                    <div class="mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync">Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar producto")</button></div>
+                    <div class="mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync"><AppIcon Name="cancel" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar producto")</button></div>
                 </EditForm>
             </section>
         </div>

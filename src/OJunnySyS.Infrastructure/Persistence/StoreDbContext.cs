@@ -50,6 +50,9 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<TenantPaymentMethod> TenantPaymentMethods => Set<TenantPaymentMethod>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantPlan> TenantPlans => Set<TenantPlan>();
+    public DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
+    public DbSet<TenantSubscriptionInvoice> TenantSubscriptionInvoices => Set<TenantSubscriptionInvoice>();
+    public DbSet<TenantSubscriptionPayment> TenantSubscriptionPayments => Set<TenantSubscriptionPayment>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
@@ -256,6 +259,9 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<ElectronicFiscalCertificationAttempt>(modelBuilder);
         ApplyTenantQueryFilter<ReportFavorite>(modelBuilder);
         ApplyTenantQueryFilter<DashboardWidgetPreference>(modelBuilder);
+        ApplyTenantQueryFilter<TenantSubscription>(modelBuilder);
+        ApplyTenantQueryFilter<TenantSubscriptionInvoice>(modelBuilder);
+        ApplyTenantQueryFilter<TenantSubscriptionPayment>(modelBuilder);
         ApplyTenantQueryFilter<Expense>(modelBuilder);
         ApplyTenantQueryFilter<ExpenseApprovalRequest>(modelBuilder);
         ApplyTenantQueryFilter<ExpenseApprovalAttachment>(modelBuilder);
@@ -299,19 +305,6 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ReceiptShowLineTotals).HasDefaultValue(true);
             entity.Property(x => x.DefaultTaxRate).HasPrecision(5, 4).HasDefaultValue(0.18m);
             entity.Property(x => x.PlanCode).HasMaxLength(40).IsRequired();
-        });
-
-        modelBuilder.Entity<TenantPlan>(entity =>
-        {
-            entity.HasKey(x => x.Id);
-            entity.HasIndex(x => x.Code).IsUnique();
-            entity.Property(x => x.Code).HasMaxLength(40).IsRequired();
-            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
-            entity.Property(x => x.MonthlyPrice).HasPrecision(11, 2).IsRequired();
-            entity.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
-            entity.Property(x => x.IsAvailable).IsRequired();
-            entity.Property(x => x.MaxUsers);
-            entity.Property(x => x.MaxProducts);
         });
 
         modelBuilder.Entity<TenantPaymentMethod>(entity =>

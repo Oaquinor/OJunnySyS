@@ -64,6 +64,12 @@ public sealed class TenantAccessMiddleware(RequestDelegate next)
 
         try
         {
+            var isSubscriptionBilling = context.Request.Path.StartsWithSegments("/app/workspace/billing");
+            if (isSubscriptionBilling)
+            {
+                await next(context);
+                return;
+            }
             var userId = Guid.TryParse(context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var parsedUserId) ? parsedUserId : (Guid?)null;
             await accessGuard.EnsureCanOperateAsync(tenantId, userId, context.RequestAborted);
             await next(context);
@@ -79,6 +85,12 @@ public sealed class TenantAccessMiddleware(RequestDelegate next)
                     Title = "Espacio de empresa no disponible",
                     Detail = ex.Message
                 }, context.RequestAborted);
+                return;
+            }
+
+            if (ex.RequiresSubscriptionRenewal && !context.Request.Path.StartsWithSegments("/app/workspace/billing"))
+            {
+                context.Response.Redirect("/app/workspace/billing");
                 return;
             }
 

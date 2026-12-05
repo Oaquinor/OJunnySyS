@@ -43,6 +43,7 @@ public sealed class Tenant : Entity
     public string PlanCode { get; private set; } = "trial";
     public TenantStatus Status { get; private set; }
     public DateTimeOffset? TrialEndsAtUtc { get; private set; }
+    public DateTimeOffset? SubscriptionAccessUntilUtc { get; private set; }
 
     public void UpdateProfile(string name, string slug, string ownerEmail, string timeZoneId, string currencyCode)
     {
@@ -62,7 +63,23 @@ public sealed class Tenant : Entity
         if (string.IsNullOrWhiteSpace(normalizedPlanCode) || normalizedPlanCode.Length > 40 ||
             !System.Text.RegularExpressions.Regex.IsMatch(normalizedPlanCode, "^[a-z0-9]+(?:-[a-z0-9]+)*$"))
             throw new DomainException("El código del plan debe usar minúsculas, números y guiones simples.");
-        PlanCode = normalizedPlanCode; Status = TenantStatus.Active; TrialEndsAtUtc = null; MarkUpdated();
+        PlanCode = normalizedPlanCode; Status = TenantStatus.Active; TrialEndsAtUtc = null; SubscriptionAccessUntilUtc = null; MarkUpdated();
+    }
+
+    public void ActivateFromSubscription(string planCode, DateTimeOffset paidThroughUtc)
+    {
+        if (Status == TenantStatus.Closed) throw new DomainException("Una empresa cerrada no se puede reactivar.");
+        if (Status == TenantStatus.Suspended) throw new DomainException("La empresa está suspendida por la administración y no se puede reactivar mediante un pago.");
+        var normalizedPlanCode = planCode?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedPlanCode) || normalizedPlanCode.Length > 40 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(normalizedPlanCode, "^[a-z0-9]+(?:-[a-z0-9]+)*$"))
+            throw new DomainException("El código del plan debe usar minúsculas, números y guiones simples.");
+        if (paidThroughUtc <= DateTimeOffset.UtcNow) throw new DomainException("El período pagado debe finalizar en el futuro.");
+        PlanCode = normalizedPlanCode;
+        Status = TenantStatus.Active;
+        TrialEndsAtUtc = null;
+        SubscriptionAccessUntilUtc = paidThroughUtc.ToUniversalTime().AddDays(7);
+        MarkUpdated();
     }
 
     public void UpdateBusinessSettings(string timeZoneId, string currencyCode, decimal defaultTaxRate)
@@ -116,9 +133,14 @@ public sealed class Tenant : Entity
     {
         if (Status == TenantStatus.Suspended) throw new TenantAccessException("El acceso de esta empresa está suspendido. Contacta a la administración de OjunnySyS.");
         if (Status == TenantStatus.Closed) throw new TenantAccessException("Este espacio de empresa está cerrado.");
+        if (Status == TenantStatus.Active && SubscriptionAccessUntilUtc is { } paidThrough && paidThrough <= nowUtc)
+            throw new TenantAccessException("El período pagado de esta suscripción terminó. Revisa Plan y facturas para renovarla.", requiresSubscriptionRenewal: true);
         if (Status == TenantStatus.Trial && TrialEndsAtUtc is { } end && end <= nowUtc)
             throw new TenantAccessException("El período de prueba de esta empresa terminó. Contacta a la administración para elegir un plan.");
     }
 }
 
-public sealed class TenantAccessException(string message) : Exception(message);
+public sealed class TenantAccessException(string message, bool requiresSubscriptionRenewal = false) : Exception(message)
+{
+    public bool RequiresSubscriptionRenewal { get; } = requiresSubscriptionRenewal;
+}

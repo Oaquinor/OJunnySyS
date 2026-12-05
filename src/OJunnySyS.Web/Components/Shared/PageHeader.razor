@@ -1,10 +1,10 @@
-<div class="mb-6 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+<div class="@HeaderClass">
     <div class="min-w-0">
-        <div class="mb-2 text-xs font-bold tracking-[0.14em] text-muted">@Eyebrow</div>
-        <h1 class="m-0 rounded-sm font-display text-3xl font-bold tracking-tight text-ink focus:outline-2 focus:outline-offset-4 focus:outline-brand-500">@Title</h1>
-        <p class="mt-2 text-xs text-slate-500">@Description</p>
+        <div class="@EyebrowClass">@Eyebrow</div>
+        <h1 class="@TitleClass">@Title</h1>
+        <p class="@DescriptionClass">@Description</p>
     </div>
-    <div class="print:hidden">@Actions</div>
+    <div class="w-full min-w-0 max-w-full print:hidden 2xl:w-auto 2xl:justify-self-end">@Actions</div>
 </div>
 
 @code {
@@ -12,4 +12,12 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public string Description { get; set; } = "";
     [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public bool Compact { get; set; }
+
+    private string HeaderClass => Compact
+        ? "mb-3 grid min-w-0 grid-cols-1 items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_auto] 2xl:items-end"
+        : "mb-6 grid min-w-0 grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_auto] 2xl:items-end";
+    private string EyebrowClass => Compact ? "mb-1 text-[0.7rem] font-bold tracking-[0.14em] text-muted" : "mb-2 text-xs font-bold tracking-[0.14em] text-muted";
+    private string TitleClass => Compact ? "m-0 w-fit max-w-full rounded-lg font-display text-2xl font-bold tracking-tight text-ink" : "m-0 w-fit max-w-full rounded-lg font-display text-3xl font-bold tracking-tight text-ink";
+    private string DescriptionClass => Compact ? "m-0 mt-1 text-xs text-slate-500" : "mt-2 text-xs text-slate-500";
 }

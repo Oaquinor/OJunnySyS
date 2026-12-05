@@ -1,58 +1,22 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthenticationState
+@using OJunnySyS.Web.Navigation
+
 <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 pb-2 md:mb-7 md:grid-cols-1 md:pb-0">
     <div class="flex min-w-0 items-center gap-3">
         <div class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-600 font-display text-xl font-extrabold text-white">O<span class="text-emerald-200">.</span></div>
         <div class="flex min-w-0 flex-col"><strong class="font-display text-lg font-extrabold tracking-tight text-ink">ojunny<span class="text-brand-500">sys</span></strong><small class="text-xs font-bold tracking-[0.15em] text-muted">GESTIÓN COMERCIAL</small></div>
     </div>
     <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" aria-controls="primary-navigation" />
-    <label for="primary-navigation-toggle" class="col-start-2 row-start-1 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink hover:border-brand-500 hover:text-brand-600 md:hidden"><span aria-hidden="true">☰</span>Menú</label>
-        <nav id="primary-navigation" class="col-span-2 hidden max-h-[32dvh] grid-cols-2 gap-1 overflow-y-auto peer-checked:grid md:col-span-1 md:grid md:max-h-none md:grid-cols-1 md:overflow-visible" aria-label="Navegación principal">
-    <span class="hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:block md:pt-0">GENERAL</span>
-    <NavItem Href="/app" Icon="⌂" Match="NavLinkMatch.All">Resumen</NavItem>
-    <AuthorizeView Policy="CustomerManage"><NavItem Href="/app/customers" Icon="♧">Clientes <span class="ml-auto rounded bg-brand-100 px-1.5 py-0.5 text-xs font-bold text-brand-500">CRM</span></NavItem></AuthorizeView>
-    <AuthorizeView Policy="CatalogWrite"><NavItem Href="/app/products" Icon="▦">Productos</NavItem><NavItem Href="/app/products/prices" Icon="＄">Listas de precios</NavItem></AuthorizeView>
-    <AuthorizeView Policy="CrmWrite">
-        <NavItem Href="/app/crm" Icon="↗">Oportunidades y tareas</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Policy="CrmManage"><NavItem Href="/app/crm/segments" Icon="◉">Segmentos CRM</NavItem></AuthorizeView>
-    <AuthorizeView Policy="AccountingManage"><NavItem Href="/app/accounting" Icon="▤">Contabilidad</NavItem></AuthorizeView>
-    <AuthorizeView Policy="ExpensesWrite"><NavItem Href="/app/expenses" Icon="−">Gastos</NavItem><NavItem Href="/app/expenses/recurring" Icon="↻">Gastos recurrentes</NavItem></AuthorizeView>
-    <AuthorizeView Policy="ReportsRead"><NavItem Href="/app/reports/financial-statements" Icon="▥">Estados financieros</NavItem><NavItem Href="/app/reports/cash-flow" Icon="↔">Flujo de efectivo</NavItem></AuthorizeView>
-    <AuthorizeView Policy="BankingManage"><NavItem Href="/app/banking" Icon="⌂">Bancos y conciliaciones</NavItem></AuthorizeView>
-    <AuthorizeView Roles="Administrator">
-        <NavItem Href="/app/workspace" Icon="◫">Mi empresa</NavItem>
-        <NavItem Href="/app/users" Icon="♙">Usuarios y accesos</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Policy="CompanyManage"><NavItem Href="/app/settings" Icon="⚙">Empresa e impuestos</NavItem></AuthorizeView>
-    <AuthorizeView Policy="PosConfigure"><NavItem Href="/app/pos/registers" Icon="▣">Terminales POS</NavItem></AuthorizeView>
-    <AuthorizeView Policy="PaymentMethodsManage"><NavItem Href="/app/settings/payments" Icon="＄">Medios de pago</NavItem></AuthorizeView>
-    <AuthorizeView Policy="InventoryManage"><NavItem Href="/app/inventory/adjustments" Icon="↕">Ajustes de inventario</NavItem><NavItem Href="/app/inventory/warehouses" Icon="▤">Almacenes</NavItem></AuthorizeView>
-    <AuthorizeView Policy="PurchasingWrite">
-        <NavItem Href="/app/suppliers" Icon="♧">Proveedores</NavItem>
-        <NavItem Href="/app/purchase-invoices" Icon="▤">Facturas de proveedores</NavItem>
-        <NavItem Href="/app/purchase-credit-notes" Icon="↩">Devoluciones y notas de crédito</NavItem>
-        <NavItem Href="/app/purchases" Icon="↗">Órdenes de compra</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Policy="PurchaseRequestsAccess"><NavItem Href="/app/purchase-requests" Icon="↗">Solicitudes de compra</NavItem></AuthorizeView>
-    <AuthorizeView Policy="SupplierPayments">
-        <NavItem Href="/app/payables" Icon="＄">Cuentas por pagar</NavItem>
-        <NavItem Href="/app/supplier-advances" Icon="＋">Anticipos a proveedores</NavItem>
-    </AuthorizeView>
-    <span class="col-span-2 mt-3 hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">VENTAS</span>
-    <AuthorizeView Policy="SalesQuoteAccess">
-        <NavItem Href="/app/sales/quotes" Icon="◇">Cotizaciones</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Policy="CashManagement"><NavItem Href="/app/cash" Icon="＄">Caja y arqueo</NavItem><NavItem Href="/app/pos" Icon="▣">Punto de venta <span class="ml-auto text-xs text-emerald-500">●</span></NavItem></AuthorizeView>
-    <AuthorizeView Policy="SalesRead"><NavItem Href="/app/sales" Icon="▤">Historial de ventas</NavItem></AuthorizeView>
-    <AuthorizeView Policy="ReceivablesRead"><NavItem Href="/app/receivables" Icon="＄">Cuentas por cobrar</NavItem><NavItem Href="/app/customer-advances" Icon="＋">Anticipos de clientes</NavItem></AuthorizeView>
-    <AuthorizeView Policy="ReportsRead">
-        <span class="col-span-2 mt-3 hidden px-3 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">ANÁLISIS</span>
-        <NavItem Href="/app/reports" Icon="▥">Reportes</NavItem>
-    </AuthorizeView>
-    <AuthorizeView Policy="AuditRead"><NavItem Href="/app/audit" Icon="◷">Auditoría</NavItem></AuthorizeView>
-    <AuthorizeView Policy="CustomerStatementRead">
-        <NavItem Href="/app/reports/customer-statement" Icon="▤">Estado de cuenta</NavItem>
-    </AuthorizeView>
-        </nav>
+    <label for="primary-navigation-toggle" class="col-start-2 row-start-1 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink hover:border-brand-500 hover:text-brand-600 md:hidden"><AppIcon Name="menu" />Menú</label>
+    <nav id="primary-navigation" class="col-span-2 hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto peer-checked:grid md:col-span-1 md:grid md:max-h-none md:grid-cols-1 md:overflow-visible" aria-label="Navegación principal">
+        <span class="col-span-2 hidden px-3 pb-1 pt-0 text-xs font-bold tracking-[0.12em] text-muted md:col-span-1 md:block">@ModuleLabel</span>
+        @foreach (var item in VisibleItems)
+        {
+            <NavItem Href="@item.Href" Icon="@item.Icon" Match="@(item.MatchExact ? NavLinkMatch.All : NavLinkMatch.Prefix)">@item.Label</NavItem>
+        }
+    </nav>
 </div>
 
 <div class="mt-3 border-t border-line pt-3 md:mt-auto">
@@ -61,16 +25,34 @@
             <div class="flex items-center gap-2">
                 <div class="grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-500">@Initials(auth.User.Identity?.Name)</div>
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5"><strong class="truncate text-xs font-bold">@auth.User.Identity?.Name</strong><small class="text-xs text-muted">@RoleLabel(auth.User)</small></div>
-                <form method="post" action="/account/logout">
-                    <AntiforgeryToken />
-                    <button class="rounded-md border border-line bg-white px-2 py-1.5 text-xs text-slate-600 hover:border-brand-100 hover:text-brand-600" type="submit" title="Cerrar sesión" aria-label="Cerrar sesión">Salir</button>
-                </form>
+                <form method="post" action="/account/logout"><AntiforgeryToken /><button class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1.5 text-xs text-slate-600 hover:border-brand-100 hover:text-brand-600" type="submit" title="Cerrar sesión"><AppIcon Name="arrow-right" CssClass="size-3.5" />Salir</button></form>
             </div>
         </Authorized>
     </AuthorizeView>
 </div>
 
 @code {
+    private string ActiveModule
+    {
+        get
+        {
+            var path = new Uri(Navigation.Uri).AbsolutePath;
+            return ModuleNavigationCatalog.GetModuleForPath(path)?.Key ?? "management";
+        }
+    }
+
+    private string ModuleLabel => ModuleNavigationCatalog.All.FirstOrDefault(module => module.Key == ActiveModule)?.Label.ToUpperInvariant() ?? "GESTIÓN COMERCIAL";
+    private IReadOnlyList<NavigationItemDefinition> VisibleItems => _currentUser is null
+        ? [] : ModuleNavigationCatalog.GetVisibleItems(_currentUser, ActiveModule);
+    private System.Security.Claims.ClaimsPrincipal? _currentUser;
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        _currentUser = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+    }
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args) => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
     private static string Initials(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "U";
@@ -81,4 +63,3 @@
     private static string RoleLabel(System.Security.Claims.ClaimsPrincipal user) =>
         user.IsInRole("PlatformAdministrator") ? "Administración de plataforma" : user.IsInRole("Administrator") ? "Administrador" : user.IsInRole("Manager") ? "Gerente" : user.IsInRole("PurchasingAgent") ? "Compras" : user.IsInRole("Cashier") ? "Cajero" : "Usuario";
 }
-

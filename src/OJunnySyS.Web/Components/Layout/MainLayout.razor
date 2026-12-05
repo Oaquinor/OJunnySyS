@@ -2,6 +2,7 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject TenantContext TenantScope
 @inject NavigationManager Navigation
+@using OJunnySyS.Web.Navigation
 <div class="flex min-h-screen flex-col md:flex-row">
     <aside class="flex w-full shrink-0 flex-col border-b border-line bg-white px-4 py-4 md:min-h-screen md:w-64 md:border-b-0 md:border-r md:px-4 md:py-6 print:hidden">
         <NavMenu />
@@ -12,23 +13,27 @@
                 <span class="text-xs font-bold tracking-[0.12em] text-muted">ESPACIO DE TRABAJO</span>
                 <strong class="text-sm font-semibold">OJunnySyS</strong>
             </div>
-            <div class="flex items-center gap-3"><div class="relative"><button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink transition hover:border-brand-500 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" @onclick="() => _showModuleMenu = !_showModuleMenu" @onkeydown="HandleModuleMenuKey" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" aria-haspopup="true"><span aria-hidden="true">▦</span><span>Módulos</span><span aria-hidden="true">⌄</span></button>
+            <div class="flex items-center gap-3"><div class="relative"><button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink transition hover:border-brand-500 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" @onclick="() => _showModuleMenu = !_showModuleMenu" @onkeydown="HandleModuleMenuKey" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" aria-haspopup="true"><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
                     @if (_showModuleMenu)
                     {
                         <nav id="module-switcher" class="absolute right-0 top-full z-50 mt-3 grid w-[min(42rem,calc(100vw-2rem))] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-5" aria-label="Cambiar de módulo" @onkeydown="HandleModuleMenuKey">
                             <div class="grid gap-1"><strong class="text-sm font-semibold text-ink">Tus espacios de trabajo</strong><span class="text-xs text-muted">Cambia entre las herramientas de tu empresa.</span></div>
                             <div class="grid gap-2 sm:grid-cols-2">
-                                <NavLink href="/app" @onclick="CloseModuleMenu" class="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-brand-50/40"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-lg text-brand-600">⌂</span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">OJunnySyS Gestión</strong><small class="text-xs text-muted">Resumen, CRM, clientes e inventario</small></span>@if (IsCurrentModule("/app", exact: true)) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }</NavLink>
-                                <AuthorizeView Policy="PosAccess"><NavLink href="/app/pos" @onclick="CloseModuleMenu" class="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-emerald-50/40"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-lg text-emerald-700">▣</span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">Punto de venta</strong><small class="text-xs text-muted">Caja, turnos y ventas</small></span>@if (IsCurrentModule("/app/pos")) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }</NavLink></AuthorizeView>
-                                <AuthorizeView Policy="AccountingManage"><NavLink href="/app/accounting" @onclick="CloseModuleMenu" class="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-sky-50/40"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-lg text-sky-700">▤</span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">Contabilidad</strong><small class="text-xs text-muted">Catálogo, asientos y balances</small></span>@if (IsCurrentModule("/app/accounting")) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }</NavLink></AuthorizeView>
-                                <AuthorizeView Policy="ReportsRead"><NavLink href="/app/reports" @onclick="CloseModuleMenu" class="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-violet-50/40"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-lg text-violet-700">▥</span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">Reportes</strong><small class="text-xs text-muted">Análisis comercial y financiero</small></span>@if (IsCurrentModule("/app/reports")) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }</NavLink></AuthorizeView>
-                                <AuthorizeView Roles="PlatformAdministrator"><a href="/platform/tenants" @onclick="CloseModuleMenu" class="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-amber-50/40"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-lg text-amber-700">⚙</span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">Administración de plataforma</strong><small class="text-xs text-muted">Empresas y estado de acceso</small></span></a></AuthorizeView>
+                                @foreach (var entry in VisibleModules)
+                                {
+                                    var module = entry.Module;
+                                    <NavLink href="@entry.EntryPath" @onclick="CloseModuleMenu" class="@ModuleCardClass(module.Key)">
+                                        <span class="@ModuleIconClass(module.Key)"><AppIcon Name="@module.Icon" CssClass="size-5" /></span>
+                                        <span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">@module.Label</strong><small class="text-xs text-muted">@module.Description</small></span>
+                                        @if (IsCurrentModuleKey(module.Key)) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }
+                                    </NavLink>
+                                }
                             </div>
                         </nav>
                     }
                 </div><div class="flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-emerald-500 ring-4 ring-emerald-50"></span><span class="hidden sm:inline">Conectado</span></div></div>
         </header>
-        <section class="mx-auto w-full max-w-[98rem] px-4 py-7 sm:px-6 xl:px-10">
+        <section class="mx-auto w-full max-w-[98rem] px-4 sm:px-6 xl:px-10 @(IsCurrentModuleKey("sales") ? "py-3" : "py-7")">
             @if (RequiresTenant && TenantScope.CurrentTenantId is null)
             {
                 <section class="mx-auto grid w-full max-w-2xl gap-4 rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-8">
@@ -60,6 +65,10 @@
 @code {
     private bool _showModuleMenu;
     private bool _isPlatformAdministrator;
+    private System.Security.Claims.ClaimsPrincipal? _currentUser;
+    private IReadOnlyList<(NavigationModuleDefinition Module, string EntryPath)> VisibleModules => _currentUser is null
+        ? [] : ModuleNavigationCatalog.GetVisibleModules(_currentUser);
+    private string CurrentModuleKey => ModuleNavigationCatalog.GetModuleForPath(new Uri(Navigation.Uri).AbsolutePath)?.Key ?? "management";
     private bool RequiresTenant
     {
         get
@@ -69,13 +78,28 @@
         }
     }
     private void CloseModuleMenu() => _showModuleMenu = false;
-    private bool IsCurrentModule(string path, bool exact = false)
+    private bool IsCurrentModuleKey(string key)
     {
-        var currentPath = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
-        return exact
-            ? currentPath.Equals(path, StringComparison.OrdinalIgnoreCase)
-            : currentPath.Equals(path, StringComparison.OrdinalIgnoreCase) || currentPath.StartsWith($"{path}/", StringComparison.OrdinalIgnoreCase);
+        return CurrentModuleKey.Equals(key, StringComparison.Ordinal);
     }
+
+    private static string ModuleCardClass(string key) => key switch
+    {
+        "management" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-brand-50/40",
+        "sales" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-emerald-50/40",
+        "accounting" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-sky-50/40",
+        "reports" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-violet-50/40",
+        _ => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-amber-50/40"
+    };
+
+    private static string ModuleIconClass(string key) => key switch
+    {
+        "management" => "grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600",
+        "sales" => "grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700",
+        "accounting" => "grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700",
+        "reports" => "grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-violet-700",
+        _ => "grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"
+    };
 
     private void HandleModuleMenuKey(KeyboardEventArgs args)
     {
@@ -87,8 +111,9 @@
     protected override async Task OnInitializedAsync()
     {
         var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        _isPlatformAdministrator = authenticationState.User.IsInRole("PlatformAdministrator");
-        TenantScope.SetFromPrincipal(authenticationState.User);
+        _currentUser = authenticationState.User;
+        _isPlatformAdministrator = _currentUser.IsInRole("PlatformAdministrator");
+        TenantScope.SetFromPrincipal(_currentUser);
     }
 }
 

@@ -6,15 +6,18 @@ Monolito modular con capas limpias. CRM, catálogo, ventas y POS son áreas del 
 
     Browser
       └─ OJunnySyS.Web (marketing, Blazor Server, POS WebAssembly alojado + API /api/v1)
+           ├─ OJunnySyS.PosClient (cliente POS WebAssembly)
+           └─ OJunnySyS.UI (componentes Razor compartidos con el cliente POS)
            └─ OJunnySyS.Application (casos de uso y puertos)
                 └─ OJunnySyS.Domain (reglas, entidades y estados)
            └─ OJunnySyS.Infrastructure (EF Core, MySQL, integraciones)
 
-Dependencias permitidas: Web → Application, Infrastructure; Infrastructure → Application, Domain; Application → Domain; Domain → ninguna capa externa. Los componentes Razor solo llaman a servicios de aplicación. Infrastructure crea un DbContext por operación mediante IDbContextFactory; así un circuito Blazor no conserva un contexto de larga vida.
+Dependencias permitidas: Web → Application, Infrastructure, PosClient y UI; PosClient → Application y UI; UI → ninguna capa de negocio; Infrastructure → Application y Domain; Application → Domain; Domain → ninguna capa externa. Los componentes Razor solo llaman a servicios de aplicación. Infrastructure crea un DbContext por operación mediante IDbContextFactory; así un circuito Blazor no conserva un contexto de larga vida. UI comparte controles visuales sin hacer que la aplicación Web dependa del ensamblado ejecutable WebAssembly.
 
 ## Módulos y responsabilidades
 
 - **Composición Web**: `Program.cs` queda como punto de composición del host. Presentación, rate limiting, Identity, autorización y servicios se registran con extensiones en `Web/DependencyInjection`; el pipeline HTTP vive en `WebApplicationExtensions`; los contratos de solicitud/respuesta residen junto a endpoints. El scaffolder genera una lista autenticada con estados de carga/error/vacío y paginación, y su guía exige completar permisos, persistencia tenant-scoped y pruebas antes de habilitar el módulo.
+- **Navegación por módulos**: `Web/Navigation/ModuleNavigationCatalog` es la fuente única de tarjetas de módulo, enlaces laterales, agrupación de rutas, permisos de navegación y ruta de entrada disponible para el usuario. Solo muestra módulos con al menos una pantalla accesible y selecciona una entrada que coincide con sus claims/roles. Esto mejora la navegación, pero no sustituye la autorización de cada página o endpoint: sus políticas siguen siendo obligatorias y autoritativas.
 - **Catálogo de productos**: `IProductCatalogRepository`/`EfProductCatalogRepository` administra consultas paginadas, búsquedas por almacén, altas, edición, estado, indicadores y valoración. `ProductCatalogService` centraliza mapeo, límites de paginación y contratos para mantenimiento, POS, inventario, compras y cotizaciones.
 - **Operaciones de inventario**: `IInventoryOperationsRepository`/`EfInventoryOperationsRepository` centraliza ajustes, conteos físicos y traslados. Mantiene en transacciones únicas la actualización de existencias, el historial de movimientos y los asientos de valoración; las pantallas y endpoints usan `InventoryOperationsService`.
 - **Cuentas por cobrar**: `IReceivablesRepository`/`EfReceivablesRepository` calcula el envejecimiento desde ventas completadas, abonos y devoluciones en una lectura consistente; `ReceivablesService` centraliza fecha de corte, paginación y presentación del reporte. El registro de cobros sigue coordinado con ventas, caja y contabilidad.

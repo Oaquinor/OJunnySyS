@@ -10,6 +10,7 @@
     <ProjectReference Include="..\OJunnySyS.Infrastructure\OJunnySyS.Infrastructure.csproj" />
     <ProjectReference Include="..\OJunnySyS.Domain\OJunnySyS.Domain.csproj" />
     <ProjectReference Include="..\OJunnySyS.PosClient\OJunnySyS.PosClient.csproj" />
+    <ProjectReference Include="..\OJunnySyS.UI\OJunnySyS.UI.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

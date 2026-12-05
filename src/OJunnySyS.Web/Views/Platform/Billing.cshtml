@@ -1,0 +1,103 @@
+@model OJunnySyS.Application.Contracts.PlatformBillingPage
+@{
+    Layout = null;
+    string StatusLabel(OJunnySyS.Domain.Tenancy.SubscriptionStatus status) => status switch
+    {
+        OJunnySyS.Domain.Tenancy.SubscriptionStatus.PendingPayment => "Pendiente de pago",
+        OJunnySyS.Domain.Tenancy.SubscriptionStatus.Active => "Activa",
+        OJunnySyS.Domain.Tenancy.SubscriptionStatus.PastDue => "Vencida",
+        _ => "Cancelada"
+    };
+    string InvoiceStatusLabel(OJunnySyS.Domain.Tenancy.SubscriptionInvoiceStatus status) => status switch
+    {
+        OJunnySyS.Domain.Tenancy.SubscriptionInvoiceStatus.Paid => "Pagada",
+        OJunnySyS.Domain.Tenancy.SubscriptionInvoiceStatus.Void => "Anulada",
+        _ => "Abierta"
+    };
+}
+<!doctype html>
+<html lang="es-DO">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Suscripciones · OJunnySyS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/tailwind.css" />
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink">
+    <div class="grid min-h-screen lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside class="flex flex-col gap-6 bg-[#12322e] p-5 text-emerald-50 sm:p-6">
+            <div class="flex items-center gap-3 font-display text-lg font-extrabold"><span class="grid size-10 place-items-center rounded-xl bg-lime-200 text-emerald-950">O.</span>OJunnySyS</div>
+            <nav class="grid gap-2" aria-label="Administración de plataforma">
+                <span class="px-3 text-xs font-bold tracking-widest text-emerald-200">PLATAFORMA</span>
+                <a class="rounded-xl px-3 py-2.5 text-sm text-emerald-100 hover:bg-white/10" href="/platform/tenants">▣ &nbsp; Empresas y planes</a>
+                <a class="rounded-xl bg-lime-200 px-3 py-2.5 text-sm font-bold text-emerald-950" href="/platform/billing">$ &nbsp; Suscripciones y cobros</a>
+                <a class="rounded-xl px-3 py-2.5 text-sm text-emerald-100 hover:bg-white/10" href="/app">↗ &nbsp; Espacio de trabajo</a>
+            </nav>
+        </aside>
+        <main class="min-w-0">
+            <header class="flex min-h-16 items-center justify-between gap-4 border-b border-line bg-white px-4 sm:px-7">
+                <span class="text-sm font-semibold">Administración central</span>
+                <a class="text-sm font-semibold text-brand-600 hover:underline" href="/platform/tenants">Empresas</a>
+            </header>
+            <div class="mx-auto grid w-full max-w-[98rem] gap-5 p-4 sm:p-7">
+                <div class="grid gap-1"><span class="text-xs font-bold tracking-widest text-brand-600">FACTURACIÓN SaaS</span><h1 class="m-0 font-display text-3xl font-bold tracking-tight">Suscripciones y cobros</h1><p class="m-0 text-sm text-slate-600">Los planes muestran el precio mensual de referencia; las suscripciones guardan precio y ciclo como contrato histórico.</p></div>
+                @if (TempData["Success"] is string success) { <div role="status" class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">@success</div> }
+                @if (TempData["Error"] is string error) { <div role="alert" class="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">@error</div> }
+
+                <section class="grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5" aria-labelledby="pending-heading">
+                    <div><h2 id="pending-heading" class="m-0 font-display text-lg font-bold">Pagos pendientes de conciliación</h2><p class="mb-0 mt-1 text-sm text-slate-600">Confirma el movimiento en la cuenta comercial antes de aceptar una transferencia. Al conciliar se genera recibo interno y se activa el plan si cumple sus límites.</p></div>
+                    @{ var pendingPayments = Model.Subscriptions.SelectMany(x => x.Payments).Where(x => x.Status == OJunnySyS.Domain.Tenancy.SubscriptionPaymentStatus.AwaitingReview).OrderBy(x => x.SubmittedAtUtc).ToArray(); }
+                    @if (pendingPayments.Length == 0)
+                    {
+                        <p class="m-0 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">No hay pagos esperando revisión.</p>
+                    }
+                    else
+                    {
+                        <div class="grid gap-3">
+                            @foreach (var payment in pendingPayments)
+                            {
+                                <article class="grid min-w-0 gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,.8fr)] lg:items-center">
+                                    <div class="grid min-w-0 gap-1"><strong class="text-sm">@payment.TenantName · @payment.InvoiceNumber</strong><span class="text-sm">@payment.CurrencyCode @payment.Amount.ToString("N2") · @payment.Method</span><span class="break-all font-mono text-xs text-slate-600">Referencia: @payment.Reference</span><small class="text-xs text-slate-500">Reportado @payment.SubmittedAtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm") · Responsable @payment.TenantName</small></div>
+                                    <form method="post" action="/platform/billing/payments/@payment.Id/review" class="grid gap-2 rounded-lg bg-white p-3">
+                                        @Html.AntiForgeryToken()
+                                        <label class="grid gap-1 text-xs font-semibold text-slate-700">Nota de conciliación <input class="min-h-10 min-w-0 rounded-lg border border-line px-3 text-sm font-normal" name="note" maxlength="240" placeholder="Banco, fecha o motivo de rechazo" /></label>
+                                        <div class="flex flex-wrap justify-end gap-2"><button class="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50" type="submit" name="confirm" value="false">Rechazar pago</button><button class="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800" type="submit" name="confirm" value="true">Confirmar pago</button></div>
+                                    </form>
+                                </article>
+                            }
+                        </div>
+                    }
+                </section>
+
+                <section class="grid gap-3" aria-labelledby="subscriptions-heading">
+                    <div><h2 id="subscriptions-heading" class="m-0 font-display text-lg font-bold">Contratos de empresa</h2><p class="mb-0 mt-1 text-sm text-slate-600">Se muestran los 500 contratos más recientes.</p></div>
+                    @if (Model.Subscriptions.Count == 0)
+                    {
+                        <p class="m-0 rounded-xl border border-line bg-white p-5 text-sm text-slate-600">Todavía no hay suscripciones iniciadas por una empresa.</p>
+                    }
+                    else
+                    {
+                        <div class="grid gap-4">
+                            @foreach (var subscription in Model.Subscriptions)
+                            {
+                                <article class="grid min-w-0 gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5">
+                                    <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3"><div class="grid min-w-0 gap-1"><h3 class="m-0 font-display text-base font-bold">@subscription.TenantName</h3><span class="break-all text-sm text-slate-600">@subscription.OwnerEmail</span><span class="text-xs text-slate-500">Plan @subscription.PlanName · @(subscription.Interval == OJunnySyS.Domain.Tenancy.SubscriptionInterval.Annual ? "Anual" : "Mensual") · precio contractual @subscription.CurrencyCode @subscription.Price.ToString("N2")</span></div><span class="w-fit rounded-full px-3 py-1 text-xs font-bold @(subscription.Status == OJunnySyS.Domain.Tenancy.SubscriptionStatus.Active ? "bg-emerald-50 text-emerald-800" : subscription.Status == OJunnySyS.Domain.Tenancy.SubscriptionStatus.Canceled ? "bg-slate-100 text-slate-700" : "bg-amber-50 text-amber-800")">@StatusLabel(subscription.Status)</span></div>
+                                    <div class="grid gap-2 sm:grid-cols-2">
+                                        <div class="rounded-xl bg-slate-50 p-3"><strong class="text-xs uppercase tracking-wide text-slate-500">Facturas</strong><div class="mt-2 grid gap-2">@if (subscription.Invoices.Count == 0) { <span class="text-sm text-slate-500">Sin facturas</span> }@foreach (var invoice in subscription.Invoices) { <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 text-xs"><span><strong>@invoice.Number</strong><small class="block text-slate-500">Vence @invoice.DueAtUtc.ToLocalTime().ToString("dd/MM/yyyy") · @InvoiceStatusLabel(invoice.Status)</small></span><strong>@invoice.CurrencyCode @invoice.Amount.ToString("N2")</strong></div> }</div></div>
+                                        <div class="rounded-xl bg-slate-50 p-3"><strong class="text-xs uppercase tracking-wide text-slate-500">Recibos internos</strong><div class="mt-2 grid gap-2">@{ var receipts = subscription.Payments.Where(x => x.Status == OJunnySyS.Domain.Tenancy.SubscriptionPaymentStatus.Confirmed).ToArray(); }@if (receipts.Length == 0) { <span class="text-sm text-slate-500">Sin pagos conciliados</span> }@foreach (var receipt in receipts) { <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 text-xs"><span><strong>@receipt.ReceiptNumber</strong><small class="block text-slate-500">@receipt.InvoiceNumber · @receipt.ReviewedAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small></span><strong>@receipt.CurrencyCode @receipt.Amount.ToString("N2")</strong></div> }</div></div>
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                </section>
+                <p class="m-0 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">La verificación de transferencias genera recibo interno, no e-CF. El pago de tarjeta online permanece desactivado hasta configurar y certificar una cuenta comercial del adquirente.</p>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

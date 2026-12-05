@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ICustomerAdvanceRepository, EfCustomerAdvanceRepository>();
         services.AddScoped<ICrmRepository, EfCrmRepository>();
         services.AddScoped<IPlatformManagementRepository, EfPlatformManagementRepository>();
+        services.AddScoped<ISubscriptionBillingRepository, EfSubscriptionBillingRepository>();
         services.AddScoped<ITenantSettingsRepository, EfTenantSettingsRepository>();
         services.AddScoped<INcfSequenceRepository, EfNcfSequenceRepository>();
         services.AddScoped<IElectronicFiscalProfileRepository, EfElectronicFiscalProfileRepository>();

@@ -13,6 +13,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Authentication" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
     <ProjectReference Include="..\OJunnySyS.Application\OJunnySyS.Application.csproj" />
+    <ProjectReference Include="..\OJunnySyS.UI\OJunnySyS.UI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

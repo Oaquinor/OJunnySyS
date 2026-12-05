@@ -1,0 +1,118 @@
+@model WorkspaceBillingPageModel
+@using OJunnySyS.Domain.Tenancy
+@{
+    Layout = null;
+    string SubscriptionLabel(SubscriptionStatus status) => status switch
+    {
+        SubscriptionStatus.PendingPayment => "Pendiente de pago",
+        SubscriptionStatus.Active => "Activa",
+        SubscriptionStatus.PastDue => "Vencida · período de gracia",
+        _ => "Cancelada"
+    };
+    string InvoiceLabel(SubscriptionInvoiceStatus status) => status switch
+    {
+        SubscriptionInvoiceStatus.Paid => "Pagada",
+        SubscriptionInvoiceStatus.Void => "Anulada",
+        _ => "Abierta"
+    };
+    string PaymentLabel(SubscriptionPaymentStatus status) => status switch
+    {
+        SubscriptionPaymentStatus.Confirmed => "Conciliada",
+        SubscriptionPaymentStatus.Rejected => "Rechazada",
+        _ => "En revisión"
+    };
+}
+<!doctype html>
+<html lang="es-DO">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Plan y facturas · OJunnySyS</title>
+    <link rel="stylesheet" href="@Url.Content("~/tailwind.css")" />
+</head>
+<body class="min-h-screen bg-canvas text-ink">
+    <header class="flex min-h-16 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10">
+        <a class="flex items-center gap-3 font-display text-lg font-extrabold text-ink no-underline" href="/app/workspace"><span class="grid size-9 place-items-center rounded-xl bg-brand-600 text-white">O.</span> OJunnySyS</a>
+        <nav class="flex items-center gap-2 text-sm"><a class="button button-secondary button-small" href="/app/workspace">Mi empresa</a><form method="post" action="/account/logout">@Html.AntiForgeryToken()<button class="button button-quiet button-small" type="submit">Cerrar sesión</button></form></nav>
+    </header>
+    <main class="mx-auto grid w-full max-w-5xl gap-5 px-4 py-6 sm:px-6 sm:py-8">
+        <div class="grid gap-2">
+            <span class="text-xs font-bold tracking-[0.14em] text-muted">MI EMPRESA / SUSCRIPCIÓN</span>
+            <div class="flex flex-wrap items-end justify-between gap-3"><div><h1 class="m-0 font-display text-3xl font-bold tracking-tight">Plan y facturas</h1><p class="mb-0 mt-2 text-sm text-muted">Administra el ciclo de servicio, consulta facturas y reporta transferencias.</p></div><a class="text-sm font-semibold text-brand-700 underline underline-offset-4" href="/app/workspace">Volver a Mi empresa</a></div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Error))
+        {
+            <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">@Model.Error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Notice))
+        {
+            <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">@Model.Notice</div>
+        }
+
+        @if (Model.Subscription is null)
+        {
+            <section class="grid gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-6">
+                <div><span class="text-xs font-bold tracking-[0.12em] text-muted">CONTRATACIÓN</span><h2 class="m-0 mt-1 font-display text-xl font-bold">Elige el plan para tu empresa</h2><p class="mb-0 mt-1 text-sm leading-6 text-muted">Al continuar se genera una factura. La transferencia debe ser conciliada antes de activar el plan.</p></div>
+                @if (Model.Plans.Count == 0)
+                {
+                    <p class="m-0 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">No hay planes disponibles ahora. Contacta al equipo de OJunnySyS.</p>
+                }
+                else
+                {
+                    <form asp-action="Start" method="post" class="grid gap-4">
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Plan
+                                <select name="planCode" required class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="">Selecciona un plan</option>@foreach (var plan in Model.Plans) { <option value="@plan.Code">@plan.Name · @plan.CurrencyCode @plan.MonthlyPrice.ToString("N2") / mes</option> }</select>
+                            </label>
+                            <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Ciclo de facturación
+                                <select name="interval" class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="Monthly">Mensual</option><option value="Annual">Anual · 12 meses</option></select>
+                            </label>
+                        </div>
+                        <button class="button button-primary w-fit" type="submit"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14m-7-7h14" /></svg>Continuar y generar factura</button>
+                    </form>
+                }
+            </section>
+        }
+        else
+        {
+            var subscription = Model.Subscription;
+            <section class="grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
+                <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[0.12em] text-muted">SUSCRIPCIÓN ACTUAL</span><h2 class="m-0 font-display text-xl font-bold">@subscription.PlanName</h2><p class="m-0 text-sm text-muted">@(subscription.Interval == SubscriptionInterval.Annual ? "Facturación anual" : "Facturación mensual") · @subscription.CurrencyCode @subscription.Price.ToString("N2") · @subscription.CurrentPeriodStartUtc.ToLocalTime().ToString("dd/MM/yyyy")–@subscription.CurrentPeriodEndUtc.ToLocalTime().ToString("dd/MM/yyyy")</p></div>
+                <span class="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">@SubscriptionLabel(subscription.Status)</span>
+            </section>
+
+            <section class="grid gap-3" aria-label="Facturas de suscripción">
+                <div class="flex flex-wrap items-end justify-between gap-2"><div><h2 class="m-0 font-display text-lg font-bold">Facturas</h2><p class="mb-0 mt-1 text-sm text-muted">Las renovaciones se facturan antes del vencimiento.</p></div></div>
+                @if (subscription.Invoices.Count == 0)
+                {
+                    <div class="rounded-xl border border-line bg-white p-5 text-sm text-slate-600">No hay facturas registradas para esta suscripción.</div>
+                }
+                @foreach (var invoice in subscription.Invoices.OrderByDescending(x => x.IssuedAtUtc))
+                {
+                    <article class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
+                        <div class="grid min-w-0 gap-1"><strong class="font-mono text-sm text-ink">@invoice.Number</strong><span class="text-sm">@invoice.PlanName · @invoice.CurrencyCode @invoice.Amount.ToString("N2")</span><small class="text-xs text-muted">Período @invoice.PeriodStartUtc.ToLocalTime().ToString("dd/MM/yyyy")–@invoice.PeriodEndUtc.ToLocalTime().ToString("dd/MM/yyyy") · vence @invoice.DueAtUtc.ToLocalTime().ToString("dd/MM/yyyy")</small></div>
+                        <div class="flex flex-wrap items-center gap-2"><span class="rounded-full px-3 py-1 text-xs font-bold @(invoice.Status == SubscriptionInvoiceStatus.Paid ? "bg-emerald-50 text-emerald-800" : invoice.Status == SubscriptionInvoiceStatus.Void ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-800")">@InvoiceLabel(invoice.Status)</span></div>
+                        @if (invoice.Status == SubscriptionInvoiceStatus.Open)
+                        {
+                            <form asp-action="ReportTransfer" method="post" class="grid gap-3 rounded-xl bg-slate-50 p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                <input type="hidden" name="invoiceId" value="@invoice.Id" /><input type="hidden" name="amount" value="@invoice.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" /><input type="hidden" name="currencyCode" value="@invoice.CurrencyCode" />
+                                <label class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-700">Referencia de transferencia<input class="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm" name="reference" maxlength="120" required placeholder="Código de operación del banco" /></label>
+                                <button class="button button-secondary button-small" type="submit"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14" /></svg>Reportar transferencia</button>
+                            </form>
+                        }
+                    </article>
+                }
+            </section>
+
+            @if (subscription.Payments.Count > 0)
+            {
+                <section class="grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5"><div><h2 class="m-0 font-display text-lg font-bold">Pagos y recibos</h2><p class="mb-0 mt-1 text-sm text-muted">Un pago pendiente no activa el plan hasta que se concilie.</p></div>
+                    <div class="grid gap-2">@foreach (var payment in subscription.Payments.OrderByDescending(x => x.SubmittedAtUtc)) { <article class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-3"><div class="grid min-w-0 gap-1"><strong class="font-mono text-xs">@payment.Reference</strong><span class="text-xs text-muted">@payment.InvoiceNumber · @payment.CurrencyCode @payment.Amount.ToString("N2") · @payment.SubmittedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>@if (!string.IsNullOrWhiteSpace(payment.ReviewNote)) { <small class="text-xs text-slate-600">Nota: @payment.ReviewNote</small> }</div><div class="grid justify-items-end gap-1"><span class="rounded-full px-2.5 py-1 text-xs font-bold @(payment.Status == SubscriptionPaymentStatus.Confirmed ? "bg-emerald-50 text-emerald-800" : payment.Status == SubscriptionPaymentStatus.Rejected ? "bg-rose-50 text-rose-800" : "bg-amber-50 text-amber-800")">@PaymentLabel(payment.Status)</span>@if (payment.ReceiptNumber is not null) { <small class="font-mono text-xs text-slate-500">Recibo @payment.ReceiptNumber</small> }</div></article> }</div>
+                </section>
+            }
+            <p class="m-0 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">El pago con tarjeta aún no está habilitado. OJunnySyS no almacena datos de tarjeta y no confirmará un cobro que no haya conciliado.</p>
+        }
+    </main>
+</body>
+</html>

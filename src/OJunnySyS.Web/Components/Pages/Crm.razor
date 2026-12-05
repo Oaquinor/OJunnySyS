@@ -11,7 +11,7 @@
 
 <PageTitle>CRM · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="RELACIONES COMERCIALES" Title="CRM" Description="Gestiona oportunidades, agenda seguimientos y conserva el contexto de cada cliente.">
-    <Actions><button class="button button-primary" @onclick="() => _showOpportunity = true">＋ Nueva oportunidad</button></Actions>
+    <Actions><button class="button button-primary" @onclick="() => _showOpportunity = true"><AppIcon Name="add" />Nueva oportunidad</button></Actions>
 </PageHeader>
 
 <section class="mb-4 grid gap-3 md:grid-cols-3">
@@ -43,7 +43,7 @@
     </section>
 
     <section class="panel min-h-72">
-        <div class="panel-heading"><div><span class="eyebrow">ACTIVIDAD</span><h2>Seguimiento</h2></div><button class="button button-secondary button-small" @onclick="OpenActivity">＋ Registrar</button></div>
+        <div class="panel-heading"><div><span class="eyebrow">ACTIVIDAD</span><h2>Seguimiento</h2></div><button class="button button-secondary button-small" @onclick="OpenActivity"><AppIcon Name="add" />Registrar</button></div>
         <div class="flex flex-wrap items-center justify-between gap-3 px-4 pb-3"><label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600">Cliente<select class="min-h-10 max-w-48 rounded-xl border border-slate-200 bg-white px-3 text-sm" value="@_activityCustomerId" @onchange="FilterActivitiesAsync"><option value="">Todos</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label><label class="flex items-center gap-2 text-xs text-slate-600"><input class="accent-emerald-700" type="checkbox" @bind="_openTasksOnly" @bind:after="LoadAsync" /> Solo tareas pendientes</label></div>
         @if (_activities.Count == 0) { <EmptyState Icon="✓" Title="Sin seguimientos pendientes" Description="Registra una llamada, nota, correo, reunión o tarea para mantener la relación al día." /> }
         else {
@@ -57,7 +57,7 @@
                             @if (!string.IsNullOrWhiteSpace(activity.Details)) { <p class="my-0.5 text-xs leading-5 text-slate-600">@activity.Details</p> }
                             <small class="text-xs text-slate-500">@(activity.Kind == CrmActivityKind.Task ? (activity.DueAtUtc is null ? "Sin vencimiento" : $"Vence {Clock.ToBusinessTime(activity.DueAtUtc.Value).ToString("dd/MM/yyyy")}") : Clock.ToBusinessTime(activity.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm"))</small>
                         </div>
-                        @if (activity.Kind == CrmActivityKind.Task && !activity.IsCompleted) { <button class="button button-secondary button-small" @onclick="() => CompleteTaskAsync(activity.Id)">Completar</button> }
+                        @if (activity.Kind == CrmActivityKind.Task && !activity.IsCompleted) { <button class="button button-secondary button-small" @onclick="() => CompleteTaskAsync(activity.Id)"><AppIcon Name="check" />Completar</button> }
                         else if (activity.IsCompleted) { <span class="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-50 text-sm text-emerald-700">✓</span> }
                     </article>
                 }
@@ -68,7 +68,7 @@
 
 @if (_showOpportunity) {
     <div class="modal-backdrop" @onclick="() => _showOpportunity = false"><section class="modal-card" @onclick:stopPropagation="true">
-        <div class="modal-heading"><div><span class="eyebrow">CRM · VENTAS</span><h2>Nueva oportunidad</h2><p>Asocia el negocio con un cliente y una fecha probable.</p></div><button class="icon-button" @onclick="() => _showOpportunity = false">×</button></div>
+        <div class="modal-heading"><div><span class="eyebrow">CRM · VENTAS</span><h2>Nueva oportunidad</h2><p>Asocia el negocio con un cliente y una fecha probable.</p></div><button type="button" class="icon-button" aria-label="Cerrar" @onclick="() => _showOpportunity = false"><AppIcon Name="close" /></button></div>
         <EditForm Model="_opportunityForm" OnValidSubmit="SaveOpportunityAsync"><DataAnnotationsValidator />
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label class="col-span-full">Cliente<InputSelect @bind-Value="_opportunityForm.CustomerId"><option value="">Selecciona un cliente</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name · @customer.Email</option> }</InputSelect></label>
                 <label class="col-span-full">Nombre del negocio<InputText @bind-Value="_opportunityForm.Title" placeholder="Ej. Renovación de servicio" /></label>
@@ -77,14 +77,14 @@
                 <label>Fecha probable<InputDate @bind-Value="_opportunityForm.ExpectedCloseDate" /></label>
                 <label class="col-span-full">Descripción <span class="optional">Opcional</span><InputTextArea @bind-Value="_opportunityForm.Description" rows="3" maxlength="2000" /></label></div>
             <ValidationSummary />@if (_error is not null) { <div class="inline-error">@_error</div>}
-            <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="() => _showOpportunity = false">Cancelar</button><button class="button button-primary" disabled="@_saving">Guardar oportunidad</button></div>
+            <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="() => _showOpportunity = false"><AppIcon Name="cancel" />Cancelar</button><button class="button button-primary" disabled="@_saving"><AppIcon Name="save" />Guardar oportunidad</button></div>
         </EditForm>
     </section></div>
 }
 
 @if (_showActivity) {
     <div class="modal-backdrop" @onclick="() => _showActivity = false"><section class="modal-card" @onclick:stopPropagation="true">
-        <div class="modal-heading"><div><span class="eyebrow">CRM · SEGUIMIENTO</span><h2>Registrar actividad</h2><p>Guarda el siguiente paso o el contexto de la conversación.</p></div><button class="icon-button" @onclick="() => _showActivity = false">×</button></div>
+        <div class="modal-heading"><div><span class="eyebrow">CRM · SEGUIMIENTO</span><h2>Registrar actividad</h2><p>Guarda el siguiente paso o el contexto de la conversación.</p></div><button type="button" class="icon-button" aria-label="Cerrar" @onclick="() => _showActivity = false"><AppIcon Name="close" /></button></div>
         <EditForm Model="_activityForm" OnValidSubmit="SaveActivityAsync"><DataAnnotationsValidator />
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Tipo<select @bind="_activityForm.Kind">@foreach (var kind in Enum.GetValues<CrmActivityKind>()) { <option value="@kind">@KindLabel(kind)</option> }</select></label>
                 <label>Cliente<InputSelect @bind-Value="_activityForm.CustomerId" @bind-Value:after="CustomerChanged"><option value="">Selecciona un cliente</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</InputSelect></label>
@@ -94,7 +94,7 @@
                 @if (_activityForm.Kind == CrmActivityKind.Task) { <label>Fecha de vencimiento<InputDate @bind-Value="_activityForm.DueAt" /></label> }
                 <label class="col-span-full">Detalles <span class="optional">Opcional</span><InputTextArea @bind-Value="_activityForm.Details" rows="3" maxlength="2000" /></label></div>
             <ValidationSummary />@if (_error is not null) { <div class="inline-error">@_error</div>}
-            <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="() => _showActivity = false">Cancelar</button><button class="button button-primary" disabled="@_saving">Guardar actividad</button></div>
+            <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="() => _showActivity = false"><AppIcon Name="cancel" />Cancelar</button><button class="button button-primary" disabled="@_saving"><AppIcon Name="save" />Guardar actividad</button></div>
         </EditForm>
     </section></div>
 }

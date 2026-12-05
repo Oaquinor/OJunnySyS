@@ -15,6 +15,7 @@ namespace OJunnySyS.Web.Controllers;
 [Route("platform")]
 public sealed class PlatformController(
     PlatformManagementService service,
+    TenantSubscriptionBillingService subscriptionBilling,
     UserManager<ApplicationUser> userManager,
     IAccountEmailSender emailSender,
     IWebHostEnvironment environment,
@@ -22,6 +23,24 @@ public sealed class PlatformController(
 {
     [HttpGet("tenants")]
     public async Task<IActionResult> Tenants(CancellationToken ct) => View(await service.GetManagementPageAsync(ct));
+
+    [HttpGet("billing")]
+    public async Task<IActionResult> Billing(CancellationToken ct) => View(await subscriptionBilling.GetPlatformBillingAsync(ct));
+
+    [HttpPost("billing/payments/{paymentId:guid}/review")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviewSubscriptionPayment(Guid paymentId, bool confirm, string? note, CancellationToken ct)
+    {
+        try
+        {
+            var payment = await subscriptionBilling.ReviewPaymentAsync(new ReviewSubscriptionPaymentRequest(paymentId, confirm, note), ct);
+            TempData["Success"] = confirm
+                ? $"Pago conciliado. Recibo interno {payment.ReceiptNumber} generado; el plan de {payment.TenantName} quedó activo."
+                : $"Pago rechazado para {payment.TenantName}. El motivo quedó registrado.";
+        }
+        catch (DomainException ex) { TempData["Error"] = ex.Message; }
+        return RedirectToAction(nameof(Billing));
+    }
 
     [HttpPost("tenants")]
     [ValidateAntiForgeryToken]
