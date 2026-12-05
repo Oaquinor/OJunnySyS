@@ -4988,6 +4988,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsAvailable")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<int?>("MaxProducts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaxUsers")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("MonthlyPrice")
                         .HasPrecision(11, 2)
                         .HasColumnType("decimal(11,2)");

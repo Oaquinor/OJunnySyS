@@ -91,7 +91,7 @@ public sealed class PlatformController(
 
         try
         {
-            await service.SavePlanAsync(new SaveTenantPlanRequest(input.Id, input.Code, input.Name, input.MonthlyPrice, input.CurrencyCode, input.IsAvailable), ct);
+            await service.SavePlanAsync(new SaveTenantPlanRequest(input.Id, input.Code, input.Name, input.MonthlyPrice, input.CurrencyCode, input.IsAvailable, input.MaxUsers, input.MaxProducts), ct);
             TempData["Success"] = $"El plan {input.Name} quedó guardado en el catálogo.";
         }
         catch (DomainException ex) { TempData["Error"] = ex.Message; }
@@ -141,7 +141,11 @@ public sealed class SaveTenantPlanInput
     public string Name { get; set; } = string.Empty;
     [System.ComponentModel.DataAnnotations.Range(typeof(decimal), "0", "999999999.99")]
     public decimal MonthlyPrice { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(1, 1000000)]
+    public int? MaxUsers { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(1, 10000000)]
+    public int? MaxProducts { get; set; }
     [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.RegularExpression("^[A-Za-z]{3}$"), System.ComponentModel.DataAnnotations.StringLength(3)]
     public string CurrencyCode { get; set; } = "DOP";
-    public bool IsAvailable { get; set; } = true;
+    public bool IsAvailable { get; set; }
 }

@@ -6,10 +6,10 @@ public sealed class TenantPlan : Entity
 {
     private TenantPlan() { }
 
-    public TenantPlan(string code, string name, decimal monthlyPrice, string currencyCode)
+    public TenantPlan(string code, string name, decimal monthlyPrice, string currencyCode, int? maxUsers = null, int? maxProducts = null)
     {
         Code = NormalizeCode(code);
-        Update(name, monthlyPrice, currencyCode, true);
+        Update(name, monthlyPrice, currencyCode, true, maxUsers, maxProducts);
     }
 
     public string Code { get; private set; } = string.Empty;
@@ -17,8 +17,13 @@ public sealed class TenantPlan : Entity
     public decimal MonthlyPrice { get; private set; }
     public string CurrencyCode { get; private set; } = "DOP";
     public bool IsAvailable { get; private set; }
+    public int? MaxUsers { get; private set; }
+    public int? MaxProducts { get; private set; }
 
-    public void Update(string name, decimal monthlyPrice, string currencyCode, bool isAvailable)
+    public void Update(string name, decimal monthlyPrice, string currencyCode, bool isAvailable) =>
+        Update(name, monthlyPrice, currencyCode, isAvailable, MaxUsers, MaxProducts);
+
+    public void Update(string name, decimal monthlyPrice, string currencyCode, bool isAvailable, int? maxUsers, int? maxProducts)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 80)
             throw new DomainException("El nombre del plan es obligatorio y no puede superar 80 caracteres.");
@@ -26,10 +31,14 @@ public sealed class TenantPlan : Entity
             throw new DomainException("El precio mensual no puede ser negativo y debe tener hasta dos decimales.");
         if (string.IsNullOrWhiteSpace(currencyCode) || !System.Text.RegularExpressions.Regex.IsMatch(currencyCode.Trim(), "^[A-Za-z]{3}$"))
             throw new DomainException("La moneda del plan debe usar un código ISO de tres letras.");
+        if (maxUsers is < 1 or > 1000000 || maxProducts is < 1 or > 10000000)
+            throw new DomainException("Los límites deben ser números enteros positivos; déjalos vacíos si no hay límite.");
         Name = name.Trim();
         MonthlyPrice = monthlyPrice;
         CurrencyCode = currencyCode.Trim().ToUpperInvariant();
         IsAvailable = isAvailable;
+        MaxUsers = maxUsers;
+        MaxProducts = maxProducts;
         MarkUpdated();
     }
 

@@ -308,6 +308,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.MonthlyPrice).HasPrecision(11, 2).IsRequired();
             entity.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
             entity.Property(x => x.IsAvailable).IsRequired();
+            entity.Property(x => x.MaxUsers);
+            entity.Property(x => x.MaxProducts);
         });
 
         modelBuilder.Entity<TenantPaymentMethod>(entity =>

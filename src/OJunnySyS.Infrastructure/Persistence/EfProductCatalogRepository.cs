@@ -62,6 +62,7 @@ public sealed class EfProductCatalogRepository(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");
+        await TenantPlanLimitQueries.EnsureProductCapacityAsync(db, tenantId, 1, cancellationToken);
         if (taxProfileId is { } selectedTaxId && !await db.TaxProfiles.AnyAsync(x => x.Id == selectedTaxId && x.IsActive, cancellationToken))
             throw new DomainException("El perfil de impuesto seleccionado no existe o está inactivo en esta empresa.");
         ProductCategory? productCategory = null;
@@ -175,6 +176,11 @@ public sealed class EfProductCatalogRepository(
             throw new DomainException(string.Join(" ", preview.Issues.Take(8).Select(x => $"Línea {x.SourceLine}: {x.Message}")));
 
         var importSkus = rows.Select(r => r.Sku.Trim().ToUpperInvariant()).Distinct().ToArray();
+        var existingImportSkus = await db.Products.AsNoTracking().Where(x => importSkus.Contains(x.Sku)).Select(x => x.Sku).ToListAsync(cancellationToken);
+        var existingImportSkuSet = existingImportSkus.ToHashSet(StringComparer.Ordinal);
+        var requestedNewProducts = importSkus.Count(sku => !existingImportSkuSet.Contains(sku));
+        await TenantPlanLimitQueries.EnsureProductCapacityAsync(db, tenantId, requestedNewProducts, cancellationToken);
+
         var skuMap = await db.Products.Where(x => importSkus.Contains(x.Sku))
             .ToDictionaryAsync(x => x.Sku, StringComparer.Ordinal, cancellationToken);
         var categories = await db.ProductCategories.Include(x => x.ParentCategory).ToListAsync(cancellationToken);

@@ -15,16 +15,16 @@ public sealed class PlatformManagementService(IPlatformManagementRepository repo
         var plans = await repository.GetPlansAsync(ct);
         return new PlatformManagementPage(
             tenants.Select(x => Map(x.Tenant, x.UserCount)).ToArray(),
-            plans.Select(x => new TenantPlanSummary(x.Id, x.Code, x.Name, x.MonthlyPrice, x.CurrencyCode, x.IsAvailable)).ToArray());
+            plans.Select(x => new TenantPlanSummary(x.Id, x.Code, x.Name, x.MonthlyPrice, x.CurrencyCode, x.IsAvailable, x.MaxUsers, x.MaxProducts)).ToArray());
     }
 
     public async Task<TenantPlanSummary> SavePlanAsync(SaveTenantPlanRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var plan = new TenantPlan(request.Code, request.Name, request.MonthlyPrice, request.CurrencyCode);
-        plan.Update(request.Name, request.MonthlyPrice, request.CurrencyCode, request.IsAvailable);
+        var plan = new TenantPlan(request.Code, request.Name, request.MonthlyPrice, request.CurrencyCode, request.MaxUsers, request.MaxProducts);
+        plan.Update(request.Name, request.MonthlyPrice, request.CurrencyCode, request.IsAvailable, request.MaxUsers, request.MaxProducts);
         var saved = await repository.SavePlanAsync(request.Id, plan, ct);
-        return new TenantPlanSummary(saved.Id, saved.Code, saved.Name, saved.MonthlyPrice, saved.CurrencyCode, saved.IsAvailable);
+        return new TenantPlanSummary(saved.Id, saved.Code, saved.Name, saved.MonthlyPrice, saved.CurrencyCode, saved.IsAvailable, saved.MaxUsers, saved.MaxProducts);
     }
 
     public async Task<TenantSummary> CreateTenantAsync(CreateTenantRequest request, CancellationToken ct = default)

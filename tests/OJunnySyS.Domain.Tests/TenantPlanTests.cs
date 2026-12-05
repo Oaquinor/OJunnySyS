@@ -39,4 +39,17 @@ public sealed class TenantPlanTests
         Assert.AreEqual(250m, plan.MonthlyPrice);
         Assert.AreEqual("USD", plan.CurrencyCode);
     }
+
+    [TestMethod]
+    public void Validates_optional_capacity_limits_and_preserves_them_when_updating_price()
+    {
+        var plan = new TenantPlan("team", "Equipo", 500m, "DOP", maxUsers: 5, maxProducts: 200);
+
+        plan.Update("Equipo", 600m, "DOP", true);
+
+        Assert.AreEqual(5, plan.MaxUsers);
+        Assert.AreEqual(200, plan.MaxProducts);
+        Assert.Throws<DomainException>(() => plan.Update("Equipo", 600m, "DOP", true, 0, null));
+        Assert.Throws<DomainException>(() => plan.Update("Equipo", 600m, "DOP", true, null, 10000001));
+    }
 }

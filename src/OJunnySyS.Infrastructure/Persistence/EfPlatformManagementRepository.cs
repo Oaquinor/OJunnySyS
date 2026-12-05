@@ -41,7 +41,7 @@ public sealed class EfPlatformManagementRepository(
             ?? throw new DomainException("No se encontró el plan que intentas editar.");
         if (!string.Equals(existing.Code, plan.Code, StringComparison.Ordinal))
             throw new DomainException("El código de un plan no se puede cambiar después de crearlo.");
-        existing.Update(plan.Name, plan.MonthlyPrice, plan.CurrencyCode, plan.IsAvailable);
+            existing.Update(plan.Name, plan.MonthlyPrice, plan.CurrencyCode, plan.IsAvailable, plan.MaxUsers, plan.MaxProducts);
         await db.SaveChangesAsync(cancellationToken);
         return existing;
     }
@@ -93,8 +93,15 @@ public sealed class EfPlatformManagementRepository(
         else if (status == TenantStatus.Active)
         {
             var selectedPlanCode = planCode?.Trim().ToLowerInvariant() ?? tenant.PlanCode;
-            if (!await db.TenantPlans.AnyAsync(x => x.Code == selectedPlanCode && x.IsAvailable, cancellationToken))
+            var selectedPlan = await db.TenantPlans.SingleOrDefaultAsync(x => x.Code == selectedPlanCode && x.IsAvailable, cancellationToken);
+            if (selectedPlan is null)
                 throw new DomainException("Selecciona un plan disponible del catálogo antes de activar la empresa.");
+            var activeUserCount = await db.Users.CountAsync(x => x.TenantId == tenantId && (x.LockoutEnd == null || x.LockoutEnd <= DateTimeOffset.UtcNow), cancellationToken);
+            var productCount = await db.Products.CountAsync(x => x.TenantId == tenantId, cancellationToken);
+            if (selectedPlan.MaxUsers is { } maxUsers && activeUserCount > maxUsers)
+                throw new DomainException($"La empresa tiene {activeUserCount} cuentas activas y el plan admite {maxUsers}. Desactiva cuentas o elige un plan superior.");
+            if (selectedPlan.MaxProducts is { } maxProducts && productCount > maxProducts)
+                throw new DomainException($"La empresa tiene {productCount} productos y el plan admite {maxProducts}. Reduce el catálogo o elige un plan superior.");
             tenant.Activate(selectedPlanCode);
         }
         else throw new DomainException("Solo se puede suspender o activar desde este panel.");

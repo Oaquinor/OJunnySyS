@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto('/account/login?returnUrl=%2Fapp');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
   await page.getByLabel('Contraseña').fill('E2e-local-2026!');
@@ -14,6 +15,8 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await createPlanForm.locator('[name="Name"]').fill('Comercial E2E');
   await createPlanForm.locator('[name="MonthlyPrice"]').fill('1499.95');
   await createPlanForm.locator('[name="CurrencyCode"]').fill('DOP');
+  await createPlanForm.locator('[name="MaxUsers"]').fill('1');
+  await createPlanForm.locator('[name="MaxProducts"]').fill('5');
   await createPlanForm.getByRole('button', { name: 'Crear plan' }).click();
 
   await expect(page.getByRole('status')).toHaveText('El plan Comercial E2E quedó guardado en el catálogo.');
@@ -25,4 +28,38 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await expect(page.getByRole('status')).toHaveText('Empresa activada con el plan e2e-retail.');
   await expect(tenantRow).toContainText('Comercial E2E');
   await expect(tenantRow).toContainText('Activa');
+
+  const productLimit = await page.request.post('/api/v1/products', {
+    data: { sku: 'PLAN-LIMIT-001', name: 'No debe agregarse', category: 'Accesorios', unitPrice: 10, stockOnHand: 0, barcode: null },
+  });
+  expect(productLimit.status()).toBe(400);
+  expect(await productLimit.text()).toContain('El plan permite 5 productos');
+
+  const usersPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/users');
+  await usersPageInteractive;
+  await page.getByRole('button', { name: /Agregar usuario/ }).click();
+  await page.getByLabel('Nombre completo').fill('Usuario sobre límite');
+  await page.getByLabel('Correo electrónico').fill('sobre-limite@ojunny.test');
+  await page.getByRole('button', { name: 'Enviar invitación' }).click();
+  await expect(page.getByRole('alert')).toContainText('El plan permite 1 cuentas activas');
 });
+
+function waitForInteractiveRender(page) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(new Error('Blazor no completó el render interactivo.')), 15_000);
+    const onWebSocket = socket => {
+      if (!socket.url().includes('/_blazor')) return;
+      socket.on('framereceived', frame => {
+        if (String(frame.payload).includes('JS.EndUpdateRootComponents')) finish();
+      });
+    };
+    const finish = error => {
+      clearTimeout(timeout);
+      page.off('websocket', onWebSocket);
+      if (error) reject(error);
+      else resolve();
+    };
+    page.on('websocket', onWebSocket);
+  });
+}

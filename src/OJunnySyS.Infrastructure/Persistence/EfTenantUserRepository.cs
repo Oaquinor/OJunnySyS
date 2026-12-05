@@ -58,6 +58,10 @@ public sealed class EfTenantUserRepository(
     public async Task<TenantInvitationTokenDto> CreateInvitationAsync(CreateTenantUserRequest request, CancellationToken cancellationToken = default)
     {
         var tenantId = await AuthorizeAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("La empresa activa no existe.");
+        await TenantPlanLimitQueries.EnsureUserCapacityAsync(db, tenantId, cancellationToken);
         if (await users.FindByEmailAsync(request.Email) is not null)
             throw new InvalidOperationException("Ya existe una cuenta con ese correo electrónico.");
         var assignedRoles = await ResolveAssignableRolesAsync(request.RoleIds, tenantId, cancellationToken);
@@ -77,6 +81,7 @@ public sealed class EfTenantUserRepository(
             throw new InvalidOperationException("No se pudieron asignar todos los roles seleccionados.");
         }
         var token = await users.GeneratePasswordResetTokenAsync(user);
+        await transaction.CommitAsync(cancellationToken);
         return new TenantInvitationTokenDto(await ToDtoAsync(user, tenantId), token);
     }
 
