@@ -130,6 +130,55 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await expect(page.locator('table tbody tr').first()).toContainText('Cerrada');
 });
 
+test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin duplicar la venta', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const cashPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/cash');
+  await cashPageInteractive;
+  await page.getByLabel('Fondo inicial').fill('1000');
+  await page.getByRole('button', { name: 'Abrir caja' }).click();
+  await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+
+  let checkoutAttempts = 0;
+  let firstIdempotencyKey;
+  let firstSaleId;
+  let resolveFirstAttemptLost;
+  const firstAttemptLost = new Promise(resolve => { resolveFirstAttemptLost = resolve; });
+  await page.route('**/api/v1/pos/checkout', async route => {
+    checkoutAttempts++;
+    const request = route.request().postDataJSON();
+    const response = await route.fetch();
+    const responseBody = await response.body();
+    const sale = JSON.parse(responseBody.toString('utf8'));
+    if (checkoutAttempts === 1) {
+      firstIdempotencyKey = request.idempotencyKey;
+      firstSaleId = sale.id;
+      await route.abort('failed');
+      resolveFirstAttemptLost();
+      return;
+    }
+    expect(request.idempotencyKey).toBe(firstIdempotencyKey);
+    expect(sale.id).toBe(firstSaleId);
+    await route.fulfill({ status: response.status(), headers: response.headers(), body: responseBody });
+  });
+
+  await page.goto('/app/pos/client');
+  const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
+  await expect(product).toBeVisible({ timeout: 60_000 });
+  await product.click();
+  await page.locator('#pos-checkout').click();
+  await firstAttemptLost;
+  await expect(page.getByRole('alert').filter({ hasText: 'Resultado del cobro pendiente' })).toBeVisible();
+  expect(firstSaleId).toBeTruthy();
+
+  await page.reload();
+  await expect(page.getByRole('status').filter({ hasText: /Venta .* confirmada por el servidor/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('alert').filter({ hasText: 'Resultado del cobro pendiente' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Abrir e imprimir el recibo' })).toBeVisible();
+  expect(checkoutAttempts).toBe(2);
+});
+
 test('el historial conserva, busca y filtra la venta con devolución', async ({ page }) => {
   await signIn(page);
   await page.goto('/app/sales');
