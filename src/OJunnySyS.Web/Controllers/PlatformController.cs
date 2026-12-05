@@ -81,12 +81,12 @@ public sealed class PlatformController(
 
     [HttpPost("tenants/{tenantId:guid}/status")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetTenantStatus(Guid tenantId, bool active, CancellationToken ct)
+    public async Task<IActionResult> SetTenantStatus(Guid tenantId, bool active, string? planCode, CancellationToken ct)
     {
         try
         {
-            await service.SetTenantStatusAsync(tenantId, active, ct: ct);
-            TempData["Success"] = active ? "Empresa activada." : "Empresa suspendida. Sus usuarios ya no pueden operar.";
+            await service.SetTenantStatusAsync(tenantId, active, planCode, ct);
+            TempData["Success"] = active ? $"Empresa activada con el plan {planCode}." : "Empresa suspendida. Sus usuarios ya no pueden operar.";
         }
         catch (DomainException ex) { TempData["Error"] = ex.Message; }
         return RedirectToAction(nameof(Tenants));

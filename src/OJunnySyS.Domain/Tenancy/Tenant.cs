@@ -58,8 +58,11 @@ public sealed class Tenant : Entity
     public void Activate(string planCode)
     {
         if (Status == TenantStatus.Closed) throw new DomainException("Una empresa cerrada no se puede reactivar.");
-        if (string.IsNullOrWhiteSpace(planCode) || planCode.Length > 40) throw new DomainException("Selecciona un plan válido.");
-        PlanCode = planCode.Trim().ToLowerInvariant(); Status = TenantStatus.Active; TrialEndsAtUtc = null; MarkUpdated();
+        var normalizedPlanCode = planCode?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedPlanCode) || normalizedPlanCode.Length > 40 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(normalizedPlanCode, "^[a-z0-9]+(?:-[a-z0-9]+)*$"))
+            throw new DomainException("El código del plan debe usar minúsculas, números y guiones simples.");
+        PlanCode = normalizedPlanCode; Status = TenantStatus.Active; TrialEndsAtUtc = null; MarkUpdated();
     }
 
     public void UpdateBusinessSettings(string timeZoneId, string currencyCode, decimal defaultTaxRate)
