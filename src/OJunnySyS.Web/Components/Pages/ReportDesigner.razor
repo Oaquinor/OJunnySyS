@@ -13,7 +13,7 @@
 
 <PageTitle>Diseñador de reportes · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="REPORTES / DISEÑADOR" Title="Diseñador de documentos" Description="Crea formatos reutilizables con los datos de tu empresa y tu catálogo.">
-    <Actions><a class="button button-secondary" href="/app/reports">Reportes operativos</a><button class="button button-secondary" @onclick="ToggleCenter">@(_showCenter ? "Volver al editor" : "Centro de reportes")</button>@if (!_showCenter) { <button class="button button-primary" @onclick="SaveAsync" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar diseño")</button> }</Actions>
+    <Actions><a class="button button-secondary" href="/app/reports">Reportes operativos</a><button class="button button-secondary" @onclick="ToggleCenter"><AppIcon Name="arrow-left" />@(_showCenter ? "Volver al editor" : "Centro de reportes")</button>@if (!_showCenter) { <button class="button button-primary" @onclick="SaveAsync" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar diseño")</button> }</Actions>
 </PageHeader>
 
 @if (_loading)
@@ -27,11 +27,11 @@ else
     @if (_showCenter)
     {
         <section class="report-center">
-            <div class="report-center-heading"><div><span class="eyebrow">TU ESPACIO DE TRABAJO</span><h2>Centro de reportes</h2><p>Formatos y documentos de esta empresa, guardados con control de versiones.</p></div><button class="button button-primary" @onclick="NewDesign">＋ Crear reporte</button></div>
+            <div class="report-center-heading"><div><span class="eyebrow">TU ESPACIO DE TRABAJO</span><h2>Centro de reportes</h2><p>Formatos y documentos de esta empresa, guardados con control de versiones.</p></div><button class="button button-primary" @onclick="NewDesign"><AppIcon Name="add" />Crear reporte</button></div>
             <div class="report-center-filters"><input aria-label="Buscar plantillas" placeholder="Buscar por nombre o tipo…" @bind="_search" @bind:event="oninput" /><select @bind="_centerFilter"><option>Todos los reportes</option><option>Favoritos</option></select></div>
             @if (_templates.Count == 0)
             {
-                <div class="report-center-empty"><strong>Aún no hay diseños guardados</strong><span>Crea una plantilla para facturas, cotizaciones, recibos o reportes de tu empresa.</span><button class="button button-primary" @onclick="NewDesign">Crear primer diseño</button></div>
+                <div class="report-center-empty"><strong>Aún no hay diseños guardados</strong><span>Crea una plantilla para facturas, cotizaciones, recibos o reportes de tu empresa.</span><button class="button button-primary" @onclick="NewDesign"><AppIcon Name="add" />Crear primer diseño</button></div>
             }
             else
             {
@@ -39,7 +39,7 @@ else
                     @foreach (var template in FilteredTemplates)
                     {
                         var metadata = ReadMetadata(template.DefinitionJson);
-                        <article class="report-center-card"><div class="report-center-preview" style="--report-accent:@SafeColor(metadata.Accent)"><span class="report-center-mark">O.</span><strong>@template.ReportType</strong><span>@template.Name</span><small>Plantilla activa · v@template.Revision</small></div><div class="report-center-card-body"><div><span class="eyebrow">@template.ReportType.ToUpperInvariant()</span><h3>@template.Name</h3><p>Actualizado @template.UpdatedAtUtc.ToLocalTime().ToString("dd MMM yyyy · HH:mm")</p></div><button type="button" class="button button-secondary" title="@(metadata.IsFavorite ? "Quitar de favoritos" : "Marcar favorito")" @onclick="() => ToggleFavoriteAsync(template.Id)">@(metadata.IsFavorite ? "★ Favorito" : "☆ Favorito")</button><button type="button" class="button button-secondary" @onclick="() => OpenTemplate(template.Id)">Editar diseño</button></div></article>
+                        <article class="report-center-card"><div class="report-center-preview" style="--report-accent:@SafeColor(metadata.Accent)"><span class="report-center-mark">O.</span><strong>@template.ReportType</strong><span>@template.Name</span><small>Plantilla activa · v@template.Revision</small></div><div class="report-center-card-body"><div><span class="eyebrow">@template.ReportType.ToUpperInvariant()</span><h3>@template.Name</h3><p>Actualizado @template.UpdatedAtUtc.ToLocalTime().ToString("dd MMM yyyy · HH:mm")</p></div><button type="button" class="button button-secondary" title="@(metadata.IsFavorite ? "Quitar de favoritos" : "Marcar favorito")" @onclick="() => ToggleFavoriteAsync(template.Id)"><AppIcon Name="star" Filled="@metadata.IsFavorite" />Favorito</button><button type="button" class="button button-secondary" @onclick="() => OpenTemplate(template.Id)"><AppIcon Name="edit" />Editar diseño</button></div></article>
                     }
                 </div>
                 @if (!FilteredTemplates.Any()) { <div class="report-center-empty"><strong>No hay resultados</strong><span>Ajusta la búsqueda o el filtro seleccionado.</span></div> }
@@ -53,7 +53,7 @@ else
             <div class="panel-heading"><div><span class="eyebrow">REPORT STUDIO</span><h2>@_leftTab</h2><p>@_templates.Count plantillas de esta empresa</p></div></div>
             <div class="report-designer-palette-body">
                 <nav class="report-studio-tabs" aria-label="Herramientas del diseñador">
-                    @foreach (var tab in LeftTabs) { <button type="button" class="@(tab == _leftTab ? "active" : "")" @onclick="() => _leftTab = tab">@tab</button> }
+                    @foreach (var tab in LeftTabs) { <button type="button" class="@(tab == _leftTab ? "active" : "")" @onclick="() => _leftTab = tab"><AppIcon Name="@LeftTabIcon(tab)" />@tab</button> }
                 </nav>
                 <input aria-label="Buscar en el diseñador" placeholder="Buscar componentes, campos o capas…" @bind="_paletteSearch" @bind:event="oninput" />
                 @if (_leftTab == "Componentes")
@@ -65,7 +65,7 @@ else
                 else if (_leftTab == "Campos")
                 {
                     <div><span class="eyebrow">CAMPOS DINÁMICOS</span><p class="report-studio-hint">Inserta campos de empresa y datos disponibles para la vista previa.</p><div class="report-designer-fields">
-                        @foreach (var field in Fields.Where(x => MatchesPalette(x.Label) || MatchesPalette(x.Key))) { <button type="button" class="report-designer-field" @onclick="() => AddField(field.Key)"><code>@("{{" + field.Key + "}}")</code><span>@field.Label</span></button> }
+                        @foreach (var field in Fields.Where(x => MatchesPalette(x.Label) || MatchesPalette(x.Key))) { <button type="button" class="report-designer-field" @onclick="() => AddField(field.Key)"><AppIcon Name="catalog" /><code>@("{{" + field.Key + "}}")</code><span>@field.Label</span></button> }
                     </div></div>
                 }
                 else if (_leftTab == "Capas")
@@ -83,13 +83,13 @@ else
                 <label>Tipo de documento<select value="@_reportType" @onchange="ChangeType"><option value="Factura de venta">Factura de venta</option><option value="Factura de servicios">Factura de servicios</option><option value="Cotización comercial">Cotización comercial</option><option value="Reporte de ventas">Reporte de ventas</option><option value="Estado de resultados">Estado de resultados</option><option value="Inventario general">Inventario general</option><option value="Recibo de pago">Recibo de pago</option></select></label>
                 <label>Nombre del diseño<input @bind="_name" @bind:after="MarkChanged" maxlength="120" /></label>
                 <label>Plantilla guardada<select value="@(_selectedTemplateId?.ToString() ?? "")" @onchange="SelectTemplate"><option value="">Diseño nuevo</option>@foreach (var item in _templates) { <option value="@item.Id">@item.Name · @item.ReportType</option> }</select></label>
-                <div class="report-designer-template-actions"><button type="button" class="button button-secondary" @onclick="NewDesign">＋ Nuevo diseño</button><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a></div>
+                <div class="report-designer-template-actions"><button type="button" class="button button-secondary" @onclick="NewDesign"><AppIcon Name="add" />Nuevo diseño</button><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a></div>
             </div>
         </aside>
 
         <main class="report-designer-workspace">
-            <div class="report-designer-toolbar"><div><strong>@_name</strong><span>@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="report-designer-toolbar-actions"><label>Tamaño<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option>Térmico 80 mm</option></select></label><label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label><label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label><label class="report-studio-zoom">Zoom <input type="range" min="50" max="110" step="5" @bind="_zoom" /><span>@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers">@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview">@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync">Imprimir</button></div></div>
-            @if (!_previewMode) { <div class="report-designer-toolbar"><div class="report-designer-toolbar-actions"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)">↶ Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)">↷ Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)">Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)">@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync">Exportar CSV</button></div><span>Edición segura por empresa · guardado versionado</span></div> }
+            <div class="report-designer-toolbar"><div><strong>@_name</strong><span>@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="report-designer-toolbar-actions"><label>Tamaño<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option>Térmico 80 mm</option></select></label><label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label><label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label><label class="report-studio-zoom">Zoom <input type="range" min="50" max="110" step="5" @bind="_zoom" /><span>@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir</button></div></div>
+            @if (!_previewMode) { <div class="report-designer-toolbar"><div class="report-designer-toolbar-actions"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="shield" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync"><AppIcon Name="arrow-right" />Exportar CSV</button></div><span>Edición segura por empresa · guardado versionado</span></div> }
             <div class="report-designer-canvas-area @( _showRulers ? "with-guides" : "")">
                 @if (_showRulers) { <div class="report-studio-ruler" aria-hidden="true">@for (var mark = 0; mark <= 10; mark++) { <span>@(mark * 2)</span> }</div> }
                 <article class="report-designer-page" style="--report-accent:@SafeColor(_document.Accent);--paper-width:@PaperWidth;--paper-min-height:@PaperMinHeight;--page-padding:@PagePadding;--report-zoom:@(_zoom / 100m);">
@@ -130,21 +130,21 @@ else
         <aside class="panel report-designer-inspector">
             <div class="panel-heading"><div><span class="eyebrow">PROPIEDADES</span><h2>@(_selectedElement is null ? "Página" : "Elemento seleccionado")</h2><p>Los cambios se guardan en la plantilla de esta empresa.</p></div></div>
             <div class="report-designer-inspector-body">
-                <nav class="report-studio-tabs" aria-label="Propiedades"><button class="@(_propertyTab == "Diseño" ? "active" : "")" @onclick='() => _propertyTab = "Diseño"'>Diseño</button><button class="@(_propertyTab == "Datos" ? "active" : "")" @onclick='() => _propertyTab = "Datos"'>Datos</button><button class="@(_propertyTab == "Página" ? "active" : "")" @onclick='() => _propertyTab = "Página"'>Página</button></nav>
+                <nav class="report-studio-tabs" aria-label="Propiedades"><button class="@(_propertyTab == "Diseño" ? "active" : "")" @onclick='() => _propertyTab = "Diseño"'><AppIcon Name="edit" />Diseño</button><button class="@(_propertyTab == "Datos" ? "active" : "")" @onclick='() => _propertyTab = "Datos"'><AppIcon Name="report" />Datos</button><button class="@(_propertyTab == "Página" ? "active" : "")" @onclick='() => _propertyTab = "Página"'><AppIcon Name="calendar" />Página</button></nav>
                 @if (_propertyTab == "Página")
                 {
                     <strong>Configuración de página</strong>
                     <label>Tamaño de papel<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option>Térmico 80 mm</option></select></label>
                     <label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label>
                     <label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label>
-                    <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Encabezado del documento")'>＋ Añadir encabezado</button>
-                    <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Pie de página")'>＋ Añadir pie de página</button>
+                    <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Encabezado del documento")'><AppIcon Name="add" />Añadir encabezado</button>
+                    <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Pie de página")'><AppIcon Name="add" />Añadir pie de página</button>
                 }
                 else if (_propertyTab == "Datos")
                 {
                     <strong>Fuentes disponibles</strong><div class="report-designer-data-source"><span>Empresa · @BusinessName</span><span>Catálogo · @_productSummary.ActiveProducts productos activos</span><span>Ventas · @_salesCount en los últimos 30 días</span><span>Totales · @Money(_salesTotal)</span></div>
                     <p class="report-studio-hint">Los campos agregados se resuelven con datos de la empresa autenticada. Los datos de venta de la vista previa son agregados reales.</p>
-                    <button type="button" class="button button-secondary" @onclick='() => _leftTab = "Campos"'>Explorar campos dinámicos</button>
+                    <button type="button" class="button button-secondary" @onclick='() => _leftTab = "Campos"'><AppIcon Name="catalog" />Explorar campos dinámicos</button>
                 }
                 else
                 {
@@ -157,7 +157,7 @@ else
                         <label>Ancho del elemento (%)<input type="range" min="10" max="100" @onfocus="RecordHistory" @bind="selected.WidthPercent" @bind:after="MarkChanged" /><span>@selected.WidthPercent%</span></label>
                         <label>Tamaño de letra<input type="range" min="8" max="40" @onfocus="RecordHistory" @bind="selected.FontSize" @bind:after="MarkChanged" /><span>@selected.FontSize px</span></label>
                         <label>Color del texto<input type="color" @onfocus="RecordHistory" @bind="selected.Color" @bind:after="MarkChanged" /></label>
-                        <div class="report-designer-reorder"><button type="button" class="button button-secondary" @onclick="() => Move(-1)" disabled="@(_document.Elements.IndexOf(selected) == 0 || selected.Locked)">↑ Subir</button><button type="button" class="button button-secondary" @onclick="() => Move(1)" disabled="@(_document.Elements.IndexOf(selected) == _document.Elements.Count - 1 || selected.Locked)">↓ Bajar</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@selected.Locked">Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock">@(selected.Locked ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-quiet-danger" @onclick="RemoveSelected" disabled="@selected.Locked">Eliminar</button></div>
+                        <div class="report-designer-reorder"><button type="button" class="button button-secondary" @onclick="() => Move(-1)" disabled="@(_document.Elements.IndexOf(selected) == 0 || selected.Locked)"><AppIcon Name="arrow-up" />Subir</button><button type="button" class="button button-secondary" @onclick="() => Move(1)" disabled="@(_document.Elements.IndexOf(selected) == _document.Elements.Count - 1 || selected.Locked)"><AppIcon Name="arrow-down" />Bajar</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@selected.Locked"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock"><AppIcon Name="shield" />@(selected.Locked ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-quiet-danger" @onclick="RemoveSelected" disabled="@selected.Locked"><AppIcon Name="clear" />Eliminar</button></div>
                     }
                     else { <div class="report-designer-hint"><strong>Diseño por empresa</strong><p>Organiza las capas desde el panel izquierdo, configura papel y márgenes en Página y administra la identidad de marca aquí.</p></div> }
                     <a href="/app/settings">Empresa e impuestos</a>
@@ -173,6 +173,7 @@ else
     private static readonly (string Type, string Label, string Icon)[] Palette = [("text", "Texto", "T"), ("image", "Imagen", "▧"), ("shape", "Logotipo / figura", "◈"), ("table", "Tabla", "▦"), ("line", "Línea", "—"), ("chart", "Gráfico", "▥"), ("signature", "Firma", "✍"), ("qr", "Código QR", "▦"), ("barcode", "Código de barras", "▥"), ("number", "Numeración", "№"), ("watermark", "Marca de agua", "◇")];
     private static readonly (string Key, string Label)[] Fields = [("empresa.nombre", "Empresa"), ("empresa.rnc", "RNC"), ("empresa.direccion", "Dirección"), ("reporte.titulo", "Título"), ("reporte.fecha", "Fecha"), ("reporte.total", "Total del reporte"), ("reporte.subtotal", "Subtotal"), ("reporte.impuestos", "Impuestos"), ("catalogo.cantidad", "Productos activos"), ("ventas.cantidad", "Ventas últimos 30 días")];
     private static readonly string[] LeftTabs = ["Componentes", "Campos", "Capas", "Estilos"];
+    private static string LeftTabIcon(string tab) => tab switch { "Componentes" => "add", "Campos" => "catalog", "Capas" => "report", "Estilos" => "edit", _ => "document" };
     private static readonly (string Color, string Label)[] ThemeColors = [("#12695f", "Esmeralda"), ("#224b80", "Azul corporativo"), ("#a34b24", "Terracota"), ("#7054d8", "Violeta")];
     private List<ReportTemplateDto> _templates = [];
     private List<ProductDto> _products = [];

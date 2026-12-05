@@ -6,7 +6,7 @@
 
 <PageTitle>Auditoría · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ADMINISTRACIÓN / CONTROL" Title="Historial de auditoría" Description="Consulta quién creó, modificó o eliminó registros de esta empresa. El historial guarda metadatos, no valores sensibles de los campos.">
-    <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading">Actualizar</button></Actions>
+    <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
 </PageHeader>
 
 <section class="grid gap-4">
@@ -24,7 +24,7 @@
                 <option value="@((int)AuditAction.SecurityEvent)">Seguridad</option>
             </InputSelect>
         </label>
-        <button class="button button-primary" @onclick="ApplyFiltersAsync" disabled="@_loading">Aplicar filtros</button>
+        <button class="button button-primary" @onclick="ApplyFiltersAsync" disabled="@_loading"><AppIcon Name="check" />Aplicar filtros</button>
     </div>
 
     <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -53,7 +53,7 @@
                     </tbody>
                 </table>
             </div>
-            <div class="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Se muestran hasta 50 eventos por página.</span><div class="flex gap-2"><button class="button button-secondary" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)">Anterior</button><button class="button button-secondary" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)">Siguiente</button></div></div>
+            <div class="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Se muestran hasta 50 eventos por página.</span><div class="flex gap-2"><button class="button button-secondary" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></div>
         }
     </section>
 </section>

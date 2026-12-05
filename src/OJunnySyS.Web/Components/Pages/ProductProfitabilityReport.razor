@@ -21,7 +21,7 @@
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Almacén<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_warehouseId"><option value="">Todos los almacenes</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
-    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Generando…" : "Generar reporte")</button>
+    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar reporte")</button>
     <small class="text-xs leading-5 text-muted sm:col-span-4">La utilidad descuenta el costo guardado en cada venta y reversa el costo de los artículos devueltos. Los artículos sin costo histórico conocido se identifican y no se incluyen en el costo ni en el margen. El período máximo es de 366 días.</small>
 </section>
 

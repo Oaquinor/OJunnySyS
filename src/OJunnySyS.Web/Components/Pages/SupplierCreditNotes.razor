@@ -43,7 +43,7 @@
                 }
             }
             @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error" role="alert">@_formError</div> }
-            <button type="button" class="button button-primary w-full" @onclick="RegisterAsync" disabled="@(_saving || _selectedInvoiceId == Guid.Empty || _returnableLines.All(x => x.QuantityToReturn <= 0) || string.IsNullOrWhiteSpace(_creditNoteNumber))">@(_saving ? "Registrando devolución…" : "Registrar nota de crédito")</button>
+            <button type="button" class="button button-primary w-full" @onclick="RegisterAsync" disabled="@(_saving || _selectedInvoiceId == Guid.Empty || _returnableLines.All(x => x.QuantityToReturn <= 0) || string.IsNullOrWhiteSpace(_creditNoteNumber))"><AppIcon Name="check" />@(_saving ? "Registrando devolución…" : "Registrar nota de crédito")</button>
         </div>
     </section>
 
@@ -59,7 +59,7 @@
                     <tr><td><strong class="font-mono text-xs text-slate-400">@note.CreditNoteNumber</strong><small class="mt-1 block text-xs text-muted">@note.IssuedOn.ToString("dd/MM/yyyy")</small></td><td class="whitespace-normal">@note.SupplierName<small class="mt-1 block text-xs text-muted">Factura @note.InvoiceNumber · orden @note.PurchaseOrderNumber</small></td><td>@note.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver devolución</summary>@foreach (var line in note.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }</details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(note.Subtotal)<small class="mt-1 block">Imp. @Money(note.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(note.Total)</td></tr>
                 }
             </tbody></table></div>
-            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de notas de crédito"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)">Siguiente</button></div></nav>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de notas de crédito"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav>
         }
     </section>
 </div>
@@ -94,7 +94,7 @@
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto a aplicar
                 <InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_creditAmountToApply" min="0.01" step="0.01" />
             </label>
-            <button class="button button-primary" @onclick="ApplyCreditAsync" disabled="@(_applyingCredit || _selectedCreditNoteId == Guid.Empty || _selectedTargetInvoiceId == Guid.Empty || _creditAmountToApply <= 0)">@( _applyingCredit ? "Aplicando…" : "Aplicar crédito")</button>
+            <button class="button button-primary" @onclick="ApplyCreditAsync" disabled="@(_applyingCredit || _selectedCreditNoteId == Guid.Empty || _selectedTargetInvoiceId == Guid.Empty || _creditAmountToApply <= 0)"><AppIcon Name="check" />@( _applyingCredit ? "Aplicando…" : "Aplicar crédito")</button>
         </div>
         @if (_selectedCreditNoteId != Guid.Empty && _openCreditInvoices.Count == 0 && !_loadingOpenInvoices)
         {

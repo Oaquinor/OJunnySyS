@@ -5,7 +5,7 @@
 <div class="grid min-w-0 gap-2">
     <label for="@InputId" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar @EntityName</label>
     <SearchField InputId="@InputId" Value="@_search" ValueChanged="SearchChangedAsync" Placeholder="@Placeholder" />
-    @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@_loading">Reintentar</button></div> }
+    @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Reintentar</button></div> }
     <label class="grid gap-1.5 text-sm font-semibold text-slate-700">
         @SelectionLabel
         <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@SelectedId" @onchange="SelectionChangedAsync" disabled="@(_loading || _items.Count == 0 || Disabled)">
@@ -17,8 +17,8 @@
     <div class="flex items-center justify-between gap-2 text-xs text-muted">
         <span role="status">@(_loading ? "Buscando…" : $"{_totalItems} {EntityName} · página {_page} de {TotalPages}")</span>
         <div class="flex gap-1">
-            <button type="button" class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading || Disabled)">Anterior</button>
-            <button type="button" class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading || Disabled)">Siguiente</button>
+            <button type="button" class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading || Disabled)"><AppIcon Name="arrow-left" />Anterior</button>
+            <button type="button" class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading || Disabled)"><AppIcon Name="arrow-right" />Siguiente</button>
         </div>
     </div>
 </div>

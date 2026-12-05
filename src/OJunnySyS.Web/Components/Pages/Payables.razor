@@ -42,7 +42,7 @@ else if (_report is not null)
     <section class="panel list-panel min-w-0">
         <div class="modal-heading flex flex-wrap items-center justify-between gap-3">
             <div><span class="eyebrow">CONTROL FINANCIERO · AL @_report.AsOfDate.ToString("dd/MM/yyyy")</span><h2>Vencimientos de proveedores</h2><p>@_report.OpenItems factura(s) abierta(s) · Total @Money(_report.TotalBalance)</p></div>
-            <button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Actualizando…" : "Actualizar")</button>
+            <button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Actualizando…" : "Actualizar")</button>
         </div>
         @if (_report.OpenItems > _report.Items.Count)
         {
@@ -63,7 +63,7 @@ else if (_report is not null)
                         <td class="whitespace-nowrap">@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td>
                         <td><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td>
                         <td class="text-right amount whitespace-nowrap">@Money(item.BalanceDue)</td>
-                        <td><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@_saving">Registrar pago</button></td>
+                        <td><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@_saving"><AppIcon Name="cash" />Registrar pago</button></td>
                     </tr>
                 }
             </tbody></table></div>
@@ -71,7 +71,7 @@ else if (_report is not null)
             {
                 <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cuentas por pagar">
                     <span class="text-sm text-muted">Página @_report.Page de @_report.TotalPages</span>
-                    <div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_loading || _report.Page <= 1)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_loading || _report.Page >= _report.TotalPages)">Siguiente</button></div>
+                    <div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_loading || _report.Page <= 1)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_loading || _report.Page >= _report.TotalPages)"><AppIcon Name="arrow-right" />Siguiente</button></div>
                 </nav>
             }
         }
@@ -82,7 +82,7 @@ else if (_report is not null)
 {
     <div class="modal-backdrop" @onclick="ClosePayment">
         <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-payment-title" @onclick:stopPropagation="true">
-            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · @(_paymentItem.InvoiceNumber is null ? $"Orden {_paymentItem.Number}" : $"Factura {_paymentItem.InvoiceNumber} · Orden {_paymentItem.Number}") · Saldo @Money(_paymentItem.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment" aria-label="Cerrar">×</button></div>
+            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · @(_paymentItem.InvoiceNumber is null ? $"Orden {_paymentItem.Number}" : $"Factura {_paymentItem.InvoiceNumber} · Orden {_paymentItem.Number}") · Saldo @Money(_paymentItem.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment" aria-label="Cerrar"><AppIcon Name="close" /></button></div>
             <EditForm Model="_form" OnValidSubmit="SavePaymentAsync">
                 <DataAnnotationsValidator />
                 <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
@@ -97,7 +97,7 @@ else if (_report is not null)
                 </div>
                 <ValidationSummary />
                 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mx-5" role="alert">@_error</div> }
-                <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="ClosePayment" disabled="@_saving">Cancelar</button><button type="submit" class="button button-primary" disabled="@(_saving || (_form.Method == SupplierPaymentMethod.Cash && _registers.Count == 0))">@(_saving ? "Registrando…" : "Confirmar pago")</button></div>
+                <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="ClosePayment" disabled="@_saving"><AppIcon Name="close" />Cancelar</button><button type="submit" class="button button-primary" disabled="@(_saving || (_form.Method == SupplierPaymentMethod.Cash && _registers.Count == 0))"><AppIcon Name="cash" />@(_saving ? "Registrando…" : "Confirmar pago")</button></div>
             </EditForm>
         </section>
     </div>

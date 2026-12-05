@@ -13,7 +13,7 @@
 <section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
-    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Generando…" : "Actualizar flujo")</button>
+    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Actualizar flujo")</button>
     <small class="text-xs leading-5 text-muted sm:col-span-3">El flujo se calcula con las cuentas de activo cuyo código empieza por 10 (caja, bancos y medios por liquidar). El saldo inicial incluye asientos anteriores al período y el saldo final cuadra con el movimiento neto del período.</small>
 </section>
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }

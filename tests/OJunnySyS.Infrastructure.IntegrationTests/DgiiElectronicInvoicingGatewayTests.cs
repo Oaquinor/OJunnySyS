@@ -57,7 +57,7 @@ public sealed class DgiiElectronicInvoicingGatewayTests
                 ? $"{{\"token\":\"hidden-token\",\"expira\":\"{DateTimeOffset.UtcNow.AddMinutes(50):O}\"}}"
                 : path.EndsWith("FacturasElectronicas", StringComparison.OrdinalIgnoreCase)
                     ? "{\"trackId\":\"server-track-id\",\"error\":null,\"mensaje\":null}"
-                    : "{\"trackId\":\"server-track-id\",\"codigo\":0,\"estado\":\"Aceptado\",\"mensajes\":[]}";
+                    : "{\"trackId\":\"server-track-id\",\"codigo\":0,\"estado\":\"Aceptado\",\"rnc\":\"101010101\",\"encf\":\"E310000000001\",\"secuenciaUtilizada\":true,\"mensajes\":[]}";
             return path.EndsWith("/semilla", StringComparison.OrdinalIgnoreCase)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<SemillaModel><valor>seed</valor></SemillaModel>", Encoding.UTF8, "application/xml") }
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
@@ -76,6 +76,9 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         Assert.AreEqual("server-track-id", receipt.TrackId);
         Assert.AreEqual("Aceptado", status.Status);
         Assert.AreEqual("0", status.ResponseCode);
+        Assert.AreEqual("101010101", status.IssuerRnc);
+        Assert.AreEqual("E310000000001", status.ElectronicNcf);
+        Assert.IsTrue(status.SequenceUsed);
         Assert.AreEqual(6, requests.Count);
         Assert.AreEqual("/certecf/recepcion/api/FacturasElectronicas", requests[2].Path);
         Assert.AreEqual("Bearer hidden-token", requests[2].Authorization);
@@ -84,6 +87,38 @@ public sealed class DgiiElectronicInvoicingGatewayTests
         Assert.IsTrue(requests[5].Path.StartsWith("/certecf/consultarresultado/api/consultas/estado?trackid=", StringComparison.OrdinalIgnoreCase));
         Assert.AreEqual("Bearer hidden-token", requests[5].Authorization);
         Assert.IsFalse(requests.Any(x => x.Body?.Contains("hidden-token", StringComparison.Ordinal) == true));
+    }
+
+    [TestMethod]
+    public async Task Track_id_recovery_uses_the_DGII_lookup_by_issuer_RNC_and_eNCF()
+    {
+        var requests = new List<(string Path, string? Authorization)>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            requests.Add((request.RequestUri!.PathAndQuery, request.Headers.Authorization?.ToString()));
+            var content = request.RequestUri.AbsolutePath.EndsWith("validarsemilla", StringComparison.OrdinalIgnoreCase)
+                ? $"{{\"token\":\"hidden-token\",\"expira\":\"{DateTimeOffset.UtcNow.AddMinutes(50):O}\"}}"
+                : "[{\"trackId\":\"recovered-track-9\",\"estado\":\"En proceso\",\"fechaRecepcion\":\"2026-12-05T14:00:00\"}]";
+            return Task.FromResult(request.RequestUri.AbsolutePath.EndsWith("/semilla", StringComparison.OrdinalIgnoreCase)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<SemillaModel><valor>seed</valor></SemillaModel>", Encoding.UTF8, "application/xml") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") });
+        });
+        using var http = new HttpClient(handler);
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=OJunnySyS track recovery test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var gateway = new DgiiElectronicInvoicingGateway(http, new DgiiElectronicFiscalXmlValidator());
+
+        var tracks = await gateway.QueryTrackIdsAsync(DgiiEnvironment.Certification, certificate, "101010101", "E310000000001");
+
+        Assert.AreEqual(1, tracks.Count);
+        Assert.AreEqual("recovered-track-9", tracks[0].TrackId);
+        Assert.AreEqual("En proceso", tracks[0].Status);
+        Assert.AreEqual("2026-12-05T14:00:00", tracks[0].ReceivedAt);
+        Assert.IsTrue(requests[2].Path.StartsWith("/certecf/consultatrackids/api/trackids/consulta?", StringComparison.OrdinalIgnoreCase));
+        StringAssert.Contains(requests[2].Path, "rncemisor=101010101");
+        StringAssert.Contains(requests[2].Path, "encf=E310000000001");
+        Assert.AreEqual("Bearer hidden-token", requests[2].Authorization);
     }
 
     [TestMethod]

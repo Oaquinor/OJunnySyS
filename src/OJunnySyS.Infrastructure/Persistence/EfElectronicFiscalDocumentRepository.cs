@@ -203,6 +203,11 @@ public sealed class EfElectronicFiscalDocumentRepository(IDbContextFactory<Store
     public Task<ElectronicFiscalDocument> RecordStatusAsync(Guid id, ElectronicFiscalDocumentStatus status, string? responseCode, string? responseMessage, CancellationToken cancellationToken = default) =>
         UpdateAsync(id, x => x.RecordDgiiStatus(status, responseCode, responseMessage), cancellationToken);
 
+    public Task<ElectronicFiscalDocument> RecordRecoveredTrackAsync(Guid id, string trackId,
+        ElectronicFiscalDocumentStatus status, string? responseCode, string? responseMessage, bool? sequenceUsed,
+        CancellationToken cancellationToken = default) =>
+        UpdateAsync(id, x => x.RecordRecoveredTrack(trackId, status, responseCode, responseMessage, sequenceUsed), cancellationToken);
+
     private async Task<ElectronicFiscalDocument> UpdateAsync(Guid id, Action<ElectronicFiscalDocument> update, CancellationToken cancellationToken)
     {
         var tenantId = await EnsureTenantAsync(cancellationToken);

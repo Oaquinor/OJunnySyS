@@ -68,7 +68,7 @@ else
                 </label>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <button class="button button-primary" type="button" disabled="@(_sending || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync">@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
+                <button class="button button-primary" type="button" disabled="@(_sending || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync"><AppIcon Name="arrow-right" />@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
                 @if (_profile?.Environment != DgiiEnvironment.Certification) { <span class="text-sm text-amber-800">Configura el ambiente Certificación antes de enviar.</span> }
             </div>
             @if (_submission is not null)
@@ -79,7 +79,7 @@ else
                     {
                         <p class="m-0 break-all">TrackId: <code>@_submission.TrackId</code></p>
                         <div class="flex flex-wrap items-center gap-3">
-                            <button class="button button-secondary" type="button" disabled="@(_checkingStatus || !CanQuery(_submission.Status))" @onclick="() => QueryScenarioAsync(_submission.Id)">@(_checkingStatus ? "Consultando…" : "Consultar resultado")</button>
+                            <button class="button button-secondary" type="button" disabled="@(_checkingStatus || !CanQuery(_submission.Status))" @onclick="() => QueryScenarioAsync(_submission.Id)"><AppIcon Name="search" />@(_checkingStatus ? "Consultando…" : "Consultar resultado")</button>
                             <span>@StatusName(_submission.Status) · @(_submission.ResponseMessage ?? _submission.ResponseCode ?? "Sin detalle")</span>
                         </div>
                     }
@@ -93,7 +93,7 @@ else
             {
                 <form class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" @onsubmit="RecoverScenarioAsync" @onsubmit:preventDefault>
                     <div class="grid gap-2"><label for="recovery-track-id" class="text-sm font-semibold text-amber-950">TrackId consultado en CerteCF</label><input id="recovery-track-id" class="min-h-10 rounded-xl border border-amber-300 bg-white px-3 text-sm" @bind="_recoveryTrackId" maxlength="120" autocomplete="off" required /><p class="m-0 text-xs leading-5 text-amber-900">Consulta el resultado oficial en CerteCF y pega aquí su TrackId. OJunnySyS consultará ese identificador; no volverá a transmitir el XML.</p></div>
-                    <div class="flex gap-2"><button class="button button-primary" type="submit" disabled="@(_checkingStatus || string.IsNullOrWhiteSpace(_recoveryTrackId))">@(_checkingStatus ? "Consultando…" : "Consultar sin reenviar")</button><button class="button button-secondary" type="button" @onclick="CancelRecovery" disabled="@_checkingStatus">Cancelar</button></div>
+                    <div class="flex gap-2"><button class="button button-primary" type="submit" disabled="@(_checkingStatus || string.IsNullOrWhiteSpace(_recoveryTrackId))"><AppIcon Name="search" />@(_checkingStatus ? "Consultando…" : "Consultar sin reenviar")</button><button class="button button-secondary" type="button" @onclick="CancelRecovery" disabled="@_checkingStatus"><AppIcon Name="close" />Cancelar</button></div>
                 </form>
             }
             @if (_recoveryNotice is not null) { <div class="success-banner" role="status">@_recoveryNotice</div> }
@@ -103,7 +103,7 @@ else
                 <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>ESCENARIO</th><th>TIPO</th><th>FECHA</th><th>TRACK ID</th><th>ESTADO DGII</th><th></th></tr></thead><tbody>
                     @foreach (var item in _attempts)
                     {
-                        <tr><td><strong>@item.ScenarioName</strong><small class="mt-1 block font-mono text-xs text-muted">SHA256 @item.XmlSha256[..12]…</small></td><td>E@item.DocumentType</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td class="max-w-48 break-all font-mono text-xs">@(item.TrackId ?? "—")</td><td>@StatusName(item.Status)<small class="mt-1 block text-xs text-muted">@(item.ResponseMessage ?? item.ResponseCode ?? (item.Status == ElectronicFiscalCertificationStatus.Prepared ? "El envío pudo interrumpirse antes de guardar la respuesta." : "Sin detalle"))</small></td><td>@if (CanQuery(item.Status)) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => QueryScenarioAsync(item.Id)">Consultar</button> } else if ((item.Status is ElectronicFiscalCertificationStatus.Failed or ElectronicFiscalCertificationStatus.Prepared) && item.TrackId is null) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => StartRecovery(item.Id)">Recuperar TrackId</button> }</td></tr>
+                        <tr><td><strong>@item.ScenarioName</strong><small class="mt-1 block font-mono text-xs text-muted">SHA256 @item.XmlSha256[..12]…</small></td><td>E@item.DocumentType</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td class="max-w-48 break-all font-mono text-xs">@(item.TrackId ?? "—")</td><td>@StatusName(item.Status)<small class="mt-1 block text-xs text-muted">@(item.ResponseMessage ?? item.ResponseCode ?? (item.Status == ElectronicFiscalCertificationStatus.Prepared ? "El envío pudo interrumpirse antes de guardar la respuesta." : "Sin detalle"))</small></td><td>@if (CanQuery(item.Status)) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => QueryScenarioAsync(item.Id)"><AppIcon Name="search" />Consultar</button> } else if ((item.Status is ElectronicFiscalCertificationStatus.Failed or ElectronicFiscalCertificationStatus.Prepared) && item.TrackId is null) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => StartRecovery(item.Id)"><AppIcon Name="search" />Recuperar TrackId</button> }</td></tr>
                     }
                 </tbody></table></div>
             }
@@ -111,7 +111,7 @@ else
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
         @if (_check is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">@_check.Message</div> }
         <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
-            <button class="button button-secondary" type="button" disabled="@(_profile is null || _checking)" @onclick="CheckConnectionAsync">@(_checking ? "Validando conexión…" : "Validar autenticación DGII")</button>
+            <button class="button button-secondary" type="button" disabled="@(_profile is null || _checking)" @onclick="CheckConnectionAsync"><AppIcon Name="check" />@(_checking ? "Validando conexión…" : "Validar autenticación DGII")</button>
             <span class="text-sm text-muted">Comprueba el certificado contra el ambiente configurado; no envía escenarios.</span>
         </div>
     </section>

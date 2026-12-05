@@ -30,7 +30,7 @@ else
         </div>
         @if (_statement.Status == BankReconciliationStatus.Open)
         {
-            <div class="flex flex-col justify-between gap-3 border-t border-line pt-4 sm:flex-row sm:items-center"><p class="m-0 max-w-3xl text-sm leading-6 text-muted">Los movimientos de libros no conciliados se consideran depósitos en tránsito o cheques pendientes. Registra cargos bancarios en Contabilidad y relaciónalos antes del cierre.</p><button class="button button-primary w-full sm:w-auto" @onclick="CompleteAsync" disabled="@(!_statement.IsBalanced || _statement.Lines.Any(x => !x.JournalEntryLineId.HasValue) || _saving)">@(_saving ? "Cerrando…" : "Cerrar conciliación")</button></div>
+            <div class="flex flex-col justify-between gap-3 border-t border-line pt-4 sm:flex-row sm:items-center"><p class="m-0 max-w-3xl text-sm leading-6 text-muted">Los movimientos de libros no conciliados se consideran depósitos en tránsito o cheques pendientes. Registra cargos bancarios en Contabilidad y relaciónalos antes del cierre.</p><button class="button button-primary w-full sm:w-auto" @onclick="CompleteAsync" disabled="@(!_statement.IsBalanced || _statement.Lines.Any(x => !x.JournalEntryLineId.HasValue) || _saving)"><AppIcon Name="close" />@(_saving ? "Cerrando…" : "Cerrar conciliación")</button></div>
         }
         else if (_statement.ReconciledAtUtc is { } reconciledAt)
         {
@@ -59,8 +59,8 @@ else
                         }
                         else if (_statement.Status == BankReconciliationStatus.Open) { <span class="text-xs font-medium text-amber-800">Sin asiento de importe exacto</span> }
                     </td><td><span class="status-pill @(row.Line.JournalEntryLineId.HasValue ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(row.Line.JournalEntryLineId.HasValue ? "bg-emerald-500" : "bg-amber-500")"></i>@(row.Line.JournalEntryLineId.HasValue ? "Conciliado" : "Pendiente")</span></td><td class="min-w-28">
-                        <div class="flex flex-wrap gap-1.5">@if (_statement.Status == BankReconciliationStatus.Open && row.Line.JournalEntryLineId.HasValue) { <button class="button button-small button-secondary" @onclick="() => UnmatchAsync(row.Line.Id)">Deshacer</button> }
-                        else if (_statement.Status == BankReconciliationStatus.Open && candidates.Count > 0) { <button class="button button-small button-primary" disabled="@(row.SelectedJournalEntryLineId == Guid.Empty || _saving)" @onclick="() => MatchAsync(row)">Conciliar</button> }</div>
+                        <div class="flex flex-wrap gap-1.5">@if (_statement.Status == BankReconciliationStatus.Open && row.Line.JournalEntryLineId.HasValue) { <button class="button button-small button-secondary" @onclick="() => UnmatchAsync(row.Line.Id)"><AppIcon Name="arrow-left" />Deshacer</button> }
+                        else if (_statement.Status == BankReconciliationStatus.Open && candidates.Count > 0) { <button class="button button-small button-primary" disabled="@(row.SelectedJournalEntryLineId == Guid.Empty || _saving)" @onclick="() => MatchAsync(row)"><AppIcon Name="check" />Conciliar</button> }</div>
                     </td></tr>
                 }
             </tbody></table></div>

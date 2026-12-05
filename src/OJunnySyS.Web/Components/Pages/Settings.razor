@@ -58,7 +58,7 @@ else if (_model is not null)
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error">@_error</div> }
             @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
-            <div class="modal-actions"><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
+            <div class="modal-actions"><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
         </EditForm>
     </section>
 }

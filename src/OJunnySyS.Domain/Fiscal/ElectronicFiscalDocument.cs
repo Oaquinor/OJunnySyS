@@ -159,6 +159,27 @@ public sealed class ElectronicFiscalDocument : TenantEntity
         MarkUpdated();
     }
 
+    public void RecordRecoveredTrack(string trackId, ElectronicFiscalDocumentStatus status, string? responseCode,
+        string? responseMessage, bool? sequenceUsed)
+    {
+        if (Status != ElectronicFiscalDocumentStatus.SubmissionUnknown || TrackId is not null || IsConsumerSummary)
+            throw new DomainException("Solo se puede recuperar el TrackId de una transmisión e-CF incierta y sin respuesta registrada.");
+        if (string.IsNullOrWhiteSpace(trackId) || trackId.Trim().Length > 120)
+            throw new DomainException("El TrackId recuperado no es válido.");
+        if (status is not (ElectronicFiscalDocumentStatus.Processing or ElectronicFiscalDocumentStatus.Accepted or
+            ElectronicFiscalDocumentStatus.AcceptedWithObservations or ElectronicFiscalDocumentStatus.Rejected))
+            throw new DomainException("DGII no confirmó un estado válido para el TrackId recuperado.");
+        if (responseCode?.Length > 80 || responseMessage?.Length > 2000)
+            throw new DomainException("La respuesta DGII supera el tamaño permitido.");
+
+        TrackId = trackId.Trim();
+        Status = status;
+        ResponseCode = string.IsNullOrWhiteSpace(responseCode) ? null : responseCode.Trim();
+        ResponseMessage = string.IsNullOrWhiteSpace(responseMessage) ? null : responseMessage.Trim();
+        SequenceUsed = sequenceUsed;
+        MarkUpdated();
+    }
+
     private static string NormalizeEnvironment(string environment) => environment is "test" or "certification" or "production"
         ? environment : throw new DomainException("El ambiente DGII no es válido.");
 

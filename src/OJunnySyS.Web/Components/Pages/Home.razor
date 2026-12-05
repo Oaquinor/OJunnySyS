@@ -11,7 +11,7 @@
 <PageTitle>Resumen · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="INICIO / RESUMEN" Title="Buenos días, Ojunny" Description="Aquí tienes el pulso de tu negocio hoy.">
     <Actions>
-        <button class="button button-secondary" @onclick="ToggleLayoutEditor">@(_isEditingLayout ? "Cerrar organización" : "Organizar tablero")</button>
+        <button class="button button-secondary" @onclick="ToggleLayoutEditor"><AppIcon Name="close" />@(_isEditingLayout ? "Cerrar organización" : "Organizar tablero")</button>
         <a class="button button-primary" href="/app/pos"><span>＋</span> Nueva venta</a>
     </Actions>
 </PageHeader>
@@ -38,15 +38,15 @@ else
                         <label class="flex min-w-0 items-center gap-3 text-sm font-semibold text-slate-700"><InputCheckbox class="size-4 accent-emerald-600" @bind-Value="widget.IsVisible" />@widget.Label</label>
                         <span class="text-xs text-muted">Posición @(widgetIndex + 1)</span>
                         <div class="flex gap-1">
-                            <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Subir @widget.Label" title="Subir" @onclick="() => MoveWidget(widget.WidgetKey, -1)" disabled="@(widgetIndex == 0)">↑</button>
-                            <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Bajar @widget.Label" title="Bajar" @onclick="() => MoveWidget(widget.WidgetKey, 1)" disabled="@(widgetIndex == _widgetSettings.Count - 1)">↓</button>
+                            <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Subir @widget.Label" title="Subir" @onclick="() => MoveWidget(widget.WidgetKey, -1)" disabled="@(widgetIndex == 0)"><AppIcon Name="arrow-up" /></button>
+                            <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Bajar @widget.Label" title="Bajar" @onclick="() => MoveWidget(widget.WidgetKey, 1)" disabled="@(widgetIndex == _widgetSettings.Count - 1)"><AppIcon Name="arrow-down" /></button>
                         </div>
                     </li>
                 }
             </ol>
             @if (!string.IsNullOrWhiteSpace(_layoutError)) { <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">@_layoutError</div> }
             @if (!string.IsNullOrWhiteSpace(_layoutNotice)) { <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" role="status">@_layoutNotice</div> }
-            <div class="flex flex-wrap justify-between gap-2"><button class="button button-secondary" @onclick="RestoreLayoutAsync" disabled="@_savingLayout">Restaurar valores iniciales</button><div class="flex flex-wrap gap-2"><button class="button button-secondary" @onclick="CancelLayoutAsync" disabled="@_savingLayout">Cancelar</button><button class="button button-primary" @onclick="SaveLayoutAsync" disabled="@_savingLayout">@(_savingLayout ? "Guardando…" : "Guardar tablero")</button></div></div>
+            <div class="flex flex-wrap justify-between gap-2"><button class="button button-secondary" @onclick="RestoreLayoutAsync" disabled="@_savingLayout"><AppIcon Name="refresh" />Restaurar valores iniciales</button><div class="flex flex-wrap gap-2"><button class="button button-secondary" @onclick="CancelLayoutAsync" disabled="@_savingLayout"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" @onclick="SaveLayoutAsync" disabled="@_savingLayout"><AppIcon Name="check" />@(_savingLayout ? "Guardando…" : "Guardar tablero")</button></div></div>
         </section>
     }
 
@@ -55,12 +55,12 @@ else
         <div class="grid gap-3 sm:grid-cols-[repeat(2,minmax(9rem,1fr))_auto] sm:items-end">
             <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
             <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
-            <button class="button button-primary min-h-10" @onclick="LoadPeriodAsync" disabled="@_loadingPeriod">@(_loadingPeriod ? "Actualizando…" : "Aplicar")</button>
+            <button class="button button-primary min-h-10" @onclick="LoadPeriodAsync" disabled="@_loadingPeriod"><AppIcon Name="check" />@(_loadingPeriod ? "Actualizando…" : "Aplicar")</button>
         </div>
         <div class="flex flex-wrap gap-2 sm:col-span-2" aria-label="Períodos rápidos">
-            <button class="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.Today)">Hoy</button>
-            <button class="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.LastSevenDays)">Últimos 7 días</button>
-            <button class="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.ThisMonth)">Este mes</button>
+            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.Today)"><AppIcon Name="calendar" />Hoy</button>
+            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.LastSevenDays)"><AppIcon Name="calendar" />Últimos 7 días</button>
+            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.ThisMonth)"><AppIcon Name="calendar" />Este mes</button>
         </div>
     </section>
     @if (!string.IsNullOrWhiteSpace(_periodError)) { <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">@_periodError</div> }

@@ -116,10 +116,28 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await httpClient.SendAsync(request, cancellationToken);
         var payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        var (returnedTrackId, code, status, message) = ReadTrackStatus(payload);
+        var (returnedTrackId, code, status, message, issuerRnc, electronicNcf, sequenceUsed) = ReadTrackStatus(payload);
         if (!response.IsSuccessStatusCode && string.IsNullOrWhiteSpace(message))
             message = $"DGII respondió HTTP {(int)response.StatusCode} al consultar el TrackId.";
-        return new(returnedTrackId ?? trackId, code, status, message);
+        return new(returnedTrackId ?? trackId, code, status, message, issuerRnc, electronicNcf, sequenceUsed);
+    }
+
+    public async Task<IReadOnlyList<DgiiTrackReference>> QueryTrackIdsAsync(DgiiEnvironment environment,
+        X509Certificate2 certificate, string issuerRnc, string electronicNcf, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(issuerRnc) || issuerRnc.Length > 20 || string.IsNullOrWhiteSpace(electronicNcf) || electronicNcf.Length > 20)
+            throw new DomainException("El RNC emisor o el e-NCF no son válidos para recuperar TrackIds.");
+        var (token, _) = await AuthenticateWithTokenAsync(environment, certificate, cancellationToken);
+        var environmentPath = EnvironmentPath(environment);
+        var path = $"{DgiiHost}/{environmentPath}/consultatrackids/api/trackids/consulta?rncemisor={Uri.EscapeDataString(issuerRnc)}&encf={Uri.EscapeDataString(electronicNcf)}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new DomainException($"DGII respondió HTTP {(int)response.StatusCode} al buscar el TrackId. El documento no se retransmitió.");
+        return ReadTrackReferences(payload);
     }
 
     private async Task<(string Token, DateTimeOffset ExpiresAtUtc)> AuthenticateWithTokenAsync(DgiiEnvironment environment,
@@ -216,7 +234,8 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
         catch (XmlException) { return (null, null, null); }
     }
 
-    private static (string? TrackId, string? Code, string? Status, string? Message) ReadTrackStatus(string payload)
+    private static (string? TrackId, string? Code, string? Status, string? Message,
+        string? IssuerRnc, string? ElectronicNcf, bool? SequenceUsed) ReadTrackStatus(string payload)
     {
         try
         {
@@ -225,7 +244,10 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
             string? message = null;
             if (root.TryGetProperty("mensajes", out var messages) && messages.ValueKind == JsonValueKind.Array)
                 message = string.Join("; ", messages.EnumerateArray().Select(item => GetScalar(item, "valor")).Where(item => !string.IsNullOrWhiteSpace(item)));
-            return (GetScalar(root, "trackId"), GetScalar(root, "codigo"), GetScalar(root, "estado"), message);
+            return (GetScalar(root, "trackId"), GetScalar(root, "codigo"), GetScalar(root, "estado"), message,
+                GetScalar(root, "rnc") ?? GetScalar(root, "rncEmisor"),
+                GetScalar(root, "encf") ?? GetScalar(root, "ncfElectronico"),
+                bool.TryParse(GetScalar(root, "secuenciaUtilizada"), out var used) ? used : null);
         }
         catch (JsonException) { }
 
@@ -233,10 +255,51 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
         {
             var document = LoadSafeXml(payload, 100_000);
             return (ReadXmlValue(document, "trackId"), ReadXmlValue(document, "codigo"),
-                ReadXmlValue(document, "estado"), ReadXmlValue(document, "valor"));
+                ReadXmlValue(document, "estado"), ReadXmlValue(document, "valor"),
+                ReadXmlValue(document, "rnc") ?? ReadXmlValue(document, "rncEmisor"),
+                ReadXmlValue(document, "encf") ?? ReadXmlValue(document, "ncfElectronico"),
+                bool.TryParse(ReadXmlValue(document, "secuenciaUtilizada"), out var used) ? used : null);
         }
-        catch (XmlException) { return (null, null, null, null); }
+        catch (XmlException) { return (null, null, null, null, null, null, null); }
     }
+
+    private static IReadOnlyList<DgiiTrackReference> ReadTrackReferences(string payload)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(payload);
+            var root = json.RootElement;
+            var candidates = new List<JsonElement>();
+            if (root.ValueKind == JsonValueKind.Array)
+                candidates.AddRange(root.EnumerateArray());
+            else if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (GetScalar(root, "trackId") is not null) candidates.Add(root);
+                else
+                    foreach (var property in root.EnumerateObject())
+                        if (property.Value.ValueKind == JsonValueKind.Array) candidates.AddRange(property.Value.EnumerateArray());
+            }
+            return candidates.Take(101).Select(item => new DgiiTrackReference(
+                GetScalar(item, "trackId"), GetScalar(item, "estado"), GetScalar(item, "fechaRecepcion")))
+                .Where(item => !string.IsNullOrWhiteSpace(item.TrackId) && item.TrackId.Length <= 120)
+                .DistinctBy(item => item.TrackId, StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (JsonException)
+        {
+            var document = LoadSafeXml(payload, 100_000);
+            var trackNodes = document.SelectNodes("//*[translate(local-name(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='trackid']");
+            if (trackNodes is null) return [];
+            return trackNodes.Cast<XmlNode>().Take(101).Select(trackNode => new DgiiTrackReference(
+                    trackNode.InnerText, ReadXmlChild(trackNode.ParentNode, "estado"), ReadXmlChild(trackNode.ParentNode, "fechaRecepcion")))
+                .Where(item => !string.IsNullOrWhiteSpace(item.TrackId) && item.TrackId.Length <= 120)
+                .DistinctBy(item => item.TrackId, StringComparer.Ordinal)
+                .ToArray();
+        }
+    }
+
+    private static string? ReadXmlChild(XmlNode? parent, string name) => parent?.SelectSingleNode(
+        $"./*[translate(local-name(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='{name.ToLowerInvariant()}']")?.InnerText;
 
     private static XmlDocument LoadSafeXml(string payload, long maximumCharacters)
     {

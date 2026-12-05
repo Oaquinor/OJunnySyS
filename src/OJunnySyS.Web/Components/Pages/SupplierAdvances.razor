@@ -32,13 +32,13 @@
                     @if (_registers.Count == 0) { <p class="m-0 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">No hay terminal activo. Configura uno para registrar anticipos en efectivo.</p> }
                 }
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="100" placeholder="Transferencia, cheque o comprobante" /></label>
-                <button type="submit" class="button button-primary w-full" disabled="@(_saving || _supplierId == Guid.Empty || _amount <= 0 || (_method == SupplierPaymentMethod.Cash && _registers.Count == 0))">@(_saving ? "Registrando…" : "Registrar y contabilizar anticipo")</button>
+                <button type="submit" class="button button-primary w-full" disabled="@(_saving || _supplierId == Guid.Empty || _amount <= 0 || (_method == SupplierPaymentMethod.Cash && _registers.Count == 0))"><AppIcon Name="check" />@(_saving ? "Registrando…" : "Registrar y contabilizar anticipo")</button>
             </div>
         </EditForm>
     </section>
 
     <section class="panel min-w-0 overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4"><div><span class="eyebrow">SALDOS A FAVOR DISPONIBLES</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Anticipos pendientes</h2></div><button class="button button-secondary button-small" @onclick="LoadAsync" disabled="@_loading">@(_loading ? "Actualizando…" : "Actualizar")</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4"><div><span class="eyebrow">SALDOS A FAVOR DISPONIBLES</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Anticipos pendientes</h2></div><button class="button button-secondary button-small" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Actualizando…" : "Actualizar")</button></div>
         @if (_loading) { <div class="p-5 text-sm text-muted" role="status">Cargando anticipos…</div> }
         else if (_balances.Count == 0) { <EmptyState Icon="✓" Title="No hay anticipos pendientes" Description="Los saldos no aplicados aparecerán aquí." /> }
         else
@@ -62,7 +62,7 @@
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Anticipo<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@_advanceId" @onchange="AdvanceChangedAsync"><option value="">Selecciona saldo disponible</option>@foreach (var item in _balances) { <option value="@item.Id">@item.Number · @item.SupplierName · @Money(item.RemainingAmount)</option> }</select></label>
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Factura abierta<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_invoiceId" disabled="@(_loadingInvoices || _openInvoices.Count == 0)"><option value="">@(_loadingInvoices ? "Buscando facturas…" : "Selecciona factura")</option>@foreach (var invoice in _openInvoices) { <option value="@invoice.SupplierInvoiceId">@invoice.InvoiceNumber · saldo @Money(invoice.BalanceDue)</option> }</select></label>
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto<InputNumber class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_applyAmount" min="0.01" step="0.01" max="@MaxApplyAmount" /></label>
-            <button class="button button-primary" @onclick="ApplyAsync" disabled="@(_applying || _advanceId == Guid.Empty || _invoiceId == Guid.Empty || _applyAmount <= 0)">@(_applying ? "Aplicando…" : "Aplicar anticipo")</button>
+            <button class="button button-primary" @onclick="ApplyAsync" disabled="@(_applying || _advanceId == Guid.Empty || _invoiceId == Guid.Empty || _applyAmount <= 0)"><AppIcon Name="check" />@(_applying ? "Aplicando…" : "Aplicar anticipo")</button>
         </div>
         @if (_advanceId != Guid.Empty && _openInvoices.Count == 0 && !_loadingInvoices) { <p class="m-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Este proveedor aún no tiene facturas abiertas para aplicar el anticipo.</p> }
     }

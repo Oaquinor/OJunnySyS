@@ -12,7 +12,7 @@
 
 <PageTitle>Recibo · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="VENTAS / RECIBO" Title="Comprobante de venta" Description="Consulta o imprime el detalle de esta transacción.">
-    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/sales">Volver a ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync">Imprimir recibo</button> }</Actions>
+    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/sales">Volver a ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
 </PageHeader>
 
 @if (_loading) { <div class="panel receipt-loading">Cargando recibo…</div> }
@@ -85,11 +85,11 @@ else
             <div class="grid gap-1"><span class="eyebrow">DOCUMENTO FISCAL DGII</span><h2 class="m-0 font-display text-lg font-bold text-ink">Representación impresa del e-CF</h2><p class="m-0 text-sm leading-6 text-muted">La vista fiscal incluye la identificación de emisor y cliente, detalle, impuestos, vigencia cuando corresponde y timbre electrónico. Imprime cada documento aceptado por separado.</p></div>
             @if (_electronicFiscal?.Representation is { } invoiceRepresentation)
             {
-                <div class="electronic-fiscal-print-entry grid gap-3"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@invoiceRepresentation.DocumentTitle · @_electronicFiscal.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(_electronicFiscal.Id))">Imprimir representación fiscal</button></div><ElectronicFiscalRepresentation Document="invoiceRepresentation" DocumentNumber="_electronicFiscal.ENcf" ElementId="@FiscalRepresentationElementId(_electronicFiscal.Id)" /></div>
+                <div class="electronic-fiscal-print-entry grid gap-3"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@invoiceRepresentation.DocumentTitle · @_electronicFiscal.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(_electronicFiscal.Id))"><AppIcon Name="print" />Imprimir representación fiscal</button></div><ElectronicFiscalRepresentation Document="invoiceRepresentation" DocumentNumber="_electronicFiscal.ENcf" ElementId="@FiscalRepresentationElementId(_electronicFiscal.Id)" /></div>
             }
             @foreach (var creditNote in _returnElectronicFiscal.Values.Where(x => x.Representation is not null).OrderBy(x => x.IssuedAtUtc))
             {
-                <div class="electronic-fiscal-print-entry grid gap-3 border-t border-slate-200 pt-5"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@creditNote.Representation!.DocumentTitle · @creditNote.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(creditNote.Id))">Imprimir nota fiscal</button></div><ElectronicFiscalRepresentation Document="creditNote.Representation!" DocumentNumber="creditNote.ENcf" ElementId="@FiscalRepresentationElementId(creditNote.Id)" /></div>
+                <div class="electronic-fiscal-print-entry grid gap-3 border-t border-slate-200 pt-5"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@creditNote.Representation!.DocumentTitle · @creditNote.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(creditNote.Id))"><AppIcon Name="print" />Imprimir nota fiscal</button></div><ElectronicFiscalRepresentation Document="creditNote.Representation!" DocumentNumber="creditNote.ENcf" ElementId="@FiscalRepresentationElementId(creditNote.Id)" /></div>
             }
         </section>
     }
@@ -101,13 +101,26 @@ else
             @if (_electronicFiscal is not null)
             {
                 <div class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center"><div class="grid gap-1"><strong class="font-mono text-xs text-slate-400">@_electronicFiscal.ENcf</strong><span class="text-sm text-muted">Estado: @FiscalStatus(_electronicFiscal.Status) · Ambiente: @_electronicFiscal.Environment</span>@if (!string.IsNullOrWhiteSpace(_electronicFiscal.TrackId)) { <span class="text-xs text-muted">TrackId: @_electronicFiscal.TrackId</span> }@if (!string.IsNullOrWhiteSpace(_electronicFiscal.ResponseMessage)) { <span class="text-sm text-muted">@_electronicFiscal.ResponseMessage</span> }</div>
-                    @if (_electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing) { <AuthorizeView Policy="CompanyManage"><Authorized><button class="button button-secondary" @onclick="QueryElectronicFiscalAsync" disabled="@_issuingElectronicFiscal">Consultar estado DGII</button></Authorized></AuthorizeView> }</div>
+                    @if (_electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing) { <AuthorizeView Policy="CompanyManage"><Authorized><button class="button button-secondary" @onclick="QueryElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="refresh" />Consultar estado DGII</button></Authorized></AuthorizeView> }
+                    @if (_electronicFiscal.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown && !_electronicFiscal.IsConsumerSummary)
+                    {
+                        <AuthorizeView Policy="CompanyManage"><Authorized>
+                            @if (string.Equals(_electronicFiscal.Environment, "Certification", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <div class="grid gap-1.5 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end"><label class="grid gap-1 text-xs font-semibold text-slate-600">TrackId recibido de DGII<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="_manualTrackId" maxlength="120" /></label><button class="button button-secondary" @onclick="ReconcileElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="search" />@(_issuingElectronicFiscal ? "Verificando…" : "Verificar TrackId")</button><small class="text-xs leading-5 text-muted sm:col-span-2">En CerteCF DGII requiere consultar con el TrackId recibido; verificaremos que corresponda al RNC y e-NCF de esta venta.</small></div>
+                            }
+                            else
+                            {
+                                <button class="button button-secondary" @onclick="ReconcileElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="search" />@(_issuingElectronicFiscal ? "Buscando TrackId…" : "Buscar TrackId en DGII")</button>
+                            }
+                        </Authorized></AuthorizeView>
+                    }</div>
             }
             <AuthorizeView Policy="CompanyManage">
                 <Authorized>
                     @if (_electronicFiscal is null || _electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
                     {
-                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button class="button button-primary" @onclick="IssueElectronicFiscalAsync" disabled="@_issuingElectronicFiscal">@(_issuingElectronicFiscal ? "Transmitiendo…" : _electronicFiscal is null ? "Emitir e-CF" : "Continuar emisión")</button></div>
+                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button class="button button-primary" @onclick="IssueElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="arrow-right" />@(_issuingElectronicFiscal ? "Transmitiendo…" : _electronicFiscal is null ? "Emitir e-CF" : "Continuar emisión")</button></div>
                         @if (_documentType == "31") { <p class="m-0 text-xs leading-5 text-muted">E31 necesita un cliente con RNC y razón social, además de un rango E31 vigente configurado en Certificación DGII.</p> }
                     }
                 </Authorized>
@@ -133,7 +146,7 @@ else
             <div class="flex flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
                 <label class="grid w-full gap-1.5 text-xs font-semibold text-slate-600 sm:max-w-72">Medio de reembolso (solo si el valor ya fue pagado)<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_refundPaymentMethodId" @bind:after="ResetReturnKey"><option value="">Aplicar al saldo de la cuenta</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
                 <span class="text-sm text-muted">Crédito estimado: <strong class="text-ink">@Money(ReturnEstimate)</strong></span>
-                <button type="button" class="button button-primary" @onclick="SubmitReturnAsync" disabled="@(_returning || !HasReturnLines)">@(_returning ? "Procesando…" : "Registrar devolución")</button>
+                <button type="button" class="button button-primary" @onclick="SubmitReturnAsync" disabled="@(_returning || !HasReturnLines)"><AppIcon Name="check" />@(_returning ? "Procesando…" : "Registrar devolución")</button>
             </div>
             @if (_receipt.Returns is { Count: > 0 })
             {
@@ -145,11 +158,22 @@ else
                             <AuthorizeView Policy="CompanyManage"><Authorized>
                                 @if (creditNote is null && item.FiscalNcf is null && _electronicFiscal?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations)
                                 {
-                                    <button type="button" class="button button-secondary" @onclick="() => IssueCreditNoteAsync(item.Id)" disabled="@_issuingElectronicFiscal">Emitir e-CF34</button>
+                                    <button type="button" class="button button-secondary" @onclick="() => IssueCreditNoteAsync(item.Id)" disabled="@_issuingElectronicFiscal"><AppIcon Name="check" />Emitir e-CF34</button>
                                 }
                                 @if (creditNote?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing)
                                 {
-                                    <button type="button" class="button button-secondary" @onclick="() => QueryCreditNoteAsync(creditNote.Id)" disabled="@_issuingElectronicFiscal">Consultar DGII</button>
+                                    <button type="button" class="button button-secondary" @onclick="() => QueryCreditNoteAsync(creditNote.Id)" disabled="@_issuingElectronicFiscal"><AppIcon Name="refresh" />Consultar DGII</button>
+                                }
+                                @if (creditNote?.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown && creditNote.IsConsumerSummary == false)
+                                {
+                                    @if (string.Equals(creditNote.Environment, "Certification", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        <div class="grid gap-1.5 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end"><label class="grid gap-1 text-xs font-semibold text-slate-600">TrackId de DGII<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm" value="@_creditTrackIds.GetValueOrDefault(item.Id)" @oninput="e => _creditTrackIds[item.Id] = e.Value?.ToString() ?? string.Empty" maxlength="120" /></label><button type="button" class="button button-secondary" @onclick="() => ReconcileCreditNoteAsync(creditNote.Id, item.Id)" disabled="@_issuingElectronicFiscal"><AppIcon Name="search" />Verificar TrackId</button></div>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="button button-secondary" @onclick="() => ReconcileCreditNoteAsync(creditNote.Id, item.Id)" disabled="@_issuingElectronicFiscal"><AppIcon Name="search" />Buscar TrackId en DGII</button>
+                                    }
                                 }
                             </Authorized></AuthorizeView>
                         </div>
@@ -173,7 +197,9 @@ else
     private string? _returnError, _returnNotice;
     private OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto? _electronicFiscal;
     private readonly Dictionary<Guid, OJunnySyS.Application.Contracts.ElectronicFiscalDocumentDto> _returnElectronicFiscal = [];
+    private readonly Dictionary<Guid, string> _creditTrackIds = [];
     private string _incomeType = "01", _documentType = "32";
+    private string _manualTrackId = "";
     private string? _electronicFiscalError, _electronicFiscalNotice;
     private string? _creditNoteError, _creditNoteNotice;
     private bool _issuingElectronicFiscal;
@@ -190,7 +216,7 @@ else
     }
     private int Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
-    protected override async Task OnParametersSetAsync() { _loading = true; _electronicFiscal = null; _returnElectronicFiscal.Clear(); _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId); if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; } _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
+    protected override async Task OnParametersSetAsync() { _loading = true; _electronicFiscal = null; _manualTrackId = ""; _returnElectronicFiscal.Clear(); _creditTrackIds.Clear(); _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId); if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; } _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
     private async Task IssueCreditNoteAsync(Guid returnId)
     {
         _issuingElectronicFiscal = true; _creditNoteError = null; _creditNoteNotice = null;
@@ -205,6 +231,21 @@ else
         try { var document = await ElectronicFiscal.QueryAsync(documentId); _returnElectronicFiscal[document.SaleReturnId!.Value] = document; _creditNoteNotice = "Estado actualizado desde DGII."; }
         catch (DomainException ex) { _creditNoteError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar la nota e-CF34 {DocumentId}.", documentId); _creditNoteError = "No se pudo consultar el estado. El TrackId quedó conservado."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
+    private async Task ReconcileCreditNoteAsync(Guid documentId, Guid returnId)
+    {
+        _issuingElectronicFiscal = true; _creditNoteError = null; _creditNoteNotice = null;
+        try
+        {
+            var note = _returnElectronicFiscal[returnId];
+            _returnElectronicFiscal[returnId] = string.Equals(note.Environment, "Certification", StringComparison.OrdinalIgnoreCase)
+                ? await ElectronicFiscal.RecoverUnknownSubmissionWithTrackIdAsync(documentId, _creditTrackIds.GetValueOrDefault(returnId) ?? string.Empty)
+                : await ElectronicFiscal.ReconcileUnknownSubmissionAsync(documentId);
+            _creditNoteNotice = "TrackId y estado confirmados por DGII.";
+        }
+        catch (DomainException ex) { _creditNoteError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo reconciliar el TrackId DGII de la nota {DocumentId}.", documentId); _creditNoteError = "No se pudo verificar el envío. No se volvió a transmitir la nota."; }
         finally { _issuingElectronicFiscal = false; }
     }
     private async Task IssueElectronicFiscalAsync()
@@ -222,6 +263,21 @@ else
         try { _electronicFiscal = await ElectronicFiscal.QueryAsync(_electronicFiscal.Id); _electronicFiscalNotice = "Estado actualizado desde DGII."; }
         catch (DomainException ex) { _electronicFiscalError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar el TrackId DGII {TrackId}.", _electronicFiscal.TrackId); _electronicFiscalError = "No se pudo consultar el estado. El TrackId quedó conservado para volver a intentarlo."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
+    private async Task ReconcileElectronicFiscalAsync()
+    {
+        if (_electronicFiscal is null) return;
+        _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
+        try
+        {
+            _electronicFiscal = string.Equals(_electronicFiscal.Environment, "Certification", StringComparison.OrdinalIgnoreCase)
+                ? await ElectronicFiscal.RecoverUnknownSubmissionWithTrackIdAsync(_electronicFiscal.Id, _manualTrackId)
+                : await ElectronicFiscal.ReconcileUnknownSubmissionAsync(_electronicFiscal.Id);
+            _electronicFiscalNotice = "TrackId y estado confirmados por DGII.";
+        }
+        catch (DomainException ex) { _electronicFiscalError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo reconciliar el TrackId DGII del documento {DocumentId}.", _electronicFiscal.Id); _electronicFiscalError = "No se pudo verificar el envío. El documento no se retransmitió."; }
         finally { _issuingElectronicFiscal = false; }
     }
     private static string FiscalStatus(OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus status) => status switch { OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared => "Preparado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed => "Firmado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted => "Enviado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing => "Procesando", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted => "Aceptado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations => "Aceptado con observaciones", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Rejected => "Rechazado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown => "Respuesta pendiente de reconciliar", _ => "Fallido" };

@@ -30,7 +30,7 @@
         </div>
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
         @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">✓ @_notice</div> }
-        <div><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Registrar rango autorizado")</button></div>
+        <div><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Registrar rango autorizado")</button></div>
     </EditForm>
 </section>
 
@@ -44,7 +44,7 @@
             @foreach (var item in _sequences)
             {
                 var state = !item.IsActive ? "Inactiva" : item.IsExhausted ? "Agotada" : item.ValidThrough < DateOnly.FromDateTime(DateTime.Today) ? "Vencida" : "Activa";
-                <tr><td><strong>@item.Type</strong></td><td class="font-mono text-xs text-slate-400">@item.FirstNumber.ToString("D8") – @item.LastNumber.ToString("D8")</td><td class="font-mono text-xs text-slate-400">@(item.IsExhausted ? "—" : $"{item.Type}{item.NextNumber:D8}")</td><td>@item.ValidThrough.ToString("dd/MM/yyyy")</td><td>@item.Remaining.ToString("N0")</td><td><span class="status-pill @(state == "Activa" ? "" : "status-warning")"><i></i>@state</span></td><td>@if (item.IsActive && !item.IsExhausted) { <button class="button button-quiet button-small" @onclick="() => DeactivateAsync(item.Id)">Desactivar</button> }</td></tr>
+                <tr><td><strong>@item.Type</strong></td><td class="font-mono text-xs text-slate-400">@item.FirstNumber.ToString("D8") – @item.LastNumber.ToString("D8")</td><td class="font-mono text-xs text-slate-400">@(item.IsExhausted ? "—" : $"{item.Type}{item.NextNumber:D8}")</td><td>@item.ValidThrough.ToString("dd/MM/yyyy")</td><td>@item.Remaining.ToString("N0")</td><td><span class="status-pill @(state == "Activa" ? "" : "status-warning")"><i></i>@state</span></td><td>@if (item.IsActive && !item.IsExhausted) { <button class="button button-quiet button-small" @onclick="() => DeactivateAsync(item.Id)"><AppIcon Name="clear" />Desactivar</button> }</td></tr>
             }
         </tbody></table></div>
     }

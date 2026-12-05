@@ -191,5 +191,8 @@ public sealed class ElectronicFiscalProfileServiceTests
             QueriedTrackId = trackId;
             return Task.FromResult(new DgiiTrackStatusResponse(trackId, "0", "Aceptado", "Escenario aceptado"));
         }
+        public Task<IReadOnlyList<DgiiTrackReference>> QueryTrackIdsAsync(DgiiEnvironment environment, X509Certificate2 certificate,
+            string issuerRnc, string electronicNcf, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<DgiiTrackReference>>([]);
     }
 }

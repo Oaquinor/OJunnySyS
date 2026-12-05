@@ -122,6 +122,17 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
         return await dgiiGateway.QueryTrackIdAsync(documentEnvironment, certificate, trackId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<DgiiTrackReference>> QueryDocumentTrackIdsAsync(string environment,
+        string issuerRnc, string electronicNcf, CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (!Enum.TryParse<DgiiEnvironment>(environment, true, out var documentEnvironment))
+            throw new DomainException("El ambiente guardado para este e-CF no es válido.");
+        using var certificate = LoadCertificate(profile);
+        return await dgiiGateway.QueryTrackIdsAsync(documentEnvironment, certificate, issuerRnc, electronicNcf, cancellationToken);
+    }
+
     private static void EnsureProfileCanIssue(ElectronicFiscalProfile profile)
     {
         if (profile.CertificateExpiresAtUtc <= DateTimeOffset.UtcNow)

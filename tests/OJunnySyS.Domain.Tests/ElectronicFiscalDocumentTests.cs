@@ -36,6 +36,40 @@ public sealed class ElectronicFiscalDocumentTests
     }
 
     [TestMethod]
+    public void Unknown_transmission_can_recover_verified_track_without_another_attempt()
+    {
+        var document = CreateDocument();
+        document.RecordSignature("<Signed/> ");
+        document.BeginSubmission();
+        document.RecordTransmissionUnknown("certification", "Respuesta interrumpida");
+
+        document.RecordRecoveredTrack("DGII-TRACK-001", ElectronicFiscalDocumentStatus.Accepted,
+            "1", "Aceptado", true);
+
+        Assert.AreEqual(ElectronicFiscalDocumentStatus.Accepted, document.Status);
+        Assert.AreEqual("DGII-TRACK-001", document.TrackId);
+        Assert.AreEqual("1", document.ResponseCode);
+        Assert.IsTrue(document.SequenceUsed);
+        Assert.AreEqual(1, document.SubmissionAttempts, "Recuperar un acuse no transmite el XML otra vez.");
+        Assert.Throws<DomainException>(() => document.RecordRecoveredTrack("DGII-TRACK-002",
+            ElectronicFiscalDocumentStatus.Accepted, null, null, null));
+    }
+
+    [TestMethod]
+    public void Unknown_transmission_rejects_unverified_or_non_final_recovery()
+    {
+        var document = CreateDocument();
+        document.RecordSignature("<Signed/> ");
+        document.BeginSubmission();
+        document.RecordTransmissionUnknown("certification", "Respuesta interrumpida");
+
+        Assert.Throws<DomainException>(() => document.RecordRecoveredTrack("DGII-TRACK-001",
+            ElectronicFiscalDocumentStatus.SubmissionUnknown, null, "No encontrado", null));
+        Assert.AreEqual(ElectronicFiscalDocumentStatus.SubmissionUnknown, document.Status);
+        Assert.IsNull(document.TrackId);
+    }
+
+    [TestMethod]
     public void Consumer_summary_requires_synchronous_result_for_matching_ec_ncf()
     {
         var document = new ElectronicFiscalDocument(Guid.NewGuid(), Guid.NewGuid(), "32", "E320000000001",

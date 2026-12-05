@@ -32,8 +32,8 @@
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error">@_error</div> }
             <div class="flex flex-wrap gap-3">
-                <button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : _editingId is null ? "Crear perfil" : "Guardar cambios")</button>
-                @if (_editingId is not null) { <button class="button button-secondary" type="button" @onclick="ResetForm" disabled="@_saving">Cancelar edición</button> }
+                <button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Guardando…" : _editingId is null ? "Crear perfil" : "Guardar cambios")</button>
+                @if (_editingId is not null) { <button class="button button-secondary" type="button" @onclick="ResetForm" disabled="@_saving"><AppIcon Name="close" />Cancelar edición</button> }
             </div>
         </EditForm>
     </section>
@@ -49,7 +49,7 @@
             <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th class="text-right">TASA</th><th>CLASIFICACIÓN DGII</th><th>ESTADO</th><th class="text-right">ACCIONES</th></tr></thead><tbody>
                 @foreach (var profile in _profiles)
                 {
-                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="font-mono text-xs text-slate-400">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="text-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="text-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)">Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving">@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
+                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="font-mono text-xs text-slate-400">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="text-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="text-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)"><AppIcon Name="edit" />Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving"><AppIcon Name="clear" />@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
                 }
             </tbody></table></div>
         }

@@ -6,7 +6,8 @@ using OJunnySyS.Domain.Fiscal;
 namespace OJunnySyS.Application.Services;
 
 public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRepository repository,
-    ElectronicFiscalProfileService profileService, IDgiiConsumerInvoiceXmlBuilder invoiceBuilder,
+    ElectronicFiscalProfileService profileService, TenantSettingsService tenantSettings,
+    IDgiiConsumerInvoiceXmlBuilder invoiceBuilder,
     IDgiiElectronicFiscalRepresentationBuilder representationBuilder)
 {
     public async Task<ElectronicFiscalDocumentDto?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default)
@@ -124,6 +125,83 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         var status = ParseStatus(result.Status)
             ?? throw new DomainException("DGII devolvió un estado no reconocido; conserva el TrackId e inténtalo más tarde.");
         return Map(await repository.RecordStatusAsync(document.Id, status, result.ResponseCode, result.Message, cancellationToken));
+    }
+
+    public async Task<ElectronicFiscalDocumentDto> ReconcileUnknownSubmissionAsync(Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var document = await repository.GetAsync(id, cancellationToken);
+        if (document.Status != ElectronicFiscalDocumentStatus.SubmissionUnknown || document.TrackId is not null || document.IsConsumerSummary)
+            throw new DomainException("Solo se busca un TrackId para un e-CF estándar con envío incierto y sin respuesta. No se volverá a transmitir el documento.");
+        if (string.Equals(document.Environment, "certification", StringComparison.OrdinalIgnoreCase))
+            throw new DomainException("DGII no publica la consulta automática de TrackIds para CerteCF. Introduce el TrackId recibido y verifica el estado antes de continuar; el documento no se retransmitirá.");
+
+        var issuerRnc = await GetIssuerRncAsync(cancellationToken);
+
+        var trackReferences = await profileService.QueryDocumentTrackIdsAsync(document.Environment, issuerRnc,
+            document.ENcf, cancellationToken);
+        if (trackReferences.Count == 0)
+            throw new DomainException("DGII no encontró TrackIds para este RNC y e-NCF. El documento permanece pendiente y no se retransmitió.");
+        if (trackReferences.Count > 20)
+            throw new DomainException("DGII devolvió demasiados TrackIds para asociarlos automáticamente. El documento permanece pendiente; no se retransmitió.");
+
+        var verified = new List<(string TrackId, DgiiTrackStatusResponse Result)>();
+        foreach (var reference in trackReferences)
+        {
+            if (string.IsNullOrWhiteSpace(reference.TrackId)) continue;
+            var result = await profileService.QueryDocumentAsync(reference.TrackId, document.Environment, cancellationToken);
+            var resultRnc = new string((result.IssuerRnc ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+            if (string.Equals(result.TrackId, reference.TrackId, StringComparison.Ordinal)
+                && string.Equals(resultRnc, issuerRnc, StringComparison.Ordinal)
+                && string.Equals(result.ElectronicNcf, document.ENcf, StringComparison.OrdinalIgnoreCase))
+                verified.Add((reference.TrackId, result));
+        }
+
+        if (verified.Count == 0)
+            throw new DomainException("DGII devolvió TrackIds, pero ninguno pudo verificarse contra el RNC y e-NCF de esta venta. No se vinculó ni retransmitió ninguno.");
+        if (verified.Count > 1)
+            throw new DomainException("DGII devolvió varios TrackIds válidos para este e-NCF. Requiere revisión antes de continuar; no se modificó ni retransmitió el documento.");
+
+        var match = verified[0];
+        var status = ParseStatus(match.Result.Status)
+            ?? throw new DomainException("DGII todavía no devolvió un estado fiscal válido para el TrackId encontrado. Conserva el documento pendiente y vuelve a consultar; no se retransmitió.");
+        document = await repository.RecordRecoveredTrackAsync(document.Id, match.TrackId, status,
+            match.Result.ResponseCode, match.Result.Message, match.Result.SequenceUsed, cancellationToken);
+        return Map(document);
+    }
+
+    public async Task<ElectronicFiscalDocumentDto> RecoverUnknownSubmissionWithTrackIdAsync(Guid id, string trackId,
+        CancellationToken cancellationToken = default)
+    {
+        var document = await repository.GetAsync(id, cancellationToken);
+        if (document.Status != ElectronicFiscalDocumentStatus.SubmissionUnknown || document.TrackId is not null || document.IsConsumerSummary)
+            throw new DomainException("Solo se recupera manualmente el TrackId de un e-CF estándar con respuesta incierta. No se retransmitirá el documento.");
+        if (string.IsNullOrWhiteSpace(trackId) || trackId.Trim().Length > 120)
+            throw new DomainException("Escribe el TrackId recibido de DGII.");
+
+        var issuerRnc = await GetIssuerRncAsync(cancellationToken);
+        var normalizedTrackId = trackId.Trim();
+        var result = await profileService.QueryDocumentAsync(normalizedTrackId, document.Environment, cancellationToken);
+        var resultRnc = new string((result.IssuerRnc ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        if (!string.Equals(result.TrackId, normalizedTrackId, StringComparison.Ordinal)
+            || !string.Equals(resultRnc, issuerRnc, StringComparison.Ordinal)
+            || !string.Equals(result.ElectronicNcf, document.ENcf, StringComparison.OrdinalIgnoreCase))
+            throw new DomainException("El TrackId consultado no coincide con el RNC emisor y el e-NCF de esta venta. El documento sigue pendiente y no se retransmitió.");
+
+        var status = ParseStatus(result.Status)
+            ?? throw new DomainException("DGII todavía no devolvió un estado fiscal válido para este TrackId. El documento sigue pendiente; no se retransmitió.");
+        document = await repository.RecordRecoveredTrackAsync(document.Id, normalizedTrackId, status,
+            result.ResponseCode, result.Message, result.SequenceUsed, cancellationToken);
+        return Map(document);
+    }
+
+    private async Task<string> GetIssuerRncAsync(CancellationToken cancellationToken)
+    {
+        var settings = await tenantSettings.GetAsync(cancellationToken);
+        var issuerRnc = new string((settings.TaxIdentifier ?? string.Empty).Where(char.IsAsciiDigit).ToArray());
+        if (issuerRnc.Length != 9)
+            throw new DomainException("Completa el RNC emisor de nueve dígitos en Empresa e impuestos antes de recuperar el TrackId.");
+        return issuerRnc;
     }
 
     private static ElectronicFiscalDocumentStatus? ParseStatus(string? value) => value?.Trim().ToLowerInvariant() switch

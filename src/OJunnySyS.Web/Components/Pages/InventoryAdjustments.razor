@@ -67,7 +67,7 @@ else
                         <label class="col-span-full grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Motivo<InputTextArea class="min-h-20 resize-y" @bind-Value="_form.Reason" maxlength="240" placeholder="Conteo físico, merma, daño, pérdida u otra causa documentada" /></label>
                     </div>
                     <div class="mt-4 rounded-lg border-l-[3px] border-brand-500 bg-brand-50 p-3 text-[.8125rem] leading-6 text-slate-600">La valoración y el asiento se calculan en el servidor. El historial conserva el costo, la cuenta y los saldos usados.</div>
-                        <div class="mt-4 flex justify-end"><button class="button button-primary max-sm:w-full" type="submit" disabled="@(_saving || _form.ProductId == Guid.Empty || _form.WarehouseId == Guid.Empty || _form.CounterAccountId == Guid.Empty)">@(_saving ? "Registrando…" : _form.Direction > 0 ? "Registrar sobrante" : _form.Direction < 0 ? "Registrar pérdida" : "Conciliar conteo")</button></div>
+                        <div class="mt-4 flex justify-end"><button class="button button-primary max-sm:w-full" type="submit" disabled="@(_saving || _form.ProductId == Guid.Empty || _form.WarehouseId == Guid.Empty || _form.CounterAccountId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Registrando…" : _form.Direction > 0 ? "Registrar sobrante" : _form.Direction < 0 ? "Registrar pérdida" : "Conciliar conteo")</button></div>
                 </EditForm>
             }
         </section>

@@ -7,7 +7,7 @@
 
 <PageTitle>Exportaciones · Reportes · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="REPORTES / CONTROL" Title="Historial de exportaciones" Description="Revisa qué reportes CSV se prepararon, quién los generó y con qué período y filtros.">
-    <Actions><a class="button button-secondary" href="/app/reports">Volver a reportes</a><button class="button button-primary" @onclick="LoadAsync" disabled="@_loading">Actualizar</button></Actions>
+    <Actions><a class="button button-secondary" href="/app/reports">Volver a reportes</a><button class="button button-primary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
 </PageHeader>
 
 <section class="grid gap-4">
@@ -25,7 +25,7 @@
                     <tr @key="item.Id" class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">@Clock.ToBusinessTime(item.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</td><td class="px-4 py-3 font-semibold text-slate-700">@item.ActorName</td><td class="px-4 py-3"><strong>@ReportName(item.EventCode)</strong><small class="mt-1 block text-xs text-slate-500">@item.Result</small></td><td class="whitespace-nowrap px-4 py-3 text-slate-700">@values.GetValueOrDefault("Desde", "—") — @values.GetValueOrDefault("Hasta", "—")</td><td class="px-4 py-3 text-xs text-slate-600">Almacén: @values.GetValueOrDefault("Almacén", "—") · Vendedor: @values.GetValueOrDefault("Vendedor", "—") · Documento: @values.GetValueOrDefault("Documento", "—")@if (values.TryGetValue("Cliente", out var customerFilter) && customerFilter == "Filtrado") { <span> · Cliente filtrado</span> }</td></tr>
                 }
             </tbody></table></div>
-            <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3"><span class="text-xs text-muted">Se muestran hasta @_page.PageSize eventos por página.</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)">Siguiente</button></div></div>
+            <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3"><span class="text-xs text-muted">Se muestran hasta @_page.PageSize eventos por página.</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></div>
         }
     </div>
 </section>

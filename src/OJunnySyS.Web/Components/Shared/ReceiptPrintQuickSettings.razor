@@ -9,7 +9,7 @@
         <section class="modal-card print-quick-card" role="dialog" aria-modal="true" aria-labelledby="print-quick-title" @onclick:stopPropagation="true">
             <div class="modal-heading">
                 <div><span class="eyebrow">PUNTO DE VENTA · IMPRESIÓN</span><h2 id="print-quick-title">Ajustes rápidos</h2><p>Se aplican al próximo recibo y quedan guardados para la empresa.</p></div>
-                <button type="button" class="icon-button" @onclick="Close" aria-label="Cerrar">×</button>
+                <button type="button" class="icon-button" @onclick="Close" aria-label="Cerrar"><AppIcon Name="close" /></button>
             </div>
             @if (_loading)
             {
@@ -39,7 +39,7 @@
                 </div>
                 <details class="print-quick-preview">
                     <summary>Vista previa del formato</summary>
-                    <div class="flex flex-wrap items-center justify-between gap-2 py-3 print:hidden"><span class="text-xs text-slate-600">La muestra usa los ajustes actuales, aunque todavía no los hayas guardado.</span><button class="button button-secondary" type="button" @onclick="PrintSampleAsync">Imprimir muestra</button></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 py-3 print:hidden"><span class="text-xs text-slate-600">La muestra usa los ajustes actuales, aunque todavía no los hayas guardado.</span><button class="button button-secondary" type="button" @onclick="PrintSampleAsync"><AppIcon Name="print" />Imprimir muestra</button></div>
                     <article class="receipt-paper receipt-preview-paper receipt-@_design receipt-font-@_font @(_compact ? "receipt-compact-lines" : "")" style="--receipt-width:@(_paperWidth + "mm");--receipt-font-size:@(_fontSize + "pt");--receipt-margin-left:@(_marginLeft + "mm");--receipt-margin-right:@(_marginRight + "mm")">
                         <div class="receipt-content">
                             <header class="receipt-brand flex items-center gap-3 pb-3 @(_design == "minimal" ? "justify-center text-center" : "") @(_design == "detailed" ? "border-b-2 border-slate-900 pb-2.5" : "")"><span data-receipt-brand-mark class="grid size-9 shrink-0 place-items-center rounded-xl bg-[#155f43] font-display text-xl font-extrabold text-white @(_design == "minimal" ? "hidden" : "")">O<span class="text-[#83d6a8]">.</span></span><div class="grid min-w-0"><strong class="font-display text-base font-bold">@(_current?.LegalName is { Length: > 0 } ? _current.LegalName : _current?.Name ?? "OJunnySyS")</strong><small class="text-xs tracking-widest">COMPROBANTE DE VENTA</small></div></header>
@@ -54,7 +54,7 @@
                 </details>
                 @if (_error is not null) { <div class="inline-error">@_error</div> }
                 @if (_notice is not null) { <div class="success-banner">✓ @_notice</div> }
-                <div class="modal-actions"><a class="button button-secondary" href="/app/settings">Configuración completa</a><button class="button button-primary" @onclick="SaveAsync" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar opciones")</button></div>
+                <div class="modal-actions"><a class="button button-secondary" href="/app/settings">Configuración completa</a><button class="button button-primary" @onclick="SaveAsync" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar opciones")</button></div>
             }
         </section>
     </div>

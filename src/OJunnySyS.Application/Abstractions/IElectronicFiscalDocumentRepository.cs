@@ -24,6 +24,9 @@ public interface IElectronicFiscalDocumentRepository
         CancellationToken cancellationToken = default);
     Task<ElectronicFiscalDocument> RecordStatusAsync(Guid id, ElectronicFiscalDocumentStatus status,
         string? responseCode, string? responseMessage, CancellationToken cancellationToken = default);
+    Task<ElectronicFiscalDocument> RecordRecoveredTrackAsync(Guid id, string trackId,
+        ElectronicFiscalDocumentStatus status, string? responseCode, string? responseMessage, bool? sequenceUsed,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IDgiiConsumerInvoiceXmlBuilder

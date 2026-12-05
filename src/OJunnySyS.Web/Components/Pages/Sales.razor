@@ -18,7 +18,7 @@
             <option value="">Todos los estados</option><option value="Completed">Completadas</option><option value="Voided">Anuladas</option>
         </InputSelect>
         <span class="whitespace-nowrap text-sm text-muted">@_total ventas</span>
-        @if (!string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_status)) { <button class="button button-secondary button-small" @onclick="ClearFiltersAsync">Limpiar filtros</button> }
+        @if (!string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_status)) { <button class="button button-secondary button-small" @onclick="ClearFiltersAsync"><AppIcon Name="clear" />Limpiar filtros</button> }
     </div>
     @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando ventas…</div> }
     else if (_sales.Count == 0) { <EmptyState Icon="↗" Title="No hay ventas para estos filtros" Description="Ajusta la búsqueda o registra una venta desde el punto de venta."><ChildContent><a class="button button-secondary" href="/app/pos">Abrir punto de venta</a></ChildContent></EmptyState> }
@@ -30,7 +30,7 @@
                 <tr><td class="font-mono text-xs text-slate-400">@sale.Number</td><td>@sale.CustomerName</td><td>@(sale.SellerName ?? "—")</td><td class="whitespace-nowrap">@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd MMM yyyy, HH:mm")</td><td>@(sale.PaymentSummary ?? DisplayFormat.PaymentLabel(sale.PaymentMethod))</td><td><span class="status-pill @(sale.Status == SaleStatus.Voided ? "status-warning" : sale.BalanceDue > 0 ? "status-warning" : "")"><i></i>@(sale.Status == SaleStatus.Voided ? "Anulada" : sale.ReturnHistory?.Count > 0 ? "Con devolución" : sale.BalanceDue > 0 ? "Pendiente" : "Completada")</span></td><td><a class="font-semibold text-brand-700 underline" href="/app/receipts/@sale.Id">Ver recibo</a>@if ((sale.ReceiptHistory?.Count ?? 0) + (sale.ReturnHistory?.Count ?? 0) > 0) { <small class="mt-1 block text-xs text-muted">@(sale.ReceiptHistory?.Count ?? 0) cobro(s) · @(sale.ReturnHistory?.Count ?? 0) devolución(es)</small> }</td><td class="whitespace-nowrap text-right font-semibold">@Money(sale.Total)</td><td class="whitespace-nowrap text-right">@Money(sale.BalanceDue)</td></tr>
             }
         </tbody></table></div>
-        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de ventas"><span class="text-sm text-muted">Mostrando @FirstItem–@LastItem de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)">Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)">Siguiente</button></div></nav>
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de ventas"><span class="text-sm text-muted">Mostrando @FirstItem–@LastItem de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav>
     }
 </section>
 

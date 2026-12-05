@@ -23,7 +23,7 @@
                     <label>Cuenta / referencia<InputText @bind-Value="item.AccountReference" maxlength="100" /></label>
                     <label>Cuenta contable para cobros<InputSelect @bind-Value="item.LedgerAccountId"><option value="">Selecciona una cuenta de activo</option>@foreach (var account in _assetAccounts.Where(x => x.IsActive || x.Id == item.LedgerAccountId)) { <option value="@account.Id">@account.Code · @account.Name@if (!account.IsActive) { <text> · Inactiva</text> }</option>}</InputSelect></label>
                     <label>Contenido QR (opcional)<InputText @bind-Value="item.QrPayload" maxlength="2000" /></label>
-                    <div class="payment-config-actions"><label class="receipt-option"><InputCheckbox @bind-Value="item.IsActive" @bind:after="() => ToggleAsync(item)" /> Activo</label><button class="button button-secondary button-small" type="submit" disabled="@_saving">Guardar</button></div>
+                    <div class="payment-config-actions"><label class="receipt-option"><InputCheckbox @bind-Value="item.IsActive" @bind:after="() => ToggleAsync(item)" /> Activo</label><button class="button button-secondary button-small" type="submit" disabled="@_saving"><AppIcon Name="check" />Guardar</button></div>
                 </div>
             </EditForm>
         }
@@ -42,7 +42,7 @@
             <label>Cuenta / referencia<InputText @bind-Value="_newMethod.AccountReference" maxlength="100" /></label>
             <label class="sm:col-span-2">Contenido QR opcional <span class="optional">Texto que abrirá la aplicación de pago; el monto se confirma en el banco.</span><InputTextArea @bind-Value="_newMethod.QrPayload" maxlength="2000" rows="3" /></label>
         </div>
-        <div class="modal-actions"><button class="button button-primary" disabled="@_saving">Agregar medio</button></div>
+        <div class="modal-actions"><button class="button button-primary" disabled="@_saving"><AppIcon Name="add" />Agregar medio</button></div>
     </EditForm>
 </div>
 

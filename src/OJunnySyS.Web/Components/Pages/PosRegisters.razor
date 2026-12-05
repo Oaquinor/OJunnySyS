@@ -12,7 +12,7 @@
 
 <PageTitle>Terminales POS · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="CONFIGURACIÓN / POS" Title="Sucursales y terminales" Description="Administra cajas independientes para tus puntos de venta.">
-    <Actions><a class="button button-secondary" href="/app/inventory/warehouses">Administrar almacenes</a><a class="button button-secondary" href="/app/pos">Volver al punto de venta</a></Actions>
+    <Actions><a class="button button-secondary" href="/app/inventory/warehouses"><AppIcon Name="warehouse" />Administrar almacenes</a><a class="button button-secondary" href="/app/pos"><AppIcon Name="arrow-left" />Volver al punto de venta</a></Actions>
 </PageHeader>
 
 @if (_loading)
@@ -39,7 +39,7 @@ else
                         <tr>
                             <td><strong>@register.Name</strong></td><td><span class="font-mono text-xs text-slate-400">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td><td>@(_priceLists.FirstOrDefault(x => x.Id == register.DefaultPriceListId)?.Name ?? "Precio general")</td><td>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</td><td>@(_paymentMethods.FirstOrDefault(x => x.Id == register.DefaultPaymentMethodId)?.Name ?? "Efectivo")</td><td>@(_costCenters.FirstOrDefault(x => x.Id == register.DefaultCostCenterId) is { } center ? $"{center.Code} · {center.Name}" : "Sin centro")</td><td>@AllowedUsersText(register)</td>
                             <td><span class="status-pill @(register.IsActive ? "" : "status-warning")"><i></i>@(register.IsActive ? "Activo" : "Inactivo")</span></td>
-                            <td class="min-w-44"><div class="flex flex-wrap gap-1.5"><button class="button button-secondary" @onclick="() => Select(register)">Configurar</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)">@((register.IsActive ? "Desactivar" : "Activar"))</button></div></td>
+                            <td class="min-w-44"><div class="flex flex-wrap gap-1.5"><button class="button button-secondary" @onclick="() => Select(register)"><AppIcon Name="settings" />Configurar</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)"><AppIcon Name="@(register.IsActive ? "cancel" : "check")" />@((register.IsActive ? "Desactivar" : "Activar"))</button></div></td>
                         </tr>
                     }
                 </tbody></table></div>
@@ -67,7 +67,7 @@ else
                     </fieldset>
                 <p class="text-slate-400">El vendedor se preselecciona en cada venta y el cajero puede cambiarlo.</p>
                 <ValidationSummary />
-                <button class="button button-primary" type="submit" disabled="@(_saving || _warehouses.Count == 0)">@(_saving ? "Creando…" : "Crear terminal")</button>
+                <button class="button button-primary" type="submit" disabled="@(_saving || _warehouses.Count == 0)"><AppIcon Name="add" />@(_saving ? "Creando…" : "Crear terminal")</button>
             </EditForm>
 
             @if (_editForm is not null)
@@ -151,7 +151,7 @@ else
                         @if (_bankAccounts.Count == 0) { <span class="text-slate-400">No hay cuentas bancarias activas. <a href="/app/banking">Configura una cuenta</a>.</span> }
                     </fieldset>
                     <ValidationSummary />
-                    <div class="modal-actions"><button class="button button-secondary" type="button" @onclick="CancelEdit">Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving">@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
+                    <div class="modal-actions"><button class="button button-secondary" type="button" @onclick="CancelEdit"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
                 </EditForm>
             }
         </section>

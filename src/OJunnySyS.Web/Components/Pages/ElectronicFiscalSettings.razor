@@ -55,13 +55,13 @@
             </label>
             @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
             @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">✓ @_notice</div> }
-            <div><button class="button button-primary" type="submit" disabled="@(_saving || _certificate is null)">@(_saving ? "Validando y guardando…" : _profile is null ? "Guardar certificado" : "Actualizar configuración")</button></div>
+            <div><button class="button button-primary" type="submit" disabled="@(_saving || _certificate is null)"><AppIcon Name="refresh" />@(_saving ? "Validando y guardando…" : _profile is null ? "Guardar certificado" : "Actualizar configuración")</button></div>
         </EditForm>
         @if (_profile is not null)
         {
             <div class="grid gap-3 border-t border-slate-200 pt-5">
                 <div><h3 class="m-0 text-sm font-bold text-ink">Probar conexión DGII</h3><p class="m-0 text-sm leading-6 text-muted">Solicita una semilla y valida una firma con el certificado guardado. No emite una factura.</p></div>
-                <div><button class="button button-secondary" type="button" disabled="@_testing" @onclick="TestConnectionAsync">@(_testing ? "Conectando con DGII…" : "Validar certificado y autenticación")</button></div>
+                <div><button class="button button-secondary" type="button" disabled="@_testing" @onclick="TestConnectionAsync"><AppIcon Name="check" />@(_testing ? "Conectando con DGII…" : "Validar certificado y autenticación")</button></div>
                 @if (_connectionCheck is not null)
                 {
                     <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950" role="status">✓ @_connectionCheck.Message</div>
