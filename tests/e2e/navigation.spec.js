@@ -75,6 +75,19 @@ test('conciliación bancaria importa extractos con débito y crédito separados 
 
   await debitColumn.selectOption('');
   await expect(page.getByRole('button', { name: 'Guardar estado bancario' })).toBeDisabled();
+
+  await debitColumn.selectOption('2');
+  await page.getByRole('button', { name: 'Validar e importar 2 filas' }).click();
+  await expect(page.getByText('2 movimientos CSV validados y cargados en el formulario.')).toBeVisible();
+  await page.getByLabel('Cuenta bancaria').selectOption({ label: 'Cuenta bancaria E2E · 1010' });
+  await page.getByLabel('Referencia del estado').fill('E2E-CONCILIACION-01');
+  await page.getByLabel('Balance inicial').fill('0');
+  await page.getByLabel('Balance final').fill('110.5');
+  await page.getByRole('button', { name: 'Guardar estado bancario' }).click();
+  await expect(page).toHaveURL(/\/app\/banking\/reconciliations\//);
+  await expect(page.getByRole('heading', { name: 'Movimientos bancarios' })).toBeVisible();
+  await expect(page.getByText('Conciliación aún presenta diferencia.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado', async ({ page }) => {

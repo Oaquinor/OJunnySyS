@@ -7,30 +7,30 @@
 <PageTitle>Conciliación bancaria · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="TESORERÍA / CONCILIACIÓN" Title="Conciliación bancaria" Description="Vincula cada movimiento del estado con su asiento contable y comprueba el saldo ajustado." />
 
-<div class="banking-shortcuts"><a class="button button-secondary" href="/app/banking">← Volver a bancos</a><a class="button button-secondary" href="/app/accounting">Libro contable</a></div>
+<div class="mb-4 flex flex-wrap gap-2.5"><a class="button button-secondary" href="/app/banking">← Volver a bancos</a><a class="button button-secondary" href="/app/accounting">Libro contable</a></div>
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
 @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
 @if (_statement is null)
 {
-    <section class="panel banking-section"><EmptyState Icon="◷" Title="Cargando conciliación" Description="Buscando el estado bancario de esta empresa…" /></section>
+    <section class="panel mb-5 p-5"><EmptyState Icon="◷" Title="Cargando conciliación" Description="Buscando el estado bancario de esta empresa…" /></section>
 }
 else
 {
-    <section class="panel banking-section bank-detail-header">
-        <div class="bank-detail-title"><div><span class="eyebrow">@_statement.BankAccountName · @_statement.BankAccountCurrency</span><h2>@_statement.StatementNumber</h2><p>@_statement.PeriodStart.ToString("dd/MM/yyyy") — @_statement.PeriodEnd.ToString("dd/MM/yyyy") · Cuenta contable @_statement.LedgerAccountCode</p></div><span class="status-pill @(_statement.Status == BankReconciliationStatus.Reconciled ? "status-bank-reconciled" : "status-bank-open")"><i></i>@(_statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 bank-reconciliation-stats">
+    <section class="panel mb-5 grid gap-4 p-5 sm:p-6">
+        <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div class="grid min-w-0 gap-1"><span class="eyebrow">@_statement.BankAccountName · @_statement.BankAccountCurrency</span><h2 class="m-0 break-words font-display text-xl font-bold text-slate-800">@_statement.StatementNumber</h2><p class="m-0 text-sm leading-6 text-muted">@_statement.PeriodStart.ToString("dd/MM/yyyy") — @_statement.PeriodEnd.ToString("dd/MM/yyyy") · Cuenta contable @_statement.LedgerAccountCode</p></div><span class="status-pill shrink-0 @(_statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(_statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-500" : "bg-amber-500")"></i>@(_statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard Label="BALANCE DEL ESTADO" Value="@Money(_statement.ClosingBalance)" Icon="▤" Tone="blue" />
             <MetricCard Label="BALANCE AJUSTADO" Value="@Money(_statement.AdjustedStatementBalance)" Icon="↔" Tone="green" />
             <MetricCard Label="SALDO EN LIBROS" Value="@Money(_statement.BookBalance)" Icon="▥" Tone="blue" />
             <MetricCard Label="DIFERENCIA" Value="@Money(_statement.Difference)" Icon="◈" Tone="@(_statement.IsBalanced ? "green" : "amber")" />
         </div>
-        <div class="bank-reconciliation-status @(_statement.IsBalanced ? "is-balanced" : "is-unbalanced")">
+        <div class="grid gap-1 rounded-xl border p-4 text-sm leading-6 @(_statement.IsBalanced ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-amber-200 bg-amber-50 text-amber-950")" role="status">
             <strong>@(_statement.IsBalanced ? "Los saldos ajustados coinciden." : "La conciliación aún presenta diferencia.")</strong>
             <span>@_statement.MatchedLineCount de @_statement.Lines.Count movimientos bancarios conciliados · @_statement.UnmatchedBookMovements.Count movimientos contables pendientes en el período.</span>
         </div>
         @if (_statement.Status == BankReconciliationStatus.Open)
         {
-            <div class="bank-submit-row"><p>Los movimientos de libros no conciliados se consideran depósitos en tránsito o cheques pendientes. Registra cargos bancarios en Contabilidad y relaciónalos antes del cierre.</p><button class="button button-primary" @onclick="CompleteAsync" disabled="@(!_statement.IsBalanced || _statement.Lines.Any(x => !x.JournalEntryLineId.HasValue) || _saving)">@(_saving ? "Cerrando…" : "Cerrar conciliación")</button></div>
+            <div class="flex flex-col justify-between gap-3 border-t border-line pt-4 sm:flex-row sm:items-center"><p class="m-0 max-w-3xl text-sm leading-6 text-muted">Los movimientos de libros no conciliados se consideran depósitos en tránsito o cheques pendientes. Registra cargos bancarios en Contabilidad y relaciónalos antes del cierre.</p><button class="button button-primary w-full sm:w-auto" @onclick="CompleteAsync" disabled="@(!_statement.IsBalanced || _statement.Lines.Any(x => !x.JournalEntryLineId.HasValue) || _saving)">@(_saving ? "Cerrando…" : "Cerrar conciliación")</button></div>
         }
         else if (_statement.ReconciledAtUtc is { } reconciledAt)
         {
@@ -38,7 +38,7 @@ else
         }
     </section>
 
-    <section class="panel banking-section">
+    <section class="panel mb-5 min-w-0">
         <div class="panel-heading"><div><span class="eyebrow">LÍNEAS DEL ESTADO</span><h2>Movimientos bancarios</h2><p>El signo debe coincidir con el movimiento del mayor; no se permite conciliar la misma línea más de una vez.</p></div><span class="result-count">@_statement.Lines.Count movimientos</span></div>
         @if (_statement.Lines.Count == 0) { <EmptyState Icon="▤" Title="Estado sin movimientos" Description="Este período no contiene transacciones bancarias." /> }
         else
@@ -47,7 +47,7 @@ else
                 @foreach (var row in _lineRows)
                 {
                     var candidates = Candidates(row.Line.Amount);
-                    <tr><td>@row.Line.TransactionDate.ToString("dd/MM/yyyy")</td><td><strong>@row.Line.Description</strong><small class="bank-subline">@(row.Line.Reference ?? "Sin referencia bancaria")</small></td><td class="align-right amount">@Money(row.Line.Amount)</td><td class="bank-match-select">
+                    <tr><td>@row.Line.TransactionDate.ToString("dd/MM/yyyy")</td><td><strong>@row.Line.Description</strong><small class="mt-1 block text-xs text-muted">@(row.Line.Reference ?? "Sin referencia bancaria")</small></td><td class="align-right amount">@Money(row.Line.Amount)</td><td class="min-w-48">
                         @if (row.Line.JournalEntryLineId is { } matchedId)
                         {
                             var matched = _statement.MatchedBookMovements.FirstOrDefault(x => x.JournalEntryLineId == matchedId);
@@ -55,19 +55,19 @@ else
                         }
                         else if (_statement.Status == BankReconciliationStatus.Open && candidates.Count > 0)
                         {
-                            <InputSelect @bind-Value="row.SelectedJournalEntryLineId"><option value="@Guid.Empty">Selecciona coincidencia</option>@foreach (var candidate in candidates) { <option value="@candidate.JournalEntryLineId">@candidate.TransactionDate.ToString("dd/MM") · @candidate.EntryNumber · @(candidate.Memo ?? candidate.Description)</option> }</InputSelect>
+                            <InputSelect aria-label="@($"Asiento para {row.Line.Description}")" class="min-h-10 w-full min-w-48 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" @bind-Value="row.SelectedJournalEntryLineId"><option value="@Guid.Empty">Selecciona coincidencia</option>@foreach (var candidate in candidates) { <option value="@candidate.JournalEntryLineId">@candidate.TransactionDate.ToString("dd/MM") · @candidate.EntryNumber · @(candidate.Memo ?? candidate.Description)</option> }</InputSelect>
                         }
-                        else if (_statement.Status == BankReconciliationStatus.Open) { <span class="bank-no-match">Sin asiento de importe exacto</span> }
-                    </td><td><span class="status-pill @(row.Line.JournalEntryLineId.HasValue ? "status-bank-reconciled" : "status-bank-open")"><i></i>@(row.Line.JournalEntryLineId.HasValue ? "Conciliado" : "Pendiente")</span></td><td class="bank-row-actions">
-                        @if (_statement.Status == BankReconciliationStatus.Open && row.Line.JournalEntryLineId.HasValue) { <button class="button button-small button-secondary" @onclick="() => UnmatchAsync(row.Line.Id)">Deshacer</button> }
-                        else if (_statement.Status == BankReconciliationStatus.Open && candidates.Count > 0) { <button class="button button-small button-primary" disabled="@(row.SelectedJournalEntryLineId == Guid.Empty || _saving)" @onclick="() => MatchAsync(row)">Conciliar</button> }
+                        else if (_statement.Status == BankReconciliationStatus.Open) { <span class="text-xs font-medium text-amber-800">Sin asiento de importe exacto</span> }
+                    </td><td><span class="status-pill @(row.Line.JournalEntryLineId.HasValue ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(row.Line.JournalEntryLineId.HasValue ? "bg-emerald-500" : "bg-amber-500")"></i>@(row.Line.JournalEntryLineId.HasValue ? "Conciliado" : "Pendiente")</span></td><td class="min-w-28">
+                        <div class="flex flex-wrap gap-1.5">@if (_statement.Status == BankReconciliationStatus.Open && row.Line.JournalEntryLineId.HasValue) { <button class="button button-small button-secondary" @onclick="() => UnmatchAsync(row.Line.Id)">Deshacer</button> }
+                        else if (_statement.Status == BankReconciliationStatus.Open && candidates.Count > 0) { <button class="button button-small button-primary" disabled="@(row.SelectedJournalEntryLineId == Guid.Empty || _saving)" @onclick="() => MatchAsync(row)">Conciliar</button> }</div>
                     </td></tr>
                 }
             </tbody></table></div>
         }
     </section>
 
-    <section class="panel banking-section">
+    <section class="panel mb-5 min-w-0">
         <div class="panel-heading"><div><span class="eyebrow">MOVIMIENTOS EN EL LIBRO</span><h2>Depósitos en tránsito y cheques pendientes</h2><p>Importes contabilizados en esta cuenta que aún no aparecen conciliados con un estado bancario.</p></div><span class="result-count">@_statement.UnmatchedBookMovements.Count pendientes</span></div>
         @if (_statement.UnmatchedBookMovements.Count == 0) { <EmptyState Icon="✓" Title="Sin movimientos contables pendientes" Description="No hay depósitos en tránsito ni cheques pendientes hasta la fecha de corte." /> }
         else
