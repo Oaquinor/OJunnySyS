@@ -212,6 +212,31 @@ test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin dup
   expect(checkoutAttempts).toBe(2);
 });
 
+test('POS cliente conserva el borrador al perder la red y valida el catálogo al reconectar', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const cashPageInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/cash');
+  await cashPageInteractive;
+  await page.getByLabel('Fondo inicial').fill('1000');
+  await page.getByRole('button', { name: 'Abrir caja' }).click();
+  await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
+
+  await page.goto('/app/pos/client');
+  await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  await expect(page.getByText(/Borrador cifrado guardado en este dispositivo/)).toBeVisible();
+
+  await page.context().setOffline(true);
+  await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Borrador cifrado guardado en este dispositivo/)).toBeVisible();
+
+  await page.context().setOffline(false);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('status').filter({ hasText: /Conexión restablecida · revisa el borrador/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toContainText('1 en orden');
+});
+
 test('el historial conserva, busca y filtra la venta con devolución', async ({ page }) => {
   await signIn(page);
   await page.goto('/app/sales');
