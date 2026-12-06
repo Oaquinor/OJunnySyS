@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -87,6 +88,28 @@ public sealed class TenantRoleSecurityIntegrationTests
         var updatedClaims = await roleManager.GetClaimsAsync(role);
         CollectionAssert.Contains(updatedClaims.Where(x => x.Type == TenantPermissions.ClaimType).Select(x => x.Value).ToArray(), TenantPermissions.SalesRead);
         CollectionAssert.DoesNotContain(updatedClaims.Where(x => x.Type == TenantPermissions.ClaimType).Select(x => x.Value).ToArray(), TenantPermissions.ReportsRead);
+        var roleAudit = await db.TenantAuditEvents.AsNoTracking().SingleAsync(x => x.EntityId == roleId && x.EventCode == "TenantRoleUpdated");
+        Assert.AreEqual(userId, roleAudit.ActorUserId);
+        Assert.AreEqual(tenantId, roleAudit.TenantId);
+        Assert.AreEqual(AuditAction.Updated, roleAudit.Action);
+        Assert.IsTrue(JsonSerializer.Deserialize<AuditFieldChangeDto[]>(roleAudit.ChangedValuesJson!)!
+            .Single(x => x.Field == "Permisos").After!.Contains(TenantPermissions.SalesRead, StringComparison.Ordinal));
+
+        var nextRoleId = Guid.NewGuid();
+        var nextRole = new IdentityRole<Guid> { Id = nextRoleId, Name = TenantRoleIdentity.CustomRoleName(tenantId, nextRoleId) };
+        Assert.IsTrue((await roleManager.CreateAsync(nextRole)).Succeeded);
+        Assert.IsTrue((await roleManager.AddClaimAsync(nextRole, new Claim(TenantPermissions.RoleDisplayNameClaimType, "Soporte"))).Succeeded);
+        Assert.IsTrue((await roleManager.AddClaimAsync(nextRole, new Claim(TenantRoleIdentity.ActiveClaimType, "true"))).Succeeded);
+        Assert.IsTrue((await roleManager.AddClaimAsync(nextRole, new Claim(TenantPermissions.ClaimType, TenantPermissions.CrmManage))).Succeeded);
+        var userRepository = new EfTenantUserRepository(db, userManager, roleManager, tenantContext, new AllowTenantAccessGuard());
+        await userRepository.SetRolesAsync(userId, [nextRoleId]);
+        var accessAudit = await db.TenantAuditEvents.AsNoTracking().SingleAsync(x => x.EntityId == userId && x.EventCode == "TenantUserRolesChanged");
+        Assert.AreEqual(userId, accessAudit.ActorUserId);
+        Assert.AreEqual(userId, accessAudit.SubjectUserId);
+        Assert.AreEqual(tenantId, accessAudit.TenantId);
+        var roleChange = JsonSerializer.Deserialize<AuditFieldChangeDto[]>(accessAudit.ChangedValuesJson!)!.Single();
+        Assert.AreEqual("Ventas", roleChange.Before);
+        Assert.AreEqual("Soporte", roleChange.After);
     }
 
     private sealed class FixedTenantContext(Guid tenantId, Guid userId) : ITenantContext

@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -38,18 +40,23 @@ public sealed class EfTenantRoleRepository(
         if (await NameExistsAsync(tenantId, name, null, cancellationToken)) throw new InvalidOperationException("Ya existe un rol con ese nombre en la empresa.");
         var roleId = Guid.NewGuid();
         var role = new IdentityRole<Guid> { Id = roleId, Name = TenantRoleIdentity.CustomRoleName(tenantId, roleId) };
-        var created = await roles.CreateAsync(role);
-        if (!created.Succeeded) throw new InvalidOperationException("No se pudo crear el rol. Inténtalo de nuevo.");
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            var created = await roles.CreateAsync(role);
+            if (!created.Succeeded) throw new InvalidOperationException("No se pudo crear el rol. Inténtalo de nuevo.");
             await SetClaimsAsync(role, name, request.Permissions, isActive: true, revision: 1, cancellationToken);
-            return await ToDtoAsync(role, tenantId, cancellationToken);
+            RecordRoleAudit(tenantId, roleId, AuditAction.Created, "TenantRoleCreated", null, name,
+                [], request.Permissions, null, true);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
-            await roles.DeleteAsync(role);
+            await transaction.RollbackAsync(cancellationToken);
             throw;
         }
+        return await ToDtoAsync(role, tenantId, cancellationToken);
     }
 
     public async Task<TenantRoleDto> UpdateAsync(Guid id, UpdateTenantRoleRequest request, CancellationToken cancellationToken = default)
@@ -65,6 +72,11 @@ public sealed class EfTenantRoleRepository(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await SetClaimsAsync(role, request.Name.Trim(), request.Permissions, active, nextRevision, cancellationToken);
         await InvalidateRoleMembersAsync(role.Id, cancellationToken);
+        var previousName = claims.FirstOrDefault(x => x.Type == TenantPermissions.RoleDisplayNameClaimType)?.Value ?? string.Empty;
+        var previousPermissions = claims.Where(x => x.Type == TenantPermissions.ClaimType).Select(x => x.Value!).ToArray();
+        RecordRoleAudit(tenantId, role.Id, AuditAction.Updated, "TenantRoleUpdated", previousName, request.Name.Trim(),
+            previousPermissions, request.Permissions, active, active);
+        await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await ToDtoAsync(role, tenantId, cancellationToken);
     }
@@ -81,6 +93,9 @@ public sealed class EfTenantRoleRepository(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await SetClaimsAsync(role, displayName, permissions, request.IsActive, checked(revision + 1), cancellationToken);
         await InvalidateRoleMembersAsync(role.Id, cancellationToken);
+        RecordRoleAudit(tenantId, role.Id, AuditAction.Updated, request.IsActive ? "TenantRoleActivated" : "TenantRoleDeactivated",
+            displayName, displayName, permissions, permissions, TenantRoleIdentity.IsActive(claims), request.IsActive);
+        await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await ToDtoAsync(role, tenantId, cancellationToken);
     }
@@ -91,8 +106,16 @@ public sealed class EfTenantRoleRepository(
         var role = await FindCustomRoleAsync(id, tenantId, cancellationToken);
         if (await db.UserRoles.AnyAsync(x => x.RoleId == role.Id, cancellationToken))
             throw new InvalidOperationException("Este rol está asignado a usuarios. Desactívalo o quítalo de todos los usuarios antes de eliminarlo.");
+        var claims = await roles.GetClaimsAsync(role);
+        var name = claims.FirstOrDefault(x => x.Type == TenantPermissions.RoleDisplayNameClaimType)?.Value ?? "Rol";
+        var permissions = claims.Where(x => x.Type == TenantPermissions.ClaimType).Select(x => x.Value!).ToArray();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var result = await roles.DeleteAsync(role);
         if (!result.Succeeded) throw new InvalidOperationException("No se pudo eliminar el rol.");
+        RecordRoleAudit(tenantId, role.Id, AuditAction.Deleted, "TenantRoleDeleted", name, null, permissions, [],
+            TenantRoleIdentity.IsActive(claims), null);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task<Guid> AuthorizeAsync(CancellationToken cancellationToken)
@@ -132,6 +155,23 @@ public sealed class EfTenantRoleRepository(
             if (!result.Succeeded)
                 throw new InvalidOperationException("No se pudieron invalidar las sesiones de todos los miembros del rol.");
         }
+    }
+
+    private void RecordRoleAudit(Guid tenantId, Guid roleId, AuditAction action, string eventCode,
+        string? beforeName, string? afterName, IEnumerable<string> beforePermissions, IEnumerable<string> afterPermissions,
+        bool? beforeActive, bool? afterActive)
+    {
+        var values = new List<AuditFieldChangeDto>
+        {
+            new("Nombre", beforeName, afterName, false),
+            new("Permisos", beforeName is null ? null : string.Join(", ", beforePermissions.Order(StringComparer.Ordinal)),
+                afterName is null ? null : string.Join(", ", afterPermissions.Order(StringComparer.Ordinal)), false),
+            new("Activo", beforeActive?.ToString(), afterActive?.ToString(), false)
+        };
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null, action,
+            "Seguridad", "Roles y permisos", "TenantRole", roleId, DateTimeOffset.UtcNow,
+            "Succeeded", null, eventCode, null, JsonSerializer.Serialize(new[] { "Name", "Permissions", "Active" }),
+            JsonSerializer.Serialize(values)));
     }
     private async Task SetClaimsAsync(IdentityRole<Guid> role, string name, IEnumerable<string> permissions, bool isActive, long revision, CancellationToken cancellationToken)
     {

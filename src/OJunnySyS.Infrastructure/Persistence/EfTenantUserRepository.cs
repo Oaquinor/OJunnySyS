@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -80,6 +82,10 @@ public sealed class EfTenantUserRepository(
             await users.DeleteAsync(user);
             throw new InvalidOperationException("No se pudieron asignar todos los roles seleccionados.");
         }
+        var assignedRoleLabels = await GetRoleLabelsAsync(assignedRoles.Select(x => x.Name!), cancellationToken);
+        RecordUserAccessAudit(tenantId, user.Id, AuditAction.Created, "TenantUserInvited", "Roles", null,
+            string.Join(", ", assignedRoleLabels));
+        await db.SaveChangesAsync(cancellationToken);
         var token = await users.GeneratePasswordResetTokenAsync(user);
         await transaction.CommitAsync(cancellationToken);
         return new TenantInvitationTokenDto(await ToDtoAsync(user, tenantId), token);
@@ -111,12 +117,18 @@ public sealed class EfTenantUserRepository(
                                       select candidate).CountAsync(x => x.LockoutEnd == null || x.LockoutEnd <= DateTimeOffset.UtcNow, cancellationToken);
             if (activeAdmins <= 1) throw new InvalidOperationException("La empresa debe conservar al menos un administrador activo.");
         }
+        var wasActive = user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         user.LockoutEnabled = true;
         user.LockoutEnd = isActive ? null : DateTimeOffset.MaxValue;
         var update = await users.UpdateAsync(user);
         if (!update.Succeeded) throw new InvalidOperationException(string.Join(" ", update.Errors.Select(x => x.Description)));
         var stampUpdate = await users.UpdateSecurityStampAsync(user);
         if (!stampUpdate.Succeeded) throw new InvalidOperationException("No se pudo invalidar la sesión de esta cuenta.");
+        RecordUserAccessAudit(tenantId, userId, AuditAction.Updated, isActive ? "TenantUserActivated" : "TenantUserDeactivated",
+            "IsActive", wasActive.ToString(), isActive.ToString());
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await ToDtoAsync(user, tenantId);
     }
 
@@ -140,6 +152,9 @@ public sealed class EfTenantUserRepository(
         }
 
         var nextNames = nextRoles.Select(x => x.Name!).ToHashSet(StringComparer.Ordinal);
+        var previousRoleLabels = await GetRoleLabelsAsync(currentRoles.Where(x => x != AppRoles.PlatformAdministrator), cancellationToken);
+        var nextRoleLabels = await GetRoleLabelsAsync(nextNames.Where(x => x != AppRoles.PlatformAdministrator), cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         foreach (var roleName in currentRoles.Where(x => !nextNames.Contains(x) && x != AppRoles.PlatformAdministrator))
         {
             var result = await users.RemoveFromRoleAsync(user, roleName);
@@ -150,8 +165,36 @@ public sealed class EfTenantUserRepository(
             var result = await users.AddToRoleAsync(user, roleName);
             if (!result.Succeeded) throw new InvalidOperationException("No se pudieron asignar todos los roles seleccionados.");
         }
-        await users.UpdateSecurityStampAsync(user);
+        var stampUpdate = await users.UpdateSecurityStampAsync(user);
+        if (!stampUpdate.Succeeded) throw new InvalidOperationException("No se pudo invalidar la sesión de esta cuenta.");
+        RecordUserAccessAudit(tenantId, userId, AuditAction.Updated, "TenantUserRolesChanged", "Roles",
+            string.Join(", ", previousRoleLabels), string.Join(", ", nextRoleLabels));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await ToDtoAsync(user, tenantId);
+    }
+
+    private async Task<string[]> GetRoleLabelsAsync(IEnumerable<string> roleNames, CancellationToken cancellationToken)
+    {
+        var labels = new List<string>();
+        foreach (var roleName in roleNames.Order(StringComparer.Ordinal))
+        {
+            var role = await roles.FindByNameAsync(roleName);
+            if (role is null) continue;
+            var claims = await roles.GetClaimsAsync(role);
+            labels.Add(claims.FirstOrDefault(x => x.Type == TenantPermissions.RoleDisplayNameClaimType)?.Value
+                ?? TenantRoleIdentity.BuiltInRoleLabel(roleName));
+        }
+        return labels.ToArray();
+    }
+
+    private void RecordUserAccessAudit(Guid tenantId, Guid userId, AuditAction action, string eventCode,
+        string field, string? before, string? after)
+    {
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, userId, action,
+            "Seguridad", "Usuarios y accesos", "TenantUser", userId, DateTimeOffset.UtcNow,
+            "Succeeded", null, eventCode, null, JsonSerializer.Serialize(new[] { field }),
+            JsonSerializer.Serialize(new[] { new AuditFieldChangeDto(field, before, after, false) })));
     }
 
     private async Task<Guid> AuthorizeAsync(CancellationToken cancellationToken)
