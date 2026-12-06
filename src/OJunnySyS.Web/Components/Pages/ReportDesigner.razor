@@ -88,17 +88,19 @@ else
         </aside>
 
         <main class="report-designer-workspace">
-            <div class="report-designer-toolbar"><div><strong>@_name</strong><span>@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="report-designer-toolbar-actions"><label>Tamaño<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option>Térmico 80 mm</option></select></label><label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label><label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label><label class="report-studio-zoom">Zoom <input type="range" min="50" max="110" step="5" @bind="_zoom" /><span>@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir</button></div></div>
+            <div class="report-designer-toolbar"><div><strong>@_name</strong><span>@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="report-designer-toolbar-actions"><label>Tamaño<select aria-label="Tamaño de papel" @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option value="Térmico 58 mm">POS · rollo 58 mm</option><option value="Térmico 80 mm">POS · rollo 80 mm</option></select></label><label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label><label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label><label class="report-studio-zoom">Zoom <input type="range" min="50" max="110" step="5" @bind="_zoom" /><span>@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir</button></div></div>
             @if (!_previewMode) { <div class="report-designer-toolbar"><div class="report-designer-toolbar-actions"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="shield" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync"><AppIcon Name="arrow-right" />Exportar CSV</button></div><span>Edición segura por empresa · guardado versionado</span></div> }
             <div class="report-designer-canvas-area @( _showRulers ? "with-guides" : "")">
+                <p class="w-full rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">Arrastra el asa ⠿ de un control para ubicarlo en la página. Selecciónalo para cambiar ancho, letra y color.</p>
                 @if (_showRulers) { <div class="report-studio-ruler" aria-hidden="true">@for (var mark = 0; mark <= 10; mark++) { <span>@(mark * 2)</span> }</div> }
                 <article class="report-designer-page" style="--report-accent:@SafeColor(_document.Accent);--paper-width:@PaperWidth;--paper-min-height:@PaperMinHeight;--page-padding:@PagePadding;--report-zoom:@(_zoom / 100m);">
                     <header class="report-designer-page-heading"><div class="report-designer-brand"><span class="report-designer-mark">O.</span><div><strong>@BusinessName</strong><small>@(_settings?.TaxIdentifier is { Length: > 0 } ? "RNC " + _settings.TaxIdentifier : "GESTIÓN COMERCIAL")</small></div></div><div class="report-designer-document-title"><span>@_reportType.ToUpperInvariant()</span><strong>@(PreviewNumber)</strong><small>@DateTime.Today.ToString("dd MMM yyyy")</small></div></header>
                     <section class="report-designer-client"><div><small>EMPRESA</small><strong>@BusinessName</strong><span>@(_settings?.BusinessAddress ?? "Dirección comercial")</span></div><div><small>PERÍODO DE DATOS</small><strong>Información actual del sistema</strong><span>@_productSummary.ActiveProducts productos · @_salesCount ventas en 30 días</span></div></section>
-                    <div class="report-designer-elements" aria-label="Elementos del diseño">
+                    <div id="report-designer-elements" class="report-designer-elements" aria-label="Lienzo de elementos: arrastra cada control a la posición de impresión deseada" @ondragover:preventDefault="true" @ondrop="DropOnCanvasAsync">
                         @foreach (var element in _document.Elements)
                         {
-                            <div @key="element.Id" class="report-designer-element @(element.Id == _selectedElementId && !_previewMode ? "selected" : "")" draggable="@(!_previewMode && !element.Locked)" @ondragstart="() => _dragId = element.Id" @ondragover:preventDefault="true" @ondrop="() => DropBefore(element.Id)" @onclick="() => _selectedElementId = element.Id" style="--element-width:@Math.Clamp(element.WidthPercent, 10, 100)%;--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color);">
+                            <div @key="element.Id" data-designer-id="@element.Id" class="report-designer-element @(element.Id == _selectedElementId && !_previewMode ? "selected" : "") @(element.Id == _dragId ? "dragging" : "")" @onclick="() => _selectedElementId = element.Id" style="--element-width:@Math.Clamp(element.WidthPercent, 10, 100)%;--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color);--element-column:@GridColumn(element);--element-row:@GridRow(element);--element-column-span:@GridColumnSpan(element);">
+                                @if (!_previewMode && !element.Locked) { <button type="button" class="report-designer-drag-handle" draggable="true" aria-label="Arrastrar @ElementLabel(element)" title="Arrastra este control en el lienzo" @ondragstart="() => _dragId = element.Id" @ondragend="EndDrag" @onclick:stopPropagation="true">⠿</button> }
                                 @if (element.Type == "table")
                                 {
                                     <div class="report-designer-live-table"><div class="report-designer-live-table-heading"><strong>PRODUCTO / CONCEPTO</strong><strong class="text-right">PRECIO</strong><strong class="text-right">UNIDADES</strong></div>@foreach (var product in _products.Take(5)) { <div class="report-designer-live-table-row"><span>@product.Sku · @product.Name</span><span class="text-right">@Money(product.UnitPrice)</span><span class="text-right">@product.StockOnHand</span></div> }</div>
@@ -134,7 +136,7 @@ else
                 @if (_propertyTab == "Página")
                 {
                     <strong>Configuración de página</strong>
-                    <label>Tamaño de papel<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option>Térmico 80 mm</option></select></label>
+                    <label>Tamaño de papel<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option value="Térmico 58 mm">POS · rollo 58 mm</option><option value="Térmico 80 mm">POS · rollo 80 mm</option></select></label>
                     <label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label>
                     <label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label>
                     <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Encabezado del documento")'><AppIcon Name="add" />Añadir encabezado</button>
@@ -196,8 +198,21 @@ else
     private DesignElement? _selectedElement => _document.Elements.FirstOrDefault(x => x.Id == _selectedElementId);
     private string BusinessName => _settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "Mi empresa";
     private string PreviewNumber => _reportType == "Inventario" ? "INVENTARIO" : _reportType == "Reporte de ventas" ? "RESUMEN" : "PREVISUALIZACIÓN";
-    private string PaperWidth => _document.Paper == "Térmico 80 mm" ? "20rem" : _document.Orientation == "Horizontal" ? "70rem" : _document.Paper == "Legal" ? "56rem" : _document.Paper == "Carta" ? "54rem" : "50rem";
-    private string PaperMinHeight => _document.Paper == "Térmico 80 mm" ? "40rem" : _document.Paper == "Legal" ? "90rem" : "70rem";
+    private string PaperWidth => _document.Paper switch
+    {
+        "Térmico 58 mm" => _document.Orientation == "Horizontal" ? "297mm" : "58mm",
+        "Térmico 80 mm" => _document.Orientation == "Horizontal" ? "297mm" : "80mm",
+        "Legal" => _document.Orientation == "Horizontal" ? "356mm" : "216mm",
+        "Carta" => _document.Orientation == "Horizontal" ? "279mm" : "216mm",
+        _ => _document.Orientation == "Horizontal" ? "297mm" : "210mm"
+    };
+    private string PaperMinHeight => _document.Paper switch
+    {
+        "Térmico 58 mm" or "Térmico 80 mm" => "40rem",
+        "Legal" => _document.Orientation == "Horizontal" ? "216mm" : "356mm",
+        "Carta" => _document.Orientation == "Horizontal" ? "216mm" : "279mm",
+        _ => _document.Orientation == "Horizontal" ? "210mm" : "297mm"
+    };
     private string PagePadding => _document.Margin switch { "Compacto" => "1.5rem", "Amplio" => "3.5rem", _ => "2.5rem" };
     private bool MatchesPalette(string value) => string.IsNullOrWhiteSpace(_paletteSearch) || value.Contains(_paletteSearch, StringComparison.OrdinalIgnoreCase);
     private void SetAccent(string color) { RecordHistory(); _document.Accent = color; MarkChanged(); }
@@ -223,7 +238,7 @@ else
     {
         if (_previewMode) return;
         RecordHistory();
-        var element = new DesignElement { Id = _document.NextId++, Type = type, Text = text, WidthPercent = type == "table" || type == "chart" ? 100 : 70, FontSize = type == "text" ? 14 : 12, Color = _document.Accent };
+        var element = new DesignElement { Id = _document.NextId++, Type = type, Text = text, WidthPercent = type == "table" || type == "chart" ? 100 : 70, FontSize = type == "text" ? 14 : 12, Color = _document.Accent, GridColumn = 1, GridRow = NextGridRow() };
         _document.Elements.Add(element); _selectedElementId = element.Id; MarkChanged();
     }
 
@@ -237,6 +252,7 @@ else
         try
         {
             _document = JsonSerializer.Deserialize<DesignDocument>(template.DefinitionJson, JsonOptions) ?? DesignDocument.CreateDefault();
+            NormalizeGridRows(_document);
             _name = template.Name; _reportType = template.ReportType; _selectedTemplateId = id; _selectedElementId = null; _saved = true; _error = null;
         }
         catch (JsonException ex) { Logger.LogWarning(ex, "Diseño de reporte inválido para la plantilla {TemplateId}.", id); _error = "Esta plantilla tiene un formato inválido y no se pudo abrir."; }
@@ -341,20 +357,47 @@ else
         try { var doc = JsonSerializer.Deserialize<DesignDocument>(json, JsonOptions) ?? new(); return (doc.Accent, doc.IsFavorite); }
         catch (JsonException) { return ("#176c4a", false); }
     }
-    private Task PrintAsync() => JS.InvokeVoidAsync("window.print").AsTask();
+    private Task PrintAsync() => JS.InvokeVoidAsync("ojunnyReportDesigner.printDocument", _document.Paper, _document.Orientation, _document.Margin).AsTask();
     private void Move(int direction)
     {
         if (_selectedElementId is not { } id) return;
-        var index = _document.Elements.FindIndex(x => x.Id == id); var target = index + direction;
-        if (index < 0 || target < 0 || target >= _document.Elements.Count) return;
-        RecordHistory(); (_document.Elements[index], _document.Elements[target]) = (_document.Elements[target], _document.Elements[index]); MarkChanged();
+        var selected = _document.Elements.FirstOrDefault(x => x.Id == id);
+        if (selected is null) return;
+        var currentRow = GridRow(selected);
+        var targetRow = Math.Max(1, currentRow + direction);
+        if (targetRow == currentRow) return;
+        var occupyingElement = _document.Elements.FirstOrDefault(x => x.Id != id && GridRow(x) == targetRow && GridColumn(x) == GridColumn(selected));
+        RecordHistory();
+        selected.GridRow = targetRow;
+        if (occupyingElement is not null) occupyingElement.GridRow = currentRow;
+        MarkChanged();
     }
-    private void DropBefore(int targetId)
+    private async Task DropOnCanvasAsync(DragEventArgs args)
     {
-        if (_dragId is not { } moving || moving == targetId) return;
-        var from = _document.Elements.FindIndex(x => x.Id == moving); var to = _document.Elements.FindIndex(x => x.Id == targetId);
-        if (from < 0 || to < 0) return;
-        RecordHistory(); var item = _document.Elements[from]; _document.Elements.RemoveAt(from); _document.Elements.Insert(Math.Min(to, _document.Elements.Count), item); _dragId = null; MarkChanged();
+        if (_previewMode || _dragId is not { } moving || _document.Elements.FirstOrDefault(x => x.Id == moving) is not { } element) return;
+        var cell = await JS.InvokeAsync<GridCell>("ojunnyReportDesigner.getGridCell", "report-designer-elements", args.ClientX, args.ClientY);
+        var span = GridColumnSpan(element);
+        RecordHistory();
+        element.GridColumn = Math.Clamp(cell.Column - span / 2, 1, 13 - span);
+        element.GridRow = Math.Max(1, cell.Row);
+        _selectedElementId = element.Id;
+        _dragId = null;
+        MarkChanged();
+    }
+    private void EndDrag() => _dragId = null;
+    private int NextGridRow() => _document.Elements.Select(GridRow).DefaultIfEmpty(0).Max() + 1;
+    private static int GridColumn(DesignElement element) => Math.Clamp(element.GridColumn, 1, 12);
+    private static int GridRow(DesignElement element) => Math.Max(1, element.GridRow);
+    private static int GridColumnSpan(DesignElement element) => Math.Clamp((int)Math.Round(Math.Clamp(element.WidthPercent, 10, 100) / 100d * 12, MidpointRounding.AwayFromZero), 1, 12);
+    private static string ElementLabel(DesignElement element) => string.IsNullOrWhiteSpace(element.Text) ? element.Type : element.Text;
+    private static void NormalizeGridRows(DesignDocument document)
+    {
+        var nextRow = 1;
+        foreach (var element in document.Elements)
+        {
+            if (element.GridRow < 1) element.GridRow = nextRow;
+            nextRow = Math.Max(nextRow, element.GridRow + 1);
+        }
     }
     private void RemoveSelected() { if (_selectedElementId is { } id) { RecordHistory(); _document.Elements.RemoveAll(x => x.Id == id); } _selectedElementId = null; MarkChanged(); }
     private string Resolve(string value) => value.Replace("{{empresa.nombre}}", BusinessName, StringComparison.OrdinalIgnoreCase).Replace("{{empresa.rnc}}", _settings?.TaxIdentifier ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{empresa.direccion}}", _settings?.BusinessAddress ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{reporte.titulo}}", _reportType, StringComparison.OrdinalIgnoreCase).Replace("{{reporte.fecha}}", DateTime.Today.ToString("dd/MM/yyyy"), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{catalogo.cantidad}}", _productSummary.ActiveProducts.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{ventas.cantidad}}", _salesCount.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -362,6 +405,8 @@ else
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
     private static string Money(decimal value) => DisplayFormat.Money(value);
     private static string MakeCode(string name) => string.Concat(name.Trim().ToUpperInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-') is { Length: > 0 } code ? code[..Math.Min(code.Length, 60)] + "-" + Guid.NewGuid().ToString("N")[..6] : "REPORTE-" + Guid.NewGuid().ToString("N")[..8];
+
+    private sealed record GridCell(int Column, int Row);
 
     public sealed class DesignDocument
     {
@@ -384,5 +429,7 @@ else
         public int FontSize { get; set; } = 14;
         public string Color { get; set; } = "#334155";
         public bool Locked { get; set; }
+        public int GridColumn { get; set; } = 1;
+        public int GridRow { get; set; }
     }
 }

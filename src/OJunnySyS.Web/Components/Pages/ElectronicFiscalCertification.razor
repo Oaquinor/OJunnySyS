@@ -50,7 +50,7 @@ else
                 {
                     var attempt = LatestAttempt(type);
                     var sequence = ActiveSequence(type);
-                    <tr><td><strong>E@type</strong></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
+                    <tr><td><strong>E@(type)</strong></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
                 }
             </tbody></table></div>
         </section>
@@ -59,7 +59,7 @@ else
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo e-CF del escenario
                     <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType">
-                        @foreach (var type in DocumentTypes) { <option value="@type">E@type</option> }
+                        @foreach (var type in DocumentTypes) { <option value="@type">E@(type)</option> }
                     </InputSelect>
                 </label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">XML oficial del escenario

@@ -171,6 +171,33 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await expect(page.locator('table tbody tr').first()).toContainText('Cerrada');
 });
 
+test('certificación e-CF muestra tipos de documento legibles y seleccionables', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/settings/electronic-certification');
+  await expect(page.getByRole('heading', { name: 'Certificación e-CF' })).toBeVisible();
+  const documentType = page.getByLabel('Tipo e-CF del escenario');
+  await expect(documentType).toHaveValue('31');
+  await expect(documentType.locator('option')).toHaveText(['E31', 'E32', 'E33', 'E34', 'E41', 'E43', 'E44', 'E45', 'E46', 'E47']);
+  await documentType.selectOption('34');
+  await expect(documentType).toHaveValue('34');
+});
+
+test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/reports/designer');
+  await expect(page.getByRole('heading', { name: 'Diseñador de documentos' })).toBeVisible();
+  await page.locator('.report-designer-component').filter({ hasText: 'Texto' }).click();
+  await page.locator('.report-designer-component').filter({ hasText: 'Texto' }).click();
+  const controls = page.locator('.report-designer-element');
+  await expect(controls).toHaveCount(3);
+  await controls.nth(0).locator('.report-designer-drag-handle').dragTo(controls.nth(2), { targetPosition: { x: 40, y: 20 } });
+  await expect.poll(() => controls.nth(0).evaluate(element => getComputedStyle(element).gridRowStart)).toBe('3');
+
+  await page.getByRole('button', { name: 'Página' }).click();
+  await page.getByLabel('Tamaño de papel').last().selectOption('Térmico 58 mm');
+  await expect(page.locator('.report-designer-page')).toHaveAttribute('style', /--paper-width:58mm/);
+});
+
 test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin duplicar la venta', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
@@ -686,3 +713,4 @@ async function ensureCashOpen(page) {
     await expect(page.getByText('Turno abierto. Ya puedes registrar ventas en este terminal.')).toBeVisible();
   }
 }
+
