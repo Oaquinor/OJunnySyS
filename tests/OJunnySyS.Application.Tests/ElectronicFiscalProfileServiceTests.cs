@@ -68,6 +68,27 @@ public sealed class ElectronicFiscalProfileServiceTests
     }
 
     [TestMethod]
+    public async Task Commercial_approval_submission_is_blocked_until_the_DGII_service_is_implemented()
+    {
+        var profile = CreateProfile(DgiiEnvironment.Certification, out var certificate);
+        using (certificate)
+        {
+            var gateway = new FakeGateway();
+            var tenantContext = new FakeTenantContext(Guid.NewGuid(), profile.TenantId);
+            var repository = new FakeCertificationRepository(tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeInvoiceXmlBuilder(), tenantContext);
+            var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
+
+            var exception = await Assert.ThrowsExactlyAsync<DomainException>(() =>
+                service.SubmitScenarioAsync("ACECF.xml", "ACECF", "<ACECF/>"));
+
+            Assert.IsTrue(exception.Message.Contains("solo está habilitado para validación y firma local", StringComparison.Ordinal));
+            Assert.AreEqual(0, gateway.SubmissionCount, "ACECF must never be sent through the e-CF endpoint.");
+            Assert.AreEqual(0, (await repository.GetRecentAsync(100)).Count, "A blocked commercial approval must not create a submission attempt.");
+        }
+    }
+
+    [TestMethod]
     public async Task Certification_scenario_history_persists_hash_and_track_id_without_xml_payload()
     {
         var profile = CreateProfile(DgiiEnvironment.Certification, out var certificate);

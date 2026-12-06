@@ -59,11 +59,15 @@ else
             </tbody></table></div>
         </section>
         <section class="grid gap-4 border-t border-slate-200 pt-5">
-            <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 class="m-0 text-base font-bold text-ink">Enviar escenario de certificación</h3><p class="m-0 text-sm leading-6 text-muted">Descarga el XML del escenario desde CerteCF y súbelo aquí. El servidor valida el XSD oficial, firma con el PFX de la empresa y lo transmite al ambiente de certificación.</p></div>
+            <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 class="m-0 text-base font-bold text-ink">@(_documentType == "ACECF" ? "Validar aprobación comercial" : "Enviar escenario de certificación")</h3>
+                @if (_documentType == "ACECF") { <p class="m-0 text-sm leading-6 text-muted">Carga el XML ACECF del set DGII. El servidor valida el XSD, lo firma con el PFX de la empresa y permite comprobar la firma localmente; no lo transmite.</p> }
+                else { <p class="m-0 text-sm leading-6 text-muted">Descarga el XML del escenario desde CerteCF y súbelo aquí. El servidor valida el XSD oficial, firma con el PFX de la empresa y lo transmite al ambiente de certificación.</p> }
+            </div>
             <div class="grid gap-3 sm:grid-cols-2">
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo e-CF del escenario
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de documento fiscal
                     <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType" @bind-Value:after="ClearLocalValidation">
                         @foreach (var type in ElectronicFiscalDocumentTypes.All) { <option value="@type.Code">E@(type.Code) — @type.Name</option> }
+                        <option value="ACECF">ACECF — Aprobación comercial (validación local)</option>
                     </InputSelect>
                 </label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">XML oficial del escenario
@@ -73,13 +77,20 @@ else
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <button class="button button-secondary" type="button" disabled="@(_validating || _sending || _scenarioXml is null || _profile is null)" @onclick="ValidateScenarioLocallyAsync"><AppIcon Name="check" />@(_validating ? "Validando localmente…" : "Validar XML y firma sin enviar")</button>
-                <button class="button button-primary" type="button" disabled="@(_sending || _validating || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync"><AppIcon Name="arrow-right" />@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
-                @if (_profile?.Environment != DgiiEnvironment.Certification) { <span class="text-sm text-amber-800">Configura el ambiente Certificación antes de enviar.</span> }
+                @if (_documentType == "ACECF")
+                {
+                    <span class="text-sm text-amber-900">El XSD y la firma ACECF se validan localmente. El envío de aprobaciones comerciales aún no está habilitado.</span>
+                }
+                else
+                {
+                    <button class="button button-primary" type="button" disabled="@(_sending || _validating || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync"><AppIcon Name="arrow-right" />@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
+                    @if (_profile?.Environment != DgiiEnvironment.Certification) { <span class="text-sm text-amber-800">Configura el ambiente Certificación antes de enviar.</span> }
+                }
             </div>
             @if (_localValidation is not null && _localValidation.DocumentType == _documentType)
             {
                 <div class="grid gap-1 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-950" role="status">
-                    <strong>Validación local completada · E@_localValidation.DocumentType</strong>
+                    <strong>Validación local completada · @(_localValidation.DocumentType == "ACECF" ? "ACECF" : "E" + _localValidation.DocumentType)</strong>
                     <span>El XML cumple el XSD DGII y pudo firmarse con el certificado guardado. No se envió a DGII y el XML firmado no se guardó.</span>
                     <span>Certificado @_localValidation.CertificateThumbprint · vence @_localValidation.CertificateExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy") · SHA-256 @_localValidation.XmlSha256[..12]…</span>
                 </div>
@@ -135,7 +146,7 @@ else
     [
         new("1", "Solicitud y registro", "Completa en CerteCF los datos del contribuyente, representante y software; indica las URL de recepción, aprobación comercial y autenticación.", "Contribuyente", "La solicitud y el estado Registrado pertenecen al portal DGII.", External: true, InApplication: false, "Solicitud"),
         new("2", "Pruebas de datos e-CF", "Descarga los XML de prueba por tipo, valida el XSD, firma cada archivo y consulta el TrackId de la respuesta.", "OJunnySyS + DGII", "La aplicación permite validar y firmar localmente, transmitir e-CF en Certificación y consultar su TrackId.", External: false, InApplication: true, "Datos"),
-        new("3", "Pruebas de datos de aprobación comercial", "Genera las respuestas ACECF de los casos asignados y envíalas para que DGII evalúe aceptación o rechazo.", "OJunnySyS + DGII", "Falta integrar la validación, firma y envío del formato ACECF.", External: false, InApplication: false, "Datos"),
+        new("3", "Pruebas de datos de aprobación comercial", "Carga los XML ACECF del set oficial, valida estructura y firma; después envíalos al servicio de certificación comercial.", "OJunnySyS + DGII", "La validación XSD y firma local están disponibles; falta integrar la transmisión del set ACECF.", External: false, InApplication: false, "Datos"),
         new("4", "Pruebas de simulación e-CF", "Ejecuta la emisión simulada de los comprobantes que exige el set y confirma los resultados en CerteCF.", "OJunnySyS + DGII", "La aplicación transmite XML e-CF al ambiente Certificación y permite consultar los estados recibidos.", External: false, InApplication: true, "Simulación"),
         new("5", "Pruebas de simulación de representación impresa", "Genera la representación impresa de los comprobantes y preséntala en la simulación del portal.", "OJunnySyS + DGII", "Puedes preparar el diseño y la impresión aquí; el resultado de la prueba se confirma en CerteCF.", External: true, InApplication: false, "Simulación"),
         new("6", "Validación de representación impresa", "Corrige las observaciones del formato impreso hasta que DGII lo marque como validado.", "DGII", "La aprobación de la representación impresa la registra CerteCF.", External: true, InApplication: false, "Simulación"),

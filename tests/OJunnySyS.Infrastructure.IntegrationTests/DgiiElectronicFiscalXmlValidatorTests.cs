@@ -15,8 +15,21 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
     public void Loads_each_current_DGII_schema_and_rejects_an_incomplete_document()
     {
         var validator = new DgiiElectronicFiscalXmlValidator();
-        foreach (var type in new[] { "31", "32", "33", "34", "41", "43", "44", "45", "46", "47", "RFCE32" })
+        foreach (var type in new[] { "31", "32", "33", "34", "41", "43", "44", "45", "46", "47", "RFCE32", "ACECF" })
             Assert.Throws<DomainException>(() => validator.ValidateElectronicFiscalXml(type, "<ECF/>"), $"Expected {type} validation to reject an incomplete document.");
+    }
+
+    [TestMethod]
+    public void Validates_ACECF_format_and_rejects_an_unsupported_commercial_state()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        const string validApproval = """
+            <ACECF><DetalleAprobacionComercial><Version>1.0</Version><RNCEmisor>101010101</RNCEmisor><eNCF>E310000000001</eNCF><FechaEmision>01-01-2026</FechaEmision><MontoTotal>100.00</MontoTotal><RNCComprador>131123456</RNCComprador><Estado>1</Estado><FechaHoraAprobacionComercial>01-01-2026 12:00:00</FechaHoraAprobacionComercial></DetalleAprobacionComercial></ACECF>
+            """;
+
+        validator.ValidateElectronicFiscalXml("ACECF", validApproval, allowUnsignedDocument: true);
+        Assert.Throws<DomainException>(() => validator.ValidateElectronicFiscalXml("ACECF",
+            validApproval.Replace("<Estado>1</Estado>", "<Estado>3</Estado>", StringComparison.Ordinal), allowUnsignedDocument: true));
     }
 
     [TestMethod]

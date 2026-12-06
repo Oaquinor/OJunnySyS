@@ -25,6 +25,8 @@ public sealed class ElectronicFiscalCertificationService(IElectronicFiscalCertif
     public async Task<ElectronicFiscalCertificationAttemptDto> SubmitScenarioAsync(string scenarioName, string documentType,
         string unsignedXml, CancellationToken cancellationToken = default)
     {
+        if (string.Equals(documentType, "ACECF", StringComparison.Ordinal))
+            throw new DomainException("ACECF solo está habilitado para validación y firma local. El envío a DGII se habilitará cuando se integre el servicio de certificación comercial.");
         if (string.IsNullOrWhiteSpace(unsignedXml) || unsignedXml.Length > 2_000_000)
             throw new DomainException("El XML del escenario está vacío o supera el máximo de 2 MB.");
         var signedXml = await profileService.SignCertificationScenarioAsync(documentType, unsignedXml, cancellationToken);
