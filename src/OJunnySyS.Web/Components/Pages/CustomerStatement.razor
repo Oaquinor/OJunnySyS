@@ -13,7 +13,7 @@
 </PageHeader>
 
 <section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.5fr)_repeat(2,minmax(10rem,.8fr))_auto] sm:p-5 print:hidden">
-    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Cliente<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_customerId"><option value="">Selecciona un cliente</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</InputSelect></label>
+    <CustomerPicker Label="Cliente" SelectedCustomerId="_customerId" SelectedCustomerIdChanged="CustomerChangedAsync" />
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta / corte<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _customerId is null)"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar estado")</button>
@@ -44,7 +44,6 @@
 
 @code {
     [Parameter, SupplyParameterFromQuery(Name = "customerId")] public Guid? CustomerId { get; set; }
-    private IReadOnlyList<CustomerDto> _customers = [];
     private CustomerStatementReport? _statement;
     private Guid? _customerId;
     private DateOnly _from, _to;
@@ -58,9 +57,16 @@
         var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
         _from = new DateOnly(today.Year, today.Month, 1);
         _to = today;
-        _customers = await CustomersService.SearchAsync(null);
         _customerId = CustomerId;
         if (_customerId is not null) await LoadAsync();
+    }
+
+    private Task CustomerChangedAsync(Guid? customerId)
+    {
+        _customerId = customerId;
+        _statement = null;
+        _error = null;
+        return Task.CompletedTask;
     }
 
     private async Task LoadAsync()

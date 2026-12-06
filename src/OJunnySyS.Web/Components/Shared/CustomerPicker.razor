@@ -1,0 +1,118 @@
+@inject CustomerService Customers
+@inject ILogger<CustomerPicker> Logger
+
+<div class="grid min-w-0 gap-1.5 @ContainerClass">
+    <label for="@_selectId" class="text-xs font-semibold text-slate-600">@Label</label>
+    <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <input id="@_searchId" class="min-h-10 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal"
+               type="search" @bind="_query" @bind:event="oninput" @onkeydown="HandleSearchKeyAsync"
+               placeholder="Buscar por nombre, RNC, correo o teléfono" disabled="@Disabled" aria-label="Buscar cliente" />
+        <button type="button" class="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-brand-500 hover:text-brand-700 disabled:opacity-50"
+                @onclick="SearchAsync" disabled="@(_loading || Disabled)" aria-label="Buscar clientes">
+            <AppIcon Name="search" />
+        </button>
+    </div>
+    <select id="@_selectId" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+            value="@SelectedCustomerId?.ToString()" @onchange="SelectAsync" disabled="@Disabled">
+        <option value="">@EmptyLabel</option>
+        @foreach (var customer in _customers)
+        {
+            <option value="@customer.Id">@customer.Name@(string.IsNullOrWhiteSpace(customer.TaxIdentifier) ? string.Empty : " · " + customer.TaxIdentifier)</option>
+        }
+    </select>
+    @if (_loading)
+    {
+        <span class="text-xs text-slate-500" role="status">Buscando clientes…</span>
+    }
+    else if (_hasMore)
+    {
+        <span class="text-xs text-slate-500">Hay más resultados. Refina la búsqueda para encontrar un cliente.</span>
+    }
+    else if (_customers.Count == 0)
+    {
+        <span class="text-xs text-slate-500">No hay clientes que coincidan con la búsqueda.</span>
+    }
+    @if (_error is not null)
+    {
+        <span class="text-xs text-rose-700" role="alert">@_error</span>
+    }
+</div>
+
+@code {
+    private const int PageSize = 25;
+    private readonly string _selectId = $"customer-picker-{Guid.NewGuid():N}";
+    private readonly string _searchId = $"customer-search-{Guid.NewGuid():N}";
+    private IReadOnlyList<CustomerDto> _customers = [];
+    private string _query = string.Empty;
+    private bool _hasMore;
+    private bool _loading;
+    private string? _error;
+    private Guid? _lastSelectedCustomerId;
+
+    [Parameter] public string Label { get; set; } = "Cliente";
+    [Parameter] public string EmptyLabel { get; set; } = "Selecciona un cliente";
+    [Parameter] public string ContainerClass { get; set; } = string.Empty;
+    [Parameter] public Guid? SelectedCustomerId { get; set; }
+    [Parameter] public EventCallback<Guid?> SelectedCustomerIdChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task HandleSearchKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") await SearchAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lastSelectedCustomerId == SelectedCustomerId) return;
+        _lastSelectedCustomerId = SelectedCustomerId;
+        if (SelectedCustomerId is not { } selectedId || _customers.Any(item => item.Id == selectedId)) return;
+
+        try
+        {
+            var selected = await Customers.GetAsync(selectedId);
+            if (selected is not null) _customers = _customers.Append(selected).ToArray();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "No se pudo cargar el cliente seleccionado en el selector.");
+            _error = "No se pudo cargar el cliente seleccionado.";
+        }
+    }
+
+    private async Task SearchAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await Customers.GetPageAsync(_query, page: 1, pageSize: PageSize);
+            _customers = result.Items;
+            _hasMore = result.TotalCount > result.Items.Count;
+            if (SelectedCustomerId is { } selectedId && _customers.All(item => item.Id != selectedId))
+            {
+                var selected = await Customers.GetAsync(selectedId);
+                if (selected is not null) _customers = _customers.Append(selected).ToArray();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo buscar clientes para el selector.");
+            _error = "No se pudo buscar clientes. Inténtalo de nuevo.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SelectAsync(ChangeEventArgs args)
+    {
+        var selectedId = Guid.TryParse(args.Value?.ToString(), out var id) ? id : (Guid?)null;
+        _lastSelectedCustomerId = selectedId;
+        await SelectedCustomerIdChanged.InvokeAsync(selectedId);
+    }
+}
