@@ -96,7 +96,8 @@ public static class ModuleNavigationCatalog
                 Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage]),
                 Item("/app/banking", "Bancos y conciliaciones", "bank", [TenantPermissions.BankingManage]),
                 Item("/app/payables", "Cuentas por pagar", "money", [TenantPermissions.PurchasesPay]),
-                Item("/app/supplier-advances", "Anticipos a proveedores", "add", [TenantPermissions.PurchasesPay])
+                Item("/app/supplier-advances", "Anticipos a proveedores", "add", [TenantPermissions.PurchasesPay]),
+                Item("/app/document-retention", "Retención documental", "shield", [TenantPermissions.DocumentRetentionManage])
             ]),
         new("reports", "Reportes y auditoría", "Análisis comercial y financiero", "report",
             "hover:border-brand-500 hover:bg-violet-50/40", "bg-violet-50 text-violet-700",

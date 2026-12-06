@@ -163,6 +163,7 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
             options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
             options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead));
+            options.AddPolicy("DocumentRetentionManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.DocumentRetentionManage));
         });
         return services;
     }
@@ -179,6 +180,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<CustomFieldService>();
         services.AddScoped<SupplierService>();
         services.AddScoped<AuditLogService>();
+        services.AddScoped<AttachmentRetentionService>();
         services.AddScoped<AccountSecurityAuditor>();
         services.AddScoped<PosOfflineDeviceService>();
         services.AddScoped<ParkedSaleService>();

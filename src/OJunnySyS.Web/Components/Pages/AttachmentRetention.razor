@@ -1,0 +1,124 @@
+@page "/app/document-retention"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "DocumentRetentionManage")]
+@inject AttachmentRetentionService Retention
+@inject ILogger<AttachmentRetention> Logger
+
+<PageTitle>Conservación documental · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="ADMINISTRACIÓN / DOCUMENTOS" Title="Conservación documental" Description="Consulta adjuntos de compras y gastos y protege la evidencia vinculada a una revisión o proceso legal.">
+    <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
+</PageHeader>
+
+<section class="grid gap-4">
+    <aside class="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <AppIcon Name="info" />
+        <p class="m-0">OJunnySyS no elimina archivos desde esta pantalla. El bloqueo legal evita que un proceso de depuración futuro los retire. La fecha de inicio y el cómputo de retención pueden variar según el tipo de documento y la normativa aplicable.</p>
+    </aside>
+    @if (_error is not null) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
+    @if (_notice is not null) { <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@_notice</div> }
+
+    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+            <div><h2 class="m-0 font-display text-base font-bold text-ink">Adjuntos protegidos</h2><p class="m-0 mt-1 text-xs text-slate-500">@(_page?.TotalCount ?? 0) archivos · datos separados del contenido privado</p></div>
+            @if (_page is not null) { <span class="text-xs font-semibold text-slate-500">Página @_page.Page de @PageCount</span> }
+        </div>
+        @if (_loading)
+        {
+            <div class="p-8 text-center text-sm text-slate-500" role="status">Cargando adjuntos…</div>
+        }
+        else if (_page is null || _page.Items.Count == 0)
+        {
+            <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay adjuntos registrados</strong><span class="max-w-lg text-sm text-slate-500">Los adjuntos de facturas de proveedores y solicitudes de gastos aparecerán aquí.</span></div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">DOCUMENTO</th><th class="px-4 py-3">ARCHIVO</th><th class="px-4 py-3">REGISTRO</th><th class="px-4 py-3">HUELLA SHA-256</th><th class="px-4 py-3">CONSERVACIÓN</th><th class="px-4 py-3">ACCIÓN</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in _page.Items)
+                        {
+                            <tr class="border-t border-slate-100 align-top">
+                                <td class="px-4 py-3"><span class="font-semibold text-ink">@(item.Kind == RetentionAttachmentKind.SupplierInvoice ? "Factura de proveedor" : "Solicitud de gasto")</span><div class="mt-1 text-xs text-slate-500">@item.ParentNumber · @item.DocumentDate.ToString("yyyy-MM-dd")</div></td>
+                                <td class="max-w-64 px-4 py-3"><span class="break-all font-medium text-slate-700">@item.FileName</span><div class="mt-1 text-xs text-slate-500">@FormatSize(item.SizeBytes) · cargado @item.UploadedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</div></td>
+                                <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @(item.IsUnderLegalHold ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700")">@(item.IsUnderLegalHold ? "Bloqueo legal activo" : "Sin bloqueo")</span>
+                                    @if (item.IsUnderLegalHold && item.LegalHoldReason is not null) { <div class="mt-2 max-w-56 text-xs text-slate-600">@item.LegalHoldReason</div> }
+                                    @if (!item.IsUnderLegalHold && item.LegalHoldReleaseReason is not null) { <div class="mt-2 max-w-56 text-xs text-slate-500">Liberado: @item.LegalHoldReleaseReason</div> }
+                                </td>
+                                <td class="px-4 py-3 font-mono text-xs text-slate-600" title="@item.Sha256">@item.Sha256[..Math.Min(item.Sha256.Length, 16)]…</td>
+                                <td class="px-4 py-3 text-xs text-slate-600">Rev. @item.Revision<div class="mt-1">@(item.LegalHoldPlacedAtUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "Sin fecha de bloqueo")</div></td>
+                                <td class="px-4 py-3"><button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Solo metadatos; el contenido del archivo no se carga en este listado.</span><div class="flex gap-2"><button class="button button-secondary" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></div>
+        }
+    </section>
+</section>
+
+@if (_selected is not null)
+{
+    <div class="fixed inset-0 z-40 grid place-items-center bg-slate-950/40 p-4" role="presentation" @onclick="CancelHold">
+        <section role="dialog" aria-modal="true" aria-labelledby="hold-title" class="grid w-full max-w-lg gap-4 rounded-2xl bg-white p-5 shadow-xl" @onclick:stopPropagation="true">
+            <div><h2 id="hold-title" class="m-0 font-display text-lg font-bold text-ink">@(_selected.IsUnderLegalHold ? "Liberar bloqueo legal" : "Aplicar bloqueo legal")</h2><p class="m-0 mt-1 text-sm text-slate-600">@_selected.FileName · @_selected.ParentNumber</p></div>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Motivo requerido
+                <InputTextArea class="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal" @bind-Value="_reason" maxlength="500" placeholder="Indica el proceso, solicitud o fundamento del cambio" />
+            </label>
+            <p class="m-0 text-xs text-slate-500">Este cambio queda asociado al usuario y la fecha. Revisión actual: @_selected.Revision.</p>
+            @if (_error is not null) { <div role="alert" class="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
+            <div class="flex flex-wrap justify-end gap-2"><button class="button button-secondary" @onclick="CancelHold" disabled="@_saving">Cancelar</button><button class="button button-primary" @onclick="SaveHoldAsync" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Confirmar")</button></div>
+        </section>
+    </div>
+}
+
+@code {
+    private AttachmentRetentionPageDto? _page;
+    private AttachmentRetentionItemDto? _selected;
+    private string _reason = string.Empty;
+    private string? _error;
+    private string? _notice;
+    private bool _loading = true;
+    private bool _saving;
+    private int _pageNumber = 1;
+    private const int PageSize = 25;
+    private int PageCount => Math.Max(1, (int)Math.Ceiling((_page?.TotalCount ?? 0) / (double)PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task PreviousAsync() { if (_pageNumber > 1) _pageNumber--; return LoadAsync(); }
+    private Task NextAsync() { if (_pageNumber < PageCount) _pageNumber++; return LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            _page = await Retention.GetPageAsync(_pageNumber, PageSize);
+            if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Retention.GetPageAsync(_pageNumber, PageSize); }
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudieron consultar los adjuntos para conservación documental."); _error = "No se pudo cargar la lista. Comprueba el acceso y vuelve a intentarlo."; }
+        finally { _loading = false; }
+    }
+
+    private void BeginHold(AttachmentRetentionItemDto item) { _selected = item; _reason = string.Empty; _error = null; _notice = null; }
+    private void CancelHold() { if (!_saving) { _selected = null; _error = null; } }
+
+    private async Task SaveHoldAsync()
+    {
+        if (_selected is null) return;
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            await Retention.SetLegalHoldAsync(new(_selected.Kind, _selected.Id, !_selected.IsUnderLegalHold, _reason, _selected.Revision));
+            _notice = _selected.IsUnderLegalHold ? "El bloqueo legal fue liberado." : "El bloqueo legal fue aplicado.";
+            _selected = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "No se pudo cambiar el bloqueo legal del adjunto."); _error = "No se pudo guardar. Verifica el motivo, recarga los datos e inténtalo de nuevo."; }
+        finally { _saving = false; }
+    }
+
+    private static string FormatSize(int bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024d:0.#} KB" : $"{bytes / (1024d * 1024d):0.#} MB";
+}

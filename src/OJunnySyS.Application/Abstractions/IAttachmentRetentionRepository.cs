@@ -1,0 +1,9 @@
+using OJunnySyS.Application.Contracts;
+
+namespace OJunnySyS.Application.Abstractions;
+
+public interface IAttachmentRetentionRepository
+{
+    Task<AttachmentRetentionPageDto> GetPageAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task SetLegalHoldAsync(SetAttachmentLegalHoldRequest request, CancellationToken cancellationToken = default);
+}

@@ -6,6 +6,8 @@ Los archivos de facturas de proveedores y solicitudes de gastos se conservan en 
 
 No existe purga automática ni borrado de los archivos mediante la interfaz. Por ello, el comportamiento actual es conservarlos indefinidamente.
 
+La pantalla `/app/document-retention` ofrece un inventario tenant-scoped de los metadatos de adjuntos de facturas de proveedores y solicitudes de gasto. Permite aplicar o liberar un bloqueo legal con motivo obligatorio, usuario responsable, fecha y control de concurrencia. No presenta el contenido binario ni calcula una fecha legal de borrado. El bloqueo es una protección inicial; no equivale a una política completa de retención por categoría.
+
 ## Base de retención para República Dominicana
 
 El Código Tributario dominicano establece un mínimo de diez años para conservar libros, registros y comprobantes vinculados a las operaciones, y mantiene disponible por ese mismo término el almacenamiento electrónico que procesa información imponible. La DGII también indica que los e-CF emitidos y recibidos deben conservarse por un período no menor de diez años. La conservación digital está sujeta a los requisitos de la Ley 126-02 y los artículos 7 y 8 del Decreto 254-06; el sistema no declara por sí solo que cada archivo cargado satisfaga esos requisitos.
@@ -23,5 +25,6 @@ Una política futura debe configurarse por empresa e incluir:
 - Exportación del documento y sus metadatos antes de purgar.
 - Registro inmutable de quién solicitó la purga, qué documento se afectó y cuándo.
 - Separación entre borrar el contenido binario y conservar los metadatos mínimos de auditoría.
+- Historial inmutable y consultable de cada aplicación y liberación del bloqueo, sin sobrescribir eventos anteriores.
 
 La purga permanece desactivada por defecto. La evidencia disponible establece un mínimo de diez años para documentos fiscales y contables en República Dominicana, pero no basta para elegir automáticamente la fecha inicial de cada categoría ni resolver extensiones por períodos no prescritos, auditorías u otras obligaciones. Una política futura no puede habilitar una purga antes del mínimo legal y debe conservar el bloqueo hasta que esas reglas estén representadas y verificadas por categoría.

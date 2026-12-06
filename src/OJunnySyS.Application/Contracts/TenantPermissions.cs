@@ -30,6 +30,7 @@ public static class TenantPermissions
     public const string PaymentMethodsManage = "payment-methods.manage";
     public const string DiscountsApply = "sales.discounts.apply";
     public const string AuditRead = "audit.read";
+    public const string DocumentRetentionManage = "documents.retention.manage";
 
     public static readonly IReadOnlyList<TenantPermission> All =
     [
@@ -55,7 +56,8 @@ public static class TenantPermissions
         new(CompanyManage, "Empresa e impuestos", "Cambiar datos, impuestos y configuración del negocio.", "Empresa"),
         new(PaymentMethodsManage, "Medios de pago", "Configurar medios de pago y sus cuentas contables.", "Empresa"),
         new(DiscountsApply, "Descuentos", "Autorizar descuentos en ventas POS.", "Ventas"),
-        new(AuditRead, "Auditoría", "Consultar el historial de cambios y sus responsables.", "Administración")
+        new(AuditRead, "Auditoría", "Consultar el historial de cambios y sus responsables.", "Administración"),
+        new(DocumentRetentionManage, "Conservación documental", "Consultar soportes privados y gestionar bloqueos legales de conservación.", "Administración")
     ];
 
     public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch

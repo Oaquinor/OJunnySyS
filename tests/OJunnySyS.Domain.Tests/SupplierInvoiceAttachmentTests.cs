@@ -34,6 +34,33 @@ public sealed class SupplierInvoiceAttachmentTests
     }
 
     [TestMethod]
+    public void Legal_hold_requires_reason_revision_and_active_state()
+    {
+        var attachment = new SupplierInvoiceAttachment(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "factura.pdf", "application/pdf", "%PDF-1.7"u8.ToArray());
+        var actorId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.Throws<DomainException>(() => attachment.PlaceLegalHold(actorId, "  ", 1, now));
+        Assert.Throws<ConcurrencyConflictException>(() => attachment.PlaceLegalHold(actorId, "Auditoría fiscal", 2, now));
+
+        attachment.PlaceLegalHold(actorId, "Auditoría fiscal", 1, now);
+
+        Assert.IsTrue(attachment.IsUnderLegalHold);
+        Assert.AreEqual(2L, attachment.Revision);
+        Assert.AreEqual(actorId, attachment.LegalHoldPlacedByUserId);
+        Assert.AreEqual("Auditoría fiscal", attachment.LegalHoldReason);
+        Assert.Throws<DomainException>(() => attachment.PlaceLegalHold(actorId, "Duplicado", 2, now));
+
+        attachment.ReleaseLegalHold(actorId, "Proceso concluido", 2, now.AddMinutes(1));
+
+        Assert.IsFalse(attachment.IsUnderLegalHold);
+        Assert.AreEqual(3L, attachment.Revision);
+        Assert.AreEqual("Proceso concluido", attachment.LegalHoldReleaseReason);
+        Assert.Throws<DomainException>(() => attachment.ReleaseLegalHold(actorId, "De nuevo", 3, now));
+    }
+
+    [TestMethod]
     public void Limits_invoice_to_five_unique_attachments_and_deduplicates_the_same_content()
     {
         var tenantId = Guid.NewGuid();

@@ -555,6 +555,35 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(180)
                         .HasColumnType("varchar(180)");
 
+                    b.Property<bool>("IsUnderLegalHold")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTimeOffset?>("LegalHoldPlacedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("LegalHoldPlacedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("LegalHoldReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("LegalHoldReleaseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTimeOffset?>("LegalHoldReleasedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("LegalHoldReleasedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
+
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -3832,6 +3861,35 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(180)
                         .HasColumnType("varchar(180)");
+
+                    b.Property<bool>("IsUnderLegalHold")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTimeOffset?>("LegalHoldPlacedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("LegalHoldPlacedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("LegalHoldReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("LegalHoldReleaseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTimeOffset?>("LegalHoldReleasedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("LegalHoldReleasedByUserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
 
                     b.Property<string>("Sha256")
                         .IsRequired()

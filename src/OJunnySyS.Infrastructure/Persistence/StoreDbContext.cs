@@ -705,6 +705,9 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.FileName).HasMaxLength(180).IsRequired();
             entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
             entity.Property(x => x.SizeBytes).IsRequired(); entity.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.LegalHoldReason).HasMaxLength(500);
+            entity.Property(x => x.LegalHoldReleaseReason).HasMaxLength(500);
+            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(1L);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
@@ -1230,6 +1233,9 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
             entity.Property(x => x.SizeBytes).IsRequired();
             entity.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.LegalHoldReason).HasMaxLength(500);
+            entity.Property(x => x.LegalHoldReleaseReason).HasMaxLength(500);
+            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(1L);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
