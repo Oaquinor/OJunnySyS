@@ -201,6 +201,8 @@ public sealed class EfTenantUserRepository(
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
         return tenantId;
     }
 

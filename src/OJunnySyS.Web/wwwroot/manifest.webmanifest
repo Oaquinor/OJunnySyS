@@ -13,10 +13,10 @@
   "background_color": "#f6f8f5",
   "icons": [
     {
-      "src": "/images/branding/ojunnysy-mark.png",
-      "sizes": "720x720",
+      "src": "/images/branding/ojunnysy-icon.png",
+      "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "categories": ["business", "productivity", "finance"]
