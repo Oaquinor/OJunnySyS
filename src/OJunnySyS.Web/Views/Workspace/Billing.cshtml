@@ -33,7 +33,7 @@
 </head>
 <body class="min-h-screen bg-canvas text-ink">
     <header class="flex min-h-16 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10">
-        <a class="flex items-center no-underline" href="/app/workspace" aria-label="Volver a OJunnySyS"><img src="/images/branding/ojunnysy-logo.png" alt="OJunnySyS" class="h-8 w-32 object-contain" /></a>
+        <a class="flex min-w-0 items-center no-underline" href="/app/workspace" aria-label="Volver a OJunnySyS"><img src="/images/branding/ojunnysy-logo.png" alt="OJunnySyS" class="h-auto w-36 max-w-full object-contain" /></a>
         <nav class="flex items-center gap-2 text-sm"><a class="button button-secondary button-small" href="/app/workspace">Mi empresa</a><form method="post" action="/account/logout">@Html.AntiForgeryToken()<button class="button button-quiet button-small" type="submit">Cerrar sesión</button></form></nav>
     </header>
     <main class="mx-auto grid w-full max-w-5xl gap-5 px-4 py-6 sm:px-6 sm:py-8">

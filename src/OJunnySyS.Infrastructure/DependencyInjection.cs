@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<ITaxProfileRepository, EfTaxProfileRepository>();
         services.AddScoped<IProductCategoryRepository, EfProductCategoryRepository>();
         services.AddScoped<IAccountingRepository, EfAccountingRepository>();
+        services.AddScoped<IBudgetRepository, EfBudgetRepository>();
         services.AddScoped<ICostCenterRepository, EfCostCenterRepository>();
         services.AddScoped<IBankingRepository, EfBankingRepository>();
         services.AddScoped<IReportTemplateRepository, EfReportTemplateRepository>();

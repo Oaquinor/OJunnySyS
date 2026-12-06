@@ -216,6 +216,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<TaxProfileService>();
         services.AddScoped<ProductCategoryService>();
         services.AddScoped<AccountingService>();
+        services.AddScoped<BudgetService>();
         services.AddScoped<BankingService>();
         services.AddScoped<ReportTemplateService>();
         services.AddScoped<ProductImageStorage>();

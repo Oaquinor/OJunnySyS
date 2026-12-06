@@ -1,0 +1,152 @@
+@page "/app/accounting/budgets"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "AccountingManage")]
+@inject BudgetService BudgetApp
+@inject AccountingService Accounting
+@inject CostCenterService CostCenters
+@inject IJSRuntime JS
+@inject ILogger<Budgets> Logger
+
+<PageTitle>Presupuestos · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONTABILIDAD / PLANIFICACIÓN" Title="Presupuestos" Description="Define límites mensuales por cuenta de gasto y centro de costo. La ejecución se calcula desde asientos contables publicados.">
+    <Actions><a class="button button-secondary" href="/app/accounting">Volver a contabilidad</a><a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a></Actions>
+</PageHeader>
+
+@if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+@if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
+
+<section class="panel grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:p-5" aria-label="Período del informe">
+    <div class="grid gap-3 sm:grid-cols-2">
+        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Desde el mes<InputText type="month" @bind-Value="_fromMonth" /></label>
+        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Hasta el mes<InputText type="month" @bind-Value="_toMonth" /></label>
+    </div>
+    <button type="button" class="button button-secondary" @onclick="LoadReportAsync" disabled="@_loading"><AppIcon Name="search" />@(_loading ? "Actualizando…" : "Consultar período")</button>
+</section>
+
+@if (_report is not null)
+{
+    <section class="mt-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen del presupuesto">
+        <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Presupuestado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_report.PlannedAmount)</strong></article>
+        <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Ejecutado contabilizado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_report.ExecutedAmount)</strong></article>
+        <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Disponible</span><strong class="font-display text-2xl font-bold @(_report.AvailableAmount < 0 ? "text-rose-700" : "text-emerald-800")">@Money(_report.AvailableAmount)</strong></article>
+    </section>
+}
+
+<div class="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(18rem,.7fr)_minmax(0,1.5fr)]">
+    <section class="panel grid gap-4 p-4 sm:p-5">
+        <div><span class="eyebrow">ASIGNACIÓN MENSUAL</span><h2 class="mt-1 font-display text-xl font-bold text-ink">@(_editing is null ? "Crear presupuesto" : "Ajustar presupuesto")</h2><p class="mt-1 text-sm leading-6 text-muted">Cada asignación aplica a una cuenta, un mes y un centro de costo. Sin centro crea una asignación general independiente.</p></div>
+        <div class="grid gap-3">
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Mes<InputText type="month" @bind-Value="_formMonth" disabled="@(_editing is not null)" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cuenta de gasto
+                <select @bind="_accountId" disabled="@(_editing is not null)" class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+                    <option value="">Seleccionar cuenta</option>
+                    @foreach (var account in _accounts) { <option value="@account.Id">@account.Code · @account.Name</option> }
+                </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Centro de costo
+                <select @bind="_centerId" disabled="@(_editing is not null)" class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+                    <option value="">Sin centro de costo</option>
+                    @foreach (var center in _centers) { <option value="@center.Id">@center.Code · @center.Name</option> }
+                </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Monto planificado<InputNumber @bind-Value="_plannedAmount" min="0.01" step="0.01" /></label>
+            @if (_editing is not null) { <p class="m-0 text-xs leading-5 text-muted">La cuenta, el mes y el centro de costo no se cambian al editar. Para otro destino, crea una asignación nueva.</p> }
+            <div class="flex flex-wrap gap-2"><button type="button" class="button button-primary" @onclick="SaveAsync" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : _editing is null ? "Guardar presupuesto" : "Guardar ajuste")</button>@if (_editing is not null) { <button type="button" class="button button-secondary" @onclick="ResetForm"><AppIcon Name="close" />Cancelar</button> }</div>
+        </div>
+    </section>
+
+    <section class="panel grid min-w-0 gap-4 p-4 sm:p-5">
+        <div class="flex flex-wrap items-end justify-between gap-3"><div><span class="eyebrow">@(_report is null ? "PLANIFICACIÓN" : $"{_report.From:MMMM yyyy} — {_report.To:MMMM yyyy}")</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Presupuesto vs. ejecución</h2></div><span class="text-sm text-muted">@(_report?.Allocations.Count ?? 0) asignaciones</span></div>
+        @if (_report?.Allocations.Count > 0)
+        {
+            <div class="table-wrap"><table><thead><tr><th>MES</th><th>CUENTA / CENTRO</th><th>PRESUPUESTO</th><th>EJECUTADO</th><th>DISPONIBLE</th><th>EJECUCIÓN</th><th>ACCIONES</th></tr></thead><tbody>
+            @foreach (var row in _report.Allocations)
+            {
+                <tr><td class="whitespace-nowrap">@row.PeriodStart.ToString("MMM yyyy")</td><td><div class="grid gap-0.5"><strong>@row.AccountCode · @row.AccountName</strong><span class="text-xs text-muted">@row.CostCenterName</span></div></td><td class="whitespace-nowrap">@Money(row.PlannedAmount)</td><td class="whitespace-nowrap">@Money(row.ExecutedAmount)</td><td class="whitespace-nowrap font-semibold @(row.AvailableAmount < 0 ? "text-rose-700" : "text-emerald-800")">@Money(row.AvailableAmount)</td><td class="whitespace-nowrap">@row.ExecutionPercent.ToString("N1")%</td><td><div class="flex flex-wrap gap-2"><button type="button" class="button button-secondary button-small" @onclick="() => Edit(row)"><AppIcon Name="edit" />Ajustar</button><button type="button" class="button button-quiet-danger button-small" @onclick="() => DeleteAsync(row)" disabled="@_saving"><AppIcon Name="clear" />Quitar</button></div></td></tr>
+            }
+            </tbody></table></div>
+        }
+        else
+        {
+            <EmptyState Icon="▤" Title="No hay asignaciones en este período" Description="Crea el primer presupuesto mensual. La ejecución aparecerá al publicar asientos en cuentas de gasto." />
+        }
+        <p class="m-0 text-xs leading-5 text-muted">La ejecución incluye débitos menos créditos de asientos publicados en cuentas de gasto. Las compras pendientes no se cuentan como comprometidas y no se presentan como ejecución.</p>
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<ChartAccountDto> _accounts = [];
+    private IReadOnlyList<CostCenterDto> _centers = [];
+    private BudgetReportDto? _report;
+    private BudgetAllocationDto? _editing;
+    private string _fromMonth = CurrentMonth();
+    private string _toMonth = CurrentMonth();
+    private string _formMonth = CurrentMonth();
+    private string _accountId = "";
+    private string _centerId = "";
+    private decimal _plannedAmount;
+    private bool _loading, _saving;
+    private string? _error, _notice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var accountTask = Accounting.GetChartOfAccountsAsync();
+            var centerTask = CostCenters.GetAsync();
+            await Task.WhenAll(accountTask, centerTask);
+            _accounts = (await accountTask).Where(x => x.IsActive && x.Type == AccountType.Expense).OrderBy(x => x.Code).ToArray();
+            _centers = await centerTask;
+            await LoadReportAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la planificación presupuestaria."); _error = "No se pudo cargar el presupuesto. Intenta actualizar la página."; }
+    }
+
+    private async Task LoadReportAsync()
+    {
+        _loading = true; _error = null;
+        try { _report = await BudgetApp.GetReportAsync(ParseMonth(_fromMonth), ParseMonth(_toMonth)); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar la ejecución presupuestaria."); _error = "No se pudo consultar el presupuesto."; }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            if (!Guid.TryParse(_accountId, out var accountId)) throw new DomainException("Selecciona una cuenta de gasto.");
+            Guid? centerId = string.IsNullOrWhiteSpace(_centerId) ? null : Guid.TryParse(_centerId, out var parsedCenter) ? parsedCenter : throw new DomainException("Selecciona un centro de costo válido.");
+            await BudgetApp.SaveAllocationAsync(new SaveBudgetAllocationRequest(ParseMonth(_formMonth), accountId, centerId, _plannedAmount, _editing?.Revision));
+            _notice = _editing is null ? "Presupuesto mensual guardado." : "Ajuste de presupuesto guardado.";
+            ResetForm(); await LoadReportAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadReportAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar el presupuesto."); _error = "No se pudo guardar el presupuesto."; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeleteAsync(BudgetAllocationDto row)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Quitar el presupuesto de {row.AccountCode} para {row.PeriodStart:MMMM yyyy}?")) return;
+        _saving = true; _error = null; _notice = null;
+        try { await BudgetApp.DeleteAllocationAsync(row.Id, new DeleteBudgetAllocationRequest(row.Revision)); _notice = "Asignación de presupuesto quitada."; await LoadReportAsync(); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadReportAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo quitar la asignación presupuestaria."); _error = "No se pudo quitar la asignación."; }
+        finally { _saving = false; }
+    }
+
+    private void Edit(BudgetAllocationDto row)
+    {
+        _editing = row; _formMonth = row.PeriodStart.ToString("yyyy-MM"); _accountId = row.AccountId.ToString(); _centerId = row.CostCenterId?.ToString() ?? ""; _plannedAmount = row.PlannedAmount; _error = null; _notice = null;
+    }
+
+    private void ResetForm() { _editing = null; _formMonth = CurrentMonth(); _accountId = ""; _centerId = ""; _plannedAmount = 0; }
+    private static DateOnly ParseMonth(string value) => DateOnly.TryParseExact(value + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var month)
+        ? month : throw new DomainException("Selecciona un mes válido.");
+    private static string CurrentMonth() => DateTime.Today.ToString("yyyy-MM");
+    private static string Money(decimal value) => value.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-DO"));
+}
