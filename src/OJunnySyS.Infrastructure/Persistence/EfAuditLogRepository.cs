@@ -118,14 +118,15 @@ public sealed class EfAuditLogRepository(
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
         db.CurrentUserId = tenantContext.CurrentUserId;
-        var (screen, eventCode) = request.Kind switch
+        var (module, screen, entityType, eventCode) = request.Kind switch
         {
-            SensitiveReadKind.IncomingFiscalDocument => ("Documento fiscal recibido", "IncomingFiscalDocumentRead"),
-            SensitiveReadKind.IncomingFiscalAcknowledgement => ("Acuse fiscal recibido", "IncomingFiscalAcknowledgementRead"),
-            _ => throw new OJunnySyS.Domain.Common.DomainException("El tipo de lectura fiscal protegida no es válido.")
+            SensitiveReadKind.IncomingFiscalDocument => ("Compras", "Documento fiscal recibido", "ReceivedElectronicFiscalDocument", "IncomingFiscalDocumentRead"),
+            SensitiveReadKind.IncomingFiscalAcknowledgement => ("Compras", "Acuse fiscal recibido", "ReceivedElectronicFiscalDocument", "IncomingFiscalAcknowledgementRead"),
+            SensitiveReadKind.CustomerProfile => ("CRM", "Ficha de cliente", "CustomerProfile", "CustomerProfileRead"),
+            _ => throw new OJunnySyS.Domain.Common.DomainException("El tipo de lectura protegida no es válido.")
         };
         db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
-            AuditAction.SecurityEvent, "Compras", screen, "ReceivedElectronicFiscalDocument", request.RecordId,
+            AuditAction.SecurityEvent, module, screen, entityType, request.RecordId,
             DateTimeOffset.UtcNow, "ReadSucceeded", null, eventCode, request.CorrelationId, null, null));
         await db.SaveChangesAsync(cancellationToken);
     }

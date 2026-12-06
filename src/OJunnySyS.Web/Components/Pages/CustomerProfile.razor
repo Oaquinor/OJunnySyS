@@ -1,6 +1,7 @@
 @page "/app/customers/{CustomerId:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CustomerManage")]
+@inject AuditLogService Audit
 @inject StoreService Store
 @inject CustomerService CustomersService
 @inject SalesQuoteService SalesQuotes
@@ -75,6 +76,7 @@ else {
         {
             _customer = await CustomersService.GetAsync(CustomerId);
             if (_customer is null) return;
+            await Audit.RecordSensitiveReadAsync(new SensitiveReadRequest(CustomerId, SensitiveReadKind.CustomerProfile));
             var opportunitiesTask = CrmManager.GetOpportunitiesAsync(CustomerId);
             var activitiesTask = CrmManager.GetActivitiesAsync(CustomerId);
             var salesTask = CustomersService.GetSalesAsync(CustomerId);

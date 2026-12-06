@@ -76,7 +76,7 @@ public sealed class AuditLogService(IAuditLogRepository repository)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.RecordId == Guid.Empty || !Enum.IsDefined(request.Kind))
-            throw new OJunnySyS.Domain.Common.DomainException("La lectura fiscal protegida no es válida.");
+            throw new OJunnySyS.Domain.Common.DomainException("La lectura protegida no es válida.");
         var correlationId = request.CorrelationId?.Trim();
         return repository.RecordSensitiveReadAsync(request with
         {
