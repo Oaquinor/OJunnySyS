@@ -353,24 +353,6 @@
     @apply grid min-w-0 gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_17rem];
   }
 
-  .report-center { @apply grid min-w-0 gap-6; }
-  .report-center-heading { @apply flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6; }
-  .report-center-heading h2 { @apply mt-2 font-display text-2xl font-bold text-ink; }
-  .report-center-heading p { @apply mt-1 text-sm text-muted; }
-  .report-center-filters { @apply grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]; }
-  .report-center-filters input,.report-center-filters select { @apply min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-4 text-sm text-ink outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100; }
-  .report-center-grid { @apply grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3; }
-  .report-center-card { @apply grid min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm; }
-  .report-center-preview { @apply grid min-h-48 content-start gap-2 border-b border-slate-200 bg-slate-50 p-6; }
-  .report-center-preview strong { @apply mt-3 text-sm font-bold text-ink; }
-  .report-center-preview > span:not(.report-center-mark) { @apply text-sm text-slate-600; }
-  .report-center-preview small { @apply text-xs text-muted; }
-  .report-center-card-body { @apply grid gap-3 p-5; }
-  .report-center-card-body h3 { @apply mt-1 text-base font-bold text-ink; }
-  .report-center-card-body p { @apply mt-1 text-xs text-muted; }
-  .report-center-empty { @apply grid justify-items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center; }
-  .report-center-empty strong { @apply text-lg font-bold text-ink; }
-  .report-center-empty span { @apply max-w-xl text-sm text-muted; }
   .report-designer-shape { @apply grid min-h-12 place-items-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center; }
   .report-designer-watermark { @apply rounded-lg border border-dashed border-slate-200 p-3 text-center font-bold tracking-[0.2em] text-slate-300; }
 
