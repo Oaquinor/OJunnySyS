@@ -25,8 +25,9 @@
 
 @if (_report is not null)
 {
-    <section class="mt-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen del presupuesto">
+    <section class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen del presupuesto">
         <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Presupuestado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_report.PlannedAmount)</strong></article>
+        <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Comprometido · gastos aprobados</span><strong class="font-display text-2xl font-bold text-amber-800">@Money(_report.CommittedAmount)</strong></article>
         <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Ejecutado contabilizado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_report.ExecutedAmount)</strong></article>
         <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Disponible</span><strong class="font-display text-2xl font-bold @(_report.AvailableAmount < 0 ? "text-rose-700" : "text-emerald-800")">@Money(_report.AvailableAmount)</strong></article>
     </section>
@@ -59,10 +60,10 @@
         <div class="flex flex-wrap items-end justify-between gap-3"><div><span class="eyebrow">@(_report is null ? "PLANIFICACIÓN" : $"{_report.From:MMMM yyyy} — {_report.To:MMMM yyyy}")</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Presupuesto vs. ejecución</h2></div><span class="text-sm text-muted">@(_report?.Allocations.Count ?? 0) asignaciones</span></div>
         @if (_report?.Allocations.Count > 0)
         {
-            <div class="table-wrap"><table><thead><tr><th>MES</th><th>CUENTA / CENTRO</th><th>PRESUPUESTO</th><th>EJECUTADO</th><th>DISPONIBLE</th><th>EJECUCIÓN</th><th>ACCIONES</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>MES</th><th>CUENTA / CENTRO</th><th>PRESUPUESTO</th><th>COMPROMETIDO</th><th>EJECUTADO</th><th>DISPONIBLE</th><th>EJECUCIÓN</th><th>ACCIONES</th></tr></thead><tbody>
             @foreach (var row in _report.Allocations)
             {
-                <tr><td class="whitespace-nowrap">@row.PeriodStart.ToString("MMM yyyy")</td><td><div class="grid gap-0.5"><strong>@row.AccountCode · @row.AccountName</strong><span class="text-xs text-muted">@row.CostCenterName</span></div></td><td class="whitespace-nowrap">@Money(row.PlannedAmount)</td><td class="whitespace-nowrap">@Money(row.ExecutedAmount)</td><td class="whitespace-nowrap font-semibold @(row.AvailableAmount < 0 ? "text-rose-700" : "text-emerald-800")">@Money(row.AvailableAmount)</td><td class="whitespace-nowrap">@row.ExecutionPercent.ToString("N1")%</td><td><div class="flex flex-wrap gap-2"><button type="button" class="button button-secondary button-small" @onclick="() => Edit(row)"><AppIcon Name="edit" />Ajustar</button><button type="button" class="button button-quiet-danger button-small" @onclick="() => DeleteAsync(row)" disabled="@_saving"><AppIcon Name="clear" />Quitar</button></div></td></tr>
+                <tr><td class="whitespace-nowrap">@row.PeriodStart.ToString("MMM yyyy")</td><td><div class="grid gap-0.5"><strong>@row.AccountCode · @row.AccountName</strong><span class="text-xs text-muted">@row.CostCenterName</span></div></td><td class="whitespace-nowrap">@Money(row.PlannedAmount)</td><td class="whitespace-nowrap text-amber-800">@Money(row.CommittedAmount)</td><td class="whitespace-nowrap">@Money(row.ExecutedAmount)</td><td class="whitespace-nowrap font-semibold @(row.AvailableAmount < 0 ? "text-rose-700" : "text-emerald-800")">@Money(row.AvailableAmount)</td><td class="whitespace-nowrap">@row.ExecutionPercent.ToString("N1")%</td><td><div class="flex flex-wrap gap-2"><button type="button" class="button button-secondary button-small" @onclick="() => Edit(row)"><AppIcon Name="edit" />Ajustar</button><button type="button" class="button button-quiet-danger button-small" @onclick="() => DeleteAsync(row)" disabled="@_saving"><AppIcon Name="clear" />Quitar</button></div></td></tr>
             }
             </tbody></table></div>
         }
@@ -70,7 +71,7 @@
         {
             <EmptyState Icon="▤" Title="No hay asignaciones en este período" Description="Crea el primer presupuesto mensual. La ejecución aparecerá al publicar asientos en cuentas de gasto." />
         }
-        <p class="m-0 text-xs leading-5 text-muted">La ejecución incluye débitos menos créditos de asientos publicados en cuentas de gasto. Las compras pendientes no se cuentan como comprometidas y no se presentan como ejecución.</p>
+        <p class="m-0 text-xs leading-5 text-muted">El comprometido suma solicitudes de gasto aprobadas que aún no se han pagado, usando el subtotal asignado a la cuenta. Al pagarse, pasan a ejecución desde el asiento contable; no se duplican en ambos importes. El IVA acreditable permanece fuera del presupuesto de gasto.</p>
     </section>
 </div>
 
