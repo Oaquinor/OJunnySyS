@@ -26,8 +26,11 @@ public sealed class EfCustomerSegmentRepository(
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<CustomerSegmentMembersDto> GetMembersAsync(Guid segmentId, int limit = 200, CancellationToken cancellationToken = default)
+    public async Task<CustomerSegmentMembersDto> GetMembersAsync(Guid segmentId, int offset = 0, int limit = 25,
+        CancellationToken cancellationToken = default)
     {
+        offset = Math.Clamp(offset, 0, 1_000_000);
+        limit = Math.Clamp(limit, 1, 200);
         await using var db = await CreateDbContextAsync(cancellationToken);
         var segment = await LoadSegmentDtoAsync(db, segmentId, cancellationToken)
             ?? throw new DomainException("El segmento seleccionado no existe en esta empresa.");
@@ -35,11 +38,12 @@ public sealed class EfCustomerSegmentRepository(
         var query = BuildMembersQuery(db, entity);
         var totalCount = await query.CountAsync(cancellationToken);
         var customers = await query.OrderByDescending(x => x.LifetimeValue).ThenBy(x => x.FirstName).ThenBy(x => x.LastName)
-            .Take(Math.Clamp(limit, 1, 500))
+            .Skip(offset).Take(limit)
             .Select(x => new CustomerDto(x.Id, x.FirstName + " " + x.LastName, x.Email, x.Phone, x.Company,
                 x.LifetimeValue, x.Revision, x.FirstName, x.LastName, x.CreatedAtUtc))
             .ToListAsync(cancellationToken);
-        return new CustomerSegmentMembersDto(segment, totalCount, totalCount > customers.Count, customers);
+        return new CustomerSegmentMembersDto(segment, totalCount, offset + customers.Count < totalCount,
+            customers, offset, limit);
     }
 
     public async Task<CustomerSegmentDto> CreateAsync(CreateCustomerSegmentRequest request, CancellationToken cancellationToken = default)

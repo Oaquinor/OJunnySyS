@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { randomUUID } = require('node:crypto');
 
 test('landing pública presenta identidad, SEO básico y acceso al registro', async ({ page }) => {
   await page.goto('/');
@@ -197,6 +198,70 @@ test('certificación e-CF muestra tipos de documento legibles y seleccionables',
   ]);
   await documentType.selectOption('34');
   await expect(documentType).toHaveValue('34');
+});
+
+test('segmentos CRM pagina todos sus clientes y la API respeta el desplazamiento', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const runId = randomUUID();
+  const createdCustomers = [];
+  let createdSegment;
+
+  try {
+    for (let index = 0; index < 26; index++) {
+      const response = await page.request.post('/api/v1/customers', { data: {
+        firstName: `Audiencia ${String(index).padStart(2, '0')}`,
+        lastName: runId.slice(0, 8),
+        email: `segment-${runId}-${index}@ojunny.test`,
+        phone: `829555${String(index).padStart(4, '0')}`,
+        company: 'Prueba E2E de segmentación',
+      } });
+      expect(response.status()).toBe(201);
+      createdCustomers.push(await response.json());
+    }
+
+    const interactive = waitForInteractiveRender(page);
+    await page.goto('/app/crm/segments');
+    await interactive;
+    await page.getByRole('button', { name: 'Nuevo segmento' }).click();
+    const segmentName = `Audiencia paginada ${runId}`;
+    await page.getByLabel('Nombre del segmento').fill(segmentName);
+    await page.getByRole('button', { name: 'Guardar segmento' }).click();
+    const pagination = page.getByRole('navigation', { name: 'Paginación de clientes del segmento' });
+    await expect(pagination).toContainText(/Mostrando 1–25 de \d+ clientes/);
+    const firstPageSummary = await pagination.innerText();
+    const totalCustomers = Number(firstPageSummary.match(/de (\d+) clientes/)?.[1]);
+    const totalPages = Math.ceil(totalCustomers / 25);
+    expect(totalCustomers).toBeGreaterThan(25);
+    await expect(pagination).toContainText(`Página 1 de ${totalPages}`);
+
+    const segmentsResponse = await page.request.get('/api/v1/crm/segments/');
+    expect(segmentsResponse.status()).toBe(200);
+    const savedSegment = (await segmentsResponse.json()).find(item => item.name === segmentName);
+    expect(savedSegment).toBeTruthy();
+    createdSegment = savedSegment;
+
+    await pagination.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(pagination).toContainText(/Mostrando 26–\d+ de \d+ clientes/);
+    await expect(pagination).toContainText(`Página 2 de ${totalPages}`);
+
+    const apiPage = await page.request.get(`/api/v1/crm/segments/${savedSegment.id}/customers?offset=25&limit=25`);
+    expect(apiPage.status()).toBe(200);
+    const pageResult = await apiPage.json();
+    expect(pageResult.offset).toBe(25);
+    expect(pageResult.limit).toBe(25);
+    expect(pageResult.customers).toHaveLength(Math.min(25, totalCustomers - 25));
+    expect(pageResult.isTruncated).toBe(50 < totalCustomers);
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(pageResult.customers.length + 1);
+
+    await pagination.getByRole('button', { name: 'Anterior' }).click();
+    await expect(pagination).toContainText(`Página 1 de ${totalPages}`);
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(26);
+  } finally {
+    if (createdSegment) await page.request.delete(`/api/v1/crm/segments/${createdSegment.id}?expectedRevision=${createdSegment.revision}`).catch(() => {});
+    for (const customer of createdCustomers)
+      await page.request.delete(`/api/v1/customers/${customer.id}?expectedRevision=${customer.revision}`).catch(() => {});
+  }
 });
 
 test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ page }) => {

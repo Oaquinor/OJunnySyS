@@ -22,8 +22,9 @@
         else {
             <div class="panel-heading items-start px-5 pb-4 pt-5"><div class="min-w-0"><span class="eyebrow">AUDIENCIA DINÁMICA</span><h2>@_selected.Name</h2><p class="mt-1.5 text-sm text-slate-500">@CriteriaSummary(_selected)</p></div><div class="grid min-w-16 place-content-center rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-center"><strong class="text-xl font-bold text-emerald-800">@(_members?.TotalCount ?? 0)</strong><small class="text-xs text-slate-600">clientes</small></div></div>
             @if (_membersLoading) { <div class="loading-panel">Calculando miembros actuales…</div> }
-            else if (_members is not null && _members.Customers.Count == 0) { <EmptyState Icon="⌕" Title="Ningún cliente coincide todavía" Description="Puedes cambiar los criterios para ampliar este grupo." /> }
-            else if (_members is not null) { @if (_members.IsTruncated) { <div class="mx-4 mb-3 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm leading-5 text-emerald-900">Mostrando los primeros @_members.Customers.Count de @_members.TotalCount clientes. Ajusta los filtros para revisar un grupo más pequeño.</div> }<div class="table-wrap overflow-x-auto"><table class="min-w-[38.75rem]"><thead><tr><th>CLIENTE</th><th>EMPRESA</th><th>CORREO</th><th class="text-right">VALOR HISTÓRICO</th><th></th></tr></thead><tbody>@foreach (var customer in _members.Customers) { <tr><td><strong>@customer.Name</strong></td><td>@(customer.Company ?? "—")</td><td>@customer.Email</td><td class="text-right amount">@DisplayFormat.Money(customer.LifetimeValue)</td><td><a class="button button-secondary button-small" href="/app/customers/@customer.Id">Ver ficha</a></td></tr> }</tbody></table></div> }
+            else if (_members is not null && _members.TotalCount == 0) { <EmptyState Icon="⌕" Title="Ningún cliente coincide todavía" Description="Puedes cambiar los criterios para ampliar este grupo." /> }
+            else if (_members is not null) { <div class="table-wrap overflow-x-auto"><table class="min-w-[38.75rem]"><thead><tr><th>CLIENTE</th><th>EMPRESA</th><th>CORREO</th><th class="text-right">VALOR HISTÓRICO</th><th></th></tr></thead><tbody>@foreach (var customer in _members.Customers) { <tr><td><strong>@customer.Name</strong></td><td>@(customer.Company ?? "—")</td><td>@customer.Email</td><td class="text-right amount">@DisplayFormat.Money(customer.LifetimeValue)</td><td><a class="button button-secondary button-small" href="/app/customers/@customer.Id">Ver ficha</a></td></tr> }</tbody></table></div>
+                <nav aria-label="Paginación de clientes del segmento" class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3"><span class="text-xs text-slate-600">Mostrando @(_members.Offset + 1)–@(_members.Offset + _members.Customers.Count) de @_members.TotalCount clientes</span><div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_members.Offset == 0 || _membersLoading)" @onclick="PreviousMembersPageAsync"><AppIcon Name="arrow-left" />Anterior</button><span class="text-xs tabular-nums text-slate-500">Página @CurrentMembersPage de @TotalMembersPages</span><button class="button button-secondary button-small" disabled="@(!_members.IsTruncated || _membersLoading)" @onclick="NextMembersPageAsync">Siguiente<AppIcon Name="arrow-right" /></button></div></nav> }
         }
     </section>
 </div>
@@ -46,6 +47,8 @@
     private List<CustomerTagDto> _tags = [];
     private CustomerSegmentDto? _selected, _pendingDelete;
     private CustomerSegmentMembersDto? _members;
+    private const int MembersPageSize = 25;
+    private int _membersPageIndex;
     private SegmentForm _form = new();
     private bool _loading = true, _membersLoading, _showForm, _saving;
     private string? _error, _formError;
@@ -68,14 +71,26 @@
         catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los segmentos de clientes."); _error = "No se pudieron cargar los segmentos."; }
         finally { _loading = false; }
     }
-    private async Task SelectAsync(CustomerSegmentDto segment) { _selected = segment; await LoadMembersAsync(segment); }
+    private async Task SelectAsync(CustomerSegmentDto segment) { _selected = segment; _membersPageIndex = 0; await LoadMembersAsync(segment); }
     private async Task LoadMembersAsync(CustomerSegmentDto segment)
     {
         _membersLoading = true;
-        try { _members = await SegmentManager.GetMembersAsync(segment.Id); }
+        try
+        {
+            _members = await SegmentManager.GetMembersAsync(segment.Id, _membersPageIndex * MembersPageSize, MembersPageSize);
+            if (_members.TotalCount > 0 && _members.Offset >= _members.TotalCount)
+            {
+                _membersPageIndex = Math.Max(0, TotalMembersPages - 1);
+                _members = await SegmentManager.GetMembersAsync(segment.Id, _membersPageIndex * MembersPageSize, MembersPageSize);
+            }
+        }
         catch (Exception ex) { Logger.LogError(ex, "No se pudieron calcular los miembros del segmento {SegmentId}.", segment.Id); _members = null; _error = "No se pudieron calcular los clientes de este segmento."; }
         finally { _membersLoading = false; }
     }
+    private int CurrentMembersPage => _members is null ? 1 : _members.Offset / _members.Limit + 1;
+    private int TotalMembersPages => _members is null ? 1 : Math.Max(1, (int)Math.Ceiling(_members.TotalCount / (double)_members.Limit));
+    private async Task PreviousMembersPageAsync() { if (_membersPageIndex <= 0 || _selected is null) return; _membersPageIndex--; await LoadMembersAsync(_selected); }
+    private async Task NextMembersPageAsync() { if (_members is not { IsTruncated: true } || _selected is null) return; _membersPageIndex++; await LoadMembersAsync(_selected); }
     private void OpenCreate() { _form = new(); _formError = null; _showForm = true; }
     private void OpenEdit(CustomerSegmentDto segment) { _form = new() { Id = segment.Id, ExpectedRevision = segment.Revision, Name = segment.Name, RequiredTagId = segment.RequiredTagId, MinimumLifetimeValue = segment.MinimumLifetimeValue, MaximumLifetimeValue = segment.MaximumLifetimeValue, MinimumSalesCount = segment.MinimumSalesCount, PurchasedWithinDays = segment.PurchasedWithinDays, ActiveCustomersOnly = segment.ActiveCustomersOnly }; _formError = null; _showForm = true; }
     private void CloseForm() => _showForm = false;
@@ -99,7 +114,7 @@
     {
         if (_pendingDelete is not { } segment) return;
         _saving = true;
-        try { await SegmentManager.DeleteAsync(segment.Id, segment.Revision); if (_selected?.Id == segment.Id) { _selected = null; _members = null; } _pendingDelete = null; _error = null; await LoadAsync(); }
+        try { await SegmentManager.DeleteAsync(segment.Id, segment.Revision); if (_selected?.Id == segment.Id) { _selected = null; _members = null; _membersPageIndex = 0; } _pendingDelete = null; _error = null; await LoadAsync(); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo eliminar el segmento {SegmentId}.", segment.Id); _error = ex is DomainException or ConcurrencyConflictException ? ex.Message : "No se pudo eliminar el segmento."; _pendingDelete = null; await LoadAsync(); }
         finally { _saving = false; }
     }

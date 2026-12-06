@@ -30,9 +30,9 @@ api.MapDelete("/customers/{id:guid}/tags/{tagId:guid}", async (Guid id, Guid tag
 api.MapGet("/crm/tags", async (CustomerTagService tags, CancellationToken ct) => Results.Ok(await tags.GetTagsAsync(ct))).RequireAuthorization("CrmWrite");
 var segments = api.MapGroup("/crm/segments").RequireAuthorization("CrmManage");
 segments.MapGet("/", async (CustomerSegmentService service, CancellationToken ct) => Results.Ok(await service.GetSegmentsAsync(ct)));
-segments.MapGet("/{id:guid}/customers", async (Guid id, int? limit, CustomerSegmentService service, CancellationToken ct) =>
+segments.MapGet("/{id:guid}/customers", async (Guid id, int? offset, int? limit, CustomerSegmentService service, CancellationToken ct) =>
 {
-    try { return Results.Ok(await service.GetMembersAsync(id, limit ?? 200, ct)); }
+    try { return Results.Ok(await service.GetMembersAsync(id, offset ?? 0, limit ?? 25, ct)); }
     catch (DomainException ex) { return Results.NotFound(new { error = ex.Message }); }
 });
 segments.MapPost("/", async (CreateCustomerSegmentRequest request, CustomerSegmentService service, CancellationToken ct) =>

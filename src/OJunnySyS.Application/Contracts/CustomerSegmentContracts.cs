@@ -8,4 +8,4 @@ public sealed record CustomerSegmentDto(Guid Id, string Name, Guid? RequiredTagI
     decimal? MinimumLifetimeValue, decimal? MaximumLifetimeValue, int? MinimumSalesCount, int? PurchasedWithinDays,
     bool ActiveCustomersOnly, long Revision, DateTimeOffset CreatedAtUtc);
 public sealed record CustomerSegmentMembersDto(CustomerSegmentDto Segment, int TotalCount, bool IsTruncated,
-    IReadOnlyList<CustomerDto> Customers);
+    IReadOnlyList<CustomerDto> Customers, int Offset = 0, int Limit = 25);
