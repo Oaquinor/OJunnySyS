@@ -63,4 +63,5 @@ public sealed record ElectronicFiscalLocalValidationDto(string DocumentType, str
 public sealed record ElectronicFiscalLocalSigningResult(string SignedXml, string CertificateThumbprint,
     DateTimeOffset CertificateExpiresAtUtc);
 public sealed record ElectronicFiscalLocalCertificateCheckDto(string CertificateThumbprint,
+    string CertificateSubject, string CertificateIssuer, DateTimeOffset CertificateNotBeforeUtc,
     DateTimeOffset CertificateExpiresAtUtc, int SignedXmlLength, bool XsdValid, bool SignatureValid);

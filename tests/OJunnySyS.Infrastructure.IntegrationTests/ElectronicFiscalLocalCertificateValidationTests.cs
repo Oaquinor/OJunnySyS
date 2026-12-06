@@ -34,6 +34,9 @@ public sealed class ElectronicFiscalLocalCertificateValidationTests
         var result = service.ValidateCertificateLocally(pfx, "local-test-password");
 
         Assert.AreEqual(generated.Thumbprint, result.CertificateThumbprint);
+        StringAssert.Contains(result.CertificateSubject, "OJunnySyS local validation test");
+        StringAssert.Contains(result.CertificateIssuer, "OJunnySyS local validation test");
+        Assert.IsTrue(result.CertificateNotBeforeUtc <= DateTimeOffset.UtcNow);
         Assert.IsTrue(result.CertificateExpiresAtUtc > DateTimeOffset.UtcNow);
         Assert.IsTrue(result.SignedXmlLength > 0);
         Assert.IsTrue(result.XsdValid);

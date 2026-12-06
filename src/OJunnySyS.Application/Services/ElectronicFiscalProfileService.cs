@@ -80,7 +80,9 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
         if (!signature.CheckSignature(certificate, verifySignatureOnly: true))
             throw new DomainException("La firma XML no pudo verificarse con la clave pública del certificado.");
 
-        return new(certificate.Thumbprint, expiresAt, signedXml.Length, XsdValid: true, SignatureValid: true);
+        return new(certificate.Thumbprint, certificate.Subject, certificate.Issuer,
+            certificate.NotBefore.ToUniversalTime(), expiresAt, signedXml.Length,
+            XsdValid: true, SignatureValid: true);
     }
 
     public async Task<DgiiAuthenticationCheck> TestConnectionAsync(CancellationToken cancellationToken = default)

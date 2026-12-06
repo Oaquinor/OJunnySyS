@@ -50,15 +50,17 @@
                 </label>
             </div>
             <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <div class="grid gap-1"><strong class="text-sm text-ink">Comprobar el certificado antes de guardarlo</strong><p class="m-0 text-xs leading-5 text-muted">Verifica vigencia, llave privada, XSD DGII y firma con un e-CF32 técnico. No utiliza datos de tu empresa, no guarda el certificado y no se conecta con DGII.</p></div>
+                <div class="grid gap-1"><strong class="text-sm text-ink">Comprobar el certificado antes de guardarlo</strong><p class="m-0 text-xs leading-5 text-muted">Muestra el titular y emisor del certificado y comprueba vigencia, llave privada, XSD DGII y firma con un e-CF32 técnico de datos ficticios. El PFX y su contraseña se procesan temporalmente en OJunnySyS; no se guardan ni se envían a DGII.</p></div>
                 <button class="button button-secondary" type="button" disabled="@(_validatingLocal || _saving || _certificate is null || string.IsNullOrWhiteSpace(_form.CertificatePassword))" @onclick="ValidateCertificateLocallyAsync"><AppIcon Name="check" />@(_validatingLocal ? "Validando en memoria…" : "Validar localmente")</button>
                 @if (_localCertificateCheck is { } localCheck)
                 {
                     <div class="grid gap-1 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950 sm:col-span-2" role="status">
                         <strong>Certificado y firma verificados localmente</strong>
+                        <span class="break-all">Titular (sujeto): @localCheck.CertificateSubject</span>
+                        <span class="break-all">Entidad emisora: @localCheck.CertificateIssuer</span>
                         <span>XSD DGII e-CF32: @(localCheck.XsdValid ? "válido" : "no válido") · Firma XML: @(localCheck.SignatureValid ? "verificada" : "no verificada")</span>
-                        <span>Vigente hasta @localCheck.CertificateExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy") · Huella @localCheck.CertificateThumbprint</span>
-                        <span>XML técnico firmado: @localCheck.SignedXmlLength caracteres. No se guardó ni transmitió.</span>
+                        <span>Vigente desde @localCheck.CertificateNotBeforeUtc.ToLocalTime().ToString("dd/MM/yyyy") hasta @localCheck.CertificateExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy") · Huella @localCheck.CertificateThumbprint</span>
+                        <span>XML técnico firmado: @localCheck.SignedXmlLength caracteres. No se guardó ni se envió a DGII.</span>
                     </div>
                 }
             </div>
