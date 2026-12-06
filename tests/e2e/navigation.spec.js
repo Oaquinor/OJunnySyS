@@ -193,11 +193,11 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
   await page.goto('/app/reports/designer');
   await expect(page.getByRole('heading', { name: 'Diseñador de documentos' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.ojunnyReportDesigner?.pointerDragStates.size ?? 0)).toBe(1);
-  await page.locator('.report-designer-component').filter({ hasText: 'Texto' }).click();
-  await page.locator('.report-designer-component').filter({ hasText: 'Texto' }).click();
+  await page.locator('[data-report-component]').filter({ hasText: 'Texto' }).click();
+  await page.locator('[data-report-component]').filter({ hasText: 'Texto' }).click();
   const controls = page.locator('.report-designer-element');
   await expect(controls).toHaveCount(3);
-  const dragHandle = controls.nth(0).locator('.report-designer-drag-handle');
+  const dragHandle = controls.nth(0).locator('[data-designer-drag-handle]');
   await dragHandle.scrollIntoViewIfNeeded();
   const handleBox = await dragHandle.boundingBox();
   const targetBox = await controls.nth(2).boundingBox();
@@ -210,7 +210,7 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
   await expect.poll(() => controls.nth(0).evaluate(element => getComputedStyle(element).gridRowStart)).toBe('3');
 
   await page.getByRole('navigation', { name: 'Herramientas del diseñador' }).getByRole('button', { name: 'Capas' }).click();
-  await page.locator('.report-designer-layer').filter({ hasText: 'Gracias por su compra.' }).click();
+  await page.locator('[data-report-layer]').filter({ hasText: 'Gracias por su compra.' }).click();
   await page.getByLabel('Columna (1–12)').fill('4');
   await page.getByLabel('Fila', { exact: true }).fill('5');
   await page.getByLabel('Fila', { exact: true }).press('Tab');
@@ -219,9 +219,8 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
     element.dispatchEvent(new Event('input', { bubbles: true }));
     element.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await expect(controls.nth(0)).toHaveAttribute('style', /--element-column:4/);
-  await expect(controls.nth(0)).toHaveAttribute('style', /--element-row:5/);
-  await expect(controls.nth(0)).toHaveAttribute('style', /--element-row-span:3/);
+  await expect(controls.nth(0)).toHaveAttribute('style', /grid-column:4 \/ span/);
+  await expect(controls.nth(0)).toHaveAttribute('style', /grid-row:5 \/ span 3/);
 
   await page.getByRole('button', { name: 'Página' }).click();
   await page.getByLabel('Tamaño de papel').last().selectOption('Térmico 58 mm');
@@ -237,7 +236,7 @@ test('la plantilla aplicada desde el diseñador controla el recibo real del POS'
   await designerInteractive;
   const designerTools = page.getByRole('navigation', { name: 'Herramientas del diseñador' });
   await designerTools.getByRole('button', { name: 'Campos' }).click();
-  const saleDetailsField = page.locator('.report-designer-field').filter({ hasText: 'Detalle de artículos POS' });
+  const saleDetailsField = page.locator('[data-report-field]').filter({ hasText: 'Detalle de artículos POS' });
   await expect(saleDetailsField).toBeVisible();
   await saleDetailsField.click();
   await page.getByRole('button', { name: 'Página' }).click();
