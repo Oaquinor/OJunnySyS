@@ -37,6 +37,18 @@ public sealed class AuditLogService(IAuditLogRepository repository)
         }, cancellationToken);
     }
 
+    public Task RecordCustomerStatementReadAsync(CustomerStatementReadRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.CustomerId == Guid.Empty || request.From > request.To)
+            throw new OJunnySyS.Domain.Common.DomainException("La consulta del estado de cuenta no es válida.");
+        var correlationId = request.CorrelationId?.Trim();
+        return repository.RecordCustomerStatementReadAsync(request with
+        {
+            CorrelationId = string.IsNullOrWhiteSpace(correlationId) ? null : correlationId[..Math.Min(64, correlationId.Length)]
+        }, cancellationToken);
+    }
+
     public Task<AuditLogPageDto> GetReportExportPageAsync(int page = 1, int pageSize = 50, CancellationToken cancellationToken = default) =>
         repository.GetReportExportPageAsync(Math.Max(1, page), Math.Clamp(pageSize, 10, 100), cancellationToken);
 }

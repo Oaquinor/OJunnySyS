@@ -76,6 +76,19 @@ public sealed class CustomerCatalogIntegrationTests
         var deactivated = await repository.DeactivateCustomerAsync(updated.Id, updated.Revision);
         Assert.IsFalse(deactivated.IsActive);
         Assert.IsFalse((await repository.GetCustomerAsync(updated.Id))!.IsActive);
+
+        var auditRepository = new EfAuditLogRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        await new AuditLogService(auditRepository).RecordCustomerStatementReadAsync(new CustomerStatementReadRequest(updated.Id,
+            new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), "  statement-trace  "));
+        var statementRead = (await auditRepository.GetPageAsync(new AuditLogFilter(1, 10,
+            "CustomerStatement", OJunnySyS.Domain.Audit.AuditAction.SecurityEvent))).Items.Single();
+        Assert.AreEqual(updated.Id, statementRead.EntityId);
+        Assert.AreEqual("statement-trace", statementRead.CorrelationId);
+        Assert.AreEqual("ReadSucceeded", statementRead.Result);
+        Assert.AreEqual("CustomerStatementRead", statementRead.EventCode);
+        CollectionAssert.AreEqual(new[] { "Desde", "Hasta" }, statementRead.ChangedFields.ToArray());
+        Assert.AreEqual("2026-11-01", statementRead.ChangedValues[0].After);
+        Assert.AreEqual("2026-11-30", statementRead.ChangedValues[1].After);
     }
 
     [TestMethod]

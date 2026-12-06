@@ -5,7 +5,7 @@
 @inject ILogger<AuditLog> Logger
 
 <PageTitle>Auditoría · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ADMINISTRACIÓN / CONTROL" Title="Historial de auditoría" Description="Consulta quién creó, modificó o eliminó registros de esta empresa. El historial guarda metadatos, no valores sensibles de los campos.">
+<PageHeader Eyebrow="ADMINISTRACIÓN / CONTROL" Title="Historial de auditoría" Description="Consulta cambios y accesos a información sensible de esta empresa. El historial conserva metadatos y filtros seguros, no el contenido de documentos privados.">
     <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
 </PageHeader>
 
@@ -38,7 +38,7 @@
         }
         else if (_page is null || _page.Items.Count == 0)
         {
-            <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay cambios para mostrar</strong><span class="max-w-lg text-sm text-slate-500">Prueba otros filtros. Las operaciones de los usuarios se registran cuando se guardan correctamente.</span></div>
+            <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay eventos para mostrar</strong><span class="max-w-lg text-sm text-slate-500">Prueba otros filtros. Los cambios y las lecturas sensibles aparecen después de completarse.</span></div>
         }
         else
         {

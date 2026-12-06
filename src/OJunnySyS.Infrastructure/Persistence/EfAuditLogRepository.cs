@@ -55,6 +55,26 @@ public sealed class EfAuditLogRepository(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RecordCustomerStatementReadAsync(CustomerStatementReadRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        var fields = new[] { "Desde", "Hasta" };
+        var values = new[]
+        {
+            new AuditFieldChangeDto("Desde", null, request.From.ToString("yyyy-MM-dd"), false),
+            new AuditFieldChangeDto("Hasta", null, request.To.ToString("yyyy-MM-dd"), false)
+        };
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
+            AuditAction.SecurityEvent, "CRM", "Estado de cuenta", "CustomerStatement", request.CustomerId,
+            DateTimeOffset.UtcNow, "ReadSucceeded", null, "CustomerStatementRead", request.CorrelationId,
+            JsonSerializer.Serialize(fields), JsonSerializer.Serialize(values)));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();

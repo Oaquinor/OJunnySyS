@@ -97,9 +97,14 @@ api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pag
 api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, ReceivablesService receivables, CancellationToken ct) =>
     Results.Ok(await receivables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
     .RequireAuthorization("ReceivablesRead");
-api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, CancellationToken ct) =>
+api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
-    try { return Results.Ok(await customers.GetStatementAsync(id, from, to, ct)); }
+    try
+    {
+        var statement = await customers.GetStatementAsync(id, from, to, ct);
+        await audit.RecordCustomerStatementReadAsync(new CustomerStatementReadRequest(id, from, to, context.TraceIdentifier), ct);
+        return Results.Ok(statement);
+    }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
 }).RequireAuthorization("CustomerStatementRead");
 api.MapGet("/customers/{id:guid}/statement.csv", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, IBusinessClock clock, AuditLogService audit, CancellationToken ct) =>
