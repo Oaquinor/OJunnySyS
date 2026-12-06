@@ -192,9 +192,10 @@ api.MapPost("/cash/sessions/{id:guid}/close", async (Guid id, CloseCashSessionRe
     try { return Results.Ok(await store.CloseCashSessionAsync(id, CurrentActorId(user), request, ct)); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cashSession"] = [ex.Message] }); }
 }).RequireAuthorization("CashManagement");
-api.MapGet("/sales/{id:guid}/receipt", async (Guid id, StoreService store, CancellationToken ct) =>
+api.MapGet("/sales/{id:guid}/receipt", async (Guid id, StoreService store, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
     var receipt = await store.GetSaleReceiptAsync(id, ct);
+    if (receipt is not null) await audit.RecordSaleReceiptReadAsync(new SaleReceiptReadRequest(id, context.TraceIdentifier), ct);
     return receipt is null ? Results.NotFound() : Results.Ok(receipt);
 }).RequireAuthorization("SalesRead");
 

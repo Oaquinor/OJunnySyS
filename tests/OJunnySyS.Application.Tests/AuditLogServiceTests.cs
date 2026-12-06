@@ -35,13 +35,33 @@ public sealed class AuditLogServiceTests
             new ReportReadRequest((ReportExportType)999, date, date)));
     }
 
+    [TestMethod]
+    public async Task RecordSaleReceiptRead_RequiresSaleAndNormalizesCorrelation()
+    {
+        var repository = new RecordingAuditLogRepository();
+        var service = new AuditLogService(repository);
+        var saleId = Guid.NewGuid();
+
+        await service.RecordSaleReceiptReadAsync(new SaleReceiptReadRequest(saleId, " receipt-trace "));
+
+        Assert.AreEqual(new SaleReceiptReadRequest(saleId, "receipt-trace"), repository.SaleReceiptRead);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.RecordSaleReceiptReadAsync(new SaleReceiptReadRequest(Guid.Empty)));
+    }
+
     private sealed class RecordingAuditLogRepository : IAuditLogRepository
     {
         public ReportReadRequest? ReportRead { get; private set; }
+        public SaleReceiptReadRequest? SaleReceiptRead { get; private set; }
 
         public Task RecordReportReadAsync(ReportReadRequest request, CancellationToken cancellationToken = default)
         {
             ReportRead = request;
+            return Task.CompletedTask;
+        }
+
+        public Task RecordSaleReceiptReadAsync(SaleReceiptReadRequest request, CancellationToken cancellationToken = default)
+        {
+            SaleReceiptRead = request;
             return Task.CompletedTask;
         }
 

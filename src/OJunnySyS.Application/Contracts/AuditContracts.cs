@@ -23,3 +23,4 @@ public sealed record ReportReadRequest(ReportExportType Type, DateOnly From, Dat
 public enum PrivateAttachmentKind { SupplierInvoice, ExpenseApproval }
 public sealed record PrivateAttachmentReadRequest(Guid AttachmentId, PrivateAttachmentKind Kind, string? CorrelationId = null);
 public sealed record CustomerStatementReadRequest(Guid CustomerId, DateOnly From, DateOnly To, string? CorrelationId = null);
+public sealed record SaleReceiptReadRequest(Guid SaleId, string? CorrelationId = null);

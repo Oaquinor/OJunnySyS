@@ -98,6 +98,19 @@ public sealed class EfAuditLogRepository(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RecordSaleReceiptReadAsync(SaleReceiptReadRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
+            AuditAction.SecurityEvent, "Ventas", "Recibo", "SaleReceipt", request.SaleId,
+            DateTimeOffset.UtcNow, "ReadSucceeded", null, "SaleReceiptRead", request.CorrelationId, null, null));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();

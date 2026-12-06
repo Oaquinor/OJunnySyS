@@ -89,6 +89,15 @@ public sealed class CustomerCatalogIntegrationTests
         CollectionAssert.AreEqual(new[] { "Desde", "Hasta" }, statementRead.ChangedFields.ToArray());
         Assert.AreEqual("2026-11-01", statementRead.ChangedValues[0].After);
         Assert.AreEqual("2026-11-30", statementRead.ChangedValues[1].After);
+
+        var saleId = Guid.NewGuid();
+        await new AuditLogService(auditRepository).RecordSaleReceiptReadAsync(new SaleReceiptReadRequest(saleId, "receipt-trace"));
+        var receiptRead = (await auditRepository.GetPageAsync(new AuditLogFilter(1, 10,
+            "SaleReceipt", OJunnySyS.Domain.Audit.AuditAction.SecurityEvent))).Items.Single();
+        Assert.AreEqual(saleId, receiptRead.EntityId);
+        Assert.AreEqual("receipt-trace", receiptRead.CorrelationId);
+        Assert.AreEqual("SaleReceiptRead", receiptRead.EventCode);
+        Assert.AreEqual("Ventas", receiptRead.Module);
     }
 
     [TestMethod]

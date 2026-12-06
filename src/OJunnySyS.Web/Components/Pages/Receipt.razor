@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "SalesRead")]
 @inject StoreService Store
+@inject AuditLogService Audit
 @inject TenantSettingsService TenantConfig
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject OJunnySyS.Application.Services.PosPaymentMethodService PaymentMethods
@@ -18,6 +19,7 @@
 </PageHeader>
 
 @if (_loading) { <div class="panel receipt-loading">Cargando recibo…</div> }
+else if (_readError is not null) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">@_readError</div> }
 else if (_receipt is null) { <EmptyState Icon="▤" Title="No encontramos este recibo" Description="La venta no existe o no pertenece a tu empresa." /> }
 else
 {
@@ -225,6 +227,7 @@ else
     }
     private int Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
+    private string? _readError;
     private static readonly JsonSerializerOptions TemplateJsonOptions = new(JsonSerializerDefaults.Web);
     private ReportDesignDocument? _posDesign;
     private string _posTemplateName = string.Empty;
@@ -235,9 +238,21 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        _autoPrintRequested = false; _loading = true; _electronicFiscal = null; _manualTrackId = "";
+        _autoPrintRequested = false; _loading = true; _readError = null; _electronicFiscal = null; _manualTrackId = "";
         _returnElectronicFiscal.Clear(); _creditTrackIds.Clear();
         _receipt = await Store.GetSaleReceiptAsync(SaleId);
+        if (_receipt is not null)
+        {
+            try { await Audit.RecordSaleReceiptReadAsync(new SaleReceiptReadRequest(SaleId)); }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "No se pudo auditar la lectura del recibo {SaleId}.", SaleId);
+                _receipt = null;
+                _readError = "No se pudo registrar el acceso al recibo. Vuelve a intentarlo.";
+                _loading = false;
+                return;
+            }
+        }
         _settings = await TenantConfig.GetAsync();
         await LoadPosReceiptTemplateAsync();
         _paymentMethods = await PaymentMethods.GetAsync(false);
