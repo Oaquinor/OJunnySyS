@@ -14,7 +14,7 @@ public sealed record AuditFieldChangeDto(string Field, string? Before, string? A
 
 public sealed record AuditLogPageDto(IReadOnlyList<AuditLogEntryDto> Items, int Page, int PageSize, int TotalCount);
 
-public enum ReportExportType { Sales, FinancialStatements, CashFlow, CostCenterSales, CustomerStatement, ProductProfitability, DesignerPreview, PayablesAging, ReceivablesAging }
+public enum ReportExportType { Sales, FinancialStatements, CashFlow, CostCenterSales, CustomerStatement, ProductProfitability, DesignerPreview, PayablesAging, ReceivablesAging, TrialBalance }
 public sealed record ReportExportRequest(ReportExportType Type, DateOnly From, DateOnly To,
     bool HasWarehouseFilter = false, bool HasSellerFilter = false, bool HasDocumentFilter = false, bool HasCustomerFilter = false);
 public sealed record ReportReadRequest(ReportExportType Type, DateOnly From, DateOnly To,

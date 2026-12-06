@@ -4,6 +4,7 @@
 @inject AccountingService Accounting
 @inject TenantSettingsService TenantSettings
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+@inject AuditLogService Audit
 
 <PageTitle>Ventas por centro de costo · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / VENTAS" Title="Ventas por centro de costo" Description="Compara ingresos, costo de ventas y utilidad bruta usando los asientos publicados de cada terminal POS.">
@@ -74,8 +75,13 @@
     {
         _loading = true;
         _error = null;
-        try { _report = await Accounting.GetCostCenterSalesAsync(_from, _to); }
+        try
+        {
+            _report = await Accounting.GetCostCenterSalesAsync(_from, _to);
+            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.CostCenterSales, _from, _to));
+        }
         catch (DomainException ex) { _report = null; _error = ex.Message; }
+        catch (Exception) { _report = null; _error = "No se pudo completar ni registrar la consulta por centro de costo."; }
         finally { _loading = false; }
     }
 

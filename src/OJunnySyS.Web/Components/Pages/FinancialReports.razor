@@ -4,6 +4,7 @@
 @inject AccountingService Accounting
 @inject TenantSettingsService TenantSettings
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+@inject AuditLogService Audit
 
 <PageTitle>Estados financieros · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / CONTABILIDAD" Title="Estados financieros" Description="Consulta resultados por período y la situación financiera al corte desde los asientos publicados." />
@@ -118,8 +119,10 @@
             var previousFrom = previousTo.AddDays(-(periodDays - 1));
             _comparisonProfit = await Accounting.GetProfitAndLossAsync(previousFrom, previousTo);
             _comparisonPosition = await Accounting.GetFinancialPositionAsync(_to.AddYears(-1));
+            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.FinancialStatements, _from, _to));
         }
         catch (DomainException ex) { _profit = null; _position = null; _comparisonProfit = null; _comparisonPosition = null; _error = ex.Message; }
+        catch (Exception) { _profit = null; _position = null; _comparisonProfit = null; _comparisonPosition = null; _error = "No se pudo completar ni registrar la consulta de los estados financieros."; }
         finally { _loading = false; }
     }
 

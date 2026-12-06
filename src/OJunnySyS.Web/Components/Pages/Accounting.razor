@@ -5,6 +5,7 @@
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject TenantSettingsService TenantSettings
+@inject AuditLogService Audit
 
 <PageTitle>Contabilidad · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="FINANZAS / CONTABILIDAD" Title="Contabilidad" Description="Organiza las cuentas y registra asientos de partida doble con un balance verificable." />
@@ -108,8 +109,10 @@
             _accounts = (await AccountingApp.GetChartOfAccountsAsync(_balanceDate)).ToList();
             await LoadJournalEntriesAsync();
             _trialBalance = await AccountingApp.GetTrialBalanceAsync(_balanceDate);
+            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.TrialBalance, _balanceDate, _balanceDate));
         }
         catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception) { _trialBalance = null; _error = "No se pudo completar ni registrar la consulta del balance de comprobación."; }
         finally { _loading = false; }
     }
 
@@ -178,8 +181,14 @@
     private async Task LoadBalanceAsync()
     {
         _error = null;
-        try { _trialBalance = await AccountingApp.GetTrialBalanceAsync(_balanceDate); _accounts = (await AccountingApp.GetChartOfAccountsAsync(_balanceDate)).ToList(); }
+        try
+        {
+            _trialBalance = await AccountingApp.GetTrialBalanceAsync(_balanceDate);
+            _accounts = (await AccountingApp.GetChartOfAccountsAsync(_balanceDate)).ToList();
+            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.TrialBalance, _balanceDate, _balanceDate));
+        }
         catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception) { _trialBalance = null; _error = "No se pudo completar ni registrar la consulta del balance de comprobación."; }
     }
 
     private void AddLine() { if (_entry.Lines.Count < 200) _entry.Lines.Add(NewLine()); }

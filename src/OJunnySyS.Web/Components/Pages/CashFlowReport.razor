@@ -4,6 +4,7 @@
 @inject AccountingService Accounting
 @inject TenantSettingsService TenantSettings
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+@inject AuditLogService Audit
 
 <PageTitle>Flujo de efectivo · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / FINANZAS" Title="Flujo de efectivo" Description="Consulta entradas, salidas y saldos de las cuentas de caja y bancos según los asientos publicados.">
@@ -73,8 +74,13 @@
     {
         _loading = true;
         _error = null;
-        try { _report = await Accounting.GetCashFlowAsync(_from, _to); }
+        try
+        {
+            _report = await Accounting.GetCashFlowAsync(_from, _to);
+            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.CashFlow, _from, _to));
+        }
         catch (DomainException ex) { _report = null; _error = ex.Message; }
+        catch (Exception) { _report = null; _error = "No se pudo completar ni registrar la consulta del flujo de efectivo."; }
         finally { _loading = false; }
     }
 
