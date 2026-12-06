@@ -26,6 +26,36 @@ public static class DgiiIncomingFiscalEndpoints
         return endpoints;
     }
 
+    public static IEndpointRouteBuilder MapDgiiIncomingFiscalManagementEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var api = endpoints.MapGroup("/api/v1/electronic-fiscal/incoming").RequireAuthorization("PurchasingWrite");
+        api.MapGet("", async (int? limit, DgiiIncomingFiscalDocumentService service,
+            HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Results.Ok(await service.GetRecentAsync(limit ?? 100, ct));
+        });
+        api.MapGet("{id:guid}/document", async (Guid id, DgiiIncomingFiscalDocumentService service,
+            HttpContext context, CancellationToken ct) =>
+        {
+            var document = await service.GetDocumentAsync(id, ct);
+            if (document is null) return Results.NotFound();
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(Encoding.UTF8.GetBytes(document.SignedXml), "application/xml; charset=utf-8",
+                $"{document.ElectronicNcf}.xml");
+        });
+        api.MapGet("{id:guid}/acknowledgement", async (Guid id, DgiiIncomingFiscalDocumentService service,
+            HttpContext context, CancellationToken ct) =>
+        {
+            var document = await service.GetDocumentAsync(id, ct);
+            if (document?.SignedAcknowledgementXml is not { } acknowledgement) return Results.NotFound();
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(Encoding.UTF8.GetBytes(acknowledgement), "application/xml; charset=utf-8",
+                $"ARECF-{document.ElectronicNcf}.xml");
+        });
+        return endpoints;
+    }
+
     private static async Task<IResult> ReceiveAsync(HttpRequest request,
         DgiiIncomingFiscalReceptionService service, bool isCommercialApproval,
         CancellationToken cancellationToken)

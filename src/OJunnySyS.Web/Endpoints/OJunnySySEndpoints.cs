@@ -24,6 +24,7 @@ public static class OJunnySySEndpointExtensions
     {
         app.MapOJunnySySHealthEndpoints();
         app.MapDgiiIncomingFiscalEndpoints();
+        app.MapDgiiIncomingFiscalManagementEndpoints();
         app.MapGet("/account/denied", () => Results.Content("<h1>Acceso denegado</h1><p>Tu cuenta no tiene permiso para esta sección.</p><a href='/'>Volver</a>", "text/html"));
 app.MapGet("/media/products/{fileName}", (string fileName, ProductImageStorage storage, HttpContext context) =>
 {

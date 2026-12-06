@@ -195,6 +195,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<NcfSequenceService>();
         services.AddScoped<ElectronicFiscalProfileService>();
         services.AddScoped<DgiiIncomingFiscalReceptionService>();
+        services.AddScoped<DgiiIncomingFiscalDocumentService>();
         services.AddScoped<ElectronicFiscalSequenceService>();
         services.AddScoped<ElectronicFiscalDocumentService>();
         services.AddScoped<ElectronicFiscalCertificationService>();

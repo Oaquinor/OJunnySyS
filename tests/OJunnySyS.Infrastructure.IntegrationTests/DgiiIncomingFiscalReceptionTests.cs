@@ -102,6 +102,14 @@ public sealed class DgiiIncomingFiscalReceptionTests
             Task.FromResult<DgiiIncomingTenant?>(taxIdentifier == tenant.TaxIdentifier
                 ? new(tenant.Id, tenant, profile) : null);
 
+        public Task<IReadOnlyList<ReceivedElectronicFiscalDocument>> GetRecentAsync(int limit,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ReceivedElectronicFiscalDocument>>(Stored is null ? [] : [Stored]);
+
+        public Task<ReceivedElectronicFiscalDocument?> GetAsync(Guid id,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Stored?.Id == id ? Stored : null);
+
         public Task<Guid?> FindIssuedDocumentIdAsync(Guid tenantId, string documentType, string electronicNcf,
             string issuerRnc, string buyerRnc, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(tenantId == tenant.Id && documentType == electronicNcf[1..3] &&

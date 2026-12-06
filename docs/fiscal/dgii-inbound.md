@@ -7,6 +7,8 @@ OJunnySyS expone los servicios públicos que requiere el directorio de emisores 
 
 Ambos servicios limitan el cuerpo de la solicitud a 2.2 MB y el XML a 2 MB. Se valida el XSD oficial incluido en el proyecto, la firma XMLDSIG SHA-256, el certificado del firmante, su RNC y la cadena de confianza configurada. Los documentos se enrutan por RNC receptor y se guardan asociados al tenant; la huella SHA-256 evita guardar dos veces el mismo envío. Una aprobación comercial debe coincidir con un e-CF firmado emitido por ese tenant al comprador indicado.
 
+El módulo **Compras → Buzón de e-CF** muestra los mensajes recibidos y permite descargar el XML firmado y el ARECF asociado. El buzón conserva también los ACECF recibidos por el endpoint del emisor; cada archivo queda aislado por tenant.
+
 ## Confianza de certificados
 
 La configuración inicial de `appsettings.json` deja `TrustedRootCertificatesPem` vacío. En ese estado la recepción rechaza solicitudes y no acepta certificados arbitrarios. Antes de anunciar los endpoints a DGII, configura los certificados raíz públicos de DGII obtenidos por un canal oficial en:

@@ -61,6 +61,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/inventory/warehouses", "Almacenes", "warehouse", [TenantPermissions.InventoryManage]),
                 Item("/app/suppliers", "Proveedores", "people", [TenantPermissions.PurchasesManage]),
                 Item("/app/purchase-invoices", "Facturas de proveedores", "document", [TenantPermissions.PurchasesManage]),
+                Item("/app/fiscal/incoming", "Buzón de e-CF", "document", [TenantPermissions.PurchasesManage]),
                 Item("/app/purchase-credit-notes", "Devoluciones y notas de crédito", "return", [TenantPermissions.PurchasesManage]),
                 Item("/app/purchases", "Órdenes de compra", "cart", [TenantPermissions.PurchasesManage]),
                 Item("/app/purchase-requests", "Solicitudes de compra", "cart", [TenantPermissions.PurchasesManage, TenantPermissions.PurchasesApprove]),

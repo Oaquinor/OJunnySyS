@@ -7,7 +7,8 @@ using System.Xml.Linq;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed class EfDgiiIncomingFiscalDocumentRepository(IDbContextFactory<StoreDbContext> contextFactory)
+public sealed class EfDgiiIncomingFiscalDocumentRepository(IDbContextFactory<StoreDbContext> contextFactory,
+    ITenantContext tenantContext, ITenantAccessGuard tenantAccess)
     : IDgiiIncomingFiscalDocumentRepository
 {
     public async Task<DgiiIncomingTenant?> FindTenantAsync(string taxIdentifier,
@@ -63,6 +64,31 @@ public sealed class EfDgiiIncomingFiscalDocumentRepository(IDbContextFactory<Sto
                    DigitsOnly(buyer ?? string.Empty) == DigitsOnly(buyerRnc) ? signedXml.Id : null;
         }
         catch (XmlException) { return null; }
+    }
+
+    public async Task<IReadOnlyList<ReceivedElectronicFiscalDocument>> GetRecentAsync(int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        return await db.ReceivedElectronicFiscalDocuments.AsNoTracking()
+            .OrderByDescending(document => document.ReceivedAtUtc).ThenByDescending(document => document.Id)
+            .Take(Math.Clamp(limit, 1, 200)).ToArrayAsync(cancellationToken);
+    }
+
+    public async Task<ReceivedElectronicFiscalDocument?> GetAsync(Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        return await db.ReceivedElectronicFiscalDocuments.AsNoTracking()
+            .SingleOrDefaultAsync(document => document.Id == id, cancellationToken);
     }
 
     public async Task<DgiiStoredIncomingFiscalDocument> SaveAsync(Guid tenantId,

@@ -58,6 +58,8 @@ public interface IDgiiIncomingFiscalSignatureVerifier
 public interface IDgiiIncomingFiscalDocumentRepository
 {
     Task<DgiiIncomingTenant?> FindTenantAsync(string taxIdentifier, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ReceivedElectronicFiscalDocument>> GetRecentAsync(int limit, CancellationToken cancellationToken = default);
+    Task<ReceivedElectronicFiscalDocument?> GetAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Guid?> FindIssuedDocumentIdAsync(Guid tenantId, string documentType, string electronicNcf,
         string issuerRnc, string buyerRnc, CancellationToken cancellationToken = default);
     Task<DgiiStoredIncomingFiscalDocument> SaveAsync(Guid tenantId, DgiiIncomingFiscalDocument document,
