@@ -1,0 +1,103 @@
+@page "/app/settings/custom-fields"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CompanyManage")]
+@using OJunnySyS.Domain.Features.CustomFields
+@inject CustomFieldService CustomFields
+@inject ILogger<CustomFieldDefinitions> Logger
+
+<PageTitle>Atributos personalizados · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="EMPRESA / CONFIGURACIÓN" Title="Atributos personalizados" Description="Agrega campos propios a clientes, productos y proveedores sin cambiar el esquema de la base de datos.">
+    <Actions><a class="button button-secondary" href="/app/settings">Volver a empresa e impuestos</a></Actions>
+</PageHeader>
+
+<section class="mb-5 grid gap-2 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950 sm:p-5">
+    <strong>Campos bajo control de la empresa</strong>
+    <p class="m-0">Los valores son privados de la empresa. Desactivar un campo lo oculta de los registros, pero conserva sus datos para poder restaurarlo. Los tipos de selección quedan guardados como opciones fijas.</p>
+</section>
+@if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (_notice is not null) { <div class="success-banner mb-4" role="status">@_notice</div> }
+
+<div class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.5fr)]">
+    <section class="panel grid content-start gap-4 p-4 sm:p-6">
+        <div class="grid gap-1"><span class="eyebrow">NUEVO CAMPO</span><h2 class="m-0 text-lg font-semibold">Crear atributo</h2><p class="m-0 text-sm text-slate-600">El mismo campo puede completarse en cada registro de su sección.</p></div>
+        <EditForm Model="_form" OnValidSubmit="CreateAsync" FormName="custom-field-create" class="grid gap-3">
+            <DataAnnotationsValidator />
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Sección<InputSelect class="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink" @bind-Value="_form.EntityType"><option value="@CustomFieldEntityType.Customer">Clientes</option><option value="@CustomFieldEntityType.Product">Productos</option><option value="@CustomFieldEntityType.Supplier">Proveedores</option></InputSelect></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nombre del campo<InputText class="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink" @bind-Value="_form.Name" maxlength="80" placeholder="Ej.: Número de contrato" required /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de dato<InputSelect class="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink" @bind-Value="_form.DataType"><option value="@CustomFieldDataType.Text">Texto</option><option value="@CustomFieldDataType.Number">Número</option><option value="@CustomFieldDataType.Date">Fecha</option><option value="@CustomFieldDataType.Boolean">Sí o no</option><option value="@CustomFieldDataType.Choice">Selección</option></InputSelect></label>
+            @if (_form.DataType == CustomFieldDataType.Choice) { <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Opciones, una por línea<textarea class="min-h-28 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink" @bind="_optionsText" maxlength="2500" placeholder="Nuevo\nEn revisión\nAprobado" required></textarea><small class="font-normal text-slate-500">Agrega de 2 a 30 opciones únicas.</small></label> }
+            <label class="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm text-slate-700"><InputCheckbox @bind-Value="_form.IsRequired" />Campo obligatorio</label>
+            <button class="button button-primary w-fit" type="submit" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Creando…" : "Crear atributo")</button>
+        </EditForm>
+    </section>
+
+    <section class="panel min-w-0 overflow-hidden">
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 p-4 sm:p-5"><div class="grid gap-1"><span class="eyebrow">CATÁLOGO DE CAMPOS</span><h2 class="m-0 text-lg font-semibold">Atributos por sección</h2></div><label class="grid gap-1 text-xs font-semibold text-slate-600">Filtrar<InputSelect class="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm" @bind-Value="_filter" @bind-Value:after="LoadAsync"><option value="">Todas</option><option value="@CustomFieldEntityType.Customer">Clientes</option><option value="@CustomFieldEntityType.Product">Productos</option><option value="@CustomFieldEntityType.Supplier">Proveedores</option></InputSelect></label></div>
+        @if (_loading) { <div class="p-5 text-sm text-slate-500" role="status">Cargando atributos…</div> }
+        else if (_definitions.Count == 0) { <div class="p-6"><EmptyState Icon="settings" Title="Todavía no hay atributos" Description="Crea un campo y aparecerá en los registros de su sección." /></div> }
+        else { <div class="grid divide-y divide-slate-100">@foreach (var field in _definitions) { <article @key="field.Id" class="grid min-w-0 gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"><div class="grid min-w-0 gap-1"><div class="flex flex-wrap items-center gap-2"><h3 class="m-0 text-sm font-semibold text-slate-800">@field.Name</h3><span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">@EntityLabel(field.EntityType) · @DataTypeLabel(field.DataType)</span>@if (!field.IsActive) { <span class="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">Inactivo</span> }</div><p class="m-0 break-words text-xs text-slate-500">Código @field.Code · @(field.IsRequired ? "Obligatorio" : "Opcional")@if (field.Options.Count > 0) { <span> · @string.Join(" · ", field.Options)</span> }</p></div><button type="button" class="button button-secondary button-small w-fit" @onclick="() => SetActiveAsync(field)" disabled="@_saving"><AppIcon Name="@(field.IsActive ? "close" : "check")" />@(field.IsActive ? "Desactivar" : "Reactivar")</button></article> }</div> }
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<CustomFieldDefinitionDto> _definitions = [];
+    private CustomFieldDefinitionForm _form = new();
+    private CustomFieldEntityType? _filter;
+    private string _optionsText = string.Empty;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _notice;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _definitions = await CustomFields.GetDefinitionsAsync(_filter, includeInactive: true); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de atributos personalizados."); _error = "No se pudo cargar el catálogo de atributos."; }
+        finally { _loading = false; }
+    }
+
+    private async Task CreateAsync()
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            var options = _form.DataType == CustomFieldDataType.Choice
+                ? _optionsText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : null;
+            await CustomFields.CreateDefinitionAsync(new(_form.EntityType, _form.Name, _form.DataType, _form.IsRequired, options));
+            _form = new(); _optionsText = string.Empty; _notice = "Atributo creado. Ya está disponible en los registros de su sección.";
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo crear el atributo personalizado."); _error = "No se pudo crear el atributo."; }
+        finally { _saving = false; }
+    }
+
+    private async Task SetActiveAsync(CustomFieldDefinitionDto field)
+    {
+        _saving = true; _error = null; _notice = null;
+        try
+        {
+            await CustomFields.SetDefinitionActiveAsync(field.Id, !field.IsActive, field.Revision);
+            _notice = field.IsActive ? "Atributo desactivado. Los datos existentes se conservaron." : "Atributo reactivado.";
+            await LoadAsync();
+        }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del atributo {FieldId}.", field.Id); _error = "No se pudo cambiar el estado del atributo."; }
+        finally { _saving = false; }
+    }
+
+    private static string EntityLabel(CustomFieldEntityType type) => type switch { CustomFieldEntityType.Customer => "Clientes", CustomFieldEntityType.Product => "Productos", _ => "Proveedores" };
+    private static string DataTypeLabel(CustomFieldDataType type) => type switch { CustomFieldDataType.Text => "Texto", CustomFieldDataType.Number => "Número", CustomFieldDataType.Date => "Fecha", CustomFieldDataType.Boolean => "Sí o no", _ => "Selección" };
+
+    private sealed class CustomFieldDefinitionForm
+    {
+        public CustomFieldEntityType EntityType { get; set; } = CustomFieldEntityType.Customer;
+        public string Name { get; set; } = string.Empty;
+        public CustomFieldDataType DataType { get; set; } = CustomFieldDataType.Text;
+        public bool IsRequired { get; set; }
+    }
+}

@@ -1,0 +1,137 @@
+@using OJunnySyS.Domain.Features.CustomFields
+@inject CustomFieldService CustomFields
+@inject ILogger<CustomFieldsEditor> Logger
+
+@if (_loading)
+{
+    <section class="panel grid gap-3 p-4 sm:p-6" role="status">Cargando atributos personalizados…</section>
+}
+else if (_fields.Count > 0)
+{
+    <section class="panel grid min-w-0 gap-4 p-4 sm:p-6" aria-labelledby="custom-fields-heading">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="grid gap-1"><span class="eyebrow">DATOS PERSONALIZADOS</span><h2 id="custom-fields-heading" class="m-0 text-lg font-semibold">Información adicional</h2><p class="m-0 text-sm text-slate-600">Campos configurados por la empresa para este tipo de registro.</p></div>
+            @if (CanEdit) { <button class="button button-secondary" type="submit" form="custom-fields-form" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar atributos")</button> }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
+        @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner" role="status">@_notice</div> }
+        @if (CanEdit)
+        {
+            <form id="custom-fields-form" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                @foreach (var field in _fields)
+                {
+                    var draft = _drafts[field.DefinitionId];
+                    <label class="grid min-w-0 content-start gap-1.5 text-sm font-semibold text-slate-700" @key="field.DefinitionId">
+                        <span>@field.Name@if (field.IsRequired) { <span class="text-rose-700" aria-hidden="true"> *</span> }</span>
+                        @if (field.DataType == CustomFieldDataType.Choice)
+                        {
+                            <select value="@draft.Value" required="@field.IsRequired" @onchange="e => Change(field.DefinitionId, e.Value?.ToString())">
+                                <option value="">Selecciona una opción</option>
+                                @foreach (var option in field.Options) { <option value="@option">@option</option> }
+                            </select>
+                        }
+                        else if (field.DataType == CustomFieldDataType.Boolean)
+                        {
+                            <select value="@draft.Value" required="@field.IsRequired" @onchange="e => Change(field.DefinitionId, e.Value?.ToString())"><option value="">Selecciona una opción</option><option value="true">Sí</option><option value="false">No</option></select>
+                        }
+                        else
+                        {
+                            <input type="@InputType(field.DataType)" value="@draft.Value" required="@field.IsRequired" maxlength="@(field.DataType == CustomFieldDataType.Text ? 2000 : null)" step="@(field.DataType == CustomFieldDataType.Number ? "any" : null)" @onchange="e => Change(field.DefinitionId, e.Value?.ToString())" />
+                        }
+                    </label>
+                }
+            </form>
+        }
+        else
+        {
+            <dl class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">@foreach (var field in _fields) { <div class="grid min-w-0 gap-1 rounded-xl bg-slate-50 p-3"><dt class="text-xs font-semibold text-slate-500">@field.Name</dt><dd class="m-0 break-words text-sm text-slate-800">@DisplayValue(field)</dd></div> }</dl>
+        }
+    </section>
+}
+else if (CanEdit)
+{
+    <section class="panel grid gap-2 p-4 sm:p-6"><span class="eyebrow">DATOS PERSONALIZADOS</span><h2 class="m-0 text-lg font-semibold">Información adicional</h2><p class="m-0 text-sm text-slate-600">La empresa todavía no ha definido campos para este tipo de registro.</p><a class="w-fit text-sm font-semibold text-brand-700 underline" href="/app/settings/custom-fields">Configurar atributos</a></section>
+}
+
+@code {
+    [Parameter, EditorRequired] public CustomFieldEntityType EntityType { get; set; }
+    [Parameter, EditorRequired] public Guid EntityId { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+
+    private IReadOnlyList<CustomFieldValueDto> _fields = [];
+    private readonly Dictionary<Guid, ValueDraft> _drafts = [];
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _notice;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _fields = await CustomFields.GetValuesAsync(EntityType, EntityId);
+            _drafts.Clear();
+            foreach (var field in _fields) _drafts[field.DefinitionId] = new(field.Value, field.Revision);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudieron cargar los atributos personalizados del registro {RecordId}.", EntityId);
+            _error = "No se pudieron cargar los atributos personalizados.";
+        }
+        finally { _loading = false; }
+    }
+
+    private void Change(Guid definitionId, string? value)
+    {
+        if (_drafts.TryGetValue(definitionId, out var draft)) draft.Value = value ?? string.Empty;
+        _notice = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            var requests = _fields.Select(field => new SaveCustomFieldValueRequest(field.DefinitionId,
+                _drafts[field.DefinitionId].Value, _drafts[field.DefinitionId].Revision)).ToArray();
+            await CustomFields.SaveValuesAsync(EntityType, EntityId, requests);
+            await LoadAsync();
+            _notice = "Los atributos personalizados se guardaron.";
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudieron guardar los atributos personalizados del registro {RecordId}.", EntityId);
+            _error = "No se pudieron guardar los atributos personalizados.";
+        }
+        finally { _saving = false; }
+    }
+
+    private static string InputType(CustomFieldDataType type) => type switch
+    {
+        CustomFieldDataType.Number => "number",
+        CustomFieldDataType.Date => "date",
+        _ => "text"
+    };
+
+    private string DisplayValue(CustomFieldValueDto field) => field.DataType switch
+    {
+        CustomFieldDataType.Boolean => field.Value == "true" ? "Sí" : "No",
+        CustomFieldDataType.Choice when field.Value.Length == 0 => "—",
+        CustomFieldDataType.Date when DateOnly.TryParseExact(field.Value, "yyyy-MM-dd", out var date) => date.ToString("dd/MM/yyyy"),
+        _ => string.IsNullOrWhiteSpace(field.Value) ? "—" : field.Value
+    };
+
+    private sealed class ValueDraft(string value, long? revision)
+    {
+        public string Value { get; set; } = value;
+        public long? Revision { get; } = revision;
+    }
+}

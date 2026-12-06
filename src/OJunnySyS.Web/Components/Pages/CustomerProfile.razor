@@ -31,6 +31,7 @@ else {
         </section>
         <section class="customer-profile-metrics"><article class="panel"><span>VALOR HISTÓRICO</span><strong>@DisplayFormat.Money(_customer.LifetimeValue)</strong><small>Ventas asociadas a este cliente</small></article><article class="panel"><span>OPORTUNIDADES</span><strong>@_opportunities.Count</strong><small>@DisplayFormat.Money(_opportunities.Where(x => x.Stage is not (OpportunityStage.Won or OpportunityStage.Lost)).Sum(x => x.ExpectedValue)) abiertas</small></article><article class="panel"><span>ACTIVIDADES</span><strong>@_activities.Count</strong><small>@_activities.Count(x => x.Kind == CrmActivityKind.Task && !x.IsCompleted) tareas pendientes</small></article></section>
     </div>
+    <AuthorizeView Policy="CustomerManage"><Authorized><CustomFieldsEditor EntityType="CustomFieldEntityType.Customer" EntityId="CustomerId" CanEdit="true" /></Authorized></AuthorizeView>
     <section class="panel mb-5 grid gap-4 p-4 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3"><div><span class="eyebrow">CRM · RELACIONES</span><h2 class="m-0 text-lg font-semibold">Contactos de la empresa</h2><p class="m-0 text-sm text-slate-600">Guarda responsables distintos para ventas, pagos y operaciones.</p></div><button class="button button-secondary" type="button" @onclick="BeginNewContact"><AppIcon Name="add" />Agregar contacto</button></div>
         @if (_contactError is not null) { <div class="inline-error">@_contactError</div> }

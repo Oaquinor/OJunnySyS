@@ -92,6 +92,7 @@
                     @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3">@_formError</div> }
                     <div class="mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync"><AppIcon Name="cancel" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar producto")</button></div>
                 </EditForm>
+                @if (_form.Id != Guid.Empty) { <CustomFieldsEditor EntityType="CustomFieldEntityType.Product" EntityId="_form.Id" CanEdit="true" /> }
             </section>
         </div>
     }

@@ -18,6 +18,7 @@ using OJunnySyS.Domain.Banking;
 using OJunnySyS.Domain.Reporting;
 using OJunnySyS.Domain.Audit;
 using OJunnySyS.Domain.Fiscal;
+using OJunnySyS.Domain.Features.CustomFields;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -32,6 +33,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<ReportTemplate> ReportTemplates => Set<ReportTemplate>();
     public DbSet<TaxProfile> TaxProfiles => Set<TaxProfile>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
+    public DbSet<CustomFieldValue> CustomFieldValues => Set<CustomFieldValue>();
     public DbSet<CustomerContact> CustomerContacts => Set<CustomerContact>();
     public DbSet<CustomerTag> CustomerTags => Set<CustomerTag>();
     public DbSet<CustomerTagAssignment> CustomerTagAssignments => Set<CustomerTagAssignment>();
@@ -765,6 +768,37 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.PostalCode).HasMaxLength(20);
             entity.Property(x => x.Notes).HasMaxLength(1000);
             entity.Property(x => x.LifetimeValue).HasPrecision(14, 2);
+            entity.Property(x => x.Revision).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<CustomFieldDefinition>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.EntityType, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.EntityType, x.IsActive, x.Name });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.EntityType).HasConversion<int>();
+            entity.Property(x => x.Code).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.DataType).HasConversion<int>();
+            entity.Property(x => x.OptionsJson).HasMaxLength(5000);
+            entity.Property(x => x.Revision).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<CustomFieldValue>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.EntityType, x.RecordId, x.DefinitionId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.DefinitionId, x.RecordId });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<CustomFieldDefinition>().WithMany().HasForeignKey(x => new { x.TenantId, x.DefinitionId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.EntityType).HasConversion<int>();
+            entity.Property(x => x.Value).HasMaxLength(2000).IsRequired();
             entity.Property(x => x.Revision).IsConcurrencyToken();
         });
 

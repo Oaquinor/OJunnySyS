@@ -69,6 +69,7 @@
                 @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3" role="alert">@_formError</div> }
                 <div class="mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseForm" disabled="@_saving"><AppIcon Name="close" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar proveedor")</button></div>
             </EditForm>
+            @if (_form.Id is { } supplierId) { <CustomFieldsEditor EntityType="CustomFieldEntityType.Supplier" EntityId="supplierId" CanEdit="true" /> }
         </section>
     </div>
 }

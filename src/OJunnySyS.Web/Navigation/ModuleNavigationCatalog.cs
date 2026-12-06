@@ -69,6 +69,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/workspace/billing", "Plan y facturas", "document", None, Administrator),
                 Item("/app/users", "Usuarios y accesos", "user", None, Administrator),
                 Item("/app/settings", "Empresa e impuestos", "settings", [TenantPermissions.CompanyManage]),
+                Item("/app/settings/custom-fields", "Atributos personalizados", "settings", [TenantPermissions.CompanyManage]),
                 Item("/app/settings/electronic-invoicing", "Facturación electrónica", "document", [TenantPermissions.CompanyManage]),
                 Item("/app/settings/electronic-certification", "Certificación e-CF", "check", [TenantPermissions.CompanyManage])
             ]),

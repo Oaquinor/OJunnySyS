@@ -176,6 +176,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<ReceivablesService>();
         services.AddScoped<PayablesService>();
         services.AddScoped<CustomerService>();
+        services.AddScoped<CustomFieldService>();
         services.AddScoped<SupplierService>();
         services.AddScoped<AuditLogService>();
         services.AddScoped<AccountSecurityAuditor>();

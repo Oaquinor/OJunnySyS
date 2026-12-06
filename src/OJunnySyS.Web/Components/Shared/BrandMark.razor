@@ -1,13 +1,13 @@
 @if (Decorative)
 {
-    <img src="/images/branding/ojunnysy-mark.png" alt="" aria-hidden="true" class="@CssClass" />
+    <img src="/images/branding/ojunnysy-mark.png" alt="" aria-hidden="true" class="@CssClass shrink-0 object-contain" />
 }
 else
 {
-    <img src="/images/branding/ojunnysy-mark.png" alt="OJunnySyS" class="@CssClass" />
+    <img src="/images/branding/ojunnysy-mark.png" alt="OJunnySyS" class="@CssClass shrink-0 object-contain" />
 }
 
 @code {
-    [Parameter] public string CssClass { get; set; } = "h-10 w-auto max-w-20 shrink-0 object-contain";
+    [Parameter] public string CssClass { get; set; } = "h-10 w-auto max-w-20";
     [Parameter] public bool Decorative { get; set; } = true;
 }
