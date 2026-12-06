@@ -4,6 +4,7 @@
 @inject PosApiClient PosApi
 @inject AuthenticationStateProvider AuthenticationState
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>POS cliente · OJunnySyS</PageTitle>
 <div class="min-h-screen bg-canvas">
@@ -25,11 +26,11 @@
     @if (_draftConflicts.Count > 0)
     {
         <section class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" aria-labelledby="draft-conflicts-heading">
-            <div><h2 id="draft-conflicts-heading" class="m-0 font-display text-base font-bold">Revisa los cambios del catálogo</h2><p class="m-0 mt-1 text-xs leading-5">La orden recuperada cambió desde que se guardó. Comprueba estos datos antes de confirmar; el servidor volverá a validar todo al cobrar.</p></div>
+            <div><h2 id="draft-conflicts-heading" class="m-0 font-display text-base font-bold">Revisa los cambios del catálogo</h2><p class="m-0 mt-1 text-xs leading-5">La orden recuperada cambió desde que se guardó. Comprueba los datos del artículo, sus precios, impuestos y existencias antes de confirmar; el servidor volverá a validar todo al cobrar.</p></div>
             <ul class="grid gap-2 p-0 pl-5">@foreach (var conflict in _draftConflicts) { <li><strong>@conflict.Name · @conflict.Sku:</strong> @ConflictDescription(conflict)</li> }</ul>
             @if (_canAcknowledgeDraftConflicts)
             {
-                <button type="button" class="w-fit rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-bold text-amber-950" @onclick="AcknowledgeDraftConflicts">Confirmo que revisé estos cambios</button>
+                <button type="button" class="w-fit rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-bold text-amber-950" @onclick="AcknowledgeDraftConflictsAsync">Confirmo que revisé estos cambios</button>
             }
             else
             {
@@ -38,7 +39,7 @@
             @if (_draftConflictsReviewed) { <span role="status" class="text-xs font-semibold text-emerald-800">Cambios revisados. El importe se calculará con los datos actuales del servidor.</span> }
         </section>
     }
-    @if (_lastSaleId is { } saleId) { <a class="w-fit rounded-lg font-semibold text-brand-700 underline underline-offset-4" href="/app/receipts/@saleId">Abrir e imprimir el recibo</a> }
+    @if (_lastSaleId is { } saleId) { <a class="w-fit rounded-lg font-semibold text-brand-700 underline underline-offset-4" href="/app/receipts/@saleId">Volver a abrir el recibo · @_lastSaleNumber</a> }
     @if (_offlineModule is not null)
     {
         <section class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
@@ -182,6 +183,7 @@
     private Guid _checkoutKey = Guid.NewGuid();
     private Guid _parkKey = Guid.NewGuid();
     private Guid? _lastSaleId;
+    private string? _lastSaleNumber;
     private DotNetObjectReference<PosClientPage>? _self;
     private IJSObjectReference? _networkModule;
     private IJSObjectReference? _shortcutsModule;
@@ -513,9 +515,11 @@
                 ? $"Cuenta {sale.Number} creada · vence {sale.DueDate:dd/MM/yyyy} · {Money(sale.Total)}"
                 : $"Venta {sale.Number} confirmada por el servidor · {Money(sale.Total)}";
             _lastSaleId = sale.Id;
+            _lastSaleNumber = sale.Number;
             ResetCartState();
-            await ClearOfflineDraftAsync();
-            await LoadRegisterAsync();
+            try { await ClearOfflineDraftAsync(); }
+            catch { _offlineStorageError = "La venta quedó confirmada. El borrador local se limpiará cuando se recupere el almacenamiento del dispositivo."; }
+            Navigation.NavigateTo($"/app/receipts/{sale.Id}?print=true", forceLoad: true);
         }
         catch (Exception ex)
         {
@@ -831,9 +835,21 @@
             _cartProducts[current.Id] = current;
             var previousTaxRate = EffectiveTaxRate(previous, draft.DefaultTaxRate ?? _defaultTaxRate);
             var currentTaxRate = EffectiveTaxRate(current, _settings?.DefaultTaxRate ?? _defaultTaxRate);
-            if (previous.UnitPrice != current.UnitPrice || previousTaxRate != currentTaxRate || previous.StockOnHand != current.StockOnHand)
+            var nameChanged = !string.Equals(previous.Name, current.Name, StringComparison.Ordinal);
+            var skuChanged = !string.Equals(previous.Sku, current.Sku, StringComparison.OrdinalIgnoreCase);
+            var categoryChanged = !string.Equals(previous.Category, current.Category, StringComparison.Ordinal)
+                || previous.ProductCategoryId != current.ProductCategoryId;
+            var priceChanged = previous.UnitPrice != current.UnitPrice;
+            var taxChanged = previousTaxRate != currentTaxRate;
+            var stockChanged = previous.StockOnHand != current.StockOnHand;
+            var detailsChanged = previous.Revision != current.Revision;
+            var otherDetailsChanged = detailsChanged && !nameChanged && !skuChanged && !categoryChanged
+                && !priceChanged && !taxChanged && !stockChanged;
+            if (priceChanged || taxChanged || stockChanged || nameChanged || skuChanged || categoryChanged || otherDetailsChanged)
                 conflicts.Add(new OfflineDraftConflict(current.Id, current.Name, current.Sku, previous.UnitPrice, current.UnitPrice,
-                    previousTaxRate, currentTaxRate, previous.StockOnHand, current.StockOnHand, line.Quantity, current.IsActive));
+                    previousTaxRate, currentTaxRate, previous.StockOnHand, current.StockOnHand, line.Quantity, current.IsActive,
+                    nameChanged, previous.Name, skuChanged, previous.Sku, categoryChanged, previous.Category,
+                    otherDetailsChanged));
         }
 
         _draftConflicts = conflicts;
@@ -848,6 +864,9 @@
     {
         if (!conflict.IsAvailable) return "ya no está disponible en este almacén; elimínalo de la orden.";
         var changes = new List<string>();
+        if (conflict.NameChanged) changes.Add($"nombre {conflict.PreviousName} → {conflict.Name}");
+        if (conflict.SkuChanged) changes.Add($"SKU {conflict.PreviousSku} → {conflict.Sku}");
+        if (conflict.CategoryChanged) changes.Add($"grupo/subgrupo {conflict.PreviousCategory} → {_cartProducts.GetValueOrDefault(conflict.ProductId)?.Category}");
         if (conflict.PreviousPrice != conflict.CurrentPrice)
             changes.Add($"precio {Money(conflict.PreviousPrice)} → {Money(conflict.CurrentPrice)}");
         if (conflict.PreviousTaxRate != conflict.CurrentTaxRate)
@@ -856,12 +875,15 @@
             changes.Add($"existencia {conflict.PreviousStock} → {conflict.CurrentStock}");
         if (conflict.Quantity > conflict.CurrentStock)
             changes.Add($"la orden pide {conflict.Quantity} y solo hay {conflict.CurrentStock}");
+        if (conflict.OtherDetailsChanged) changes.Add("otros datos del artículo cambiaron; verifica la ficha actual");
         return string.Join("; ", changes) + ".";
     }
 
-    private void AcknowledgeDraftConflicts()
+    private async Task AcknowledgeDraftConflictsAsync()
     {
-        if (_canAcknowledgeDraftConflicts) _draftConflictsReviewed = true;
+        if (!_canAcknowledgeDraftConflicts) return;
+        _draftConflictsReviewed = true;
+        await PersistOfflineDraftAsync();
     }
 
     private async Task PersistOfflineDraftAsync()
@@ -933,7 +955,9 @@
     private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
         CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? PriceListId = null, decimal? DefaultTaxRate = null);
     private sealed record OfflineDraftConflict(Guid ProductId, string Name, string Sku, decimal PreviousPrice, decimal CurrentPrice,
-        decimal PreviousTaxRate, decimal CurrentTaxRate, int PreviousStock, int CurrentStock, int Quantity, bool IsAvailable);
+        decimal PreviousTaxRate, decimal CurrentTaxRate, int PreviousStock, int CurrentStock, int Quantity, bool IsAvailable,
+        bool NameChanged = false, string? PreviousName = null, bool SkuChanged = false, string? PreviousSku = null,
+        bool CategoryChanged = false, string? PreviousCategory = null, bool OtherDetailsChanged = false);
     private sealed record OfflineDraftLine(ProductDto Product, int Quantity, decimal DiscountPercent);
     private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate, Guid? PriceListId = null);
     private sealed record LocalDeviceIdentity(Guid DeviceId, string PublicKey);
