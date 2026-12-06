@@ -43,9 +43,14 @@ api.MapGet("/reports/cash-flow.csv", async (DateOnly from, DateOnly to, Accounti
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/cost-centers", async (DateOnly from, DateOnly to, AccountingService accounting, CancellationToken ct) =>
+api.MapGet("/reports/cost-centers", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
-    try { return Results.Ok(await accounting.GetCostCenterSalesAsync(from, to, ct)); }
+    try
+    {
+        var report = await accounting.GetCostCenterSalesAsync(from, to, ct);
+        await audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.CostCenterSales, from, to, CorrelationId: context.TraceIdentifier), ct);
+        return Results.Ok(report);
+    }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/cost-centers.csv", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, CancellationToken ct) =>
@@ -59,9 +64,15 @@ api.MapGet("/reports/cost-centers.csv", async (DateOnly from, DateOnly to, Accou
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, CancellationToken ct) =>
+api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
-    try { return Results.Ok(await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct)); }
+    try
+    {
+        var report = await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct);
+        await audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.Sales, from, to,
+            warehouseId is not null, sellerUserId is not null, !string.IsNullOrWhiteSpace(documentNumber), context.TraceIdentifier), ct);
+        return Results.Ok(report);
+    }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, AuditLogService audit, CancellationToken ct) =>
@@ -91,11 +102,19 @@ api.MapGet("/reports/product-profitability.csv", async (DateOnly from, DateOnly 
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, PayablesService payables, CancellationToken ct) =>
-    Results.Ok(await payables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
+api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, PayablesService payables, AuditLogService audit, HttpContext context, CancellationToken ct) =>
+{
+    var report = await payables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct);
+    await audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.PayablesAging, report.AsOfDate, report.AsOfDate, CorrelationId: context.TraceIdentifier), ct);
+    return Results.Ok(report);
+})
     .RequireAuthorization("PayablesRead");
-api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, ReceivablesService receivables, CancellationToken ct) =>
-    Results.Ok(await receivables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct)))
+api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, ReceivablesService receivables, AuditLogService audit, HttpContext context, CancellationToken ct) =>
+{
+    var report = await receivables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct);
+    await audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.ReceivablesAging, report.AsOfDate, report.AsOfDate, CorrelationId: context.TraceIdentifier), ct);
+    return Results.Ok(report);
+})
     .RequireAuthorization("ReceivablesRead");
 api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {

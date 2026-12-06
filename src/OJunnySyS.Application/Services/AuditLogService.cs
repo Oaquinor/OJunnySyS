@@ -25,6 +25,18 @@ public sealed class AuditLogService(IAuditLogRepository repository)
         return repository.RecordReportExportAsync(request, cancellationToken);
     }
 
+    public Task RecordReportReadAsync(ReportReadRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!Enum.IsDefined(request.Type)) throw new OJunnySyS.Domain.Common.DomainException("El tipo de reporte consultado no es válido.");
+        if (request.From > request.To) throw new OJunnySyS.Domain.Common.DomainException("El período consultado no es válido.");
+        var correlationId = request.CorrelationId?.Trim();
+        return repository.RecordReportReadAsync(request with
+        {
+            CorrelationId = string.IsNullOrWhiteSpace(correlationId) ? null : correlationId[..Math.Min(64, correlationId.Length)]
+        }, cancellationToken);
+    }
+
     public Task RecordPrivateAttachmentReadAsync(PrivateAttachmentReadRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

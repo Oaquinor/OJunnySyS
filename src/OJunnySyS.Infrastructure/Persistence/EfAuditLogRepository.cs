@@ -35,6 +35,29 @@ public sealed class EfAuditLogRepository(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RecordReportReadAsync(ReportReadRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        var fields = new[] { "from", "to", "warehouseFilter", "sellerFilter", "documentFilter" };
+        var values = new[]
+        {
+            new AuditFieldChangeDto("Desde", null, request.From.ToString("yyyy-MM-dd"), false),
+            new AuditFieldChangeDto("Hasta", null, request.To.ToString("yyyy-MM-dd"), false),
+            new AuditFieldChangeDto("Almacén", null, request.HasWarehouseFilter ? "Filtrado" : "Todos", false),
+            new AuditFieldChangeDto("Vendedor", null, request.HasSellerFilter ? "Filtrado" : "Todos", false),
+            new AuditFieldChangeDto("Documento", null, request.HasDocumentFilter ? "Filtrado" : "Todos", false)
+        };
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
+            AuditAction.SecurityEvent, "Reportes", request.Type.ToString(), "ReportRead", Guid.NewGuid(),
+            DateTimeOffset.UtcNow, "ReadSucceeded", null, request.Type.ToString(), request.CorrelationId,
+            JsonSerializer.Serialize(fields), JsonSerializer.Serialize(values)));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task RecordPrivateAttachmentReadAsync(PrivateAttachmentReadRequest request, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();

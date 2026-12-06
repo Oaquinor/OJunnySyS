@@ -210,6 +210,17 @@ public sealed class CustomerCatalogIntegrationTests
         var designerExport = exports.Items.Single(x => x.EventCode == nameof(ReportExportType.DesignerPreview));
         Assert.AreEqual("Reportes", designerExport.Module);
         Assert.AreEqual("2026-11-30", designerExport.ChangedValues.Single(x => x.Field == "Hasta").After);
+
+        await new AuditLogService(auditRepository).RecordReportReadAsync(new ReportReadRequest(ReportExportType.Sales,
+            new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), HasWarehouseFilter: true,
+            HasDocumentFilter: true, CorrelationId: "  sales-report-trace  "));
+        var read = (await auditRepository.GetPageAsync(new AuditLogFilter(1, 10,
+            "ReportRead", OJunnySyS.Domain.Audit.AuditAction.SecurityEvent))).Items.Single();
+        Assert.AreEqual("ReadSucceeded", read.Result);
+        Assert.AreEqual("sales-report-trace", read.CorrelationId);
+        Assert.AreEqual("2026-11-01", read.ChangedValues.Single(x => x.Field == "Desde").After);
+        Assert.AreEqual("Filtrado", read.ChangedValues.Single(x => x.Field == "Almacén").After);
+        Assert.AreEqual("Filtrado", read.ChangedValues.Single(x => x.Field == "Documento").After);
     }
 
     [TestMethod]
