@@ -11,7 +11,7 @@ Checkout valida en MySQL el tenant, la sesión de caja, los precios e impuestos 
 
 ## Decisión
 
-1. El POS solo considera una venta completada cuando el servidor confirma la transacción. Una operación creada sin conexión se identifica como borrador o pendiente de sincronización, nunca como venta final, recibo fiscal ni efectivo asentado en caja.
+1. El POS solo considera una venta completada cuando el servidor confirma la transacción. Una orden creada sin conexión se identifica como borrador para revisión, nunca como venta final, recibo fiscal ni efectivo asentado en caja; los borradores ordinarios no se sincronizan automáticamente.
 2. La pantalla Blazor Server existente seguirá siendo online-first. No se añadirá una cola de checkout en el service worker ni se guardarán credenciales, datos de clientes o métodos de pago en Cache Storage.
 3. La operación POS offline requerirá una interfaz cliente que pueda ejecutarse sin circuito SignalR y una API de sincronización del servidor. El contrato debe enlazar cada operación a tenant, usuario, terminal, almacén, sesión de caja, versión de precios/impuestos y clave de idempotencia.
 4. Los borradores offline se guardarán localmente cifrados y con alcance a tenant/usuario/dispositivo. El cliente no conservará secretos de autenticación reutilizables ni persistirá clientes, crédito o medios/importes de pago. La política de eliminación y revocación del dispositivo debe estar definida antes de habilitar ventas completas offline.

@@ -42,7 +42,7 @@
     @if (_offlineModule is not null)
     {
         <section class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div class="grid gap-1"><h2 class="font-display text-base font-bold text-ink">Dispositivo de trabajo offline</h2><p class="text-sm text-slate-600">Inscribe este navegador para firmar borradores y permitir la sincronización segura cuando vuelva la conexión. Se conserva solo una clave privada no exportable en este dispositivo.</p>
+            <div class="grid gap-1"><h2 class="font-display text-base font-bold text-ink">Seguridad de este dispositivo</h2><p class="text-sm text-slate-600">Inscribe este navegador para firmar los cobros que confirmes conectado. Los borradores ordinarios quedan cifrados y requieren revisión manual; esta pantalla aún no registra ventas sin conexión. La clave privada no exportable permanece en este dispositivo.</p>
                 @if (_offlineDevices.Count > 0) { <div class="grid gap-2 pt-2">@foreach (var device in _offlineDevices) { <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"><span><strong>@device.Label</strong> · @(device.IsActive ? "Activo" : "Revocado") · @device.Fingerprint[..Math.Min(12, device.Fingerprint.Length)]</span>@if (device.IsActive) { <button type="button" class="font-semibold text-rose-700 underline" @onclick="() => RevokeOfflineDeviceAsync(device)" disabled="@(_busy || _pendingCheckoutRequest is not null)">Revocar</button> }</div> }</div> }
                 @if (_offlineDevice is null) { <p class="text-xs font-semibold text-amber-800">Inscribe este navegador para añadir firma de dispositivo a las órdenes que recuperes. Los cobros conectados no requieren inscripción.</p> }
             </div>
@@ -567,7 +567,7 @@
             _localDeviceId = identity.DeviceId;
             _offlineDevice = await PosApi.RegisterOfflineDeviceAsync(new RegisterPosOfflineDeviceRequest(identity.DeviceId, _deviceLabel, identity.PublicKey));
             await RefreshOfflineDevicesAsync();
-            _notice = "Dispositivo inscrito. Los borradores de este navegador se firmarán al sincronizarlos.";
+            _notice = "Dispositivo inscrito. Los cobros confirmados desde este navegador incluirán la firma del dispositivo.";
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
