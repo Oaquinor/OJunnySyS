@@ -40,6 +40,11 @@ public interface IDgiiElectronicCreditNoteXmlBuilder
     string Build(DgiiElectronicCreditNoteDraft draft);
 }
 
+public interface IDgiiElectronicFiscalAcknowledgementBuilder
+{
+    string Build(DgiiElectronicFiscalAcknowledgementDraft draft);
+}
+
 public interface IDgiiElectronicFiscalRepresentationBuilder
 {
     ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary);

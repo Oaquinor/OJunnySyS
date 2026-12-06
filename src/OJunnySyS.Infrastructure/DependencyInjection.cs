@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddSingleton<DgiiElectronicFiscalXmlValidator>();
         services.AddSingleton<IDgiiConsumerInvoiceXmlBuilder, DgiiConsumerInvoiceXmlBuilder>();
         services.AddSingleton<IDgiiElectronicCreditNoteXmlBuilder, DgiiElectronicCreditNoteXmlBuilder>();
+        services.AddSingleton<IDgiiElectronicFiscalAcknowledgementBuilder, DgiiElectronicFiscalAcknowledgementBuilder>();
         services.AddSingleton<IDgiiElectronicFiscalRepresentationBuilder, DgiiElectronicFiscalRepresentationBuilder>();
         services.AddSingleton<IElectronicFiscalLocationCatalog, DgiiElectronicFiscalLocationCatalog>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();

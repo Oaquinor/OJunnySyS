@@ -31,6 +31,41 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
     }
 
     [TestMethod]
+    public void Builds_and_signs_ARECF_for_received_and_rejected_documents()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=ARECF integration test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var builder = new DgiiElectronicFiscalAcknowledgementBuilder(validator);
+        var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(), validator);
+        var acknowledgedAt = new DateTimeOffset(2026, 12, 6, 14, 30, 0, TimeSpan.FromHours(-4));
+        var receivedXml = builder.Build(new("101010101", "131123456", "E310000000001", true, acknowledgedAt));
+        var rejectedXml = builder.Build(new("101010101", "131123456", "E310000000001", false, acknowledgedAt, 2));
+
+        var signedReceivedXml = gateway.SignXml("ARECF", receivedXml, certificate);
+        var signedRejectedXml = gateway.SignXml("ARECF", rejectedXml, certificate);
+
+        validator.ValidateElectronicFiscalXml("ARECF", signedReceivedXml);
+        validator.ValidateElectronicFiscalXml("ARECF", signedRejectedXml);
+        StringAssert.Contains(signedReceivedXml, "<Estado>0</Estado>");
+        StringAssert.Contains(signedReceivedXml, "06-12-2026 14:30:00");
+        StringAssert.Contains(signedRejectedXml, "<Estado>1</Estado>");
+        StringAssert.Contains(signedRejectedXml, "<CodigoMotivoNoRecibido>2</CodigoMotivoNoRecibido>");
+    }
+
+    [TestMethod]
+    public void Requires_a_valid_reason_when_generating_a_nonreceipt_acknowledgement()
+    {
+        var builder = new DgiiElectronicFiscalAcknowledgementBuilder(new DgiiElectronicFiscalXmlValidator());
+
+        Assert.Throws<DomainException>(() => builder.Build(new("101010101", "131123456", "E310000000001",
+            false, DateTimeOffset.UtcNow)));
+        Assert.Throws<DomainException>(() => builder.Build(new("101010101", "131123456", "E310000000001",
+            true, DateTimeOffset.UtcNow, 1)));
+    }
+
+    [TestMethod]
     public void Validates_ACECF_format_and_rejects_an_unsupported_commercial_state()
     {
         var validator = new DgiiElectronicFiscalXmlValidator();
