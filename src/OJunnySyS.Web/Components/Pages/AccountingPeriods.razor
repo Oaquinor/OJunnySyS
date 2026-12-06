@@ -1,0 +1,108 @@
+@page "/app/accounting/periods"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "AccountingManage")]
+@inject AccountingPeriodService PeriodService
+@inject IBusinessClock BusinessClock
+@inject ILogger<AccountingPeriods> Logger
+
+<PageTitle>Cierres contables · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONTABILIDAD / CONTROL" Title="Cierres contables" Description="Protege los libros de meses finalizados. Todas las áreas que generan asientos respetan el cierre de la empresa activa.">
+    <Actions><a class="button button-secondary" href="/app/accounting">Volver a contabilidad</a><a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a></Actions>
+</PageHeader>
+
+<section class="mb-4 grid gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950 sm:grid-cols-2 sm:p-5">
+    <div><strong>Qué bloquea el cierre</strong><p class="m-0">Ventas, gastos, pagos, caja, inventario y asientos manuales no podrán crear ni modificar asientos dentro de un mes cerrado.</p></div>
+    <div><strong>Reapertura auditada</strong><p class="m-0">Un usuario autorizado puede reabrir el mes indicando un motivo. Las dos acciones quedan en la auditoría de la empresa.</p></div>
+</section>
+<p class="mb-4 rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-muted">Este control bloquea la contabilización del período. No genera automáticamente el asiento de cierre anual de ingresos y gastos; ese proceso requiere una política de cuentas de resultados acumulados de la empresa.</p>
+
+@if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (_notice is not null) { <div class="success-banner mb-4" role="status">✓ @_notice</div> }
+
+<section class="panel mb-4 grid gap-3 p-4 sm:grid-cols-[minmax(12rem,18rem)_1fr] sm:items-end sm:p-5">
+    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Año contable
+        <InputSelect class="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink" @bind-Value="_year" @bind-Value:after="LoadAsync">
+            @foreach (var year in Years) { <option value="@year">@year</option> }
+        </InputSelect>
+    </label>
+    <p class="m-0 text-sm leading-6 text-muted">El mes solo se puede cerrar después de su último día. Escribe una justificación antes de cerrar o reabrir.</p>
+    <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Motivo requerido para la operación<InputText @bind-Value="_reason" maxlength="500" placeholder="Ej.: conciliación y revisión mensual completadas" /></label>
+</section>
+
+@if (_loading)
+{
+    <div class="loading-panel">Cargando calendario contable…</div>
+}
+else
+{
+    <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Calendario de cierres contables">
+        @foreach (var period in _periods)
+        {
+            var monthEnd = period.PeriodStart.AddMonths(1).AddDays(-1);
+            var mayClose = monthEnd <= Today && !period.IsClosed;
+            <article class="grid content-start gap-3 rounded-2xl border @(period.IsClosed ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white") p-4 shadow-sm sm:p-5">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="grid gap-1"><span class="eyebrow">@period.PeriodStart.ToString("yyyy")</span><h2 class="m-0 font-display text-xl font-bold capitalize text-ink">@MonthName(period.PeriodStart)</h2></div>
+                    <span class="rounded-full px-3 py-1 text-xs font-bold @(period.IsClosed ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700")">@(period.IsClosed ? "Cerrado" : "Abierto")</span>
+                </div>
+                @if (period.IsClosed)
+                {
+                    <div class="grid gap-1 text-xs leading-5 text-slate-600"><span>Cerrado el @period.ClosedAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span><span class="break-words">Motivo: @period.CloseReason</span>@if (period.ReopenedAtUtc is not null) { <span>Última reapertura: @period.ReopenedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @period.ReopenReason</span> }</div>
+                    <button type="button" class="button button-secondary w-fit" @onclick="() => ReopenAsync(period)" disabled="@_saving"><AppIcon Name="refresh" />Reabrir mes</button>
+                }
+                else if (mayClose)
+                {
+                    <p class="m-0 text-sm leading-6 text-muted">Finalizó el @monthEnd.ToString("dd/MM/yyyy"). El cierre impedirá contabilizar en este mes desde todos los módulos.</p>
+                    <button type="button" class="button button-primary w-fit" @onclick="() => CloseAsync(period)" disabled="@_saving"><AppIcon Name="lock" />Cerrar mes</button>
+                }
+                else
+                {
+                    <p class="m-0 text-sm leading-6 text-muted">Disponible para cierre después del @monthEnd.ToString("dd/MM/yyyy").</p>
+                }
+            </article>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<AccountingPeriodDto> _periods = [];
+    private int _year = DateTime.Today.Year;
+    private string _reason = string.Empty;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error, _notice;
+    private DateOnly Today => DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+    private IEnumerable<int> Years => Enumerable.Range(Today.Year - 5, 7);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try { _periods = (await PeriodService.GetYearAsync(_year)).Periods; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el calendario de cierre contable para {Year}.", _year); _error = "No se pudo cargar el calendario contable."; }
+        finally { _loading = false; }
+    }
+
+    private async Task CloseAsync(AccountingPeriodDto period)
+    {
+        await RunAsync(async () => await PeriodService.CloseAsync(period.PeriodStart, new CloseAccountingPeriodRequest(_reason, period.Id is null ? null : period.Revision)), "Mes cerrado. El bloqueo contable ya está activo.");
+    }
+
+    private async Task ReopenAsync(AccountingPeriodDto period)
+    {
+        await RunAsync(async () => await PeriodService.ReopenAsync(period.PeriodStart, new ReopenAccountingPeriodRequest(_reason, period.Revision)), "Mes reabierto. La operación quedó registrada en auditoría.");
+    }
+
+    private async Task RunAsync(Func<Task<AccountingPeriodDto>> operation, string successMessage)
+    {
+        _saving = true; _error = null; _notice = null;
+        try { await operation(); _reason = string.Empty; _notice = successMessage; await LoadAsync(); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar el cierre contable."); _error = "No se pudo completar la operación contable."; }
+        finally { _saving = false; }
+    }
+
+    private static string MonthName(DateOnly date) => date.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("es-DO"));
+}

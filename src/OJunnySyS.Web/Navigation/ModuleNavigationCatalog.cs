@@ -89,6 +89,7 @@ public static class ModuleNavigationCatalog
             [
                 Item("/app/accounting", "Contabilidad", "accounting", [TenantPermissions.AccountingManage]),
                 Item("/app/accounting/cost-centers", "Centros de costo", "cost-center", [TenantPermissions.AccountingManage]),
+                Item("/app/accounting/periods", "Cierres contables", "calendar", [TenantPermissions.AccountingManage]),
                 Item("/app/accounting/budgets", "Presupuestos", "accounting", [TenantPermissions.AccountingManage]),
                 Item("/app/expenses", "Gastos", "minus", [TenantPermissions.ExpensesManage]),
                 Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage]),

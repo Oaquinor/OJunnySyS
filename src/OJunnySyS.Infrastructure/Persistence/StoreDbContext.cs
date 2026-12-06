@@ -83,6 +83,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<InventoryAdjustment> InventoryAdjustments => Set<InventoryAdjustment>();
     public DbSet<ChartAccount> ChartAccounts => Set<ChartAccount>();
     public DbSet<BudgetAllocation> BudgetAllocations => Set<BudgetAllocation>();
+    public DbSet<AccountingPeriodControl> AccountingPeriodControls => Set<AccountingPeriodControl>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
@@ -107,41 +108,167 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
-    public override int SaveChanges()
+    public override int SaveChanges() => SaveChanges(acceptAllChangesOnSuccess: true);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnforceTenantBoundary();
+        var hasJournalChanges = HasJournalEntryChanges();
+        using var ownedTransaction = hasJournalChanges && Database.CurrentTransaction is null
+            ? Database.BeginTransaction(System.Data.IsolationLevel.Serializable)
+            : null;
         var auditEntries = AppendAuditEvents();
         try
         {
             EnforceTenantBoundary();
-            return base.SaveChanges();
+            if (hasJournalChanges)
+            {
+                LockAccountingTenant();
+                EnsureChangedEntriesAreInOpenPeriods();
+            }
+            var result = base.SaveChanges(acceptAllChangesOnSuccess);
+            ownedTransaction?.Commit();
+            return result;
         }
         catch
         {
+            ownedTransaction?.Rollback();
             DetachPendingAuditEntries(auditEntries);
             throw;
         }
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         EnforceTenantBoundary();
+        var hasJournalChanges = HasJournalEntryChanges();
         var auditEntries = AppendAuditEvents();
-        return SaveChangesWithAuditAsync(auditEntries, cancellationToken);
+        return SaveChangesWithAuditAsync(auditEntries, hasJournalChanges, acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private async Task<int> SaveChangesWithAuditAsync(IReadOnlyList<TenantAuditEvent> auditEntries, CancellationToken cancellationToken)
+    private async Task<int> SaveChangesWithAuditAsync(IReadOnlyList<TenantAuditEvent> auditEntries, bool hasJournalChanges,
+        bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
     {
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? ownedTransaction = null;
         try
         {
             EnforceTenantBoundary();
-            return await base.SaveChangesAsync(cancellationToken);
+            if (hasJournalChanges)
+            {
+                if (Database.CurrentTransaction is null)
+                    ownedTransaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+                await LockAccountingTenantAsync(cancellationToken);
+                await EnsureChangedEntriesAreInOpenPeriodsAsync(cancellationToken);
+            }
+            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken);
+            return result;
         }
         catch
         {
+            if (ownedTransaction is not null) await ownedTransaction.RollbackAsync(CancellationToken.None);
             DetachPendingAuditEntries(auditEntries);
             throw;
         }
+        finally
+        {
+            if (ownedTransaction is not null) await ownedTransaction.DisposeAsync();
+        }
+    }
+
+    private bool HasJournalEntryChanges() => ChangeTracker.Entries<JournalEntry>()
+        .Any(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+        || ChangeTracker.Entries<JournalEntryLine>()
+            .Any(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
+
+    private void LockAccountingTenant()
+    {
+        var tenantId = CurrentTenantId ?? throw new InvalidOperationException("La empresa activa es obligatoria para registrar asientos.");
+        _ = QueryTenantLock(tenantId).SingleOrDefault()
+            ?? throw new InvalidOperationException("La empresa activa no existe.");
+    }
+
+    private async Task LockAccountingTenantAsync(CancellationToken cancellationToken)
+    {
+        var tenantId = CurrentTenantId ?? throw new InvalidOperationException("La empresa activa es obligatoria para registrar asientos.");
+        _ = await QueryTenantLock(tenantId).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("La empresa activa no existe.");
+    }
+
+    private void EnsureChangedEntriesAreInOpenPeriods()
+    {
+        var dates = GetChangedJournalEntryDates();
+        if (dates.Length == 0) return;
+        var first = dates.Min();
+        var last = dates.Max();
+        var firstMonth = new DateOnly(first.Year, first.Month, 1);
+        var lastMonth = new DateOnly(last.Year, last.Month, 1);
+        var closedPeriods = QueryClosedAccountingPeriods(firstMonth, lastMonth).ToHashSet();
+        ThrowIfAnyPeriodClosed(dates, closedPeriods);
+    }
+
+    private async Task EnsureChangedEntriesAreInOpenPeriodsAsync(CancellationToken cancellationToken)
+    {
+        var dates = await GetChangedJournalEntryDatesAsync(cancellationToken);
+        if (dates.Length == 0) return;
+        var first = dates.Min();
+        var last = dates.Max();
+        var firstMonth = new DateOnly(first.Year, first.Month, 1);
+        var lastMonth = new DateOnly(last.Year, last.Month, 1);
+        var closedPeriods = await QueryClosedAccountingPeriods(firstMonth, lastMonth).ToHashSetAsync(cancellationToken);
+        ThrowIfAnyPeriodClosed(dates, closedPeriods);
+    }
+
+    private DateOnly[] GetChangedJournalEntryDates()
+    {
+        var dates = ChangedJournalEntryDates().ToList();
+        var ids = ChangedJournalEntryLineIds();
+        if (ids.Length > 0)
+            dates.AddRange(JournalEntries.AsNoTracking().Where(entry => ids.Contains(entry.Id)).Select(entry => entry.EntryDate).ToArray());
+        return dates.ToArray();
+    }
+
+    private async Task<DateOnly[]> GetChangedJournalEntryDatesAsync(CancellationToken cancellationToken)
+    {
+        var dates = ChangedJournalEntryDates().ToList();
+        var ids = ChangedJournalEntryLineIds();
+        if (ids.Length > 0)
+            dates.AddRange(await JournalEntries.AsNoTracking().Where(entry => ids.Contains(entry.Id))
+                .Select(entry => entry.EntryDate).ToArrayAsync(cancellationToken));
+        return dates.ToArray();
+    }
+
+    private IEnumerable<DateOnly> ChangedJournalEntryDates() => ChangeTracker.Entries<JournalEntry>()
+        .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+        .SelectMany(entry => entry.State == EntityState.Modified
+            ? new[] { entry.Entity.EntryDate, entry.Property(x => x.EntryDate).OriginalValue }
+            : new[] { entry.Entity.EntryDate });
+
+    private Guid[] ChangedJournalEntryLineIds() => ChangeTracker.Entries<JournalEntryLine>()
+        .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+        .SelectMany(entry => new[]
+        {
+            entry.Entity.JournalEntryId,
+            entry.State == EntityState.Modified ? entry.Property(x => x.JournalEntryId).OriginalValue : Guid.Empty
+        })
+        .Where(id => id != Guid.Empty).Distinct().ToArray();
+
+    internal IQueryable<Tenant> QueryTenantLock(Guid tenantId) =>
+        Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").AsNoTracking();
+
+    internal IQueryable<DateOnly> QueryClosedAccountingPeriods(DateOnly from, DateOnly to) =>
+        AccountingPeriodControls.AsNoTracking()
+            .Where(period => period.IsClosed && period.PeriodStart >= from && period.PeriodStart <= to)
+            .Select(period => period.PeriodStart);
+
+    private static void ThrowIfAnyPeriodClosed(IEnumerable<DateOnly> dates, HashSet<DateOnly> closedPeriods)
+    {
+        var closed = dates.Select(date => new DateOnly(date.Year, date.Month, 1)).FirstOrDefault(closedPeriods.Contains);
+        if (closed != default)
+            throw new DomainException($"El período contable de {closed.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"))} está cerrado. Reábrelo con un motivo antes de registrar o modificar asientos.");
     }
 
     private IReadOnlyList<TenantAuditEvent> AppendAuditEvents()
@@ -1392,6 +1519,18 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.CounterAccountCode).HasMaxLength(20).IsRequired();
             entity.Property(x => x.CounterAccountName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.JournalEntryNumber).HasMaxLength(40);
+        });
+
+        modelBuilder.Entity<AccountingPeriodControl>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.PeriodStart }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.CloseReason).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.ReopenReason).HasMaxLength(500);
+            entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
         });
 
         modelBuilder.Entity<ChartAccount>(entity =>
