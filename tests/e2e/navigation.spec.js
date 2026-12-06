@@ -183,7 +183,18 @@ test('certificación e-CF muestra tipos de documento legibles y seleccionables',
   await expect(page.getByRole('heading', { name: 'Certificación e-CF' })).toBeVisible();
   const documentType = page.getByLabel('Tipo e-CF del escenario');
   await expect(documentType).toHaveValue('31');
-  await expect(documentType.locator('option')).toHaveText(['E31', 'E32', 'E33', 'E34', 'E41', 'E43', 'E44', 'E45', 'E46', 'E47']);
+  await expect(documentType.locator('option')).toHaveText([
+    'E31 — Factura de Crédito Fiscal Electrónica',
+    'E32 — Factura de Consumo Electrónica',
+    'E33 — Nota de Débito Electrónica',
+    'E34 — Nota de Crédito Electrónica',
+    'E41 — Compras Electrónico',
+    'E43 — Gastos Menores Electrónico',
+    'E44 — Regímenes Especiales Electrónico',
+    'E45 — Gubernamental Electrónico',
+    'E46 — Comprobante de Exportaciones Electrónico',
+    'E47 — Comprobante para Pagos al Exterior Electrónico',
+  ]);
   await documentType.selectOption('34');
   await expect(documentType).toHaveValue('34');
 });

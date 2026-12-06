@@ -4,7 +4,6 @@ namespace OJunnySyS.Domain.Fiscal;
 
 public sealed class ElectronicFiscalSequence : TenantEntity
 {
-    private static readonly HashSet<string> SupportedTypes = ["31", "32", "33", "34", "41", "43", "44", "45", "46", "47"];
     private ElectronicFiscalSequence() { }
 
     public ElectronicFiscalSequence(Guid tenantId, string documentType, long firstNumber, long lastNumber,
@@ -54,8 +53,8 @@ public sealed class ElectronicFiscalSequence : TenantEntity
     private static string NormalizeType(string documentType)
     {
         var normalized = documentType?.Trim();
-        if (normalized is null || !SupportedTypes.Contains(normalized))
+        if (!ElectronicFiscalDocumentTypes.IsSupported(normalized))
             throw new DomainException("El tipo de e-CF no está admitido para rangos electrónicos.");
-        return normalized;
+        return normalized!;
     }
 }

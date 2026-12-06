@@ -22,7 +22,7 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
         string xmlSha256, Guid submittedByUserId) : base(tenantId)
     {
         ScenarioName = NormalizeScenarioName(scenarioName);
-        if (documentType is not ("31" or "32" or "33" or "34" or "41" or "43" or "44" or "45" or "46" or "47"))
+        if (!ElectronicFiscalDocumentTypes.IsSupported(documentType))
             throw new DomainException("El tipo de e-CF del escenario no está admitido.");
         if (string.IsNullOrWhiteSpace(xmlSha256) || xmlSha256.Length != 64 || !xmlSha256.All(Uri.IsHexDigit))
             throw new DomainException("La huella SHA-256 del XML no es válida.");

@@ -46,11 +46,11 @@ else
         <section class="grid gap-3 border-t border-slate-200 pt-5">
             <div><span class="eyebrow">EVIDENCIA TÉCNICA</span><h3 class="m-0 text-base font-bold text-ink">Seguimiento por tipo de e-CF</h3><p class="m-0 text-sm leading-6 text-muted">El estado refleja la última respuesta consultada a DGII. La aprobación oficial de cada escenario y la autorización de producción se confirman en CerteCF.</p></div>
             <div class="overflow-x-auto"><table class="w-full min-w-[44rem]"><thead><tr><th>TIPO</th><th>ÚLTIMO ESCENARIO</th><th>RESPUESTA</th><th>RANGO e-NCF</th></tr></thead><tbody>
-                @foreach (var type in DocumentTypes)
+                @foreach (var type in ElectronicFiscalDocumentTypes.All)
                 {
-                    var attempt = LatestAttempt(type);
-                    var sequence = ActiveSequence(type);
-                    <tr><td><strong>E@(type)</strong></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
+                    var attempt = LatestAttempt(type.Code);
+                    var sequence = ActiveSequence(type.Code);
+                    <tr><td><strong>E@(type.Code)</strong><small class="mt-1 block max-w-56 text-xs text-muted">@type.Name</small></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
                 }
             </tbody></table></div>
         </section>
@@ -59,7 +59,7 @@ else
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo e-CF del escenario
                     <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType" @bind-Value:after="ClearLocalValidation">
-                        @foreach (var type in DocumentTypes) { <option value="@type">E@(type)</option> }
+                        @foreach (var type in ElectronicFiscalDocumentTypes.All) { <option value="@type.Code">E@(type.Code) — @type.Name</option> }
                     </InputSelect>
                 </label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">XML oficial del escenario
@@ -133,7 +133,6 @@ else
         new("2", "Aprobaciones comerciales", "Completa las pruebas comerciales con los receptores que correspondan.", "La contraparte y DGII registran el resultado en el portal de certificación."),
         new("3", "Simulación", "Ejecuta el ciclo de simulación integral antes de solicitar habilitación.", "La autorización de producción solo se considera válida cuando DGII la concede.")
     ];
-    private static readonly string[] DocumentTypes = ["31", "32", "33", "34", "41", "43", "44", "45", "46", "47"];
     private ElectronicFiscalProfileDto? _profile;
     private ElectronicFiscalLocalValidationDto? _localValidation;
     private DgiiAuthenticationCheck? _check;

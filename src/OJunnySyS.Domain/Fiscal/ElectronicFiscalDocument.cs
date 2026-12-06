@@ -26,7 +26,7 @@ public sealed class ElectronicFiscalDocument : TenantEntity
         if (saleId == Guid.Empty) throw new DomainException("La venta asociada al e-CF es obligatoria.");
         if (saleReturnId == Guid.Empty || (saleReturnId is not null && isConsumerSummary))
             throw new DomainException("La devolución asociada a un e-CF no es válida.");
-        if (documentType is not ("31" or "32" or "33" or "34" or "41" or "43" or "44" or "45" or "46" or "47"))
+        if (!ElectronicFiscalDocumentTypes.IsSupported(documentType))
             throw new DomainException("El tipo de e-CF no está admitido.");
         if ((isConsumerSummary && documentType != "32") || (saleReturnId is not null && documentType != "34") ||
             (documentType == "34" && saleReturnId is null))
