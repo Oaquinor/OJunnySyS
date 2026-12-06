@@ -132,7 +132,8 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
         Status = status?.Trim().ToLowerInvariant() switch
         {
             "aceptado" or "accepted" => ElectronicFiscalCertificationStatus.Accepted,
-            "aceptado con observaciones" or "acceptedwithobservations" => ElectronicFiscalCertificationStatus.AcceptedWithObservations,
+            "aceptado condicional" or "accepted conditional" or "acceptedconditional" or
+                "aceptado con observaciones" or "acceptedwithobservations" => ElectronicFiscalCertificationStatus.AcceptedWithObservations,
             "rechazado" or "rejected" => ElectronicFiscalCertificationStatus.Rejected,
             "procesando" or "processing" or "pendiente" or "pending" => ElectronicFiscalCertificationStatus.Processing,
             _ => ElectronicFiscalCertificationStatus.Processing

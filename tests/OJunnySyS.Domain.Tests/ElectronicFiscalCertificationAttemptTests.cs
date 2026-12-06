@@ -21,6 +21,18 @@ public sealed class ElectronicFiscalCertificationAttemptTests
     }
 
     [TestMethod]
+    public void Maps_DGII_conditional_acceptance_to_a_final_accepted_status()
+    {
+        var attempt = CreateAttempt();
+        attempt.RecordSubmission("TRACK-COND", "0", "Recibido", DateTimeOffset.UtcNow);
+
+        attempt.RecordStatus("TRACK-COND", "0", "Aceptado Condicional", "Revisar datos informativos", DateTimeOffset.UtcNow);
+
+        Assert.AreEqual(ElectronicFiscalCertificationStatus.AcceptedWithObservations, attempt.Status);
+        Assert.AreEqual("Revisar datos informativos", attempt.ResponseMessage);
+    }
+
+    [TestMethod]
     public void Rejects_mismatched_track_ids_and_invalid_scenario_identity()
     {
         var attempt = CreateAttempt();
