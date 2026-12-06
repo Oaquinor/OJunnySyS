@@ -13,6 +13,14 @@ public sealed class ElectronicFiscalCertificationService(IElectronicFiscalCertif
     public async Task<IReadOnlyList<ElectronicFiscalCertificationAttemptDto>> GetRecentAsync(CancellationToken cancellationToken = default) =>
         (await repository.GetRecentAsync(100, cancellationToken)).Select(Map).ToArray();
 
+    public async Task<ElectronicFiscalLocalValidationDto> ValidateScenarioLocallyAsync(string documentType,
+        string unsignedXml, CancellationToken cancellationToken = default)
+    {
+        var (signedXml, thumbprint, expiresAtUtc) = await profileService.ValidateXmlLocallyAsync(documentType, unsignedXml, cancellationToken);
+        return new(documentType, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(unsignedXml))),
+            thumbprint, expiresAtUtc, Encoding.UTF8.GetByteCount(signedXml));
+    }
+
     public async Task<ElectronicFiscalCertificationAttemptDto> SubmitScenarioAsync(string scenarioName, string documentType,
         string unsignedXml, CancellationToken cancellationToken = default)
     {

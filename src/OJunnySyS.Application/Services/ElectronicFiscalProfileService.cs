@@ -70,6 +70,23 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
         return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
     }
 
+    public async Task<(string SignedXml, string CertificateThumbprint, DateTimeOffset CertificateExpiresAtUtc)> ValidateXmlLocallyAsync(
+        string documentType, string unsignedXml, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(unsignedXml) || unsignedXml.Length > 2_000_000)
+            throw new DomainException("El XML del escenario está vacío o supera el máximo de 2 MB.");
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        using var certificate = LoadCertificate(profile);
+        var now = DateTimeOffset.UtcNow;
+        if (certificate.NotBefore.ToUniversalTime() > now || certificate.NotAfter.ToUniversalTime() <= now)
+            throw new DomainException("El certificado digital no está vigente en este momento.");
+
+        // SignXml validates the DGII XSD and creates the XML signature locally; it never calls the gateway's network methods.
+        var signedXml = dgiiGateway.SignXml(documentType, unsignedXml, certificate);
+        return (signedXml, certificate.Thumbprint, certificate.NotAfter.ToUniversalTime());
+    }
+
     public async Task<DgiiSubmissionResponse> SubmitSignedCertificationScenarioAsync(string signedXml,
         CancellationToken cancellationToken = default)
     {

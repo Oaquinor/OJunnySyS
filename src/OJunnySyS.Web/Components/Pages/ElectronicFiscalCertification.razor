@@ -58,7 +58,7 @@ else
             <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 class="m-0 text-base font-bold text-ink">Enviar escenario de certificación</h3><p class="m-0 text-sm leading-6 text-muted">Descarga el XML del escenario desde CerteCF y súbelo aquí. El servidor valida el XSD oficial, firma con el PFX de la empresa y lo transmite al ambiente de certificación.</p></div>
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo e-CF del escenario
-                    <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType">
+                    <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType" @bind-Value:after="ClearLocalValidation">
                         @foreach (var type in DocumentTypes) { <option value="@type">E@(type)</option> }
                     </InputSelect>
                 </label>
@@ -68,9 +68,18 @@ else
                 </label>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <button class="button button-primary" type="button" disabled="@(_sending || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync"><AppIcon Name="arrow-right" />@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
+                <button class="button button-secondary" type="button" disabled="@(_validating || _sending || _scenarioXml is null || _profile is null)" @onclick="ValidateScenarioLocallyAsync"><AppIcon Name="check" />@(_validating ? "Validando localmente…" : "Validar XML y firma sin enviar")</button>
+                <button class="button button-primary" type="button" disabled="@(_sending || _validating || _scenarioXml is null || _profile?.Environment != DgiiEnvironment.Certification)" @onclick="SubmitScenarioAsync"><AppIcon Name="arrow-right" />@(_sending ? "Validando, firmando y enviando…" : "Validar y enviar a DGII")</button>
                 @if (_profile?.Environment != DgiiEnvironment.Certification) { <span class="text-sm text-amber-800">Configura el ambiente Certificación antes de enviar.</span> }
             </div>
+            @if (_localValidation is not null && _localValidation.DocumentType == _documentType)
+            {
+                <div class="grid gap-1 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-950" role="status">
+                    <strong>Validación local completada · E@_localValidation.DocumentType</strong>
+                    <span>El XML cumple el XSD DGII y pudo firmarse con el certificado guardado. No se envió a DGII y el XML firmado no se guardó.</span>
+                    <span>Certificado @_localValidation.CertificateThumbprint · vence @_localValidation.CertificateExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy") · SHA-256 @_localValidation.XmlSha256[..12]…</span>
+                </div>
+            }
             @if (_submission is not null)
             {
                 <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6">
@@ -126,6 +135,7 @@ else
     ];
     private static readonly string[] DocumentTypes = ["31", "32", "33", "34", "41", "43", "44", "45", "46", "47"];
     private ElectronicFiscalProfileDto? _profile;
+    private ElectronicFiscalLocalValidationDto? _localValidation;
     private DgiiAuthenticationCheck? _check;
     private ElectronicFiscalCertificationAttemptDto? _submission;
     private IReadOnlyList<ElectronicFiscalCertificationAttemptDto> _attempts = [];
@@ -136,7 +146,7 @@ else
     private Guid? _recoveryAttemptId;
     private string? _recoveryNotice;
     private string? _error;
-    private bool _loading = true, _checking, _sending, _checkingStatus;
+    private bool _loading = true, _checking, _sending, _checkingStatus, _validating;
 
     protected override async Task OnInitializedAsync()
     {
@@ -155,7 +165,7 @@ else
 
     private async Task SelectScenarioAsync(InputFileChangeEventArgs args)
     {
-        _error = null; _submission = null; _scenarioXml = null; _scenarioFileName = null;
+        _error = null; _submission = null; _localValidation = null; _scenarioXml = null; _scenarioFileName = null;
         var file = args.File;
         if (!file.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || file.Size is <= 0 or > 2_000_000)
         {
@@ -170,6 +180,18 @@ else
             _scenarioFileName = file.Name;
         }
         catch (Exception ex) { Logger.LogWarning(ex, "No se pudo leer el XML del escenario DGII."); _error = "No se pudo leer el XML seleccionado."; }
+    }
+
+    private void ClearLocalValidation() => _localValidation = null;
+
+    private async Task ValidateScenarioLocallyAsync()
+    {
+        if (_scenarioXml is null) return;
+        _validating = true; _error = null; _localValidation = null;
+        try { _localValidation = await Certification.ValidateScenarioLocallyAsync(_documentType, _scenarioXml); }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogWarning(ex, "Falló la validación local del escenario DGII {FileName}.", _scenarioFileName); _error = "No se pudo validar el XML y la firma con el certificado local. No se realizó ninguna conexión a DGII."; }
+        finally { _validating = false; }
     }
 
     private async Task SubmitScenarioAsync()

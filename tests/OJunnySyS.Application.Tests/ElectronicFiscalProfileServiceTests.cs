@@ -45,6 +45,29 @@ public sealed class ElectronicFiscalProfileServiceTests
     }
 
     [TestMethod]
+    public async Task Local_certification_validation_signs_xml_without_network_submission_or_saved_attempt()
+    {
+        var profile = CreateProfile(DgiiEnvironment.Test, out var certificate);
+        using (certificate)
+        {
+            var gateway = new FakeGateway();
+            var tenantContext = new FakeTenantContext(Guid.NewGuid(), profile.TenantId);
+            var repository = new FakeCertificationRepository(tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, tenantContext);
+            var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
+
+            var result = await service.ValidateScenarioLocallyAsync("31", "<scenario/> ");
+
+            Assert.AreEqual("31", result.DocumentType);
+            Assert.AreEqual(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("<scenario/> "))), result.XmlSha256);
+            Assert.AreEqual(profile.CertificateThumbprint, result.CertificateThumbprint);
+            Assert.IsTrue(result.SignedXmlLength > 0);
+            Assert.AreEqual(0, gateway.SubmissionCount, "Local validation must never transmit the scenario to DGII.");
+            Assert.AreEqual(0, (await repository.GetRecentAsync(100)).Count, "Local validation must not create a certification attempt.");
+        }
+    }
+
+    [TestMethod]
     public async Task Certification_scenario_history_persists_hash_and_track_id_without_xml_payload()
     {
         var profile = CreateProfile(DgiiEnvironment.Certification, out var certificate);

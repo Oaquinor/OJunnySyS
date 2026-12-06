@@ -56,3 +56,6 @@ public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string Sce
     string XmlSha256, ElectronicFiscalCertificationStatus Status, string? TrackId, string? ResponseCode,
     string? ResponseMessage, int SubmissionAttempts, DateTimeOffset CreatedAtUtc, DateTimeOffset? SubmittedAtUtc,
     DateTimeOffset? LastCheckedAtUtc);
+
+public sealed record ElectronicFiscalLocalValidationDto(string DocumentType, string XmlSha256,
+    string CertificateThumbprint, DateTimeOffset CertificateExpiresAtUtc, int SignedXmlLength);
