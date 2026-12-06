@@ -329,6 +329,16 @@ test('POS cliente conserva el borrador al perder la red y valida el catálogo al
   await page.context().setOffline(true);
   await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible();
   await expect(page.getByText(/Borrador cifrado guardado en este dispositivo/)).toBeVisible();
+  await expect(page.getByText(/catálogo cifrado guardado en este dispositivo/i)).toBeVisible();
+  await page.getByLabel('Buscar productos').fill('Café de origen');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toBeVisible();
+  await page.getByLabel('Buscar productos').fill('ARTICULO-SIN-CACHE');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(page.getByText('No encontramos productos disponibles para esta terminal.')).toBeVisible();
+  await page.getByLabel('Buscar productos').fill('Café de origen');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toBeVisible();
 
   await page.context().setOffline(false);
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 60_000 });

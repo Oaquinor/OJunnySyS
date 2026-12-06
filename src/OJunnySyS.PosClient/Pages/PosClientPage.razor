@@ -17,7 +17,7 @@
     <main class="mx-auto grid w-full max-w-[98rem] gap-5 px-4 py-6 sm:px-6 xl:px-10">
     <header class="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)] lg:items-end">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-3xl font-bold tracking-tight text-ink">Punto de venta</h1><p class="m-0 text-sm leading-6 text-slate-600">Registra ventas y conserva borradores cifrados si se interrumpe la conexión.</p></div>
-        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(_busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
@@ -81,6 +81,7 @@
                     <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Buscar por nombre, SKU o código de barras" aria-label="Buscar productos" />
                     <button class="min-h-11 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled="@_busy">Buscar</button>
                 </form>
+                @if (!_online && _products.Count > 0) { <p role="status" class="m-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Buscando en el catálogo cifrado guardado en este dispositivo. Precios e inventario pueden haber cambiado; esta orden seguirá como borrador hasta que el servidor valide y confirme el cobro.</p> }
                 @if (_registers.Count == 0) { <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No hay terminales activas configuradas para esta empresa.</div> }
                 else if (_products.Count == 0) { <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No encontramos productos disponibles para esta terminal.</div> }
                 else
@@ -336,6 +337,23 @@
     private async Task LoadRegisterAsync()
     {
         if (string.IsNullOrWhiteSpace(_registerCode)) { _products = []; _cashSession = null; _parkedSales = []; return; }
+        if (!_online)
+        {
+            _cashSession = null;
+            _parkedSales = [];
+            if (_offlineModule is null) { _products = []; return; }
+            var cachedCatalog = await _offlineModule.InvokeAsync<OfflineCatalog?>("loadCatalog");
+            if (cachedCatalog is null || !string.Equals(cachedCatalog.Register.Code, _registerCode, StringComparison.OrdinalIgnoreCase))
+            {
+                _products = [];
+                return;
+            }
+            _products = cachedCatalog.Products.Where(product => product.IsActive && MatchesSearch(product, _search)).ToArray();
+            _currencyCode = cachedCatalog.CurrencyCode;
+            _defaultTaxRate = cachedCatalog.DefaultTaxRate;
+            _priceListId = cachedCatalog.PriceListId;
+            return;
+        }
         var register = _registers.First(x => x.Code == _registerCode);
         var productsTask = PosApi.SearchProductsAsync(register.WarehouseId, _search, _priceListId);
         var cashTask = PosApi.GetCashSessionAsync(_registerCode);
@@ -363,6 +381,14 @@
         _error = null;
         try { await LoadRegisterAsync(); }
         catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static bool MatchesSearch(ProductDto product, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search)) return true;
+        return product.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || product.Sku.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || (product.Barcode?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
     }
 
     private async Task OnPriceListChangedAsync()
