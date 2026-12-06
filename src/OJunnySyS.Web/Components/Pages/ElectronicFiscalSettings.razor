@@ -41,13 +41,26 @@
                         <option value="Production">Producción · eCF</option>
                     </InputSelect>
                 </label>
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Certificado digital (.pfx)
-                    <InputFile class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal" accept=".pfx,application/x-pkcs12" OnChange="SelectCertificateAsync" />
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Certificado digital PKCS#12 (.pfx o .p12)
+                    <InputFile class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal" accept=".pfx,.p12,application/x-pkcs12,application/pkcs12" OnChange="SelectCertificateAsync" />
                     <span class="font-normal text-muted">@(_selectedFileName ?? "Selecciona un certificado de hasta 1 MB")</span>
                 </label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Contraseña del certificado
-                    <InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" type="password" autocomplete="new-password" @bind-Value="_form.CertificatePassword" />
+                    <InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" type="password" autocomplete="new-password" @bind-Value="_form.CertificatePassword" @bind-Value:after="ClearLocalCertificateCheck" />
                 </label>
+            </div>
+            <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div class="grid gap-1"><strong class="text-sm text-ink">Comprobar el certificado antes de guardarlo</strong><p class="m-0 text-xs leading-5 text-muted">Verifica vigencia, llave privada, XSD DGII y firma con un e-CF32 técnico. No utiliza datos de tu empresa, no guarda el certificado y no se conecta con DGII.</p></div>
+                <button class="button button-secondary" type="button" disabled="@(_validatingLocal || _saving || _certificate is null || string.IsNullOrWhiteSpace(_form.CertificatePassword))" @onclick="ValidateCertificateLocallyAsync"><AppIcon Name="check" />@(_validatingLocal ? "Validando en memoria…" : "Validar localmente")</button>
+                @if (_localCertificateCheck is { } localCheck)
+                {
+                    <div class="grid gap-1 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950 sm:col-span-2" role="status">
+                        <strong>Certificado y firma verificados localmente</strong>
+                        <span>XSD DGII e-CF32: @(localCheck.XsdValid ? "válido" : "no válido") · Firma XML: @(localCheck.SignatureValid ? "verificada" : "no verificada")</span>
+                        <span>Vigente hasta @localCheck.CertificateExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy") · Huella @localCheck.CertificateThumbprint</span>
+                        <span>XML técnico firmado: @localCheck.SignedXmlLength caracteres. No se guardó ni transmitió.</span>
+                    </div>
+                }
             </div>
             <label class="flex items-start gap-3 text-sm leading-6 text-slate-700">
                 <InputCheckbox class="mt-1" @bind-Value="_form.ProductionAuthorized" />
@@ -77,7 +90,8 @@
     private byte[]? _certificate;
     private string? _selectedFileName, _error, _notice;
     private DgiiAuthenticationCheck? _connectionCheck;
-    private bool _loading = true, _saving, _testing;
+    private ElectronicFiscalLocalCertificateCheckDto? _localCertificateCheck;
+    private bool _loading = true, _saving, _testing, _validatingLocal;
 
     protected override async Task OnInitializedAsync()
     {
@@ -98,12 +112,14 @@
     private async Task SelectCertificateAsync(InputFileChangeEventArgs args)
     {
         _error = null;
+        _localCertificateCheck = null;
         var file = args.File;
-        if (!file.Name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase) || file.Size is <= 0 or > 1_000_000)
+        if (!(file.Name.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase)
+              || file.Name.EndsWith(".p12", StringComparison.OrdinalIgnoreCase)) || file.Size is <= 0 or > 1_000_000)
         {
             _certificate = null;
             _selectedFileName = null;
-            _error = "Selecciona un archivo PFX de hasta 1 MB.";
+            _error = "Selecciona un archivo PKCS#12 (.pfx o .p12) de hasta 1 MB.";
             return;
         }
         await using var stream = file.OpenReadStream(1_000_000);
@@ -113,12 +129,29 @@
         _selectedFileName = file.Name;
     }
 
+    private void ClearLocalCertificateCheck() => _localCertificateCheck = null;
+
+    private Task ValidateCertificateLocallyAsync()
+    {
+        _validatingLocal = true; _error = null; _localCertificateCheck = null;
+        try
+        {
+            if (_certificate is null) throw new DomainException("Selecciona el certificado PKCS#12 que quieres validar.");
+            _localCertificateCheck = FiscalProfile.ValidateCertificateLocally(_certificate, _form.CertificatePassword);
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (System.Security.Cryptography.CryptographicException) { _error = "No se pudo abrir el certificado. Verifica la contraseña y que el archivo esté íntegro."; }
+        catch (Exception ex) { Logger.LogWarning(ex, "No se pudo validar localmente el certificado e-CF."); _error = "No se pudo comprobar el certificado localmente."; }
+        finally { _validatingLocal = false; }
+        return Task.CompletedTask;
+    }
+
     private async Task SaveAsync()
     {
         _saving = true; _error = null; _notice = null;
         try
         {
-            if (_certificate is null) throw new DomainException("Selecciona el archivo PFX que vas a guardar.");
+            if (_certificate is null) throw new DomainException("Selecciona el certificado PKCS#12 que vas a guardar.");
             _profile = await FiscalProfile.ConfigureAsync(new(_form.Environment, _certificate, _form.CertificatePassword,
                 _form.ProductionAuthorized, _form.ExpectedRevision));
             _form.ExpectedRevision = _profile.Revision;

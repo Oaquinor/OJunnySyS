@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.Xml;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Xml;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
@@ -9,7 +11,7 @@ using OJunnySyS.Domain.Fiscal;
 namespace OJunnySyS.Application.Services;
 
 public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepository repository, ISecretProtector protector,
-    IDgiiElectronicInvoicingGateway dgiiGateway, ITenantContext tenantContext)
+    IDgiiElectronicInvoicingGateway dgiiGateway, IDgiiConsumerInvoiceXmlBuilder invoiceXmlBuilder, ITenantContext tenantContext)
 {
     public async Task<ElectronicFiscalProfileDto?> GetAsync(CancellationToken cancellationToken = default)
     {
@@ -23,7 +25,7 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.PfxCertificate is not { Length: > 0 and <= 1_000_000 })
-            throw new DomainException("El archivo PFX debe pesar como máximo 1 MB.");
+            throw new DomainException("El archivo PKCS#12 debe pesar como máximo 1 MB.");
         if (string.IsNullOrWhiteSpace(request.CertificatePassword) || request.CertificatePassword.Length > 1024)
             throw new DomainException("La contraseña del certificado es obligatoria.");
 
@@ -41,6 +43,44 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
             request.ProductionAuthorized, request.ExpectedRevision, cancellationToken);
         return new(saved.Environment, saved.CertificateThumbprint, saved.CertificateExpiresAtUtc,
             saved.ProductionAuthorized, saved.Revision, true);
+    }
+
+    public ElectronicFiscalLocalCertificateCheckDto ValidateCertificateLocally(byte[] pfxCertificate, string certificatePassword)
+    {
+        if (pfxCertificate is not { Length: > 0 and <= 1_000_000 })
+            throw new DomainException("El archivo PKCS#12 debe pesar como máximo 1 MB.");
+        if (string.IsNullOrWhiteSpace(certificatePassword) || certificatePassword.Length > 1024)
+            throw new DomainException("La contraseña del certificado es obligatoria.");
+
+        using var certificate = X509CertificateLoader.LoadPkcs12(pfxCertificate, certificatePassword,
+            X509KeyStorageFlags.EphemeralKeySet);
+        using var privateKey = certificate.GetRSAPrivateKey();
+        if (privateKey is null) throw new DomainException("El certificado debe incluir una clave privada RSA para firmar XML.");
+        var now = DateTimeOffset.UtcNow;
+        var expiresAt = certificate.NotAfter.ToUniversalTime();
+        if (certificate.NotBefore.ToUniversalTime() > now || expiresAt <= now)
+            throw new DomainException("El certificado no está vigente en este momento.");
+
+        var issuedAt = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-4));
+        var sample = new DgiiConsumerInvoiceDraft("101010101", "Comercio de prueba SRL", "Av. Demo 1", null,
+            null, null, "Consumidor final", null, null, "E320000000001", issuedAt, issuedAt.AddSeconds(1),
+            "01", "1", [new("1", 118m)],
+            [new("SKU-PRUEBA", "Artículo de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
+        var unsignedXml = invoiceXmlBuilder.Build(sample);
+        var signedXml = dgiiGateway.SignXml("32", unsignedXml, certificate);
+
+        var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
+        document.LoadXml(signedXml);
+        var signatureNode = document.GetElementsByTagName("Signature", SignedXml.XmlDsigNamespaceUrl)
+            .OfType<XmlElement>().SingleOrDefault()
+            ?? throw new DomainException("La firma XML no se generó correctamente.");
+        var signature = new SignedXml(document);
+        signature.LoadXml(signatureNode);
+        if (!signature.CheckSignature(certificate, verifySignatureOnly: true))
+            throw new DomainException("La firma XML no pudo verificarse con la clave pública del certificado.");
+
+        return new(certificate.Thumbprint, expiresAt, signedXml.Length, XsdValid: true, SignatureValid: true);
     }
 
     public async Task<DgiiAuthenticationCheck> TestConnectionAsync(CancellationToken cancellationToken = default)

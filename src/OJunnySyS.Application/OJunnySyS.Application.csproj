@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OJunnySyS.Domain\OJunnySyS.Domain.csproj" />
+    <PackageReference Include="System.Security.Cryptography.Xml" />
   </ItemGroup>
 
   <PropertyGroup>

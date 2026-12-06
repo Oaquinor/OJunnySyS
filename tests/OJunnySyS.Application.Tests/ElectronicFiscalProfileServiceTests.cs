@@ -53,7 +53,7 @@ public sealed class ElectronicFiscalProfileServiceTests
             var gateway = new FakeGateway();
             var tenantContext = new FakeTenantContext(Guid.NewGuid(), profile.TenantId);
             var repository = new FakeCertificationRepository(tenantContext);
-            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeInvoiceXmlBuilder(), tenantContext);
             var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
 
             var result = await service.ValidateScenarioLocallyAsync("31", "<scenario/> ");
@@ -77,7 +77,7 @@ public sealed class ElectronicFiscalProfileServiceTests
             var userId = Guid.NewGuid();
             var tenantContext = new FakeTenantContext(userId, Guid.NewGuid());
             var repository = new FakeCertificationRepository(tenantContext);
-            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeInvoiceXmlBuilder(), tenantContext);
             var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
 
             var submitted = await service.SubmitScenarioAsync("Scenario-31.xml", "31", "<scenario/> ");
@@ -105,7 +105,7 @@ public sealed class ElectronicFiscalProfileServiceTests
             var userId = Guid.NewGuid();
             var tenantContext = new FakeTenantContext(userId, Guid.NewGuid());
             var repository = new FakeCertificationRepository(tenantContext);
-            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, tenantContext);
+            var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeInvoiceXmlBuilder(), tenantContext);
             var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
             var attempt = await repository.CreateAsync("Scenario-31.xml", "31", new string('B', 64), userId);
             await repository.RecordTransportFailureAsync(attempt.Id, "No se confirmó la respuesta DGII.");
@@ -122,7 +122,13 @@ public sealed class ElectronicFiscalProfileServiceTests
     }
 
     private static ElectronicFiscalProfileService CreateService(ElectronicFiscalProfile profile, FakeGateway gateway) =>
-        new(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeTenantContext());
+        new(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeInvoiceXmlBuilder(), new FakeTenantContext());
+
+    private sealed class FakeInvoiceXmlBuilder : IDgiiConsumerInvoiceXmlBuilder
+    {
+        public string Build(DgiiConsumerInvoiceDraft draft) => "<ECF/>";
+        public DgiiConsumerInvoiceSummary BuildSummary(string signedEcfXml) => throw new NotSupportedException();
+    }
 
     private static ElectronicFiscalProfile CreateProfile(DgiiEnvironment environment, out X509Certificate2 certificate)
     {
