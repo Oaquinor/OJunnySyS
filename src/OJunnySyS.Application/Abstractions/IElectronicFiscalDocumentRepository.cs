@@ -45,6 +45,16 @@ public interface IDgiiElectronicFiscalAcknowledgementBuilder
     string Build(DgiiElectronicFiscalAcknowledgementDraft draft);
 }
 
+public interface IDgiiIncomingFiscalDocumentParser
+{
+    DgiiIncomingFiscalDocument Parse(string signedXml);
+}
+
+public interface IDgiiIncomingFiscalSignatureVerifier
+{
+    void Verify(string signedXml, string expectedSignerRnc);
+}
+
 public interface IDgiiElectronicFiscalRepresentationBuilder
 {
     ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary);

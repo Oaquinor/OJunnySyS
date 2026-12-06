@@ -55,6 +55,9 @@ public sealed record DgiiElectronicCreditNoteDraft(string IssuerRnc, string Issu
 public sealed record DgiiElectronicFiscalAcknowledgementDraft(string IssuerRnc, string BuyerRnc, string ElectronicNcf,
     bool WasReceived, DateTimeOffset AcknowledgedAt, int? RejectionReasonCode = null);
 
+public sealed record DgiiIncomingFiscalDocument(string DocumentType, string IssuerRnc, string BuyerRnc,
+    string ElectronicNcf, int? CommercialState);
+
 public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string ScenarioName, string DocumentType,
     string XmlSha256, ElectronicFiscalCertificationStatus Status, string? TrackId, string? ResponseCode,
     string? ResponseMessage, int SubmissionAttempts, DateTimeOffset CreatedAtUtc, DateTimeOffset? SubmittedAtUtc,

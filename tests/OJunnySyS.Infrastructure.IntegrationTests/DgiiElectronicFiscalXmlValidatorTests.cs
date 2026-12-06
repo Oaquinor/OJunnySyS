@@ -3,6 +3,7 @@ using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Fiscal;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.Extensions.Options;
 using OJunnySyS.Infrastructure.Fiscal;
 using OJunnySyS.Infrastructure.Persistence;
 
@@ -63,6 +64,68 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             false, DateTimeOffset.UtcNow)));
         Assert.Throws<DomainException>(() => builder.Build(new("101010101", "131123456", "E310000000001",
             true, DateTimeOffset.UtcNow, 1)));
+    }
+
+    [TestMethod]
+    public void Parses_signed_ECF_and_ACECF_routing_metadata_only_after_XSD_validation()
+    {
+        using var rootKey = RSA.Create(2048);
+        var rootRequest = new CertificateRequest("CN=DGII Test Root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        rootRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        rootRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(rootRequest.PublicKey, false));
+        using var rootCertificate = rootRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(20));
+        using var signerKey = RSA.Create(2048);
+        var signerRequest = new CertificateRequest("CN=Inbound fiscal document test, SERIALNUMBER=101010101", signerKey,
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        signerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        signerRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        using var publicSigner = signerRequest.Create(rootCertificate, DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddDays(2), RandomNumberGenerator.GetBytes(16));
+        using var certificate = publicSigner.CopyWithPrivateKey(signerKey);
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var gateway = new DgiiElectronicInvoicingGateway(new HttpClient(), validator);
+        using var signatureVerifier = new DgiiIncomingFiscalSignatureVerifier(Options.Create(new DgiiIncomingSignatureOptions
+        {
+            TrustedRootCertificatesPem = [rootCertificate.ExportCertificatePem()],
+            CheckRevocationOnline = false
+        }));
+        var parser = new DgiiIncomingFiscalDocumentParser(validator, signatureVerifier);
+        using var unconfiguredVerifier = new DgiiIncomingFiscalSignatureVerifier(Options.Create(new DgiiIncomingSignatureOptions()));
+        Assert.Throws<DomainException>(() => unconfiguredVerifier.Verify("<ECF/>", "101010101"));
+        var issuedAt = new DateTimeOffset(2026, 12, 6, 14, 30, 0, TimeSpan.FromHours(-4));
+        var invoiceBuilder = new DgiiConsumerInvoiceXmlBuilder(validator);
+        var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
+            "facturacion@example.com", "131123456", "Cliente Demo SRL", null, "Calle Cliente 42", "E320000000001",
+            issuedAt, issuedAt.AddSeconds(1), "01", "2", [],
+            [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            IssuerMunicipality: "010100", IssuerProvince: "010000");
+        var signedEcf = gateway.SignXml("32", invoiceBuilder.Build(draft), certificate);
+        Assert.Throws<DomainException>(() => signatureVerifier.Verify(signedEcf, "131123456"));
+        const string approval = "<ACECF><DetalleAprobacionComercial><Version>1.0</Version><RNCEmisor>101010101</RNCEmisor><eNCF>E310000000001</eNCF><FechaEmision>01-01-2026</FechaEmision><MontoTotal>100.00</MontoTotal><RNCComprador>131123456</RNCComprador><Estado>2</Estado><DetalleMotivoRechazo>Prueba</DetalleMotivoRechazo><FechaHoraAprobacionComercial>01-01-2026 12:00:00</FechaHoraAprobacionComercial></DetalleAprobacionComercial></ACECF>";
+        using var buyerKey = RSA.Create(2048);
+        var buyerRequest = new CertificateRequest("CN=Buyer test signer, SERIALNUMBER=131123456", buyerKey,
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        buyerRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        buyerRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        using var buyerPublicCertificate = buyerRequest.Create(rootCertificate, DateTimeOffset.UtcNow.AddMinutes(-1),
+            DateTimeOffset.UtcNow.AddDays(2), RandomNumberGenerator.GetBytes(16));
+        using var buyerCertificate = buyerPublicCertificate.CopyWithPrivateKey(buyerKey);
+        var signedApproval = gateway.SignXml("ACECF", approval, buyerCertificate);
+
+        var incomingEcf = parser.Parse(signedEcf);
+        var incomingApproval = parser.Parse(signedApproval);
+
+        Assert.AreEqual("32", incomingEcf.DocumentType);
+        Assert.AreEqual("101010101", incomingEcf.IssuerRnc);
+        Assert.AreEqual("131123456", incomingEcf.BuyerRnc);
+        Assert.AreEqual("E320000000001", incomingEcf.ElectronicNcf);
+        Assert.AreEqual("ACECF", incomingApproval.DocumentType);
+        Assert.AreEqual(2, incomingApproval.CommercialState);
+        Assert.Throws<DomainException>(() => parser.Parse(approval));
+        var tamperedApproval = signedApproval.Replace("<Estado>2</Estado>", "<Estado>1</Estado>", StringComparison.Ordinal);
+        Assert.AreNotEqual(signedApproval, tamperedApproval);
+        Assert.Throws<DomainException>(() => parser.Parse(tamperedApproval));
     }
 
     [TestMethod]

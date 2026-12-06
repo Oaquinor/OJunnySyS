@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Infrastructure.Persistence;
@@ -9,8 +10,10 @@ namespace OJunnySyS.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, string businessTimeZone)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, string businessTimeZone,
+        IConfiguration configuration)
     {
+        services.Configure<DgiiIncomingSignatureOptions>(configuration.GetSection("ElectronicFiscal:Inbound"));
         services.AddDbContextFactory<StoreDbContext>(options => options.UseMySQL(connectionString));
         services.AddScoped<ISalesRepository, EfSalesRepository>();
         services.AddSingleton<IPaymentQrCodeRenderer, PaymentQrCodeRenderer>();
@@ -45,6 +48,8 @@ public static class DependencyInjection
         services.AddSingleton<IDgiiConsumerInvoiceXmlBuilder, DgiiConsumerInvoiceXmlBuilder>();
         services.AddSingleton<IDgiiElectronicCreditNoteXmlBuilder, DgiiElectronicCreditNoteXmlBuilder>();
         services.AddSingleton<IDgiiElectronicFiscalAcknowledgementBuilder, DgiiElectronicFiscalAcknowledgementBuilder>();
+        services.AddSingleton<IDgiiIncomingFiscalDocumentParser, DgiiIncomingFiscalDocumentParser>();
+        services.AddSingleton<IDgiiIncomingFiscalSignatureVerifier, DgiiIncomingFiscalSignatureVerifier>();
         services.AddSingleton<IDgiiElectronicFiscalRepresentationBuilder, DgiiElectronicFiscalRepresentationBuilder>();
         services.AddSingleton<IElectronicFiscalLocationCatalog, DgiiElectronicFiscalLocationCatalog>();
         services.AddScoped<IReportFavoriteRepository, EfReportFavoriteRepository>();

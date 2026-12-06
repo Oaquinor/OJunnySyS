@@ -18,7 +18,7 @@ public static class WebApplicationBuilderExtensions
         var connectionString = builder.Configuration.GetConnectionString("OjunnySyS")
             ?? throw new InvalidOperationException("Configure la conexión MySQL con ConnectionStrings__OjunnySyS.");
         var businessTimeZone = builder.Configuration["BusinessTimeZone"] ?? "America/Santo_Domingo";
-        builder.Services.AddInfrastructure(connectionString, businessTimeZone);
+        builder.Services.AddInfrastructure(connectionString, businessTimeZone, builder.Configuration);
         builder.Services.AddHealthChecks().AddCheck<MySqlReadinessCheck>("mysql", tags: ["ready"]);
         builder.Services.AddOJunnySySApplicationServices();
         return builder;
