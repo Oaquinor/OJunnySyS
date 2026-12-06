@@ -199,6 +199,20 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
   await controls.nth(0).locator('.report-designer-drag-handle').dragTo(controls.nth(2), { targetPosition: { x: 40, y: 20 } });
   await expect.poll(() => controls.nth(0).evaluate(element => getComputedStyle(element).gridRowStart)).toBe('3');
 
+  await page.getByRole('navigation', { name: 'Herramientas del diseñador' }).getByRole('button', { name: 'Capas' }).click();
+  await page.locator('.report-designer-layer').filter({ hasText: 'Gracias por su compra.' }).click();
+  await page.getByLabel('Columna (1–12)').fill('4');
+  await page.getByLabel('Fila', { exact: true }).fill('5');
+  await page.getByLabel('Fila', { exact: true }).press('Tab');
+  await page.getByLabel('Alto (filas)').evaluate(element => {
+    element.value = '3';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(controls.nth(0)).toHaveAttribute('style', /--element-column:4/);
+  await expect(controls.nth(0)).toHaveAttribute('style', /--element-row:5/);
+  await expect(controls.nth(0)).toHaveAttribute('style', /--element-row-span:3/);
+
   await page.getByRole('button', { name: 'Página' }).click();
   await page.getByLabel('Tamaño de papel').last().selectOption('Térmico 58 mm');
   await expect(page.locator('.report-designer-page')).toHaveAttribute('style', /--paper-width:58mm/);
