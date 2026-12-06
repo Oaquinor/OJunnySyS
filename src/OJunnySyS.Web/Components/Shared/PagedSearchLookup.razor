@@ -10,7 +10,7 @@
         @SelectionLabel
         <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@SelectedId" @onchange="SelectionChangedAsync" disabled="@(_loading || _items.Count == 0 || Disabled)">
             <option value="">@(_items.Count == 0 ? $"No hay {EntityName} coincidentes" : EmptySelectionLabel ?? $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
-            @if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) { <option value="@SelectedId">@SelectedLabel</option> }
+            @if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) { <option value="@SelectedId">@(SelectedLabel ?? _selectedLabel ?? $"{SelectionLabel} seleccionado")</option> }
             @foreach (var item in _items) { <option value="@GetId(item)">@GetLabel(item)</option> }
         </select>
     </label>
@@ -45,6 +45,7 @@
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalItems / (double)Math.Clamp(PageSize, 1, 100)));
     private bool _loading;
     private string? _error;
+    private string? _selectedLabel;
     private CancellationTokenSource? _loadCancellation;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -61,7 +62,6 @@
     {
         if (_page <= 1 || _loading) return;
         _page--;
-        await ClearSelectionAsync();
         await LoadAsync();
     }
 
@@ -69,7 +69,6 @@
     {
         if (_page >= TotalPages || _loading) return;
         _page++;
-        await ClearSelectionAsync();
         await LoadAsync();
     }
 
@@ -103,12 +102,15 @@
     private async Task SelectionChangedAsync(ChangeEventArgs args)
     {
         var id = Guid.TryParse(args.Value?.ToString(), out var parsed) ? parsed : Guid.Empty;
+        var selectedItem = _items.FirstOrDefault(item => GetId(item) == id);
+        _selectedLabel = selectedItem is null ? null : GetLabel(selectedItem);
         await SelectedIdChanged.InvokeAsync(id);
-        await SelectedItemChanged.InvokeAsync(_items.FirstOrDefault(item => GetId(item) == id));
+        await SelectedItemChanged.InvokeAsync(selectedItem);
     }
 
     private async Task ClearSelectionAsync()
     {
+        _selectedLabel = null;
         if (SelectedId != Guid.Empty) await SelectedIdChanged.InvokeAsync(Guid.Empty);
         await SelectedItemChanged.InvokeAsync(null);
     }
