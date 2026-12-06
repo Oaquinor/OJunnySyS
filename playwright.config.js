@@ -8,7 +8,9 @@ const connectionString = process.env.OJUNNYSYS_E2E_CONNECTION
 module.exports = defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
-  workers: process.env.CI ? 1 : undefined,
+  // E2E specs share one tenant/database and several flows intentionally mutate its roles, plan and cash sessions.
+  // Running files concurrently races those shared records and creates misleading navigation/workflow failures.
+  workers: 1,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   retries: process.env.CI ? 1 : 0,
   use: {

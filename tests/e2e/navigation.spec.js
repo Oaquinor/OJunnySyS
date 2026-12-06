@@ -31,6 +31,9 @@ test('navegación móvil inicia compacta, se puede abrir y lleva al resumen', as
   await expect(page.getByRole('checkbox', { name: 'Mostrar menú' })).toBeChecked();
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
+  await selectModule(page, 'Gestión comercial');
+  if (!(await page.getByRole('checkbox', { name: 'Mostrar menú' }).isChecked())) await menu.click();
+  await expect(navigation).toBeVisible();
   await navigation.getByRole('link', { name: 'Resumen' }).click();
   await expect(page).toHaveURL(/\/app$/);
 });
@@ -42,8 +45,11 @@ test('navegación de escritorio permanece disponible sin desplegar el menú', as
   await expect(page.locator('label[for="primary-navigation-toggle"]')).toBeHidden();
   const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
   await expect(navigation).toBeVisible();
-  await expect(navigation.getByRole('link', { name: /Productos/ })).toBeVisible();
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: /Productos/ })).toHaveCount(0);
+  await selectModule(page, 'Gestión comercial');
+  await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: /Productos/ })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: /Punto de venta/ })).toHaveCount(0);
 });
 
 test('POS presenta el QR configurado para un medio de pago y su endpoint devuelve SVG protegido', async ({ page }) => {
@@ -336,8 +342,8 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await page.getByLabel('Vencimiento').fill('2026-12-30');
   await expect(page.locator('#pos-checkout')).toBeEnabled();
   await page.locator('#pos-checkout').click();
-  await expect(page.getByRole('status')).toContainText(/Cuenta .* creada/);
-  await page.getByRole('link', { name: 'Ver recibo' }).click();
+  await expect(page).toHaveURL(/\/app\/receipts\/[^?]+\?print=true$/);
+  await expect(page.locator('article.receipt-paper')).toContainText('N.º DE VENTA');
   await expect(page.locator('article.receipt-paper')).toContainText('RD$566.40');
   await expect(page.getByText('Saldo por cobrar:')).toContainText('RD$566.40');
 
@@ -435,13 +441,29 @@ async function signIn(page) {
 }
 
 async function navigateMenu(page, linkName, expectedUrl) {
-  const link = page.getByRole('navigation', { name: 'Navegación principal' })
-    .getByRole('link', { name: new RegExp(linkName) });
+  const managementLinks = ['Proveedores', 'Solicitudes de compra', 'Órdenes de compra', 'Facturas de proveedores', 'Empresa'];
+  const accountingLinks = ['Cuentas por pagar'];
+  const module = managementLinks.includes(linkName) ? 'Gestión comercial'
+    : accountingLinks.includes(linkName) ? 'Contabilidad' : 'Ventas y caja';
+  let link = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: new RegExp(linkName) });
+  if (await link.count() === 0) {
+    await selectModule(page, module);
+    link = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: new RegExp(linkName) });
+  }
   const href = await link.getAttribute('href');
   const interactive = waitForInteractiveRender(page);
   await page.goto(href);
   await expect(page).toHaveURL(expectedUrl);
   await interactive;
+}
+
+async function selectModule(page, moduleName) {
+  const moduleMenu = page.getByRole('navigation', { name: 'Cambiar de módulo' });
+  if (!(await moduleMenu.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'Módulos' }).click();
+  }
+  await moduleMenu.getByRole('link', { name: new RegExp(moduleName) }).click();
+  await expect(page.getByRole('navigation', { name: 'Cambiar de módulo' })).toBeHidden();
 }
 
 function waitForInteractiveRender(page) {
@@ -667,7 +689,8 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
   await expect(product).toBeVisible({ timeout: 60_000 });
   await product.click();
   await page.locator('#pos-checkout').click();
-  await expect(page.getByRole('status').filter({ hasText: /Venta .* confirmada por el servidor/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/receipts\/[^?]+\?print=true$/);
+  await expect(page.locator('article.receipt-paper')).toContainText('Café de origen · 250 g');
 
   await page.goto('/app/reports/product-profitability');
   await expect(page.getByRole('heading', { name: 'Rentabilidad por producto' })).toBeVisible();
