@@ -264,6 +264,50 @@ test('segmentos CRM pagina todos sus clientes y la API respeta el desplazamiento
   }
 });
 
+test('POS busca cualquier cliente y conserva la selección al cambiar de página', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const runId = randomUUID();
+  const createdCustomers = [];
+
+  try {
+    for (let index = 0; index < 26; index++) {
+      const response = await page.request.post('/api/v1/customers', { data: {
+        firstName: `Cliente POS ${String(index).padStart(2, '0')}`,
+        lastName: runId.slice(0, 8),
+        email: `pos-search-${runId}-${index}@ojunny.test`,
+        phone: `829556${String(index).padStart(4, '0')}`,
+        company: 'Prueba E2E de búsqueda POS',
+      } });
+      expect(response.status()).toBe(201);
+      createdCustomers.push(await response.json());
+    }
+
+    const interactive = waitForInteractiveRender(page);
+    await page.goto('/app/pos/client');
+    await interactive;
+    const search = page.getByLabel('Buscar cliente');
+    const selection = page.locator('#pos-customer-selection');
+    const targetCustomer = createdCustomers.at(-1);
+    const targetName = `Cliente POS 25 ${runId.slice(0, 8)}`;
+
+    await search.fill(targetName);
+    await expect(selection.locator('option', { hasText: targetName })).toHaveCount(1);
+    await selection.selectOption(targetCustomer.id);
+    await expect(selection).toHaveValue(targetCustomer.id);
+
+    await search.fill('');
+    await expect(selection).toHaveValue(targetCustomer.id);
+    const nextPage = page.getByRole('button', { name: 'Siguiente' });
+    await expect(nextPage).toBeEnabled();
+    await nextPage.click();
+    await expect(selection).toHaveValue(targetCustomer.id);
+  } finally {
+    for (const customer of createdCustomers)
+      await page.request.delete(`/api/v1/customers/${customer.id}?expectedRevision=${customer.revision}`).catch(() => {});
+  }
+});
+
 test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ page }) => {
   await signIn(page);
   await page.goto('/app/reports/designer');

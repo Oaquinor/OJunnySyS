@@ -35,6 +35,13 @@ posClientApi.MapGet("/business-settings", async (TenantSettingsService service, 
     Results.Ok(await service.GetAsync(ct)));
 posClientApi.MapGet("/price-lists", async (PriceListService service, CancellationToken ct) =>
     Results.Ok(await service.GetAsync(includeInactive: false, ct)));
+posClientApi.MapGet("/customers", async (string? search, int? page, int? pageSize, CustomerService service, CancellationToken ct) =>
+    Results.Ok(await service.GetPosLookupPageAsync(search, page ?? 1, pageSize ?? 25, ct)));
+posClientApi.MapGet("/customers/{customerId:guid}", async (Guid customerId, CustomerService service, CancellationToken ct) =>
+{
+    var customer = await service.GetPosLookupAsync(customerId, ct);
+    return customer is null ? Results.NotFound() : Results.Ok(customer);
+});
 posClientApi.MapGet("/devices", async (PosOfflineDeviceService service, CancellationToken ct) =>
     Results.Ok(await service.GetMineAsync(ct)));
 posClientApi.MapPost("/devices", async (RegisterPosOfflineDeviceRequest request, PosOfflineDeviceService service, CancellationToken ct) =>

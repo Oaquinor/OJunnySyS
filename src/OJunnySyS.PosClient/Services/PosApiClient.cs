@@ -33,11 +33,15 @@ public sealed class PosApiClient(HttpClient http)
     public Task<IReadOnlyList<ProductDto>> SearchProductsAsync(Guid warehouseId, string? search, CancellationToken ct) =>
         SearchProductsAsync(warehouseId, search, null, ct);
 
-    public Task<IReadOnlyList<CustomerDto>> SearchCustomersAsync(string? search = null, CancellationToken ct = default)
+    public Task<PagedResult<PosCustomerLookupDto>> SearchCustomersPageAsync(string? search, int page, int pageSize = 25, CancellationToken ct = default)
     {
-        var query = string.IsNullOrWhiteSpace(search) ? string.Empty : $"?search={Uri.EscapeDataString(search.Trim())}";
-        return GetAsync<IReadOnlyList<CustomerDto>>($"api/v1/customers{query}", ct);
+        var parameters = new List<string> { $"page={Math.Max(1, page)}", $"pageSize={Math.Clamp(pageSize, 1, 100)}" };
+        if (!string.IsNullOrWhiteSpace(search)) parameters.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        return GetAsync<PagedResult<PosCustomerLookupDto>>($"api/v1/pos/client/customers?{string.Join("&", parameters)}", ct);
     }
+
+    public Task<PosCustomerLookupDto> GetCustomerAsync(Guid customerId, CancellationToken ct = default) =>
+        GetAsync<PosCustomerLookupDto>($"api/v1/pos/client/customers/{customerId:D}", ct);
 
     public async Task<CashSessionDto?> GetCashSessionAsync(string registerCode, CancellationToken ct = default)
     {

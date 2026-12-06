@@ -42,6 +42,7 @@ public sealed record ProductImportPreview(int TotalRows, int CreateCount, int Up
 public sealed record ProductImportResult(int Created, int Updated);
 public sealed record CustomerDto(Guid Id, string Name, string Email, string Phone, string? Company, decimal LifetimeValue, long Revision, string FirstName, string LastName, DateTimeOffset CreatedAtUtc = default,
     string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null, string? PostalCode = null, string? Notes = null);
+public sealed record PosCustomerLookupDto(Guid Id, string Name, string? TaxIdentifier, bool IsActive);
 public sealed record UpdateCustomerRequest(string FirstName, string LastName, string Email, string Phone, string? Company, long ExpectedRevision,
     string? TaxIdentifier = null, string? BillingAddress = null, string? City = null, string? Province = null, string? PostalCode = null, string? Notes = null);
 public sealed record DeactivateCustomerRequest(long ExpectedRevision);

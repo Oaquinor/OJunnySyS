@@ -114,7 +114,7 @@
                         }
                     </div>
                 }
-                <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Cliente<select id="customer" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_customerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Consumidor final</option>@foreach (var customer in _customers) { <option value="@customer.Id">@customer.Name</option> }</select></label>
+                <CustomerSearchLookup @bind-SelectedId="_customerId" SelectedLabel="_customerName" SelectedCustomerChanged="CustomerSelectionChangedAsync" Disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Lista de precios<select class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_priceListId" @bind:after="OnPriceListChangedAsync" disabled="@(_cart.Count > 0 || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Precio general</option>@foreach (var priceList in _priceLists) { <option value="@priceList.Id">@priceList.Name</option> }</select></label>
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Vendedor<select id="seller" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_sellerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label>
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Forma de venta<select id="sale-mode" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_isCredit" @bind:after="OnSaleModeChanged" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="false">Cobro inmediato</option><option value="true">A crédito</option></select></label>
@@ -164,7 +164,6 @@
 @code {
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private IReadOnlyList<ProductDto> _products = [];
-    private IReadOnlyList<CustomerDto> _customers = [];
     private IReadOnlyList<TenantMemberDto> _sellers = [];
     private IReadOnlyList<TenantPaymentMethodDto> _paymentOptions = [];
     private IReadOnlyList<PriceListDto> _priceLists = [];
@@ -179,7 +178,7 @@
     private Guid? _customerId, _sellerId, _parkedSaleId, _priceListId;
     private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
     private bool _loading = true, _busy, _online = true, _isCredit, _canApplyDiscount;
-    private string? _error, _notice;
+    private string? _error, _notice, _customerName;
     private Guid _checkoutKey = Guid.NewGuid();
     private Guid _parkKey = Guid.NewGuid();
     private Guid? _lastSaleId;
@@ -275,13 +274,11 @@
             var sellersTask = PosApi.GetSellersAsync();
             var settingsTask = PosApi.GetBusinessSettingsAsync();
             var priceListsTask = PosApi.GetPriceListsAsync();
-            var customersTask = PosApi.SearchCustomersAsync();
-            await Task.WhenAll(registersTask, methodsTask, sellersTask, settingsTask, customersTask, priceListsTask);
+            await Task.WhenAll(registersTask, methodsTask, sellersTask, settingsTask, priceListsTask);
             _registers = await registersTask;
             _paymentOptions = await methodsTask;
             _sellers = await sellersTask;
             _settings = await settingsTask;
-            _customers = await customersTask;
             _priceLists = await priceListsTask;
             if (_priceListId is { } cachedListId && _priceLists.All(x => x.Id != cachedListId)) _priceListId = null;
             if (_offlineModule is not null)
@@ -456,7 +453,17 @@
     private async Task ResumeParkedSaleAsync(ParkedSaleDto parked, bool edit)
     {
         if (_cart.Count > 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null) return;
-        if (parked.CustomerId is { } customerId && _customers.All(x => x.Id != customerId)) { _error = "El cliente de esta venta ya no está disponible."; return; }
+        string? parkedCustomerName = null;
+        if (parked.CustomerId is { } customerId)
+        {
+            try
+            {
+                var customer = await PosApi.GetCustomerAsync(customerId);
+                if (!customer.IsActive) { _error = "El cliente de esta venta ya no está disponible."; return; }
+                parkedCustomerName = customer.Name;
+            }
+            catch (PosApiException) { _error = "El cliente de esta venta ya no está disponible."; return; }
+        }
         if (parked.SellerUserId is { } sellerId && _sellers.All(x => x.Id != sellerId)) { _error = "El vendedor asignado ya no está disponible."; return; }
         _busy = true; _error = null;
         try
@@ -477,6 +484,7 @@
             }
             ResetCartState();
             _customerId = parked.CustomerId;
+            _customerName = parkedCustomerName;
             _sellerId = parked.SellerUserId;
             foreach (var item in found)
             {
@@ -670,6 +678,12 @@
         await PersistOfflineDraftAsync();
     }
 
+    private async Task CustomerSelectionChangedAsync(PosCustomerLookupDto? customer)
+    {
+        _customerName = customer?.Name;
+        await PersistOrderContextAsync();
+    }
+
     private async Task PersistCheckoutContextAsync()
     {
         ResetCheckoutKey();
@@ -698,7 +712,7 @@
         _pendingCheckoutRequest = null;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear(); _parkedSaleId = null; _isCredit = false;
         _draftConflicts = []; _draftConflictsReviewed = true;
-        _customerId = null; _sellerId = DefaultSellerFor(_registerCode); _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
+        _customerId = null; _customerName = null; _sellerId = DefaultSellerFor(_registerCode); _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
         foreach (var tender in _tenders) tender.Amount = 0m;
         ResetOrderKeys();
     }
@@ -745,10 +759,9 @@
                 var methodsTask = PosApi.GetPaymentOptionsAsync();
                 var sellersTask = PosApi.GetSellersAsync();
                 var settingsTask = PosApi.GetBusinessSettingsAsync();
-                var customersTask = PosApi.SearchCustomersAsync();
                 var priceListsTask = PosApi.GetPriceListsAsync();
-                await Task.WhenAll(methodsTask, sellersTask, settingsTask, customersTask, priceListsTask);
-                _paymentOptions = await methodsTask; _sellers = await sellersTask; _settings = await settingsTask; _customers = await customersTask; _priceLists = await priceListsTask;
+                await Task.WhenAll(methodsTask, sellersTask, settingsTask, priceListsTask);
+                _paymentOptions = await methodsTask; _sellers = await sellersTask; _settings = await settingsTask; _priceLists = await priceListsTask;
                 if (_offlineModule is not null) await RefreshOfflineDevicesAsync();
                 if (_tenders.Count == 0) SelectDefaultTender(_registerCode);
                 await LoadRegisterAsync();

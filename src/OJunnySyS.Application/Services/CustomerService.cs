@@ -10,7 +10,17 @@ public sealed class CustomerService(ICustomerRepository repository, IBusinessClo
     public async Task<IReadOnlyList<CustomerDto>> SearchAsync(string? query, CancellationToken cancellationToken = default) =>
         (await repository.SearchCustomersAsync(query, cancellationToken)).Select(Map).ToArray();
 
-    public async Task<PagedResult<CustomerDto>> GetPageAsync(string? query, int page, int pageSize = 25, CancellationToken cancellationToken = default)
+    public Task<PagedResult<PosCustomerLookupDto>> GetPosLookupPageAsync(string? query, int page, int pageSize = 25, CancellationToken cancellationToken = default) =>
+        GetPageAsync(query, page, pageSize, MapPosLookup, cancellationToken);
+
+    public async Task<PosCustomerLookupDto?> GetPosLookupAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await repository.GetCustomerAsync(id, cancellationToken) is { } customer ? MapPosLookup(customer) : null;
+
+    public Task<PagedResult<CustomerDto>> GetPageAsync(string? query, int page, int pageSize = 25, CancellationToken cancellationToken = default) =>
+        GetPageAsync(query, page, pageSize, Map, cancellationToken);
+
+    private async Task<PagedResult<TItem>> GetPageAsync<TItem>(string? query, int page, int pageSize,
+        Func<Customer, TItem> map, CancellationToken cancellationToken)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -18,7 +28,7 @@ public sealed class CustomerService(ICustomerRepository repository, IBusinessClo
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
         page = Math.Min(page, totalPages);
         var customers = await repository.GetCustomersPageAsync(query, page, pageSize, cancellationToken);
-        return new PagedResult<CustomerDto>(customers.Select(Map).ToArray(), page, pageSize, total);
+        return new PagedResult<TItem>(customers.Select(map).ToArray(), page, pageSize, total);
     }
 
     public async Task<CustomerDto?> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -65,6 +75,8 @@ public sealed class CustomerService(ICustomerRepository repository, IBusinessClo
     private static CustomerDto Map(Customer customer) => new(customer.Id, customer.FullName, customer.Email, customer.Phone,
         customer.Company, customer.LifetimeValue, customer.Revision, customer.FirstName, customer.LastName, customer.CreatedAtUtc,
         customer.TaxIdentifier, customer.BillingAddress, customer.City, customer.Province, customer.PostalCode, customer.Notes);
+
+    private static PosCustomerLookupDto MapPosLookup(Customer customer) => new(customer.Id, customer.FullName, customer.TaxIdentifier, customer.IsActive);
 
     private static CustomerContactDto MapContact(CustomerContact contact) =>
         new(contact.Id, contact.Name, contact.Role, contact.Email, contact.Phone, contact.IsPrimary, contact.IsActive, contact.Revision);
