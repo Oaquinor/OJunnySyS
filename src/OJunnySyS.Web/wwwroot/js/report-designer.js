@@ -10,6 +10,72 @@ window.ojunny.downloadText = (fileName, content, contentType) => {
 };
 
 window.ojunnyReportDesigner = {
+    pointerDragStates: new Map(),
+    enablePointerDragging(containerId, dotnetReference) {
+        const canvas = document.getElementById(containerId);
+        if (!canvas) return false;
+        const existing = this.pointerDragStates.get(containerId);
+        if (existing) return true;
+
+        const state = { canvas, dotnetReference, active: null };
+        state.pointerDown = event => {
+            const handle = event.target.closest("[data-designer-drag-handle]");
+            const element = handle?.closest("[data-designer-id]");
+            if (!handle || !element || !document.getElementById(containerId)?.contains(handle)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            state.active = {
+                id: Number(element.dataset.designerId),
+                pointerId: event.pointerId,
+                handle,
+                element,
+                startX: event.clientX,
+                startY: event.clientY
+            };
+            element.classList.add("dragging");
+        };
+        state.pointerMove = event => {
+            const drag = state.active;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            event.preventDefault();
+            drag.element.style.translate = `${event.clientX - drag.startX}px ${event.clientY - drag.startY}px`;
+        };
+        state.pointerUp = async event => {
+            const drag = state.active;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            state.active = null;
+            drag.element.style.removeProperty("translate");
+            drag.element.classList.remove("dragging");
+            try {
+                await state.dotnetReference.invokeMethodAsync("CompletePointerMove", drag.id, event.clientX, event.clientY);
+            } catch (error) {
+                console.error("No se pudo guardar la posición del control del reporte.", error);
+            }
+        };
+        state.pointerCancel = event => {
+            if (!state.active || state.active.pointerId !== event.pointerId) return;
+            state.active.element.style.removeProperty("translate");
+            state.active.element.classList.remove("dragging");
+            state.active = null;
+        };
+
+        document.addEventListener("pointerdown", state.pointerDown);
+        document.addEventListener("pointermove", state.pointerMove);
+        document.addEventListener("pointerup", state.pointerUp);
+        document.addEventListener("pointercancel", state.pointerCancel);
+        this.pointerDragStates.set(containerId, state);
+        return true;
+    },
+    disablePointerDragging(containerId) {
+        const state = this.pointerDragStates.get(containerId);
+        if (!state) return;
+        document.removeEventListener("pointerdown", state.pointerDown);
+        document.removeEventListener("pointermove", state.pointerMove);
+        document.removeEventListener("pointerup", state.pointerUp);
+        document.removeEventListener("pointercancel", state.pointerCancel);
+        if (state.active) state.pointerCancel({ pointerId: state.active.pointerId });
+        this.pointerDragStates.delete(containerId);
+    },
     getGridCell(containerId, clientX, clientY) {
         const canvas = document.getElementById(containerId);
         if (!canvas) return { column: 1, row: 1 };

@@ -192,11 +192,21 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
   await signIn(page);
   await page.goto('/app/reports/designer');
   await expect(page.getByRole('heading', { name: 'Diseñador de documentos' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.ojunnyReportDesigner?.pointerDragStates.size ?? 0)).toBe(1);
   await page.locator('.report-designer-component').filter({ hasText: 'Texto' }).click();
   await page.locator('.report-designer-component').filter({ hasText: 'Texto' }).click();
   const controls = page.locator('.report-designer-element');
   await expect(controls).toHaveCount(3);
-  await controls.nth(0).locator('.report-designer-drag-handle').dragTo(controls.nth(2), { targetPosition: { x: 40, y: 20 } });
+  const dragHandle = controls.nth(0).locator('.report-designer-drag-handle');
+  await dragHandle.scrollIntoViewIfNeeded();
+  const handleBox = await dragHandle.boundingBox();
+  const targetBox = await controls.nth(2).boundingBox();
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => page.evaluate(() => window.ojunnyReportDesigner.pointerDragStates.get('report-designer-elements')?.active?.id ?? null)).not.toBeNull();
+  await page.mouse.move(targetBox.x + 40, targetBox.y + 20, { steps: 8 });
+  await expect.poll(() => controls.nth(0).evaluate(element => element.style.translate)).not.toBe('');
+  await page.mouse.up();
   await expect.poll(() => controls.nth(0).evaluate(element => getComputedStyle(element).gridRowStart)).toBe('3');
 
   await page.getByRole('navigation', { name: 'Herramientas del diseñador' }).getByRole('button', { name: 'Capas' }).click();
