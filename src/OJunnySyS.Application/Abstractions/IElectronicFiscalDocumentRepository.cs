@@ -55,6 +55,16 @@ public interface IDgiiIncomingFiscalSignatureVerifier
     void Verify(string signedXml, string expectedSignerRnc);
 }
 
+public interface IDgiiIncomingFiscalDocumentRepository
+{
+    Task<DgiiIncomingTenant?> FindTenantAsync(string taxIdentifier, CancellationToken cancellationToken = default);
+    Task<Guid?> FindIssuedDocumentIdAsync(Guid tenantId, string documentType, string electronicNcf,
+        string issuerRnc, string buyerRnc, CancellationToken cancellationToken = default);
+    Task<DgiiStoredIncomingFiscalDocument> SaveAsync(Guid tenantId, DgiiIncomingFiscalDocument document,
+        Guid? relatedIssuedDocumentId, string xmlSha256, string signedXml, string? signedAcknowledgementXml,
+        CancellationToken cancellationToken = default);
+}
+
 public interface IDgiiElectronicFiscalRepresentationBuilder
 {
     ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary);

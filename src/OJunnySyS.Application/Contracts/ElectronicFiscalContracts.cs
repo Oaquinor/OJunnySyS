@@ -57,6 +57,10 @@ public sealed record DgiiElectronicFiscalAcknowledgementDraft(string IssuerRnc, 
 
 public sealed record DgiiIncomingFiscalDocument(string DocumentType, string IssuerRnc, string BuyerRnc,
     string ElectronicNcf, int? CommercialState);
+public sealed record DgiiIncomingTenant(Guid Id, OJunnySyS.Domain.Tenancy.Tenant Tenant,
+    ElectronicFiscalProfile? FiscalProfile);
+public sealed record DgiiIncomingFiscalReceptionResult(string? SignedAcknowledgementXml, bool IsDuplicate);
+public sealed record DgiiStoredIncomingFiscalDocument(ReceivedElectronicFiscalDocument Document, bool IsDuplicate);
 
 public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string ScenarioName, string DocumentType,
     string XmlSha256, ElectronicFiscalCertificationStatus Status, string? TrackId, string? ResponseCode,

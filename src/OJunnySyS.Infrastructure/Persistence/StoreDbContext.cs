@@ -91,6 +91,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<ElectronicFiscalDocument> ElectronicFiscalDocuments => Set<ElectronicFiscalDocument>();
+    public DbSet<ReceivedElectronicFiscalDocument> ReceivedElectronicFiscalDocuments => Set<ReceivedElectronicFiscalDocument>();
     public DbSet<ElectronicFiscalProfile> ElectronicFiscalProfiles => Set<ElectronicFiscalProfile>();
     public DbSet<ElectronicFiscalSequence> ElectronicFiscalSequences => Set<ElectronicFiscalSequence>();
     public DbSet<ElectronicFiscalCertificationAttempt> ElectronicFiscalCertificationAttempts => Set<ElectronicFiscalCertificationAttempt>();
@@ -402,6 +403,28 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.EncryptedCertificatePassword).HasMaxLength(4096).IsRequired();
             entity.Property(x => x.CertificateThumbprint).HasMaxLength(80).IsRequired();
             entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
+        });
+
+        modelBuilder.Entity<ReceivedElectronicFiscalDocument>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.XmlSha256 }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.DocumentType, x.IssuerRnc, x.ElectronicNcf, x.ReceivedAtUtc });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ElectronicFiscalDocument>().WithMany()
+                .HasForeignKey(x => new { x.TenantId, x.RelatedIssuedDocumentId })
+                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.DocumentType).HasMaxLength(5).IsRequired();
+            entity.Property(x => x.IssuerRnc).HasMaxLength(11).IsRequired();
+            entity.Property(x => x.BuyerRnc).HasMaxLength(11).IsRequired();
+            entity.Property(x => x.ElectronicNcf).HasMaxLength(13).IsRequired();
+            entity.Property(x => x.XmlSha256).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.RelatedIssuedDocumentId);
+            entity.Property(x => x.SignedXml).HasColumnType("longtext").IsRequired();
+            entity.Property(x => x.SignedAcknowledgementXml).HasColumnType("longtext");
+            entity.Property(x => x.ReceivedAtUtc).IsRequired();
         });
 
         modelBuilder.Entity<ElectronicFiscalSequence>(entity =>

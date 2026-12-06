@@ -2068,8 +2068,6 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("TenantId", "Id");
-
                     b.HasIndex("TenantId", "ENcf")
                         .IsUnique();
 
@@ -2233,6 +2231,76 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "Type", "IsActive", "ValidThrough");
 
                     b.ToTable("NcfSequences");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Fiscal.ReceivedElectronicFiscalDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("BuyerRnc")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("varchar(11)");
+
+                    b.Property<int?>("CommercialState")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("varchar(5)");
+
+                    b.Property<string>("ElectronicNcf")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .HasColumnType("varchar(13)");
+
+                    b.Property<string>("IssuerRnc")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("varchar(11)");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("RelatedIssuedDocumentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("SignedAcknowledgementXml")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("SignedXml")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("XmlSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "RelatedIssuedDocumentId");
+
+                    b.HasIndex("TenantId", "XmlSha256")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "DocumentType", "IssuerRnc", "ElectronicNcf", "ReceivedAtUtc");
+
+                    b.ToTable("ReceivedElectronicFiscalDocuments");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Inventory.InventoryAdjustment", b =>
@@ -6058,6 +6126,21 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Fiscal.ReceivedElectronicFiscalDocument", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Fiscal.ElectronicFiscalDocument", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RelatedIssuedDocumentId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Inventory.InventoryAdjustment", b =>

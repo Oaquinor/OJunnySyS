@@ -68,6 +68,8 @@ public sealed partial class DgiiIncomingFiscalDocumentParser(DgiiElectronicFisca
             var buyerRnc = ValidateRnc(RequiredValue(detail, "RNCComprador"));
             var electronicNcf = RequiredValue(detail, "eNCF");
             if (!ENcfPattern().IsMatch(electronicNcf)) throw new DomainException("El e-NCF de la aprobación comercial no es válido.");
+            if (electronicNcf[1..3] is "32" or "41" or "43" or "46" or "47")
+                throw new DomainException("Este tipo de e-CF no admite aprobación comercial remitida al emisor.");
             if (!int.TryParse(RequiredValue(detail, "Estado"), out var state) || state is not (1 or 2))
                 throw new DomainException("El estado de la aprobación comercial debe ser 1 o 2.");
             validator.ValidateElectronicFiscalXml("ACECF", signedXml);
