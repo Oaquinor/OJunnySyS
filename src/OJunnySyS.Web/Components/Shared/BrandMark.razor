@@ -1,0 +1,13 @@
+@if (Decorative)
+{
+    <img src="/images/branding/ojunnysy-mark.png" alt="" aria-hidden="true" class="@CssClass" />
+}
+else
+{
+    <img src="/images/branding/ojunnysy-mark.png" alt="OJunnySyS" class="@CssClass" />
+}
+
+@code {
+    [Parameter] public string CssClass { get; set; } = "size-10 shrink-0 rounded-xl bg-white object-contain p-0.5";
+    [Parameter] public bool Decorative { get; set; } = true;
+}

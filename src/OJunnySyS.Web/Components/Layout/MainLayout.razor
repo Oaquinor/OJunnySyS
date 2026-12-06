@@ -9,9 +9,12 @@
     </aside>
     <main class="min-w-0 flex-1 @(IsPosPage ? "md:flex md:min-h-0 md:flex-col md:overflow-hidden" : "")">
         <header class="flex min-h-16 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10 print:hidden">
-            <div class="grid gap-1">
+            <div class="flex items-center gap-3">
+                <BrandMark CssClass="size-9 shrink-0 rounded-lg border border-brand-100 bg-white object-contain p-0.5" />
+                <div class="grid gap-1">
                 <span class="text-xs font-bold tracking-[0.12em] text-muted">ESPACIO DE TRABAJO</span>
                 <strong class="text-sm font-semibold">OJunnySyS</strong>
+                </div>
             </div>
             <div class="flex items-center gap-3"><div class="relative"><button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink transition hover:border-brand-500 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" @onclick="() => _showModuleMenu = !_showModuleMenu" @onkeydown="HandleModuleMenuKey" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" aria-haspopup="true"><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
                     @if (_showModuleMenu)

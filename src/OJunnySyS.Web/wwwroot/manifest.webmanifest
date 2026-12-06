@@ -13,9 +13,9 @@
   "background_color": "#f6f8f5",
   "icons": [
     {
-      "src": "/icons/ojunnysy-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/images/branding/ojunnysy-mark.png",
+      "sizes": "676x676",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ],
