@@ -9,7 +9,7 @@
     <label class="grid gap-1.5 text-sm font-semibold text-slate-700">
         @SelectionLabel
         <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@SelectedId" @onchange="SelectionChangedAsync" disabled="@(_loading || _items.Count == 0 || Disabled)">
-            <option value="">@(_items.Count == 0 ? $"No hay {EntityName} coincidentes" : $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
+            <option value="">@(_items.Count == 0 ? $"No hay {EntityName} coincidentes" : EmptySelectionLabel ?? $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
             @if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) { <option value="@SelectedId">@SelectedLabel</option> }
             @foreach (var item in _items) { <option value="@GetId(item)">@GetLabel(item)</option> }
         </select>
@@ -27,6 +27,7 @@
     [Parameter, EditorRequired] public string InputId { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string EntityName { get; set; } = "registros";
     [Parameter] public string SelectionLabel { get; set; } = "Registro";
+    [Parameter] public string? EmptySelectionLabel { get; set; }
     [Parameter] public string Placeholder { get; set; } = "Buscar…";
     [Parameter] public bool Disabled { get; set; }
     [Parameter, EditorRequired] public Func<string?, int, int, CancellationToken, Task<PagedResult<TItem>>> LoadPageAsync { get; set; } = default!;

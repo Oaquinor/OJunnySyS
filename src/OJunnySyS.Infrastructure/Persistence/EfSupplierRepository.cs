@@ -32,6 +32,12 @@ public sealed class EfSupplierRepository(
         return await Filter(db.Suppliers.AsNoTracking(), query, includeInactive).CountAsync(cancellationToken);
     }
 
+    public async Task<Supplier?> GetSupplierAsync(Guid supplierId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        return await db.Suppliers.AsNoTracking().SingleOrDefaultAsync(supplier => supplier.Id == supplierId, cancellationToken);
+    }
+
     public async Task<SupplierCatalogSummaryDto> GetSupplierCatalogSummaryAsync(CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);

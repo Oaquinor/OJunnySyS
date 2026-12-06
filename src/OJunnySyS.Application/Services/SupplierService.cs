@@ -23,6 +23,9 @@ public sealed class SupplierService(ISupplierRepository repository)
     public Task<SupplierCatalogSummaryDto> GetSummaryAsync(CancellationToken cancellationToken = default) =>
         repository.GetSupplierCatalogSummaryAsync(cancellationToken);
 
+    public async Task<SupplierDto?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await repository.GetSupplierAsync(id, cancellationToken) is { } supplier ? Map(supplier) : null;
+
     public async Task<SupplierDto> CreateAsync(CreateSupplierRequest request, CancellationToken cancellationToken = default) =>
         Map(await repository.CreateSupplierAsync(request, cancellationToken));
 

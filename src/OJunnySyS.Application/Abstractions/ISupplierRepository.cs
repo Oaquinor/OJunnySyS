@@ -8,6 +8,7 @@ public interface ISupplierRepository
     Task<IReadOnlyList<Supplier>> SearchSuppliersAsync(string? query, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Supplier>> GetSuppliersPageAsync(string? query, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<int> CountSuppliersAsync(string? query, bool includeInactive, CancellationToken cancellationToken = default);
+    Task<Supplier?> GetSupplierAsync(Guid supplierId, CancellationToken cancellationToken = default);
     Task<SupplierCatalogSummaryDto> GetSupplierCatalogSummaryAsync(CancellationToken cancellationToken = default);
     Task<Supplier> CreateSupplierAsync(CreateSupplierRequest request, CancellationToken cancellationToken = default);
     Task<Supplier> UpdateSupplierAsync(Guid supplierId, UpdateSupplierRequest request, CancellationToken cancellationToken = default);
