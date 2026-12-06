@@ -140,6 +140,17 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
         return await dgiiGateway.SubmitAsync(profile.Environment, certificate, signedXml, cancellationToken);
     }
 
+    public async Task<DgiiSubmissionResponse> SubmitSignedApprovalCommercialScenarioAsync(string signedXml,
+        CancellationToken cancellationToken = default)
+    {
+        var profile = await repository.GetAsync(cancellationToken)
+            ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
+        if (profile.Environment != DgiiEnvironment.Certification)
+            throw new DomainException("Selecciona el ambiente Certificación antes de transmitir aprobaciones comerciales.");
+        using var certificate = LoadCertificate(profile);
+        return await dgiiGateway.SubmitApprovalCommercialAsync(profile.Environment, certificate, signedXml, cancellationToken);
+    }
+
     public async Task<DgiiTrackStatusResponse> QueryCertificationScenarioAsync(string trackId,
         CancellationToken cancellationToken = default)
     {

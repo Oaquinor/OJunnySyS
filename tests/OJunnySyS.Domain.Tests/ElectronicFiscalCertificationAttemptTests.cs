@@ -71,6 +71,38 @@ public sealed class ElectronicFiscalCertificationAttemptTests
         Assert.IsNull(attempt.TrackId);
     }
 
+    [TestMethod]
+    public void Stores_immediate_DGII_result_for_commercial_approval_without_a_track_id()
+    {
+        var attempt = new ElectronicFiscalCertificationAttempt(Guid.NewGuid(), "ACECF.xml", "ACECF",
+            new string('C', 64), Guid.NewGuid());
+        var occurredAt = DateTimeOffset.UtcNow;
+
+        attempt.RecordImmediateResult("1", "1", "Aprobación comercial aprobada", occurredAt);
+
+        Assert.AreEqual(ElectronicFiscalCertificationStatus.Accepted, attempt.Status);
+        Assert.IsNull(attempt.TrackId);
+        Assert.AreEqual(1, attempt.SubmissionAttempts);
+        Assert.AreEqual(occurredAt.ToUniversalTime(), attempt.SubmittedAtUtc);
+        Assert.AreEqual(occurredAt.ToUniversalTime(), attempt.LastCheckedAtUtc);
+        Assert.Throws<DomainException>(() => attempt.RecordImmediateResult("1", "1", "duplicate", occurredAt));
+    }
+
+    [TestMethod]
+    public void Maps_immediate_commercial_rejection_and_unknown_status_safely()
+    {
+        var rejected = new ElectronicFiscalCertificationAttempt(Guid.NewGuid(), "ACECF.xml", "ACECF",
+            new string('D', 64), Guid.NewGuid());
+        var unknown = new ElectronicFiscalCertificationAttempt(Guid.NewGuid(), "ACECF.xml", "ACECF",
+            new string('E', 64), Guid.NewGuid());
+
+        rejected.RecordImmediateResult("2", "2", "Aprobación comercial rechazada", DateTimeOffset.UtcNow);
+        unknown.RecordImmediateResult("9", "9", "Estado desconocido", DateTimeOffset.UtcNow);
+
+        Assert.AreEqual(ElectronicFiscalCertificationStatus.Rejected, rejected.Status);
+        Assert.AreEqual(ElectronicFiscalCertificationStatus.Failed, unknown.Status);
+    }
+
     private static ElectronicFiscalCertificationAttempt CreateAttempt() => new(Guid.NewGuid(), "Escenario 31.xml", "31",
         new string('A', 64), Guid.NewGuid());
 }

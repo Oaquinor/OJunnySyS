@@ -68,7 +68,7 @@ public sealed class ElectronicFiscalProfileServiceTests
     }
 
     [TestMethod]
-    public async Task Commercial_approval_submission_is_blocked_until_the_DGII_service_is_implemented()
+    public async Task Commercial_approval_records_DGII_synchronous_result_without_a_track_id()
     {
         var profile = CreateProfile(DgiiEnvironment.Certification, out var certificate);
         using (certificate)
@@ -79,12 +79,13 @@ public sealed class ElectronicFiscalProfileServiceTests
             var profileService = new ElectronicFiscalProfileService(new FakeProfileRepository(profile), new PassThroughSecretProtector(), gateway, new FakeInvoiceXmlBuilder(), tenantContext);
             var service = new ElectronicFiscalCertificationService(repository, profileService, tenantContext);
 
-            var exception = await Assert.ThrowsExactlyAsync<DomainException>(() =>
-                service.SubmitScenarioAsync("ACECF.xml", "ACECF", "<ACECF/>"));
+            var approval = await service.SubmitScenarioAsync("ACECF.xml", "ACECF", "<ACECF/> ");
 
-            Assert.IsTrue(exception.Message.Contains("solo está habilitado para validación y firma local", StringComparison.Ordinal));
-            Assert.AreEqual(0, gateway.SubmissionCount, "ACECF must never be sent through the e-CF endpoint.");
-            Assert.AreEqual(0, (await repository.GetRecentAsync(100)).Count, "A blocked commercial approval must not create a submission attempt.");
+            Assert.AreEqual(ElectronicFiscalCertificationStatus.Accepted, approval.Status);
+            Assert.IsNull(approval.TrackId, "DGII returns an immediate approval result instead of an e-CF TrackId.");
+            Assert.AreEqual(1, gateway.ApprovalSubmissionCount);
+            Assert.AreEqual(0, gateway.SubmissionCount, "ACECF must use the commercial approval service, never the e-CF route.");
+            Assert.AreEqual(1, (await repository.GetRecentAsync(100)).Count);
         }
     }
 
@@ -205,6 +206,12 @@ public sealed class ElectronicFiscalProfileServiceTests
             (await GetAsync(id, cancellationToken)).RecordSubmission(trackId, responseCode, message, DateTimeOffset.UtcNow);
             return await GetAsync(id, cancellationToken);
         }
+        public async Task<ElectronicFiscalCertificationAttempt> RecordImmediateResultAsync(Guid id, string? responseCode, string? status,
+            string? message, CancellationToken cancellationToken = default)
+        {
+            (await GetAsync(id, cancellationToken)).RecordImmediateResult(responseCode, status, message, DateTimeOffset.UtcNow);
+            return await GetAsync(id, cancellationToken);
+        }
         public async Task RecordTransportFailureAsync(Guid id, string message, CancellationToken cancellationToken = default)
         {
             (await GetAsync(id, cancellationToken)).RecordTransportFailure(message);
@@ -227,6 +234,7 @@ public sealed class ElectronicFiscalProfileServiceTests
     {
         public bool Submitted { get; private set; }
         public int SubmissionCount { get; private set; }
+        public int ApprovalSubmissionCount { get; private set; }
         public string? QueriedTrackId { get; private set; }
         public Task<DateTimeOffset> AuthenticateAsync(DgiiEnvironment environment, X509Certificate2 certificate, CancellationToken cancellationToken = default) => Task.FromResult(DateTimeOffset.UtcNow.AddMinutes(5));
         public string SignXml(string documentType, string xml, X509Certificate2 certificate) => $"<signed type=\"{documentType}\">{xml}</signed>";
@@ -235,6 +243,12 @@ public sealed class ElectronicFiscalProfileServiceTests
             Submitted = environment == DgiiEnvironment.Certification && signedXml.Contains("<signed", StringComparison.Ordinal);
             if (Submitted) SubmissionCount++;
             return Task.FromResult(new DgiiSubmissionResponse("TRACK-123", "0", "Recibido"));
+        }
+        public Task<DgiiSubmissionResponse> SubmitApprovalCommercialAsync(DgiiEnvironment environment, X509Certificate2 certificate,
+            string signedXml, CancellationToken cancellationToken = default)
+        {
+            ApprovalSubmissionCount++;
+            return Task.FromResult(new DgiiSubmissionResponse(null, "1", "Aprobación comercial validada") { Status = "1" });
         }
         public Task<DgiiTrackStatusResponse> QueryTrackIdAsync(DgiiEnvironment environment, X509Certificate2 certificate, string trackId, CancellationToken cancellationToken = default)
         {

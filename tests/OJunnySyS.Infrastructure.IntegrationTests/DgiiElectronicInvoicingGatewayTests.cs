@@ -90,6 +90,49 @@ public sealed class DgiiElectronicInvoicingGatewayTests
     }
 
     [TestMethod]
+    public async Task Commercial_approval_uses_the_DGII_ACECF_endpoint_and_reads_the_immediate_result()
+    {
+        var requests = new List<(string Method, string Path, string? Authorization, string? Body)>();
+        using var handler = new StubHttpMessageHandler(async request =>
+        {
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request.Method.Method, request.RequestUri!.PathAndQuery, request.Headers.Authorization?.ToString(), body));
+            var path = request.RequestUri.AbsolutePath;
+            if (path.EndsWith("/semilla", StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<SemillaModel><valor>seed</valor></SemillaModel>", Encoding.UTF8, "application/xml") };
+            if (path.EndsWith("validarsemilla", StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{{\"token\":\"hidden-token\",\"expira\":\"{DateTimeOffset.UtcNow.AddMinutes(50):O}\"}}", Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"mensaje\":[\"Aprobación comercial aprobada\"],\"estado\":\"1\",\"codigo\":\"1\"}", Encoding.UTF8, "application/json")
+            };
+        });
+        using var http = new HttpClient(handler);
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=OJunnySyS ACECF test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(2));
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        var gateway = new DgiiElectronicInvoicingGateway(http, validator);
+        const string unsignedApproval = "<ACECF><DetalleAprobacionComercial><Version>1.0</Version><RNCEmisor>101010101</RNCEmisor><eNCF>E310000000001</eNCF><FechaEmision>01-01-2026</FechaEmision><MontoTotal>100.00</MontoTotal><RNCComprador>131123456</RNCComprador><Estado>1</Estado><FechaHoraAprobacionComercial>01-01-2026 12:00:00</FechaHoraAprobacionComercial></DetalleAprobacionComercial></ACECF>";
+        var signedApproval = gateway.SignXml("ACECF", unsignedApproval, certificate);
+
+        var result = await gateway.SubmitApprovalCommercialAsync(DgiiEnvironment.Certification, certificate, signedApproval);
+
+        Assert.AreEqual("1", result.Status);
+        Assert.AreEqual("1", result.ResponseCode);
+        StringAssert.Contains(result.Message!, "aprobada");
+        Assert.IsNull(result.TrackId);
+        Assert.AreEqual(3, requests.Count);
+        Assert.AreEqual("POST", requests[2].Method);
+        Assert.AreEqual("/certecf/aprobacioncomercial/api/aprobacioncomercial", requests[2].Path);
+        Assert.AreEqual("Bearer hidden-token", requests[2].Authorization);
+        StringAssert.Contains(requests[2].Body!, "name=xml");
+        StringAssert.Contains(requests[2].Body!, "ACECF.xml");
+        StringAssert.Contains(requests[2].Body!, "<ACECF>");
+        Assert.IsFalse(requests.Any(x => x.Body?.Contains("hidden-token", StringComparison.Ordinal) == true));
+    }
+
+    [TestMethod]
     public async Task Track_id_recovery_uses_the_DGII_lookup_by_issuer_RNC_and_eNCF()
     {
         var requests = new List<(string Path, string? Authorization)>();

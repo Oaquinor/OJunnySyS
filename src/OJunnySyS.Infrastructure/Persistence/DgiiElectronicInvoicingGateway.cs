@@ -75,6 +75,39 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
         return new(trackId, code, message);
     }
 
+    public async Task<DgiiSubmissionResponse> SubmitApprovalCommercialAsync(DgiiEnvironment environment,
+        X509Certificate2 certificate, string signedXml, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(signedXml) || signedXml.Length > 2_000_000)
+            throw new DomainException("El XML ACECF firmado está vacío o supera 2 MB.");
+        var document = LoadSafeXml(signedXml, 2_000_000);
+        if (!string.Equals(document.DocumentElement?.LocalName, "ACECF", StringComparison.Ordinal))
+            throw new DomainException("El envío al servicio de aprobación comercial requiere un XML ACECF.");
+        if (!document.GetElementsByTagName("Signature", SignedXml.XmlDsigNamespaceUrl).OfType<XmlElement>().Any())
+            throw new DomainException("El XML ACECF debe estar firmado antes de transmitirlo.");
+        xmlValidator.ValidateElectronicFiscalXml("ACECF", signedXml);
+
+        var (token, _) = await AuthenticateWithTokenAsync(environment, certificate, cancellationToken);
+        var environmentPath = EnvironmentPath(environment);
+        using var multipart = new MultipartFormDataContent();
+        var xmlContent = new ByteArrayContent(Encoding.UTF8.GetBytes(signedXml));
+        xmlContent.Headers.ContentType = new MediaTypeHeaderValue("text/xml");
+        multipart.Add(xmlContent, "xml", "ACECF.xml");
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{DgiiHost}/{environmentPath}/aprobacioncomercial/api/aprobacioncomercial") { Content = multipart };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+        var result = ReadApprovalCommercialResponse(payload);
+        var message = result.Message;
+        if (!response.IsSuccessStatusCode && string.IsNullOrWhiteSpace(message))
+            message = $"DGII respondió HTTP {(int)response.StatusCode} al validar la aprobación comercial.";
+        if (response.IsSuccessStatusCode && string.IsNullOrWhiteSpace(result.Status))
+            message ??= "DGII no devolvió un estado de aprobación comercial.";
+        return new(null, result.Code, message) { Status = result.Status };
+    }
+
     private static DgiiSubmissionResponse ReadRfceResponse(string payload)
     {
         try
@@ -230,6 +263,37 @@ public sealed class DgiiElectronicInvoicingGateway(HttpClient httpClient, DgiiEl
         {
             var document = LoadSafeXml(payload, 100_000);
             return (ReadXmlValue(document, trackIdName), ReadXmlValue(document, codeName), ReadXmlValue(document, messageName));
+        }
+        catch (XmlException) { return (null, null, null); }
+    }
+
+    private static (string? Code, string? Status, string? Message) ReadApprovalCommercialResponse(string payload)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(payload);
+            var root = json.RootElement;
+            string? message = null;
+            foreach (var property in root.EnumerateObject())
+            {
+                if (!property.Name.Equals("mensaje", StringComparison.OrdinalIgnoreCase)) continue;
+                message = property.Value.ValueKind == JsonValueKind.Array
+                    ? string.Join("; ", property.Value.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String
+                        ? item.GetString() : GetScalar(item, "valor")).Where(value => !string.IsNullOrWhiteSpace(value)))
+                    : property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : null;
+                break;
+            }
+            return (GetScalar(root, "codigo"), GetScalar(root, "estado"), message);
+        }
+        catch (JsonException) { }
+
+        try
+        {
+            var document = LoadSafeXml(payload, 100_000);
+            var messages = document.SelectNodes("//*[translate(local-name(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='mensaje']")
+                ?.OfType<XmlNode>().Select(node => node.InnerText.Trim()).Where(value => value.Length > 0).ToArray() ?? [];
+            return (ReadXmlValue(document, "codigo"), ReadXmlValue(document, "estado"),
+                messages.Length == 0 ? null : string.Join("; ", messages));
         }
         catch (XmlException) { return (null, null, null); }
     }

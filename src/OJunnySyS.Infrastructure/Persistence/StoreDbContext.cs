@@ -433,7 +433,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.SubmittedByUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
             entity.Property(x => x.ScenarioName).HasMaxLength(200).IsRequired();
-            entity.Property(x => x.DocumentType).HasMaxLength(2).IsRequired();
+            entity.Property(x => x.DocumentType).HasMaxLength(5).IsRequired();
             entity.Property(x => x.XmlSha256).HasMaxLength(64).IsRequired();
             entity.Property(x => x.TrackId).HasMaxLength(120);
             entity.Property(x => x.ResponseCode).HasMaxLength(80);

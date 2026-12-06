@@ -1920,8 +1920,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("DocumentType")
                         .IsRequired()
-                        .HasMaxLength(2)
-                        .HasColumnType("varchar(2)");
+                        .HasMaxLength(5)
+                        .HasColumnType("varchar(5)");
 
                     b.Property<DateTimeOffset?>("LastCheckedAtUtc")
                         .HasColumnType("datetime");
@@ -6232,7 +6232,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("PosRegisterId");
                         });
 
-                    b.Navigation("ReceiptLayout");
+                    b.Navigation("ReceiptLayout")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Pos.PosRegisterPaymentDestination", b =>

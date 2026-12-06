@@ -52,6 +52,10 @@ public sealed class EfElectronicFiscalCertificationRepository(IDbContextFactory<
         string? message, CancellationToken cancellationToken = default) => UpdateAsync(id,
         attempt => attempt.RecordSubmission(trackId, responseCode, message, DateTimeOffset.UtcNow), cancellationToken);
 
+    public Task<ElectronicFiscalCertificationAttempt> RecordImmediateResultAsync(Guid id, string? responseCode,
+        string? status, string? message, CancellationToken cancellationToken = default) => UpdateAsync(id,
+        attempt => attempt.RecordImmediateResult(responseCode, status, message, DateTimeOffset.UtcNow), cancellationToken);
+
     public Task RecordTransportFailureAsync(Guid id, string message, CancellationToken cancellationToken = default) =>
         UpdateAsync(id, attempt => attempt.RecordTransportFailure(message), cancellationToken);
 

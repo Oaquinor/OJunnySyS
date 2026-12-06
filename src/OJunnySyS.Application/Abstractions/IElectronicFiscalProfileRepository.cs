@@ -36,6 +36,9 @@ public interface IDgiiElectronicInvoicingGateway
     Task<DgiiSubmissionResponse> SubmitAsync(OJunnySyS.Domain.Fiscal.DgiiEnvironment environment,
         System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, string signedXml,
         CancellationToken cancellationToken = default, bool consumerInvoiceSummary = false);
+    Task<DgiiSubmissionResponse> SubmitApprovalCommercialAsync(OJunnySyS.Domain.Fiscal.DgiiEnvironment environment,
+        System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, string signedXml,
+        CancellationToken cancellationToken = default);
     Task<DgiiTrackStatusResponse> QueryTrackIdAsync(OJunnySyS.Domain.Fiscal.DgiiEnvironment environment,
         System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, string trackId,
         CancellationToken cancellationToken = default);

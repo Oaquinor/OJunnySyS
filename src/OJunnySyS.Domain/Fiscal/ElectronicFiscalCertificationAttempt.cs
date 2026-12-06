@@ -22,7 +22,7 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
         string xmlSha256, Guid submittedByUserId) : base(tenantId)
     {
         ScenarioName = NormalizeScenarioName(scenarioName);
-        if (!ElectronicFiscalDocumentTypes.IsSupported(documentType))
+        if (!ElectronicFiscalDocumentTypes.IsSupported(documentType) && documentType != "ACECF")
             throw new DomainException("El tipo de e-CF del escenario no está admitido.");
         if (string.IsNullOrWhiteSpace(xmlSha256) || xmlSha256.Length != 64 || !xmlSha256.All(Uri.IsHexDigit))
             throw new DomainException("La huella SHA-256 del XML no es válida.");
@@ -69,6 +69,31 @@ public sealed class ElectronicFiscalCertificationAttempt : TenantEntity
         ResponseMessage = string.IsNullOrWhiteSpace(safeMessage) ? "No fue posible confirmar la respuesta DGII." : safeMessage[..Math.Min(2000, safeMessage.Length)];
         SubmissionAttempts++;
         Status = ElectronicFiscalCertificationStatus.Failed;
+        Revision++;
+        MarkUpdated();
+    }
+
+    public void RecordImmediateResult(string? responseCode, string? status, string? responseMessage, DateTimeOffset occurredAtUtc)
+    {
+        if (DocumentType != "ACECF" || Status is not (ElectronicFiscalCertificationStatus.Prepared or ElectronicFiscalCertificationStatus.Failed))
+            throw new DomainException("Solo se registra una respuesta inmediata para un envío ACECF pendiente.");
+        if (responseCode?.Length > 80 || responseMessage?.Length > 2000)
+            throw new DomainException("La respuesta DGII supera los límites permitidos.");
+        var normalizedStatus = status?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedStatus) || normalizedStatus.Length > 80)
+            throw new DomainException("DGII no devolvió un estado válido para la aprobación comercial.");
+
+        ResponseCode = NormalizeOptional(responseCode);
+        ResponseMessage = NormalizeOptional(responseMessage);
+        SubmittedAtUtc = occurredAtUtc.ToUniversalTime();
+        LastCheckedAtUtc = SubmittedAtUtc;
+        SubmissionAttempts++;
+        Status = normalizedStatus.ToLowerInvariant() switch
+        {
+            "1" or "aprobada" or "aceptada" or "aprobación comercial aprobada" => ElectronicFiscalCertificationStatus.Accepted,
+            "2" or "rechazada" or "rechazado" or "aprobación comercial rechazada" => ElectronicFiscalCertificationStatus.Rejected,
+            _ => ElectronicFiscalCertificationStatus.Failed
+        };
         Revision++;
         MarkUpdated();
     }
