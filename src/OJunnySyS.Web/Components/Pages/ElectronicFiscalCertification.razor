@@ -23,14 +23,18 @@
 }
 else
 {
-    <section class="mb-5 grid gap-4 sm:grid-cols-3" aria-label="Etapas de certificación DGII">
+    <section class="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Flujo oficial de certificación DGII">
         @foreach (var stage in Stages)
         {
-            <article class="panel grid content-start gap-3 p-5">
-                <span class="eyebrow">ETAPA @stage.Number</span>
-                <h2 class="m-0 font-display text-lg font-bold text-ink">@stage.Title</h2>
+            <article class="grid content-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2"><span class="eyebrow">PASO @stage.Number · @stage.Group</span>
+                    @if (stage.InApplication) { <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Disponible en OJunnySyS</span> }
+                    else if (stage.External) { <span class="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">Gestión en CerteCF</span> }
+                    else { <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">Integración pendiente</span> }
+                </div>
+                <h2 class="m-0 font-display text-base font-bold text-ink">@stage.Title</h2>
                 <p class="m-0 text-sm leading-6 text-muted">@stage.Description</p>
-                <p class="m-0 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-5 text-slate-700"><strong>Resultado:</strong> @stage.Result</p>
+                <p class="m-0 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600"><strong>@stage.Owner:</strong> @stage.Result</p>
             </article>
         }
     </section>
@@ -129,9 +133,21 @@ else
 @code {
     private static readonly Stage[] Stages =
     [
-        new("1", "Pruebas", "Ejecuta los escenarios técnicos de los tipos de e-CF que la empresa solicitará.", "CerteCF valida XML, firma y recepción; consulta allí los resultados oficiales."),
-        new("2", "Aprobaciones comerciales", "Completa las pruebas comerciales con los receptores que correspondan.", "La contraparte y DGII registran el resultado en el portal de certificación."),
-        new("3", "Simulación", "Ejecuta el ciclo de simulación integral antes de solicitar habilitación.", "La autorización de producción solo se considera válida cuando DGII la concede.")
+        new("1", "Solicitud y registro", "Completa en CerteCF los datos del contribuyente, representante y software; indica las URL de recepción, aprobación comercial y autenticación.", "Contribuyente", "La solicitud y el estado Registrado pertenecen al portal DGII.", External: true, InApplication: false, "Solicitud"),
+        new("2", "Pruebas de datos e-CF", "Descarga los XML de prueba por tipo, valida el XSD, firma cada archivo y consulta el TrackId de la respuesta.", "OJunnySyS + DGII", "La aplicación permite validar y firmar localmente, transmitir e-CF en Certificación y consultar su TrackId.", External: false, InApplication: true, "Datos"),
+        new("3", "Pruebas de datos de aprobación comercial", "Genera las respuestas ACECF de los casos asignados y envíalas para que DGII evalúe aceptación o rechazo.", "OJunnySyS + DGII", "Falta integrar la validación, firma y envío del formato ACECF.", External: false, InApplication: false, "Datos"),
+        new("4", "Pruebas de simulación e-CF", "Ejecuta la emisión simulada de los comprobantes que exige el set y confirma los resultados en CerteCF.", "OJunnySyS + DGII", "La aplicación transmite XML e-CF al ambiente Certificación y permite consultar los estados recibidos.", External: false, InApplication: true, "Simulación"),
+        new("5", "Pruebas de simulación de representación impresa", "Genera la representación impresa de los comprobantes y preséntala en la simulación del portal.", "OJunnySyS + DGII", "Puedes preparar el diseño y la impresión aquí; el resultado de la prueba se confirma en CerteCF.", External: true, InApplication: false, "Simulación"),
+        new("6", "Validación de representación impresa", "Corrige las observaciones del formato impreso hasta que DGII lo marque como validado.", "DGII", "La aprobación de la representación impresa la registra CerteCF.", External: true, InApplication: false, "Simulación"),
+        new("7", "URL de servicios de prueba", "Registra y valida las direcciones públicas de recepción, aprobación comercial y autenticación para pruebas.", "OJunnySyS + contribuyente", "Falta publicar y configurar los endpoints de recepción e-CF, aprobación comercial y autenticación.", External: false, InApplication: false, "Comunicación"),
+        new("8", "Inicio de prueba de recepción e-CF", "Solicita en CerteCF el envío de comprobantes de prueba hacia la URL de recepción registrada.", "DGII", "Requiere el endpoint público de recepción e-CF, que todavía no está implementado.", External: false, InApplication: false, "Comunicación"),
+        new("9", "Recepción e-CF", "Recibe los e-CF enviados por DGII, valida su estructura y firma, y responde con el acuse ARECF.", "OJunnySyS", "Falta implementar recepción, validación de firma DGII y generación del acuse de recibo.", External: false, InApplication: false, "Comunicación"),
+        new("10", "Inicio de prueba de recepción de aprobación comercial", "Solicita a CerteCF el envío de aprobaciones comerciales de prueba a la URL registrada.", "DGII", "Requiere el endpoint público de recepción de ACECF.", External: false, InApplication: false, "Comunicación"),
+        new("11", "Recepción de aprobación comercial", "Recibe y valida las aprobaciones o rechazos comerciales que envía DGII.", "OJunnySyS", "Falta implementar recepción ACECF, validación de firma y respuesta requerida por DGII.", External: false, InApplication: false, "Comunicación"),
+        new("12", "URL de servicios de producción", "Registra las URL definitivas de autenticación, recepción y aprobación comercial para el directorio productivo.", "Contribuyente + DGII", "Se habilita después de aprobar las pruebas de comunicación.", External: true, InApplication: false, "Producción"),
+        new("13", "Declaración jurada", "Revisa y acepta la declaración jurada del representante autorizado en el portal oficial.", "Representante", "La declaración tiene efectos legales y se completa directamente en CerteCF.", External: true, InApplication: false, "Producción"),
+        new("14", "Verificación de estatus", "Confirma en la Oficina Virtual que la DGII concluyó la revisión y autorizó al emisor electrónico.", "DGII", "El estado de autorización debe verificarse en los canales oficiales.", External: true, InApplication: false, "Producción"),
+        new("15", "Finalizado", "Verifica la autorización y activa la operación productiva con los servicios aprobados.", "Contribuyente + DGII", "La emisión en producción solo se habilita tras la autorización oficial y la configuración productiva.", External: true, InApplication: false, "Producción")
     ];
     private ElectronicFiscalProfileDto? _profile;
     private ElectronicFiscalLocalValidationDto? _localValidation;
@@ -262,5 +278,6 @@ else
     };
 
     private static string EnvironmentName(DgiiEnvironment env) => env switch { DgiiEnvironment.Test => "Precertificación", DgiiEnvironment.Certification => "Certificación", DgiiEnvironment.Production => "Producción", _ => "No configurado" };
-    private sealed record Stage(string Number, string Title, string Description, string Result);
+    private sealed record Stage(string Number, string Title, string Description, string Owner, string Result,
+        bool External, bool InApplication, string Group);
 }
