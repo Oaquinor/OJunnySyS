@@ -1,4 +1,5 @@
 @page "/app/receipts/{SaleId:guid}"
+@using System.Text.Json
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "SalesRead")]
 @inject StoreService Store
@@ -6,6 +7,7 @@
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject OJunnySyS.Application.Services.PosPaymentMethodService PaymentMethods
 @inject OJunnySyS.Application.Services.ElectronicFiscalDocumentService ElectronicFiscal
+@inject OJunnySyS.Application.Services.ReportTemplateService ReportTemplates
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
 @inject ILogger<Receipt> Logger
 @inject IJSRuntime JS
@@ -21,8 +23,10 @@ else
 {
     var branch = _receipt.BranchPrintDetails;
     var layout = branch?.Layout;
-    <article class="receipt-paper receipt-@(layout?.Design ?? _settings?.ReceiptDesign ?? "classic") receipt-font-@(layout?.FontFamily ?? _settings?.ReceiptFontFamily ?? "modern") @((layout?.CompactLineSpacing ?? _settings?.ReceiptCompactLineSpacing) == true ? "receipt-compact-lines" : "")" style="--receipt-width:@((layout?.PaperWidthMm ?? _settings?.ReceiptPaperWidthMm ?? 80) + "mm");--receipt-font-size:@((layout?.FontSize ?? _settings?.ReceiptFontSize ?? 12) + "pt");--receipt-margin-left:@((layout?.MarginLeftMm ?? _settings?.ReceiptMarginLeftMm ?? 0) + "mm");--receipt-margin-right:@((layout?.MarginRightMm ?? _settings?.ReceiptMarginRightMm ?? 0) + "mm")">
+    <article class="receipt-paper @(_posDesign is null ? $"receipt-{layout?.Design ?? _settings?.ReceiptDesign ?? "classic"} receipt-font-{layout?.FontFamily ?? _settings?.ReceiptFontFamily ?? "modern"}" : "receipt-custom-layout") @((layout?.CompactLineSpacing ?? _settings?.ReceiptCompactLineSpacing) == true ? "receipt-compact-lines" : "")" style="--receipt-width:@((_posDesign is null ? layout?.PaperWidthMm ?? _settings?.ReceiptPaperWidthMm ?? 80 : PosPaperWidthMm) + "mm");--receipt-font-size:@((layout?.FontSize ?? _settings?.ReceiptFontSize ?? 12) + "pt");--receipt-margin-left:@((layout?.MarginLeftMm ?? _settings?.ReceiptMarginLeftMm ?? 0) + "mm");--receipt-margin-right:@((layout?.MarginRightMm ?? _settings?.ReceiptMarginRightMm ?? 0) + "mm");--report-accent:@(SafeColor(_posDesign?.Accent))">
         <div class="receipt-content">
+        @if (_posDesign is null)
+        {
         <header class="receipt-brand flex items-center gap-3 pb-3 @((layout?.Design ?? _settings?.ReceiptDesign) == "minimal" ? "justify-center text-center" : "") @((layout?.Design ?? _settings?.ReceiptDesign) == "detailed" ? "border-b-2 border-slate-900 pb-2.5" : "")"><span data-receipt-brand-mark class="grid size-9 shrink-0 place-items-center rounded-xl bg-[#155f43] font-display text-xl font-extrabold text-white @((layout?.Design ?? _settings?.ReceiptDesign) == "minimal" ? "hidden" : "")">O<span class="text-[#83d6a8]">.</span></span><div class="grid min-w-0"><strong class="font-display text-base font-bold">@(branch?.LegalName is { Length: > 0 } ? branch.LegalName : _settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "OJunnySyS")</strong><small class="text-xs tracking-widest">COMPROBANTE DE VENTA</small></div></header>
         @if (_settings is not null)
         {
@@ -41,6 +45,11 @@ else
         <div class="table-wrap"><table><thead><tr><th>ARTÍCULO</th><th class="text-right">CANT.</th>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <th class="text-right">PRECIO</th> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <th class="text-right">IMPORTE</th> }</tr></thead><tbody>@foreach (var line in _receipt.Lines) { <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-[0.6875rem] text-slate-600">Impuesto @($"{line.TaxRate * 100m:0.##}%")</small>@if (line.DiscountAmount > 0) { <small class="mt-1 block text-[0.6875rem] text-slate-600">Descuento @($"{line.DiscountPercent:0.##}%") · −@Money(line.DiscountAmount)</small> }@if ((layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true)) { <small class="mt-1 block text-[0.6875rem] text-slate-600">@line.Sku</small> }</td><td class="text-right">@line.Quantity</td>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <td class="text-right">@Money(line.UnitPrice)</td> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <td class="text-right">@Money(line.LineTotal)</td> }</tr> }</tbody></table></div>
         <div class="receipt-totals"><div><span>Subtotal</span><strong>@Money(_receipt.Subtotal + _receipt.DiscountAmount)</strong></div>@if (_receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(_receipt.DiscountAmount)</strong></div> }<div><span>Base imponible</span><strong>@Money(_receipt.Subtotal)</strong></div>@if ((layout?.ShowTax ?? _settings?.ReceiptShowTax ?? true)) { @foreach (var tax in _receipt.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key)) { <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div> } }<div class="receipt-grand"><span>Total</span><strong>@Money(_receipt.Total)</strong></div></div>
         <div class="receipt-payment"><span>FORMA DE PAGO</span><strong>@(_receipt.Payments is { Count: > 0 } ? string.Join(" + ", _receipt.Payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}")) : DisplayFormat.PaymentLabel(_receipt.PaymentMethod))</strong></div>
+        }
+        else
+        {
+            <ReportTemplateReceipt Definition="@_posDesign" Receipt="@_receipt" Settings="@_settings" TemplateName="@_posTemplateName" />
+        }
         @if (_electronicFiscal?.Representation is { } fiscalRepresentation)
         {
             <div class="grid justify-items-center gap-1 border-t border-slate-300 pt-3 text-center text-xs">
@@ -76,7 +85,7 @@ else
                 }
             }
         }
-        <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer>
+        @if (_posDesign is null) { <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer> }
         </div>
     </article>
     @if (_electronicFiscal?.Representation is not null || _returnElectronicFiscal.Values.Any(x => x.Representation is not null))
@@ -216,11 +225,48 @@ else
     }
     private int Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
+    private static readonly JsonSerializerOptions TemplateJsonOptions = new(JsonSerializerDefaults.Web);
+    private ReportDesignDocument? _posDesign;
+    private string _posTemplateName = string.Empty;
+    private int PosPaperWidthMm => _posDesign?.Paper == "Térmico 58 mm" ? 58 : 80;
     [SupplyParameterFromQuery(Name = "print")]
     public bool PrintOnLoad { get; set; }
     private bool _autoPrintRequested;
 
-    protected override async Task OnParametersSetAsync() { _autoPrintRequested = false; _loading = true; _electronicFiscal = null; _manualTrackId = ""; _returnElectronicFiscal.Clear(); _creditTrackIds.Clear(); _receipt = await Store.GetSaleReceiptAsync(SaleId); _settings = await TenantConfig.GetAsync(); _paymentMethods = await PaymentMethods.GetAsync(false); if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId); if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; } _returnQuantities.Clear(); if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0; _loading = false; }
+    protected override async Task OnParametersSetAsync()
+    {
+        _autoPrintRequested = false; _loading = true; _electronicFiscal = null; _manualTrackId = "";
+        _returnElectronicFiscal.Clear(); _creditTrackIds.Clear();
+        _receipt = await Store.GetSaleReceiptAsync(SaleId);
+        _settings = await TenantConfig.GetAsync();
+        await LoadPosReceiptTemplateAsync();
+        _paymentMethods = await PaymentMethods.GetAsync(false);
+        if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId);
+        if (_receipt?.Returns is { Count: > 0 })
+            foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray()))
+                if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document;
+        _returnQuantities.Clear();
+        if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0;
+        _loading = false;
+    }
+
+    private async Task LoadPosReceiptTemplateAsync()
+    {
+        _posDesign = null; _posTemplateName = string.Empty;
+        try
+        {
+            foreach (var template in await ReportTemplates.GetAsync())
+            {
+                if (!string.Equals(template.ReportType, "Factura de venta", StringComparison.OrdinalIgnoreCase)) continue;
+                ReportDesignDocument? definition;
+                try { definition = JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, TemplateJsonOptions); }
+                catch (JsonException ex) { Logger.LogWarning(ex, "La plantilla {TemplateId} del recibo POS no contiene JSON válido.", template.Id); continue; }
+                if (definition?.UseForPosReceipt != true || definition.Paper is not ("Térmico 58 mm" or "Térmico 80 mm")) continue;
+                _posDesign = definition; _posTemplateName = template.Name; return;
+            }
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el formato de impresión del POS para la venta {SaleId}.", SaleId); }
+    }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!PrintOnLoad || _autoPrintRequested || _loading || _receipt is null) return;
@@ -317,6 +363,7 @@ else
     }
     private void ResetReturnKey() => _returnIdempotencyKey = null;
     private Task PrintAsync() => JS.InvokeVoidAsync("printReceipt").AsTask();
+    private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? string.Empty, "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
     private Task PrintFiscalRepresentationAsync(string elementId) => JS.InvokeVoidAsync("printElectronicFiscalRepresentation", elementId).AsTask();
     private static string FiscalRepresentationElementId(Guid documentId) => $"fiscal-ri-{documentId}";
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);

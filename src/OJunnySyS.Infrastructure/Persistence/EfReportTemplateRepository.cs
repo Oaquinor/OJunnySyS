@@ -10,7 +10,9 @@ public sealed class EfReportTemplateRepository(IDbContextFactory<StoreDbContext>
 {
     public async Task<IReadOnlyList<ReportTemplate>> GetAsync(CancellationToken cancellationToken = default)
     {
+        var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
         return await db.ReportTemplates.OrderBy(x => x.ReportType).ThenBy(x => x.Name).ToListAsync(cancellationToken);
     }
 
@@ -18,6 +20,7 @@ public sealed class EfReportTemplateRepository(IDbContextFactory<StoreDbContext>
     {
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
         var template = new ReportTemplate(tenantId, request.Code, request.Name, request.ReportType, request.DefinitionJson);
         if (await db.ReportTemplates.AnyAsync(x => x.Code == template.Code, cancellationToken))
             throw new DomainException("Ya existe una plantilla con ese código en esta empresa.");
@@ -29,7 +32,9 @@ public sealed class EfReportTemplateRepository(IDbContextFactory<StoreDbContext>
 
     public async Task<ReportTemplate> UpdateAsync(Guid id, UpdateReportTemplateRequest request, CancellationToken cancellationToken = default)
     {
+        var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
         var template = await db.ReportTemplates.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new DomainException("La plantilla no existe en esta empresa.");
         template.Update(request.Name, request.ReportType, request.DefinitionJson, request.ExpectedRevision);

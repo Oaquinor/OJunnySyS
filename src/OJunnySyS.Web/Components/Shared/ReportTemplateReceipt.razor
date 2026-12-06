@@ -1,0 +1,86 @@
+@using OJunnySyS.Application.Contracts
+@using OJunnySyS.Web.Components.Pages
+@inject IBusinessClock Clock
+
+@if (Receipt is not null)
+{
+    var branch = Receipt.BranchPrintDetails;
+    <header class="receipt-brand flex flex-col items-center gap-1 border-b border-slate-300 pb-2 text-center">
+        <strong class="font-display text-base font-bold">@(branch?.LegalName is { Length: > 0 } ? branch.LegalName : Settings?.LegalName is { Length: > 0 } ? Settings.LegalName : Settings?.Name ?? "OJunnySyS")</strong>
+        @if (!string.IsNullOrWhiteSpace(branch?.TaxIdentifier ?? Settings?.TaxIdentifier)) { <span class="text-xs">RNC @(branch?.TaxIdentifier ?? Settings?.TaxIdentifier)</span> }
+        @if (!string.IsNullOrWhiteSpace(branch?.BusinessAddress ?? Settings?.BusinessAddress)) { <span class="text-xs">@(branch?.BusinessAddress ?? Settings?.BusinessAddress)</span> }
+        @if (!string.IsNullOrWhiteSpace(branch?.BusinessPhone ?? Settings?.BusinessPhone)) { <span class="text-xs">@(branch?.BusinessPhone ?? Settings?.BusinessPhone)</span> }
+        <span class="text-xs font-semibold tracking-wide">COMPROBANTE DE VENTA</span>
+    </header>
+    <div class="receipt-meta"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@Receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(Receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(Receipt.RegisterCode ?? "—")</strong></div></div>
+    @if (!string.IsNullOrWhiteSpace(Receipt.FiscalNcf)) { <div class="receipt-customer"><span>NCF · @Receipt.FiscalNcfType</span><strong class="font-mono text-xs text-slate-400">@Receipt.FiscalNcf</strong></div> }
+    @if (Settings?.ReceiptShowCustomer ?? true) { <div class="receipt-customer"><span>CLIENTE</span><strong>@Receipt.CustomerName</strong></div> }
+    @if (!string.IsNullOrWhiteSpace(Receipt.SellerName)) { <div class="receipt-customer"><span>VENDEDOR</span><strong>@Receipt.SellerName</strong></div> }
+
+    <section class="report-designer-elements receipt-design-elements" aria-label="Diseño personalizado del recibo POS">
+        @foreach (var element in Definition.Elements.OrderBy(x => Math.Max(1, x.GridRow)).ThenBy(x => Math.Clamp(x.GridColumn, 1, 12)))
+        {
+            <div class="report-designer-element receipt-design-element" style="--element-column:@Math.Clamp(element.GridColumn, 1, 12);--element-row:@Math.Max(1, element.GridRow);--element-column-span:@GridColumnSpan(element);--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color)">
+                @if (element.Type == "table")
+                {
+                    <ReceiptLines Receipt="Receipt" />
+                }
+                else if (element.Type == "line") { <hr class="receipt-rule" /> }
+                else if (element.Type == "image" && IsSafeImage(element.Text)) { <img class="max-w-full" src="@element.Text" alt="Imagen de recibo" /> }
+                else if (element.Type == "signature") { <div class="receipt-design-signature"><span></span><small>@Resolve(element.Text)</small></div> }
+                else if (element.Type is "qr" or "barcode") { <span class="font-mono text-xs">@Resolve(element.Text)</span> }
+                else { <span>@Resolve(element.Text)</span> }
+            </div>
+        }
+        @if (!Definition.Elements.Any(x => x.Type == "table"))
+        {
+            <div class="report-designer-element receipt-design-element" style="--element-column:1;--element-row:@NextGridRow;--element-column-span:12;--element-size:0.75rem;--element-color:#22342b"><ReceiptLines Receipt="Receipt" /></div>
+        }
+    </section>
+
+    <div class="receipt-totals">
+        <div><span>Subtotal</span><strong>@Money(Receipt.Subtotal + Receipt.DiscountAmount)</strong></div>
+        @if (Receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(Receipt.DiscountAmount)</strong></div> }
+        <div><span>Impuestos</span><strong>@Money(Receipt.TaxAmount)</strong></div>
+        <div class="receipt-grand"><span>Total</span><strong>@Money(Receipt.Total)</strong></div>
+    </div>
+    <div class="receipt-payment"><span>FORMA DE PAGO</span><strong>@PaymentLabel</strong></div>
+    <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : Settings?.ReceiptFooter is { Length: > 0 } ? Settings.ReceiptFooter : "Gracias por su compra.")<br /><small>@TemplateName</small></footer>
+}
+
+@code {
+    [Parameter, EditorRequired] public ReportDesignDocument Definition { get; set; } = new();
+    [Parameter, EditorRequired] public SaleReceiptDto Receipt { get; set; } = default!;
+    [Parameter] public TenantBusinessSettingsDto? Settings { get; set; }
+    [Parameter, EditorRequired] public string TemplateName { get; set; } = string.Empty;
+
+    private int NextGridRow => Definition.Elements.Select(x => Math.Max(1, x.GridRow)).DefaultIfEmpty(0).Max() + 1;
+    private static int GridColumnSpan(ReportDesignElement element) => Math.Clamp((int)Math.Round(Math.Clamp(element.WidthPercent, 10, 100) / 100d * 12, MidpointRounding.AwayFromZero), 1, 12);
+    private string PaymentLabel => Receipt.Payments is { Count: > 0 }
+        ? string.Join(" + ", Receipt.Payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}"))
+        : DisplayFormat.PaymentLabel(Receipt.PaymentMethod);
+
+    private string Resolve(string value) => value
+        .Replace("{{empresa.nombre}}", Receipt.BranchPrintDetails?.LegalName ?? Settings?.LegalName ?? Settings?.Name ?? "OJunnySyS", StringComparison.OrdinalIgnoreCase)
+        .Replace("{{empresa.rnc}}", Receipt.BranchPrintDetails?.TaxIdentifier ?? Settings?.TaxIdentifier ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{empresa.direccion}}", Receipt.BranchPrintDetails?.BusinessAddress ?? Settings?.BusinessAddress ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{reporte.titulo}}", "Factura de venta", StringComparison.OrdinalIgnoreCase)
+        .Replace("{{reporte.fecha}}", ClockText, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{reporte.total}}", Money(Receipt.Total), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{reporte.subtotal}}", Money(Receipt.Subtotal), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{reporte.impuestos}}", Money(Receipt.TaxAmount), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.numero}}", Receipt.Number, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.fecha}}", ClockText, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.cliente}}", Receipt.CustomerName, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.vendedor}}", Receipt.SellerName ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.caja}}", Receipt.RegisterCode ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.subtotal}}", Money(Receipt.Subtotal), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.impuestos}}", Money(Receipt.TaxAmount), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.total}}", Money(Receipt.Total), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{venta.pago}}", PaymentLabel, StringComparison.OrdinalIgnoreCase);
+
+    private string ClockText => Clock.ToBusinessTime(Receipt.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm");
+    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+    private static bool IsSafeImage(string value) => Uri.TryCreate(value, UriKind.Absolute, out var image) && image.Scheme == Uri.UriSchemeHttps;
+    private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? string.Empty, "^#[0-9a-fA-F]{6}$") ? value! : "#22342b";
+}

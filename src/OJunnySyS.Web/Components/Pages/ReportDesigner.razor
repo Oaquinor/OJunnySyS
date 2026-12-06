@@ -64,7 +64,7 @@ else
                 }
                 else if (_leftTab == "Campos")
                 {
-                    <div><span class="eyebrow">CAMPOS DINÁMICOS</span><p class="report-studio-hint">Inserta campos de empresa y datos disponibles para la vista previa.</p><div class="report-designer-fields">
+                    <div><span class="eyebrow">CAMPOS DINÁMICOS</span><p class="report-studio-hint">Inserta campos de empresa, reportes o ventas POS en el formato.</p><div class="report-designer-fields">
                         @foreach (var field in Fields.Where(x => MatchesPalette(x.Label) || MatchesPalette(x.Key))) { <button type="button" class="report-designer-field" @onclick="() => AddField(field.Key)"><AppIcon Name="catalog" /><code>@("{{" + field.Key + "}}")</code><span>@field.Label</span></button> }
                     </div></div>
                 }
@@ -137,6 +137,10 @@ else
                 {
                     <strong>Configuración de página</strong>
                     <label>Tamaño de papel<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option value="Térmico 58 mm">POS · rollo 58 mm</option><option value="Térmico 80 mm">POS · rollo 80 mm</option></select></label>
+                    @if (_reportType == "Factura de venta")
+                    {
+                        <label class="flex items-start gap-2 rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm"><input class="mt-1" type="checkbox" @bind="_document.UseForPosReceipt" @bind:after="MarkChanged" /><span><strong>Usar en el recibo del POS</strong><small class="block font-normal leading-5 text-slate-600">Al guardar, este formato se utilizará al imprimir la venta cobrada.</small></span></label>
+                    }
                     <label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label>
                     <label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label>
                     <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Encabezado del documento")'><AppIcon Name="add" />Añadir encabezado</button>
@@ -173,7 +177,7 @@ else
 @code {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly (string Type, string Label, string Icon)[] Palette = [("text", "Texto", "T"), ("image", "Imagen", "▧"), ("shape", "Logotipo / figura", "◈"), ("table", "Tabla", "▦"), ("line", "Línea", "—"), ("chart", "Gráfico", "▥"), ("signature", "Firma", "✍"), ("qr", "Código QR", "▦"), ("barcode", "Código de barras", "▥"), ("number", "Numeración", "№"), ("watermark", "Marca de agua", "◇")];
-    private static readonly (string Key, string Label)[] Fields = [("empresa.nombre", "Empresa"), ("empresa.rnc", "RNC"), ("empresa.direccion", "Dirección"), ("reporte.titulo", "Título"), ("reporte.fecha", "Fecha"), ("reporte.total", "Total del reporte"), ("reporte.subtotal", "Subtotal"), ("reporte.impuestos", "Impuestos"), ("catalogo.cantidad", "Productos activos"), ("ventas.cantidad", "Ventas últimos 30 días")];
+    private static readonly (string Key, string Label)[] Fields = [("empresa.nombre", "Empresa"), ("empresa.rnc", "RNC"), ("empresa.direccion", "Dirección"), ("reporte.titulo", "Título"), ("reporte.fecha", "Fecha"), ("reporte.total", "Total del reporte"), ("reporte.subtotal", "Subtotal"), ("reporte.impuestos", "Impuestos"), ("catalogo.cantidad", "Productos activos"), ("ventas.cantidad", "Ventas últimos 30 días"), ("venta.numero", "Número de venta POS"), ("venta.fecha", "Fecha de venta POS"), ("venta.cliente", "Cliente de la venta"), ("venta.vendedor", "Vendedor de la venta"), ("venta.caja", "Terminal POS"), ("venta.detalle", "Detalle de artículos POS"), ("venta.subtotal", "Subtotal de venta POS"), ("venta.impuestos", "Impuestos de venta POS"), ("venta.total", "Total de venta POS"), ("venta.pago", "Forma de pago POS")];
     private static readonly string[] LeftTabs = ["Componentes", "Campos", "Capas", "Estilos"];
     private static string LeftTabIcon(string tab) => tab switch { "Componentes" => "add", "Campos" => "catalog", "Capas" => "report", "Estilos" => "edit", _ => "document" };
     private static readonly (string Color, string Label)[] ThemeColors = [("#12695f", "Esmeralda"), ("#224b80", "Azul corporativo"), ("#a34b24", "Terracota"), ("#7054d8", "Violeta")];
@@ -182,7 +186,7 @@ else
     private ProductCatalogSummaryDto _productSummary = new(0, 0, 0);
     private List<DailySalesSummary> _dailySales = [];
     private TenantBusinessSettingsDto? _settings;
-    private DesignDocument _document = DesignDocument.CreateDefault();
+    private ReportDesignDocument _document = ReportDesignDocument.CreateDefault();
     private string _name = "Factura de venta", _reportType = "Factura de venta";
     private string _leftTab = "Componentes", _propertyTab = "Diseño", _paletteSearch = "";
     private Guid? _selectedTemplateId;
@@ -195,7 +199,7 @@ else
     private bool _loading = true, _saving, _saved, _showCenter, _previewMode, _showRulers = true;
     private string _search = "", _centerFilter = "Todos los reportes";
     private string? _error, _notice;
-    private DesignElement? _selectedElement => _document.Elements.FirstOrDefault(x => x.Id == _selectedElementId);
+    private ReportDesignElement? _selectedElement => _document.Elements.FirstOrDefault(x => x.Id == _selectedElementId);
     private string BusinessName => _settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "Mi empresa";
     private string PreviewNumber => _reportType == "Inventario" ? "INVENTARIO" : _reportType == "Reporte de ventas" ? "RESUMEN" : "PREVISUALIZACIÓN";
     private string PaperWidth => _document.Paper switch
@@ -238,11 +242,15 @@ else
     {
         if (_previewMode) return;
         RecordHistory();
-        var element = new DesignElement { Id = _document.NextId++, Type = type, Text = text, WidthPercent = type == "table" || type == "chart" ? 100 : 70, FontSize = type == "text" ? 14 : 12, Color = _document.Accent, GridColumn = 1, GridRow = NextGridRow() };
+        var element = new ReportDesignElement { Id = _document.NextId++, Type = type, Text = text, WidthPercent = type == "table" || type == "chart" ? 100 : 70, FontSize = type == "text" ? 14 : 12, Color = _document.Accent, GridColumn = 1, GridRow = NextGridRow() };
         _document.Elements.Add(element); _selectedElementId = element.Id; MarkChanged();
     }
 
-    private void AddField(string key) => AddElement("text", "{{" + key + "}}");
+    private void AddField(string key)
+    {
+        if (key == "venta.detalle") AddElement("table", "{{venta.detalle}}");
+        else AddElement("text", "{{" + key + "}}");
+    }
 
     private Task SelectTemplate(ChangeEventArgs args)
     {
@@ -251,7 +259,7 @@ else
         if (template is null) return Task.CompletedTask;
         try
         {
-            _document = JsonSerializer.Deserialize<DesignDocument>(template.DefinitionJson, JsonOptions) ?? DesignDocument.CreateDefault();
+            _document = JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, JsonOptions) ?? ReportDesignDocument.CreateDefault();
             NormalizeGridRows(_document);
             _name = template.Name; _reportType = template.ReportType; _selectedTemplateId = id; _selectedElementId = null; _saved = true; _error = null;
         }
@@ -265,6 +273,10 @@ else
         _saving = true; _error = _notice = null;
         try
         {
+            if (_document.UseForPosReceipt && _reportType != "Factura de venta")
+                throw new DomainException("Solo una factura de venta puede aplicarse al recibo del POS.");
+            if (_document.UseForPosReceipt && _document.Paper is not ("Térmico 58 mm" or "Térmico 80 mm"))
+                throw new DomainException("El formato conectado al POS debe utilizar rollo térmico de 58 mm u 80 mm.");
             var json = JsonSerializer.Serialize(_document, JsonOptions);
             if (_selectedTemplateId is { } id)
             {
@@ -278,15 +290,30 @@ else
                 var created = await Templates.CreateAsync(new(code, _name, _reportType, json));
                 _templates.Add(created); _selectedTemplateId = created.Id;
             }
-            _saved = true; _notice = "Diseño guardado para esta empresa.";
+            if (_document.UseForPosReceipt) await DeactivateOtherReceiptLayoutsAsync(_selectedTemplateId!.Value);
+            _saved = true; _notice = _document.UseForPosReceipt ? "Plantilla guardada y aplicada al recibo del POS." : "Diseño guardado para esta empresa.";
         }
         catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar la plantilla de reporte."); _error = "No se pudo guardar el diseño. Inténtalo de nuevo."; }
         finally { _saving = false; }
     }
 
-    private void NewDesign() { _document = DesignDocument.CreateDefault(); _name = "Nuevo diseño"; _reportType = "Factura de venta"; _selectedTemplateId = null; _selectedElementId = null; _error = _notice = null; _saved = false; _showCenter = false; _previewMode = false; _history.Clear(); _future.Clear(); }
-    private void ChangeType(ChangeEventArgs args) { _reportType = args.Value?.ToString() ?? "Factura de venta"; MarkChanged(); }
+    private void NewDesign() { _document = ReportDesignDocument.CreateDefault(); _name = "Nuevo diseño"; _reportType = "Factura de venta"; _selectedTemplateId = null; _selectedElementId = null; _error = _notice = null; _saved = false; _showCenter = false; _previewMode = false; _history.Clear(); _future.Clear(); }
+
+    private async Task DeactivateOtherReceiptLayoutsAsync(Guid selectedId)
+    {
+        foreach (var template in _templates.Where(x => x.Id != selectedId && x.ReportType == "Factura de venta").ToArray())
+        {
+            ReportDesignDocument? document;
+            try { document = JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, JsonOptions); }
+            catch (JsonException) { continue; }
+            if (document?.UseForPosReceipt != true) continue;
+            document.UseForPosReceipt = false;
+            var updated = await Templates.UpdateAsync(template.Id, new(template.Name, template.ReportType, JsonSerializer.Serialize(document, JsonOptions), template.Revision));
+            _templates[_templates.FindIndex(x => x.Id == template.Id)] = updated;
+        }
+    }
+    private void ChangeType(ChangeEventArgs args) { _reportType = args.Value?.ToString() ?? "Factura de venta"; if (_reportType != "Factura de venta") _document.UseForPosReceipt = false; MarkChanged(); }
     private void MarkChanged() { _saved = false; _notice = null; }
     private void ToggleCenter() => _showCenter = !_showCenter;
     private void TogglePreview() => _previewMode = !_previewMode;
@@ -303,7 +330,7 @@ else
         if (item is null) return;
         try
         {
-            var document = JsonSerializer.Deserialize<DesignDocument>(item.DefinitionJson, JsonOptions) ?? DesignDocument.CreateDefault();
+            var document = JsonSerializer.Deserialize<ReportDesignDocument>(item.DefinitionJson, JsonOptions) ?? ReportDesignDocument.CreateDefault();
             document.IsFavorite = !document.IsFavorite;
             var updated = await Templates.UpdateAsync(id, new(item.Name, item.ReportType, JsonSerializer.Serialize(document, JsonOptions), item.Revision));
             _templates[_templates.FindIndex(x => x.Id == id)] = updated;
@@ -320,21 +347,21 @@ else
     {
         if (_history.Count == 0) return;
         _future.Add(JsonSerializer.Serialize(_document, JsonOptions));
-        _document = JsonSerializer.Deserialize<DesignDocument>(_history[^1], JsonOptions) ?? DesignDocument.CreateDefault();
+        _document = JsonSerializer.Deserialize<ReportDesignDocument>(_history[^1], JsonOptions) ?? ReportDesignDocument.CreateDefault();
         _history.RemoveAt(_history.Count - 1); MarkChanged();
     }
     private void Redo()
     {
         if (_future.Count == 0) return;
         _history.Add(JsonSerializer.Serialize(_document, JsonOptions));
-        _document = JsonSerializer.Deserialize<DesignDocument>(_future[^1], JsonOptions) ?? DesignDocument.CreateDefault();
+        _document = JsonSerializer.Deserialize<ReportDesignDocument>(_future[^1], JsonOptions) ?? ReportDesignDocument.CreateDefault();
         _future.RemoveAt(_future.Count - 1); MarkChanged();
     }
     private void DuplicateSelected()
     {
         if (_selectedElement is not { } selected) return;
         RecordHistory();
-        var copy = JsonSerializer.Deserialize<DesignElement>(JsonSerializer.Serialize(selected, JsonOptions), JsonOptions)!;
+        var copy = JsonSerializer.Deserialize<ReportDesignElement>(JsonSerializer.Serialize(selected, JsonOptions), JsonOptions)!;
         copy.Id = _document.NextId++; copy.Text += " (copia)"; _document.Elements.Add(copy); _selectedElementId = copy.Id; MarkChanged();
     }
     private void ToggleLock()
@@ -354,7 +381,7 @@ else
     }
     private static (string Accent, bool IsFavorite) ReadMetadata(string json)
     {
-        try { var doc = JsonSerializer.Deserialize<DesignDocument>(json, JsonOptions) ?? new(); return (doc.Accent, doc.IsFavorite); }
+        try { var doc = JsonSerializer.Deserialize<ReportDesignDocument>(json, JsonOptions) ?? new(); return (doc.Accent, doc.IsFavorite); }
         catch (JsonException) { return ("#176c4a", false); }
     }
     private Task PrintAsync() => JS.InvokeVoidAsync("ojunnyReportDesigner.printDocument", _document.Paper, _document.Orientation, _document.Margin).AsTask();
@@ -386,11 +413,11 @@ else
     }
     private void EndDrag() => _dragId = null;
     private int NextGridRow() => _document.Elements.Select(GridRow).DefaultIfEmpty(0).Max() + 1;
-    private static int GridColumn(DesignElement element) => Math.Clamp(element.GridColumn, 1, 12);
-    private static int GridRow(DesignElement element) => Math.Max(1, element.GridRow);
-    private static int GridColumnSpan(DesignElement element) => Math.Clamp((int)Math.Round(Math.Clamp(element.WidthPercent, 10, 100) / 100d * 12, MidpointRounding.AwayFromZero), 1, 12);
-    private static string ElementLabel(DesignElement element) => string.IsNullOrWhiteSpace(element.Text) ? element.Type : element.Text;
-    private static void NormalizeGridRows(DesignDocument document)
+    private static int GridColumn(ReportDesignElement element) => Math.Clamp(element.GridColumn, 1, 12);
+    private static int GridRow(ReportDesignElement element) => Math.Max(1, element.GridRow);
+    private static int GridColumnSpan(ReportDesignElement element) => Math.Clamp((int)Math.Round(Math.Clamp(element.WidthPercent, 10, 100) / 100d * 12, MidpointRounding.AwayFromZero), 1, 12);
+    private static string ElementLabel(ReportDesignElement element) => string.IsNullOrWhiteSpace(element.Text) ? element.Type : element.Text;
+    private static void NormalizeGridRows(ReportDesignDocument document)
     {
         var nextRow = 1;
         foreach (var element in document.Elements)
@@ -400,7 +427,7 @@ else
         }
     }
     private void RemoveSelected() { if (_selectedElementId is { } id) { RecordHistory(); _document.Elements.RemoveAll(x => x.Id == id); } _selectedElementId = null; MarkChanged(); }
-    private string Resolve(string value) => value.Replace("{{empresa.nombre}}", BusinessName, StringComparison.OrdinalIgnoreCase).Replace("{{empresa.rnc}}", _settings?.TaxIdentifier ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{empresa.direccion}}", _settings?.BusinessAddress ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{reporte.titulo}}", _reportType, StringComparison.OrdinalIgnoreCase).Replace("{{reporte.fecha}}", DateTime.Today.ToString("dd/MM/yyyy"), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{catalogo.cantidad}}", _productSummary.ActiveProducts.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{ventas.cantidad}}", _salesCount.ToString(), StringComparison.OrdinalIgnoreCase);
+    private string Resolve(string value) => value.Replace("{{empresa.nombre}}", BusinessName, StringComparison.OrdinalIgnoreCase).Replace("{{empresa.rnc}}", _settings?.TaxIdentifier ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{empresa.direccion}}", _settings?.BusinessAddress ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{reporte.titulo}}", _reportType, StringComparison.OrdinalIgnoreCase).Replace("{{reporte.fecha}}", DateTime.Today.ToString("dd/MM/yyyy"), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{catalogo.cantidad}}", _productSummary.ActiveProducts.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{ventas.cantidad}}", _salesCount.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{venta.numero}}", "V-000123", StringComparison.OrdinalIgnoreCase).Replace("{{venta.fecha}}", DateTime.Today.ToString("dd/MM/yyyy HH:mm"), StringComparison.OrdinalIgnoreCase).Replace("{{venta.cliente}}", "Cliente de ejemplo", StringComparison.OrdinalIgnoreCase).Replace("{{venta.vendedor}}", "Vendedor de ejemplo", StringComparison.OrdinalIgnoreCase).Replace("{{venta.caja}}", "Caja principal", StringComparison.OrdinalIgnoreCase).Replace("{{venta.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{venta.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{venta.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{venta.pago}}", "Efectivo", StringComparison.OrdinalIgnoreCase);
     private decimal ChartHeight(decimal total) => _dailySales.Count == 0 || _dailySales.Max(x => x.Total) == 0 ? 6 : Math.Clamp(decimal.Round(total / _dailySales.Max(x => x.Total) * 100), 6, 100);
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
     private static string Money(decimal value) => DisplayFormat.Money(value);
@@ -408,28 +435,4 @@ else
 
     private sealed record GridCell(int Column, int Row);
 
-    public sealed class DesignDocument
-    {
-        public string Paper { get; set; } = "A4";
-        public string Orientation { get; set; } = "Vertical";
-        public string Accent { get; set; } = "#176c4a";
-        public string Margin { get; set; } = "Normal";
-        public bool IsFavorite { get; set; }
-        public int NextId { get; set; } = 2;
-        public List<DesignElement> Elements { get; set; } = [];
-        public static DesignDocument CreateDefault() => new() { Elements = [new DesignElement { Id = 1, Type = "text", Text = "Gracias por su compra.", WidthPercent = 100, FontSize = 12, Color = "#64748b" }] };
-    }
-
-    public sealed class DesignElement
-    {
-        public int Id { get; set; }
-        public string Type { get; set; } = "text";
-        public string Text { get; set; } = string.Empty;
-        public int WidthPercent { get; set; } = 100;
-        public int FontSize { get; set; } = 14;
-        public string Color { get; set; } = "#334155";
-        public bool Locked { get; set; }
-        public int GridColumn { get; set; } = 1;
-        public int GridRow { get; set; }
-    }
 }

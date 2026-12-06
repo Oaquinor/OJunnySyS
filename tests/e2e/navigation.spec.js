@@ -198,6 +198,44 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
   await expect(page.locator('.report-designer-page')).toHaveAttribute('style', /--paper-width:58mm/);
 });
 
+test('la plantilla aplicada desde el diseñador controla el recibo real del POS', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => { window.print = () => {}; });
+  await signIn(page);
+  const designerInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/reports/designer');
+  await designerInteractive;
+  const designerTools = page.getByRole('navigation', { name: 'Herramientas del diseñador' });
+  await designerTools.getByRole('button', { name: 'Campos' }).click();
+  const saleDetailsField = page.locator('.report-designer-field').filter({ hasText: 'Detalle de artículos POS' });
+  await expect(saleDetailsField).toBeVisible();
+  await saleDetailsField.click();
+  await page.getByRole('button', { name: 'Página' }).click();
+  await page.getByLabel('Tamaño de papel').last().selectOption('Térmico 58 mm');
+  await page.getByLabel(/Usar en el recibo del POS/).check();
+  await page.getByRole('button', { name: 'Guardar diseño' }).click();
+  await expect(page.getByText('Plantilla guardada y aplicada al recibo del POS.')).toBeVisible();
+
+  await ensureCashClosed(page);
+  await ensureCashOpen(page);
+  const posReady = waitForInteractiveRender(page);
+  await page.goto('/app/pos');
+  await posReady;
+  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  await page.locator('#pos-checkout').click();
+  const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
+  if (await openingDialog.isVisible().catch(() => false)) {
+    await openingDialog.getByLabel('Efectivo inicial').fill('1000');
+    await openingDialog.getByRole('button', { name: 'Abrir turno y cobrar' }).click();
+  }
+  await expect(page).toHaveURL(/\/app\/receipts\/[^?]+\?print=true$/);
+  const receipt = page.locator('article.receipt-paper');
+  await expect(receipt).toHaveClass(/receipt-custom-layout/);
+  await expect(receipt).toContainText('Café de origen · 250 g');
+  await expect(receipt).toContainText('N.º DE VENTA');
+  await expect(receipt).toHaveAttribute('style', /--receipt-width:58mm/);
+});
+
 test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin duplicar la venta', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
