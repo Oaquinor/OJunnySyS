@@ -1,31 +1,32 @@
 ﻿<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
 
-<dialog id="components-reconnect-modal" data-nosnippet>
-    <div class="components-reconnect-container">
-        <div class="components-rejoining-animation" aria-hidden="true">
-            <div></div>
-            <div></div>
+<dialog id="components-reconnect-modal" class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm rounded-2xl p-0 text-slate-800 shadow-2xl backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm" data-nosnippet>
+    <div class="grid justify-items-center gap-4 p-6 text-center sm:p-8">
+        <div class="relative grid size-20 place-items-center text-brand-600" aria-hidden="true">
+            <div class="absolute inset-0 rounded-full border-[3px] border-brand-600/80 opacity-0" data-rejoin-pulse></div>
+            <div class="absolute inset-0 rounded-full border-[3px] border-brand-600/80 opacity-0" data-rejoin-pulse></div>
+            <AppIcon Name="refresh" CssClass="size-8" />
         </div>
-        <p class="components-reconnect-first-attempt-visible">
-            Rejoining the server...
+        <p class="components-reconnect-first-attempt-visible m-0 text-sm font-semibold text-slate-700" role="status" aria-live="polite">
+            Restableciendo la conexión con el servidor…
         </p>
-        <p class="components-reconnect-repeated-attempt-visible">
-            Rejoin failed... trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
+        <p class="components-reconnect-repeated-attempt-visible m-0 text-sm leading-6 text-slate-700" role="status" aria-live="polite">
+            No pudimos conectar. Reintentaremos en <span id="components-seconds-to-next-attempt" class="font-bold tabular-nums"></span> segundos.
         </p>
-        <p class="components-reconnect-failed-visible">
-            Failed to rejoin.<br />Please retry or reload the page.
+        <p class="components-reconnect-failed-visible m-0 text-sm leading-6 text-slate-700" role="status" aria-live="polite">
+            No fue posible restablecer la conexión.<br />Reintenta o recarga la página.
         </p>
-        <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Retry
+        <button id="components-reconnect-button" class="components-reconnect-failed-visible min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white transition hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500">
+            <AppIcon Name="refresh" />Reintentar
         </button>
-        <p class="components-pause-visible">
-            The session has been paused by the server.
+        <p class="components-pause-visible m-0 text-sm leading-6 text-slate-700" role="status" aria-live="polite">
+            El servidor pausó la sesión.
         </p>
-        <p class="components-resume-failed-visible">
-            Failed to resume the session.<br />Please retry or reload the page.
+        <p class="components-resume-failed-visible m-0 text-sm leading-6 text-slate-700" role="status" aria-live="polite">
+            No se pudo reanudar la sesión.<br />Reintenta o recarga la página.
         </p>
-        <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible">
-            Resume
+        <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 text-sm font-bold text-white transition hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500">
+            <AppIcon Name="refresh" />Reanudar
         </button>
     </div>
 </dialog>
