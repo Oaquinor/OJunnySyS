@@ -54,7 +54,7 @@ else
                 {
                     var attempt = LatestAttempt(type.Code);
                     var sequence = ActiveSequence(type.Code);
-                    <tr><td><strong>E@(type.Code)</strong><small class="mt-1 block max-w-56 text-xs text-muted">@type.Name</small></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
+                    <tr><td><strong>@($"E{type.Code}")</strong><small class="mt-1 block max-w-56 text-xs text-muted">@type.Name</small></td><td>@(attempt is null ? "Sin envíos registrados" : $"{attempt.ScenarioName} · {attempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(attempt is null ? "—" : StatusName(attempt.Status))<small class="mt-1 block text-xs text-muted">@(attempt?.ResponseMessage ?? attempt?.ResponseCode ?? "")</small></td><td>@(sequence is null ? "Sin rango activo" : $"{sequence.Remaining:N0} disponibles · vence {sequence.ValidThrough:dd/MM/yyyy}")</td></tr>
                 }
                 @{ var approvalAttempt = LatestAttempt("ACECF"); }
                 <tr><td><strong>ACECF</strong><small class="mt-1 block max-w-56 text-xs text-muted">Aprobación comercial</small></td><td>@(approvalAttempt is null ? "Sin envíos registrados" : $"{approvalAttempt.ScenarioName} · {approvalAttempt.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm}")</td><td>@(approvalAttempt is null ? "—" : StatusName(approvalAttempt.Status))<small class="mt-1 block text-xs text-muted">@(approvalAttempt?.ResponseMessage ?? approvalAttempt?.ResponseCode ?? "")</small></td><td>No aplica</td></tr>
@@ -68,7 +68,7 @@ else
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de documento fiscal
                     <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_documentType" @bind-Value:after="ClearLocalValidation">
-                        @foreach (var type in ElectronicFiscalDocumentTypes.All) { <option value="@type.Code">E@(type.Code) — @type.Name</option> }
+                        @foreach (var type in ElectronicFiscalDocumentTypes.All) { <option value="@type.Code">@($"E{type.Code} — {type.Name}")</option> }
                         <option value="ACECF">ACECF — Aprobación comercial (validación local)</option>
                     </InputSelect>
                 </label>
