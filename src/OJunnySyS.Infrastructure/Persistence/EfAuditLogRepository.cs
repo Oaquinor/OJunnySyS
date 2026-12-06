@@ -35,6 +35,26 @@ public sealed class EfAuditLogRepository(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RecordPrivateAttachmentReadAsync(PrivateAttachmentReadRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        var (module, screen, entityType) = request.Kind switch
+        {
+            PrivateAttachmentKind.SupplierInvoice => ("Compras", "Facturas de proveedor", "SupplierInvoiceAttachment"),
+            PrivateAttachmentKind.ExpenseApproval => ("Gastos", "Solicitudes de gasto", "ExpenseApprovalAttachment"),
+            _ => throw new OJunnySyS.Domain.Common.DomainException("El tipo del comprobante privado no es válido.")
+        };
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
+            AuditAction.SecurityEvent, module, screen, entityType, request.AttachmentId,
+            DateTimeOffset.UtcNow, "ReadSucceeded", null, "PrivateAttachmentRead", request.CorrelationId,
+            null, null));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();

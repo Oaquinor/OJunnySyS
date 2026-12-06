@@ -11,11 +11,13 @@ public static class ExpenseApprovalEndpoints
     {
         var attachmentReads = app.MapGroup("/api/v1/expense-approvals").RequireAuthorization("ExpensesAccess");
         attachmentReads.MapGet("/{requestId:guid}/attachments/{attachmentId:guid}", async (Guid requestId, Guid attachmentId,
-            ExpenseApprovalService service, HttpContext context, CancellationToken ct) =>
+            ExpenseApprovalService service, AuditLogService audit, HttpContext context, CancellationToken ct) =>
         {
             try
             {
                 var file = await service.GetAttachmentAsync(requestId, attachmentId, ct);
+                await audit.RecordPrivateAttachmentReadAsync(new PrivateAttachmentReadRequest(attachmentId,
+                    PrivateAttachmentKind.ExpenseApproval, context.TraceIdentifier), ct);
                 context.Response.Headers.CacheControl = "private, no-store";
                 context.Response.Headers.XContentTypeOptions = "nosniff";
                 return Results.File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: false);

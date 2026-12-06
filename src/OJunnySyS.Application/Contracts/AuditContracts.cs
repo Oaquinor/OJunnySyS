@@ -17,3 +17,6 @@ public sealed record AuditLogPageDto(IReadOnlyList<AuditLogEntryDto> Items, int 
 public enum ReportExportType { Sales, FinancialStatements, CashFlow, CostCenterSales, CustomerStatement, ProductProfitability, DesignerPreview }
 public sealed record ReportExportRequest(ReportExportType Type, DateOnly From, DateOnly To,
     bool HasWarehouseFilter = false, bool HasSellerFilter = false, bool HasDocumentFilter = false, bool HasCustomerFilter = false);
+
+public enum PrivateAttachmentKind { SupplierInvoice, ExpenseApproval }
+public sealed record PrivateAttachmentReadRequest(Guid AttachmentId, PrivateAttachmentKind Kind, string? CorrelationId = null);

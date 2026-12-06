@@ -1,0 +1,6 @@
+<img src="/images/branding/ojunnysy-logo.png" alt="@(Decorative ? string.Empty : "OJunnySyS")" aria-hidden="@(Decorative ? "true" : null)" class="@CssClass" />
+
+@code {
+    [Parameter] public string CssClass { get; set; } = "h-auto w-40 max-w-full object-contain";
+    [Parameter] public bool Decorative { get; set; }
+}

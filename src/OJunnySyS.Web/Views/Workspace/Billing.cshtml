@@ -27,12 +27,13 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" href="/images/branding/ojunnysy-mark.png" />
     <title>Plan y facturas · OJunnySyS</title>
     <link rel="stylesheet" href="@Url.Content("~/tailwind.css")" />
 </head>
 <body class="min-h-screen bg-canvas text-ink">
     <header class="flex min-h-16 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10">
-        <a class="flex items-center gap-3 font-display text-lg font-extrabold text-ink no-underline" href="/app/workspace"><img src="/images/branding/ojunnysy-mark.png" alt="" aria-hidden="true" class="size-9 rounded-xl border border-brand-100 bg-white object-contain p-0.5" /> OJunnySyS</a>
+        <a class="flex items-center no-underline" href="/app/workspace" aria-label="Volver a OJunnySyS"><img src="/images/branding/ojunnysy-logo.png" alt="OJunnySyS" class="h-10 w-36 object-contain" /></a>
         <nav class="flex items-center gap-2 text-sm"><a class="button button-secondary button-small" href="/app/workspace">Mi empresa</a><form method="post" action="/account/logout">@Html.AntiForgeryToken()<button class="button button-quiet button-small" type="submit">Cerrar sesión</button></form></nav>
     </header>
     <main class="mx-auto grid w-full max-w-5xl gap-5 px-4 py-6 sm:px-6 sm:py-8">

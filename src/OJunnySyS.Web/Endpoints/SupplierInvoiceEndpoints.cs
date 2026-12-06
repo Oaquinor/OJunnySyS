@@ -11,11 +11,13 @@ public static class SupplierInvoiceEndpoints
     {
         var invoices = app.MapGroup("/api/v1/supplier-invoices").RequireAuthorization("PurchasingWrite");
         invoices.MapGet("/{invoiceId:guid}/attachments/{attachmentId:guid}", async (Guid invoiceId, Guid attachmentId,
-            SupplierInvoiceService service, HttpContext context, CancellationToken ct) =>
+            SupplierInvoiceService service, AuditLogService audit, HttpContext context, CancellationToken ct) =>
         {
             try
             {
                 var file = await service.GetAttachmentAsync(invoiceId, attachmentId, ct);
+                await audit.RecordPrivateAttachmentReadAsync(new PrivateAttachmentReadRequest(attachmentId,
+                    PrivateAttachmentKind.SupplierInvoice, context.TraceIdentifier), ct);
                 context.Response.Headers.CacheControl = "private, no-store";
                 context.Response.Headers.XContentTypeOptions = "nosniff";
                 return Results.File(file.Content!, file.ContentType, file.FileName, enableRangeProcessing: false);
