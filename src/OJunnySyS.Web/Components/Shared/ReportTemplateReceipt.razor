@@ -20,7 +20,7 @@
     <section class="report-designer-elements receipt-design-elements" aria-label="Diseño personalizado del recibo POS">
         @foreach (var element in Definition.Elements.OrderBy(x => Math.Max(1, x.GridRow)).ThenBy(x => Math.Clamp(x.GridColumn, 1, 12)))
         {
-            <div class="report-designer-element receipt-design-element" style="--element-column:@Math.Clamp(element.GridColumn, 1, 12);--element-row:@Math.Max(1, element.GridRow);--element-column-span:@GridColumnSpan(element);--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color)">
+            <div class="report-designer-element receipt-design-element" style="--element-column:@Math.Clamp(element.GridColumn, 1, 12);--element-row:@Math.Clamp(element.GridRow, 1, 100);--element-column-span:@GridColumnSpan(element);--element-row-span:@Math.Clamp(element.HeightRows, 1, 12);--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color)">
                 @if (element.Type == "table")
                 {
                     <ReceiptLines Receipt="Receipt" />

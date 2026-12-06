@@ -99,7 +99,7 @@ else
                     <div id="report-designer-elements" class="report-designer-elements" aria-label="Lienzo de elementos: arrastra cada control a la posición de impresión deseada" @ondragover:preventDefault="true" @ondrop="DropOnCanvasAsync">
                         @foreach (var element in _document.Elements)
                         {
-                            <div @key="element.Id" data-designer-id="@element.Id" class="report-designer-element @(element.Id == _selectedElementId && !_previewMode ? "selected" : "") @(element.Id == _dragId ? "dragging" : "")" @onclick="() => _selectedElementId = element.Id" style="--element-width:@Math.Clamp(element.WidthPercent, 10, 100)%;--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color);--element-column:@GridColumn(element);--element-row:@GridRow(element);--element-column-span:@GridColumnSpan(element);">
+                            <div @key="element.Id" data-designer-id="@element.Id" class="report-designer-element @(element.Id == _selectedElementId && !_previewMode ? "selected" : "") @(element.Id == _dragId ? "dragging" : "")" @onclick="() => _selectedElementId = element.Id" style="--element-width:@Math.Clamp(element.WidthPercent, 10, 100)%;--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color);--element-column:@GridColumn(element);--element-row:@GridRow(element);--element-column-span:@GridColumnSpan(element);--element-row-span:@GridRowSpan(element);">
                                 @if (!_previewMode && !element.Locked) { <button type="button" class="report-designer-drag-handle" draggable="true" aria-label="Arrastrar @ElementLabel(element)" title="Arrastra este control en el lienzo" @ondragstart="() => _dragId = element.Id" @ondragend="EndDrag" @onclick:stopPropagation="true">⠿</button> }
                                 @if (element.Type == "table")
                                 {
@@ -161,6 +161,11 @@ else
                         <label>Contenido<textarea rows="4" @onfocus="RecordHistory" @bind="selected.Text" @bind:after="MarkChanged"></textarea></label>
                         @if (selected.Type == "image") { <label>URL de imagen<input type="url" @onfocus="RecordHistory" @bind="selected.Text" @bind:after="MarkChanged" placeholder="https://..." /></label> }
                         <label>Ancho del elemento (%)<input type="range" min="10" max="100" @onfocus="RecordHistory" @bind="selected.WidthPercent" @bind:after="MarkChanged" /><span>@selected.WidthPercent%</span></label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label>Columna (1–12)<input type="number" min="1" max="12" @onfocus="RecordHistory" @bind="selected.GridColumn" @bind:after="MarkChanged" /></label>
+                            <label>Fila<input type="number" min="1" max="100" @onfocus="RecordHistory" @bind="selected.GridRow" @bind:after="MarkChanged" /></label>
+                        </div>
+                        <label>Alto (filas)<input type="range" min="1" max="12" @onfocus="RecordHistory" @bind="selected.HeightRows" @bind:after="MarkChanged" /><span>@selected.HeightRows filas</span></label>
                         <label>Tamaño de letra<input type="range" min="8" max="40" @onfocus="RecordHistory" @bind="selected.FontSize" @bind:after="MarkChanged" /><span>@selected.FontSize px</span></label>
                         <label>Color del texto<input type="color" @onfocus="RecordHistory" @bind="selected.Color" @bind:after="MarkChanged" /></label>
                         <div class="report-designer-reorder"><button type="button" class="button button-secondary" @onclick="() => Move(-1)" disabled="@(_document.Elements.IndexOf(selected) == 0 || selected.Locked)"><AppIcon Name="arrow-up" />Subir</button><button type="button" class="button button-secondary" @onclick="() => Move(1)" disabled="@(_document.Elements.IndexOf(selected) == _document.Elements.Count - 1 || selected.Locked)"><AppIcon Name="arrow-down" />Bajar</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@selected.Locked"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock"><AppIcon Name="shield" />@(selected.Locked ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-quiet-danger" @onclick="RemoveSelected" disabled="@selected.Locked"><AppIcon Name="clear" />Eliminar</button></div>
@@ -414,7 +419,8 @@ else
     private void EndDrag() => _dragId = null;
     private int NextGridRow() => _document.Elements.Select(GridRow).DefaultIfEmpty(0).Max() + 1;
     private static int GridColumn(ReportDesignElement element) => Math.Clamp(element.GridColumn, 1, 12);
-    private static int GridRow(ReportDesignElement element) => Math.Max(1, element.GridRow);
+    private static int GridRow(ReportDesignElement element) => Math.Clamp(element.GridRow, 1, 100);
+    private static int GridRowSpan(ReportDesignElement element) => Math.Clamp(element.HeightRows, 1, 12);
     private static int GridColumnSpan(ReportDesignElement element) => Math.Clamp((int)Math.Round(Math.Clamp(element.WidthPercent, 10, 100) / 100d * 12, MidpointRounding.AwayFromZero), 1, 12);
     private static string ElementLabel(ReportDesignElement element) => string.IsNullOrWhiteSpace(element.Text) ? element.Type : element.Text;
     private static void NormalizeGridRows(ReportDesignDocument document)
@@ -423,6 +429,8 @@ else
         foreach (var element in document.Elements)
         {
             if (element.GridRow < 1) element.GridRow = nextRow;
+            element.GridColumn = Math.Clamp(element.GridColumn, 1, 12);
+            element.HeightRows = Math.Clamp(element.HeightRows, 1, 12);
             nextRow = Math.Max(nextRow, element.GridRow + 1);
         }
     }

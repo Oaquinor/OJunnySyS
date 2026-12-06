@@ -29,4 +29,5 @@ public sealed class ReportDesignElement
     public bool Locked { get; set; }
     public int GridColumn { get; set; } = 1;
     public int GridRow { get; set; }
+    public int HeightRows { get; set; } = 1;
 }

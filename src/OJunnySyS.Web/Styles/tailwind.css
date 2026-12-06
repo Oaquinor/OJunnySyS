@@ -414,7 +414,7 @@
   .report-designer-client { @apply grid grid-cols-2 gap-5 rounded-xl bg-slate-50 p-4; }
   .report-designer-client > div { @apply grid gap-1; }
   .report-designer-elements { @apply grid min-w-0 content-start items-start gap-2; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: minmax(3rem, auto); }
-  .report-designer-element { @apply grid min-w-0 content-start justify-self-stretch gap-2 rounded-lg border border-transparent p-2 text-sm leading-6; grid-column: var(--element-column) / span var(--element-column-span); grid-row-start: var(--element-row); color: var(--element-color); font-size: var(--element-size); }
+  .report-designer-element { @apply grid min-w-0 content-start justify-self-stretch gap-2 rounded-lg border border-transparent p-2 text-sm leading-6; grid-column: var(--element-column) / span var(--element-column-span); grid-row: var(--element-row) / span var(--element-row-span, 1); color: var(--element-color); font-size: var(--element-size); }
   .report-designer-element.selected { @apply border-brand-500 bg-brand-50/40 outline-2 outline-brand-100; }
   .report-designer-element.dragging { @apply border-dashed border-brand-500 bg-brand-50; opacity: .55; }
   .report-designer-drag-handle { @apply grid size-7 place-items-center justify-self-start rounded-md border border-slate-200 bg-white font-bold leading-none text-slate-500 hover:border-brand-500 hover:text-brand-700; cursor: grab; touch-action: none; }
