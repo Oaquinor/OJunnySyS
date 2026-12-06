@@ -51,6 +51,8 @@ public sealed partial class DgiiIncomingFiscalDocumentParser(DgiiElectronicFisca
             var documentType = RequiredValue(id, "TipoeCF");
             if (!ElectronicFiscalDocumentTypes.IsSupported(documentType))
                 throw new DomainException("El tipo del e-CF recibido no es compatible.");
+            if (documentType is "32" or "41" or "43" or "45" or "46" or "47")
+                throw new DomainException("Este tipo de e-CF no se envía al servicio de recepción de otro contribuyente.");
             var issuerRnc = ValidateRnc(RequiredValue(issuer, "RNCEmisor"));
             var buyerRnc = ValidateRnc(RequiredValue(buyer, "RNCComprador"));
             var electronicNcf = ValidateENcf(RequiredValue(id, "eNCF"), documentType);

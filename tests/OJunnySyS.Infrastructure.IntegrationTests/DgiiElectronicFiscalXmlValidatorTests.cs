@@ -96,11 +96,12 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var issuedAt = new DateTimeOffset(2026, 12, 6, 14, 30, 0, TimeSpan.FromHours(-4));
         var invoiceBuilder = new DgiiConsumerInvoiceXmlBuilder(validator);
         var draft = new DgiiConsumerInvoiceDraft("101010101", "Comercio Demo SRL", "Av. Principal 123", null,
-            "facturacion@example.com", "131123456", "Cliente Demo SRL", null, "Calle Cliente 42", "E320000000001",
+            "facturacion@example.com", "131123456", "Cliente Demo SRL", null, "Calle Cliente 42", "E310000000001",
             issuedAt, issuedAt.AddSeconds(1), "01", "2", [],
             [new("SKU-1", "Producto de prueba", 1, 100m, 0m, 100m, 18m, DgiiTaxIndicator.Itbis18Percent, 0.18m)],
+            DocumentType: "31", SequenceExpiresAt: new DateOnly(2027, 12, 31),
             IssuerMunicipality: "010100", IssuerProvince: "010000");
-        var signedEcf = gateway.SignXml("32", invoiceBuilder.Build(draft), certificate);
+        var signedEcf = gateway.SignXml("31", invoiceBuilder.Build(draft), certificate);
         Assert.Throws<DomainException>(() => signatureVerifier.Verify(signedEcf, "131123456"));
         const string approval = "<ACECF><DetalleAprobacionComercial><Version>1.0</Version><RNCEmisor>101010101</RNCEmisor><eNCF>E310000000001</eNCF><FechaEmision>01-01-2026</FechaEmision><MontoTotal>100.00</MontoTotal><RNCComprador>131123456</RNCComprador><Estado>2</Estado><DetalleMotivoRechazo>Prueba</DetalleMotivoRechazo><FechaHoraAprobacionComercial>01-01-2026 12:00:00</FechaHoraAprobacionComercial></DetalleAprobacionComercial></ACECF>";
         using var buyerKey = RSA.Create(2048);
@@ -116,12 +117,15 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
         var incomingEcf = parser.Parse(signedEcf);
         var incomingApproval = parser.Parse(signedApproval);
 
-        Assert.AreEqual("32", incomingEcf.DocumentType);
+        Assert.AreEqual("31", incomingEcf.DocumentType);
         Assert.AreEqual("101010101", incomingEcf.IssuerRnc);
         Assert.AreEqual("131123456", incomingEcf.BuyerRnc);
-        Assert.AreEqual("E320000000001", incomingEcf.ElectronicNcf);
+        Assert.AreEqual("E310000000001", incomingEcf.ElectronicNcf);
         Assert.AreEqual("ACECF", incomingApproval.DocumentType);
         Assert.AreEqual(2, incomingApproval.CommercialState);
+        var consumerInvoice = draft with { DocumentType = "32", ENcf = "E320000000002" };
+        var signedConsumerInvoice = gateway.SignXml("32", invoiceBuilder.Build(consumerInvoice), certificate);
+        Assert.Throws<DomainException>(() => parser.Parse(signedConsumerInvoice));
         Assert.Throws<DomainException>(() => parser.Parse(approval));
         var tamperedApproval = signedApproval.Replace("<Estado>2</Estado>", "<Estado>1</Estado>", StringComparison.Ordinal);
         Assert.AreNotEqual(signedApproval, tamperedApproval);
