@@ -59,3 +59,6 @@ public sealed record ElectronicFiscalCertificationAttemptDto(Guid Id, string Sce
 
 public sealed record ElectronicFiscalLocalValidationDto(string DocumentType, string XmlSha256,
     string CertificateThumbprint, DateTimeOffset CertificateExpiresAtUtc, int SignedXmlLength);
+
+public sealed record ElectronicFiscalLocalSigningResult(string SignedXml, string CertificateThumbprint,
+    DateTimeOffset CertificateExpiresAtUtc);

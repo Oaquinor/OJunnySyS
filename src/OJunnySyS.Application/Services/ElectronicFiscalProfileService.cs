@@ -70,7 +70,7 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
         return dgiiGateway.SignXml(documentType, unsignedXml, certificate);
     }
 
-    public async Task<(string SignedXml, string CertificateThumbprint, DateTimeOffset CertificateExpiresAtUtc)> ValidateXmlLocallyAsync(
+    public async Task<ElectronicFiscalLocalSigningResult> ValidateXmlLocallyAsync(
         string documentType, string unsignedXml, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(unsignedXml) || unsignedXml.Length > 2_000_000)
@@ -84,7 +84,7 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
 
         // SignXml validates the DGII XSD and creates the XML signature locally; it never calls the gateway's network methods.
         var signedXml = dgiiGateway.SignXml(documentType, unsignedXml, certificate);
-        return (signedXml, certificate.Thumbprint, certificate.NotAfter.ToUniversalTime());
+        return new(signedXml, certificate.Thumbprint, certificate.NotAfter.ToUniversalTime());
     }
 
     public async Task<DgiiSubmissionResponse> SubmitSignedCertificationScenarioAsync(string signedXml,
