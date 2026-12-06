@@ -111,6 +111,25 @@ public sealed class EfAuditLogRepository(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RecordSensitiveReadAsync(SensitiveReadRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await tenantAccess.EnsureCanOperateAsync(tenantId, tenantContext.CurrentUserId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = tenantContext.CurrentUserId;
+        var (screen, eventCode) = request.Kind switch
+        {
+            SensitiveReadKind.IncomingFiscalDocument => ("Documento fiscal recibido", "IncomingFiscalDocumentRead"),
+            SensitiveReadKind.IncomingFiscalAcknowledgement => ("Acuse fiscal recibido", "IncomingFiscalAcknowledgementRead"),
+            _ => throw new OJunnySyS.Domain.Common.DomainException("El tipo de lectura fiscal protegida no es válido.")
+        };
+        db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
+            AuditAction.SecurityEvent, "Compras", screen, "ReceivedElectronicFiscalDocument", request.RecordId,
+            DateTimeOffset.UtcNow, "ReadSucceeded", null, eventCode, request.CorrelationId, null, null));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();

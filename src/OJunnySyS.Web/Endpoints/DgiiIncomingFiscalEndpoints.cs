@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
 
@@ -36,19 +37,21 @@ public static class DgiiIncomingFiscalEndpoints
             return Results.Ok(await service.GetRecentAsync(limit ?? 100, ct));
         });
         api.MapGet("{id:guid}/document", async (Guid id, DgiiIncomingFiscalDocumentService service,
-            HttpContext context, CancellationToken ct) =>
+            AuditLogService audit, HttpContext context, CancellationToken ct) =>
         {
             var document = await service.GetDocumentAsync(id, ct);
             if (document is null) return Results.NotFound();
+            await audit.RecordSensitiveReadAsync(new(id, SensitiveReadKind.IncomingFiscalDocument, context.TraceIdentifier), ct);
             context.Response.Headers.CacheControl = "private, no-store";
             return Results.File(Encoding.UTF8.GetBytes(document.SignedXml), "application/xml; charset=utf-8",
                 $"{document.ElectronicNcf}.xml");
         });
         api.MapGet("{id:guid}/acknowledgement", async (Guid id, DgiiIncomingFiscalDocumentService service,
-            HttpContext context, CancellationToken ct) =>
+            AuditLogService audit, HttpContext context, CancellationToken ct) =>
         {
             var document = await service.GetDocumentAsync(id, ct);
             if (document?.SignedAcknowledgementXml is not { } acknowledgement) return Results.NotFound();
+            await audit.RecordSensitiveReadAsync(new(id, SensitiveReadKind.IncomingFiscalAcknowledgement, context.TraceIdentifier), ct);
             context.Response.Headers.CacheControl = "private, no-store";
             return Results.File(Encoding.UTF8.GetBytes(acknowledgement), "application/xml; charset=utf-8",
                 $"ARECF-{document.ElectronicNcf}.xml");

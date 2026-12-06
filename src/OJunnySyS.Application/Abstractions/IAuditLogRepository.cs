@@ -10,5 +10,6 @@ public interface IAuditLogRepository
     Task RecordPrivateAttachmentReadAsync(PrivateAttachmentReadRequest request, CancellationToken cancellationToken = default);
     Task RecordCustomerStatementReadAsync(CustomerStatementReadRequest request, CancellationToken cancellationToken = default);
     Task RecordSaleReceiptReadAsync(SaleReceiptReadRequest request, CancellationToken cancellationToken = default);
+    Task RecordSensitiveReadAsync(SensitiveReadRequest request, CancellationToken cancellationToken = default);
     Task<AuditLogPageDto> GetReportExportPageAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 }

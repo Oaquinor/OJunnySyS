@@ -48,10 +48,27 @@ public sealed class AuditLogServiceTests
         await Assert.ThrowsExactlyAsync<DomainException>(() => service.RecordSaleReceiptReadAsync(new SaleReceiptReadRequest(Guid.Empty)));
     }
 
+    [TestMethod]
+    public async Task RecordSensitiveRead_RequiresKnownResourceAndNormalizesCorrelation()
+    {
+        var repository = new RecordingAuditLogRepository();
+        var service = new AuditLogService(repository);
+        var request = new SensitiveReadRequest(Guid.NewGuid(), SensitiveReadKind.IncomingFiscalDocument, " trace ");
+
+        await service.RecordSensitiveReadAsync(request);
+
+        Assert.AreEqual(request with { CorrelationId = "trace" }, repository.SensitiveRead);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.RecordSensitiveReadAsync(
+            new SensitiveReadRequest(Guid.Empty, SensitiveReadKind.IncomingFiscalDocument)));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.RecordSensitiveReadAsync(
+            new SensitiveReadRequest(Guid.NewGuid(), (SensitiveReadKind)999)));
+    }
+
     private sealed class RecordingAuditLogRepository : IAuditLogRepository
     {
         public ReportReadRequest? ReportRead { get; private set; }
         public SaleReceiptReadRequest? SaleReceiptRead { get; private set; }
+        public SensitiveReadRequest? SensitiveRead { get; private set; }
 
         public Task RecordReportReadAsync(ReportReadRequest request, CancellationToken cancellationToken = default)
         {
@@ -62,6 +79,12 @@ public sealed class AuditLogServiceTests
         public Task RecordSaleReceiptReadAsync(SaleReceiptReadRequest request, CancellationToken cancellationToken = default)
         {
             SaleReceiptRead = request;
+            return Task.CompletedTask;
+        }
+
+        public Task RecordSensitiveReadAsync(SensitiveReadRequest request, CancellationToken cancellationToken = default)
+        {
+            SensitiveRead = request;
             return Task.CompletedTask;
         }
 
