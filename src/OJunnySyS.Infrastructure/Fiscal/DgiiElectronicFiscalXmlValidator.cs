@@ -17,6 +17,7 @@ public sealed class DgiiElectronicFiscalXmlValidator
         {
             "31" or "32" or "33" or "34" or "41" or "43" or "44" or "45" or "46" or "47" => $"ECF{documentType}",
             "RFCE32" => "RFCE32",
+            "ARECF" => "ARECF",
             "ACECF" => "ACECF",
             _ => throw new DomainException("El tipo de documento fiscal no tiene un XSD DGII configurado.")
         };
@@ -69,7 +70,7 @@ public sealed class DgiiElectronicFiscalXmlValidator
     private static IReadOnlyDictionary<string, XmlSchemaSet> LoadSchemas()
     {
         var assembly = typeof(DgiiElectronicFiscalXmlValidator).Assembly;
-        var names = new[] { "ECF31", "ECF32", "ECF33", "ECF34", "ECF41", "ECF43", "ECF44", "ECF45", "ECF46", "ECF47", "RFCE32", "ACECF" };
+        var names = new[] { "ECF31", "ECF32", "ECF33", "ECF34", "ECF41", "ECF43", "ECF44", "ECF45", "ECF46", "ECF47", "RFCE32", "ARECF", "ACECF" };
         var schemas = new Dictionary<string, XmlSchemaSet>(StringComparer.Ordinal);
         foreach (var name in names)
         {

@@ -15,8 +15,19 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
     public void Loads_each_current_DGII_schema_and_rejects_an_incomplete_document()
     {
         var validator = new DgiiElectronicFiscalXmlValidator();
-        foreach (var type in new[] { "31", "32", "33", "34", "41", "43", "44", "45", "46", "47", "RFCE32", "ACECF" })
+        foreach (var type in new[] { "31", "32", "33", "34", "41", "43", "44", "45", "46", "47", "RFCE32", "ARECF", "ACECF" })
             Assert.Throws<DomainException>(() => validator.ValidateElectronicFiscalXml(type, "<ECF/>"), $"Expected {type} validation to reject an incomplete document.");
+    }
+
+    [TestMethod]
+    public void Validates_the_official_ARECF_shape_and_rejects_unknown_receipt_statuses()
+    {
+        var validator = new DgiiElectronicFiscalXmlValidator();
+        const string validReceipt = "<ARECF><DetalleAcusedeRecibo><Version>1.0</Version><RNCEmisor>101010101</RNCEmisor><RNCComprador>131123456</RNCComprador><eNCF>E310000000001</eNCF><Estado>0</Estado><FechaHoraAcuseRecibo>01-01-2026 12:00:00</FechaHoraAcuseRecibo></DetalleAcusedeRecibo></ARECF>";
+
+        validator.ValidateElectronicFiscalXml("ARECF", validReceipt, allowUnsignedDocument: true);
+        Assert.Throws<DomainException>(() => validator.ValidateElectronicFiscalXml("ARECF",
+            validReceipt.Replace("<Estado>0</Estado>", "<Estado>2</Estado>", StringComparison.Ordinal), allowUnsignedDocument: true));
     }
 
     [TestMethod]
