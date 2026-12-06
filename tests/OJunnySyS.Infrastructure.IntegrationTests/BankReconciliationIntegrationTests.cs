@@ -62,6 +62,7 @@ public sealed class BankReconciliationIntegrationTests
             db.Tenants.Add(tenant);
             db.Users.Add(user);
             db.ChartAccounts.AddRange(cash, receivable, equity, revenue, expense);
+            await db.SaveChangesAsync();
             db.JournalEntries.AddRange(opening, inflow, outflow, nonCashAsset);
             await db.SaveChangesAsync();
         }
@@ -177,6 +178,7 @@ public sealed class BankReconciliationIntegrationTests
             db.Tenants.Add(tenant);
             db.Users.Add(user);
             db.ChartAccounts.AddRange(bankLedger, revenueLedger);
+            await db.SaveChangesAsync();
             db.JournalEntries.Add(entry);
             await db.SaveChangesAsync();
         }

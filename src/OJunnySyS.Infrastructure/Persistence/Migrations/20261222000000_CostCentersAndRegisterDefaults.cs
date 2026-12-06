@@ -89,6 +89,14 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                 onDelete: ReferentialAction.Restrict);
 
             migrationBuilder.AddForeignKey(
+                name: "FK_BudgetAllocations_CostCenters_TenantId_CostCenterId",
+                table: "BudgetAllocations",
+                columns: new[] { "TenantId", "CostCenterId" },
+                principalTable: "CostCenters",
+                principalColumns: new[] { "TenantId", "Id" },
+                onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.AddForeignKey(
                 name: "FK_PosRegisters_CostCenters_TenantId_DefaultCostCenterId",
                 table: "PosRegisters",
                 columns: new[] { "TenantId", "DefaultCostCenterId" },
@@ -103,6 +111,10 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
             migrationBuilder.DropForeignKey(
                 name: "FK_JournalEntryLines_CostCenters_TenantId_CostCenterId",
                 table: "JournalEntryLines");
+
+            migrationBuilder.DropForeignKey(
+                name: "FK_BudgetAllocations_CostCenters_TenantId_CostCenterId",
+                table: "BudgetAllocations");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_PosRegisters_CostCenters_TenantId_DefaultCostCenterId",

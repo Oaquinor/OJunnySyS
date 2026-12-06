@@ -41,12 +41,6 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         principalColumns: new[] { "TenantId", "Id" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
-                        name: "FK_BudgetAllocations_CostCenters_TenantId_CostCenterId",
-                        columns: x => new { x.TenantId, x.CostCenterId },
-                        principalTable: "CostCenters",
-                        principalColumns: new[] { "TenantId", "Id" },
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
                         name: "FK_BudgetAllocations_Tenants_TenantId",
                         column: x => x.TenantId,
                         principalTable: "Tenants",
