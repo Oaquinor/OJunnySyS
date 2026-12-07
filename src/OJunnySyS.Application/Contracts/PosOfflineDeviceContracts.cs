@@ -18,11 +18,11 @@ public static class PosOfflineCheckoutPayload
         static string Amount(decimal value) => value.ToString("G29", System.Globalization.CultureInfo.InvariantCulture);
         var values = new List<string>
         {
-            "ojunnysys-pos-offline-v1", tenantId.ToString("N"), userId.ToString("N"), deviceId.ToString("N"),
+            "ojunnysys-pos-offline-v2", tenantId.ToString("N"), userId.ToString("N"), deviceId.ToString("N"),
             request.IdempotencyKey.ToString("N"), OJunnySyS.Domain.Pos.PosRegister.NormalizeCode(request.RegisterCode),
             Id(request.CustomerId), request.PaymentMethod.ToString(), Id(request.SellerUserId), request.DueDate?.ToString("yyyy-MM-dd") ?? string.Empty,
             Id(request.SalesQuoteId), request.SalesQuoteRevision?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
-            Id(request.ParkedSaleId)
+            Id(request.ParkedSaleId), Id(request.PriceListId), request.FiscalNcfType ?? string.Empty
         };
         values.AddRange(request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.Quantity)
             .SelectMany(x => new[] { x.ProductId.ToString("N"), x.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), Amount(x.DiscountPercent) }));
