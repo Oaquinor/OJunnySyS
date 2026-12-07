@@ -24,7 +24,21 @@ public sealed class PlatformController(
     ILogger<PlatformController> logger) : Controller
 {
     [HttpGet("tenants")]
-    public async Task<IActionResult> Tenants(CancellationToken ct) => View(await service.GetManagementPageAsync(ct));
+    public async Task<IActionResult> Tenants(CancellationToken ct)
+    {
+        try
+        {
+            await platformAudit.RecordReadAsync("platform.tenants.read", "PlatformTenantDirectory",
+                Activity.Current?.TraceId.ToString(), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo auditar el acceso al directorio de empresas de plataforma.");
+            return Problem("No se pudo registrar el acceso. Vuelve a intentarlo.", statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        return View(await service.GetManagementPageAsync(ct));
+    }
 
     [HttpGet("billing")]
     public async Task<IActionResult> Billing(CancellationToken ct)
