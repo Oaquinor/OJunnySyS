@@ -10,18 +10,27 @@ namespace OJunnySyS.Infrastructure.Persistence;
 
 public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFactory, ITenantContext tenantContext, ITenantAccessGuard tenantAccess, IBusinessClock clock) : ICrmRepository
 {
-    public async Task<IReadOnlyList<OpportunityDto>> GetOpportunitiesAsync(Guid? customerId = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<OpportunityDto>> GetOpportunitiesAsync(Guid? customerId = null, CancellationToken cancellationToken = default) =>
+        (await GetOpportunitiesPageAsync(customerId, 1, 300, cancellationToken)).Items;
+
+    public async Task<CrmOpportunityPageDto> GetOpportunitiesPageAsync(Guid? customerId, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         var query = from opportunity in db.Opportunities.AsNoTracking()
                       join customer in db.Customers.AsNoTracking() on opportunity.CustomerId equals customer.Id
                       select new { opportunity, customer };
         if (customerId is { } selectedCustomerId) query = query.Where(x => x.opportunity.CustomerId == selectedCustomerId);
-        var result = await query.OrderBy(x => x.opportunity.Stage).ThenBy(x => x.opportunity.ExpectedCloseDate).ThenByDescending(x => x.opportunity.CreatedAtUtc)
+        pageSize = Math.Clamp(pageSize, 1, 300);
+        var total = await query.CountAsync(cancellationToken);
+        var open = query.Where(x => x.opportunity.Stage != OpportunityStage.Won && x.opportunity.Stage != OpportunityStage.Lost);
+        var openCount = await open.CountAsync(cancellationToken);
+        var openValue = await open.SumAsync(x => (decimal?)x.opportunity.ExpectedValue, cancellationToken) ?? 0m;
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
+        var result = await query.OrderBy(x => x.opportunity.Stage).ThenBy(x => x.opportunity.ExpectedCloseDate).ThenByDescending(x => x.opportunity.CreatedAtUtc).ThenBy(x => x.opportunity.Id)
                       .Select(x => new OpportunityDto(x.opportunity.Id, x.opportunity.CustomerId, x.customer.FirstName + " " + x.customer.LastName,
                           x.opportunity.Title, x.opportunity.ExpectedValue, x.opportunity.ExpectedCloseDate, x.opportunity.Description,
-                          x.opportunity.Stage, x.opportunity.CreatedAtUtc, x.opportunity.AssignedToUserId)).Take(300).ToListAsync(cancellationToken);
-        return await AddAssigneeNamesAsync(db, result, tenantContext.GetRequiredTenantId(), cancellationToken);
+                          x.opportunity.Stage, x.opportunity.CreatedAtUtc, x.opportunity.AssignedToUserId)).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return new(await AddAssigneeNamesAsync(db, result, tenantContext.GetRequiredTenantId(), cancellationToken), total, openCount, openValue, page, pageSize);
     }
 
     public async Task<OpportunityDto> CreateOpportunityAsync(CreateOpportunityRequest request, CancellationToken cancellationToken = default)

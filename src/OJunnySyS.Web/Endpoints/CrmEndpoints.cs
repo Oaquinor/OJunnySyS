@@ -53,6 +53,8 @@ segments.MapDelete("/{id:guid}", async (Guid id, long expectedRevision, Customer
     catch (DomainException ex) { return Results.NotFound(new { error = ex.Message }); }
 });
 api.MapGet("/crm/opportunities", async (Guid? customerId, CrmService crm, CancellationToken ct) => Results.Ok(await crm.GetOpportunitiesAsync(customerId, ct))).RequireAuthorization("CrmWrite");
+api.MapGet("/crm/opportunities/page", async (Guid? customerId, int? page, int? pageSize, CrmService crm, CancellationToken ct) =>
+    Results.Ok(await crm.GetOpportunitiesPageAsync(customerId, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("CrmWrite");
 api.MapPost("/crm/opportunities", async (CreateOpportunityRequest request, CrmService crm, CancellationToken ct) =>
 {
     try { var opportunity = await crm.CreateOpportunityAsync(request, ct); return Results.Created($"/api/v1/crm/opportunities/{opportunity.Id}", opportunity); }

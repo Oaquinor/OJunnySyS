@@ -6,6 +6,8 @@ namespace OJunnySyS.Application.Services;
 
 public sealed class CrmService(ICrmRepository repository)
 {
+    public Task<CrmOpportunityPageDto> GetOpportunitiesPageAsync(Guid? customerId = null, int page = 1, int pageSize = 25,
+        CancellationToken ct = default) => repository.GetOpportunitiesPageAsync(customerId, Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct);
     public Task<CrmActivityPageDto> GetActivitiesPageAsync(Guid? customerId = null, bool openTasksOnly = false,
         int page = 1, int pageSize = 25, CancellationToken ct = default) =>
         repository.GetActivitiesPageAsync(customerId, openTasksOnly, Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct);

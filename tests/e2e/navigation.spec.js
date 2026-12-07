@@ -667,6 +667,30 @@ async function signIn(page) {
   await interactive;
 }
 
+test('embudo CRM pagina oportunidades sin cambiar sus indicadores globales', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const customers = await (await page.request.get('/api/v1/customers')).json();
+  for (let index = 0; index < 26; index++) {
+    const created = await page.request.post('/api/v1/crm/opportunities', { data: {
+      customerId: customers[0].id, title: `Negocio paginado ${randomUUID()}`, expectedValue: 100,
+    } });
+    expect(created.ok()).toBe(true);
+  }
+  const first = await (await page.request.get('/api/v1/crm/opportunities/page?page=1')).json();
+  const second = await (await page.request.get('/api/v1/crm/opportunities/page?page=2')).json();
+  expect(first.totalCount).toBeGreaterThanOrEqual(26);
+  expect(first.openValue).toBe(second.openValue);
+  expect(first.openCount).toBe(second.openCount);
+  expect(first.items.some(item => second.items.some(other => item.id === other.id))).toBe(false);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/crm');
+  await interactive;
+  const paging = page.getByRole('navigation', { name: 'Paginación de oportunidades CRM' });
+  await paging.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(paging).toContainText('página 2');
+});
+
 test('seguimiento CRM permite consultar páginas posteriores con filtros de cliente', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);

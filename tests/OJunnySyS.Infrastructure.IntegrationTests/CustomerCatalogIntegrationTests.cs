@@ -69,12 +69,24 @@ public sealed class CustomerCatalogIntegrationTests
         await using (var activityDb = new StoreDbContext(options))
         {
             activityDb.CurrentTenantId = tenant.Id;
+            var opportunities = Enumerable.Range(1, 305).Select(number =>
+                new OJunnySyS.Domain.Crm.Opportunity(tenant.Id, firstPage[0].Id, $"Oportunidad {number}", 10m, null, null)).ToArray();
+            opportunities[0].MoveTo(OJunnySyS.Domain.Crm.OpportunityStage.Won, clock.UtcNow);
+            activityDb.Opportunities.AddRange(opportunities);
             activityDb.CrmActivities.AddRange(Enumerable.Range(1, 305).Select(number =>
                 new OJunnySyS.Domain.Crm.CrmActivity(tenant.Id, firstPage[0].Id, null, user.Id,
                     OJunnySyS.Domain.Crm.CrmActivityKind.Task, $"Seguimiento {number}", null, clock.UtcNow, null, null)));
             await activityDb.SaveChangesAsync();
         }
         var crm = new EfCrmRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
+        var opportunityFirst = await crm.GetOpportunitiesPageAsync(null, 1, 25);
+        var opportunityLast = await crm.GetOpportunitiesPageAsync(null, 13, 25);
+        Assert.AreEqual(305, opportunityFirst.TotalCount);
+        Assert.AreEqual(304, opportunityFirst.OpenCount);
+        Assert.AreEqual(3040m, opportunityFirst.OpenValue);
+        Assert.AreEqual(25, opportunityFirst.Items.Count);
+        Assert.AreEqual(5, opportunityLast.Items.Count);
+        Assert.IsFalse(opportunityFirst.Items.Select(x => x.Id).Intersect(opportunityLast.Items.Select(x => x.Id)).Any());
         var activitiesFirst = await crm.GetActivitiesPageAsync(null, false, 1, 25);
         var activitiesLast = await crm.GetActivitiesPageAsync(null, false, 13, 25);
         Assert.AreEqual(305, activitiesFirst.TotalCount);
