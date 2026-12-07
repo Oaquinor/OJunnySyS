@@ -15,7 +15,7 @@
 
 <PageTitle>Recibo · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="VENTAS / RECIBO" Title="Comprobante de venta" Description="Consulta o imprime el detalle de esta transacción.">
-    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/pos/client">Volver al punto de venta</a><a class="button button-secondary" href="/app/sales">Historial de ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
+    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/pos">Volver al punto de venta</a><a class="button button-secondary" href="/app/sales">Historial de ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
 </PageHeader>
 
 @if (_loading) { <div class="panel receipt-loading">Cargando recibo…</div> }

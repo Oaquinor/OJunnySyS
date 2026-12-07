@@ -170,6 +170,10 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await expect(page.getByRole('heading', { name: 'Notas de crédito registradas' })).toBeVisible();
   await expect(page.locator('article.receipt-paper')).toContainText('Café de origen · 250 g');
 
+  await page.getByRole('link', { name: 'Volver al punto de venta' }).click();
+  await expect(page).toHaveURL(/\/app\/pos$/);
+  await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
+
   await page.goto('/app/cash');
   const countedCash = page.getByLabel('Efectivo contado');
   await expect(countedCash).toHaveValue('1000.00');
