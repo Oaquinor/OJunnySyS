@@ -48,6 +48,44 @@ public sealed class ElectronicFiscalLocalCertificateValidationTests
     }
 
     [TestMethod]
+    public void Optionally_validates_an_operator_supplied_pfx_without_network_or_persistence()
+    {
+        var certificatePath = Environment.GetEnvironmentVariable("OJUNNYSYS_LOCAL_CERTIFICATE_PATH");
+        var password = Environment.GetEnvironmentVariable("OJUNNYSYS_LOCAL_CERTIFICATE_PASSWORD");
+        if (string.IsNullOrWhiteSpace(certificatePath) || string.IsNullOrWhiteSpace(password))
+            Assert.Inconclusive("Define OJUNNYSYS_LOCAL_CERTIFICATE_PATH and OJUNNYSYS_LOCAL_CERTIFICATE_PASSWORD to validate a certificate locally.");
+
+        var pfx = File.ReadAllBytes(certificatePath);
+        try
+        {
+            var validator = new DgiiElectronicFiscalXmlValidator();
+            var networkHandler = new RejectNetworkHandler();
+            using var http = new HttpClient(networkHandler);
+            var repository = new NoPersistenceProfileRepository();
+            var protector = new NoProtectionUseSecretProtector();
+            var gateway = new DgiiElectronicInvoicingGateway(http, validator);
+            var service = new ElectronicFiscalProfileService(repository, protector, gateway,
+                new DgiiConsumerInvoiceXmlBuilder(validator), new NoTenantContext());
+
+            var result = service.ValidateCertificateLocally(pfx, password);
+
+            Assert.IsTrue(result.XsdValid);
+            Assert.IsTrue(result.SignatureValid);
+            Assert.IsTrue(result.CertificateNotBeforeUtc <= DateTimeOffset.UtcNow);
+            Assert.IsTrue(result.CertificateExpiresAtUtc > DateTimeOffset.UtcNow);
+            Assert.IsTrue(result.SignedXmlLength > 0);
+            Assert.AreEqual(0, repository.ReadCount);
+            Assert.AreEqual(0, repository.WriteCount);
+            Assert.AreEqual(0, protector.CallCount);
+            Assert.AreEqual(0, networkHandler.RequestCount);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pfx);
+        }
+    }
+
+    [TestMethod]
     public void Rejects_a_wrong_password_without_persisting_or_sending_anything()
     {
         using var key = RSA.Create(2048);
