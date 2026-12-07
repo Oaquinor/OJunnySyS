@@ -121,6 +121,7 @@ else
                                 else if (element.Type == "qr" || element.Type == "barcode") { <div class="grid justify-items-center gap-1 text-center font-mono text-xl">@(element.Type == "qr" ? "▦ ▦ ▦" : "┃┃│┃│┃┃│")<small class="text-xs text-slate-600">@Resolve(element.Text)</small></div> }
                                 else if (element.Type == "signature") { <div class="grid justify-items-start gap-2"><span class="h-8 w-56 border-b border-slate-400"></span><small>@Resolve(element.Text)</small></div> }
                                 else { <span>@Resolve(element.Text)</span> }
+                                @if (!_previewMode && !element.Locked) { <button type="button" class="grid min-h-8 min-w-8 cursor-ew-resize touch-none place-items-center justify-self-end rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-500 hover:border-brand-500 hover:text-brand-700" data-designer-resize-handle="true" aria-label="Cambiar ancho de @ElementLabel(element)" title="Arrastra hacia los lados para cambiar el ancho" @onclick:stopPropagation="true"><AppIcon Name="transfer" CssClass="size-4" />Ancho</button> }
                             </div>
                         }
                     </div>
@@ -440,14 +441,23 @@ else
         MarkChanged();
     }
     [JSInvokable]
-    public async Task CompletePointerMove(int elementId, double clientX, double clientY)
+    public Task CompletePointerMove(int elementId, int column, int row)
     {
-        if (_previewMode || _document.Elements.FirstOrDefault(x => x.Id == elementId) is not { Locked: false } element) return;
-        var cell = await JS.InvokeAsync<GridCell>("ojunnyReportDesigner.getGridCell", "report-designer-elements", clientX, clientY);
+        if (_previewMode || _document.Elements.FirstOrDefault(x => x.Id == elementId) is not { Locked: false } element) return Task.CompletedTask;
         var span = GridColumnSpan(element);
         RecordHistory();
-        element.GridColumn = Math.Clamp(cell.Column - span / 2, 1, 13 - span);
-        element.GridRow = Math.Clamp(cell.Row, 1, 100);
+        element.GridColumn = Math.Clamp(column - span / 2, 1, 13 - span);
+        element.GridRow = Math.Clamp(row, 1, 100);
+        _selectedElementId = element.Id;
+        MarkChanged();
+        return InvokeAsync(StateHasChanged);
+    }
+    [JSInvokable]
+    public async Task CompletePointerResize(int elementId, int columnSpan)
+    {
+        if (_previewMode || _document.Elements.FirstOrDefault(x => x.Id == elementId) is not { Locked: false } element) return;
+        RecordHistory();
+        element.WidthPercent = Math.Clamp((int)Math.Round(Math.Clamp(columnSpan, 1, 12) * 100d / 12d), 10, 100);
         _selectedElementId = element.Id;
         MarkChanged();
         await InvokeAsync(StateHasChanged);
@@ -490,7 +500,5 @@ else
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
     private static string Money(decimal value) => DisplayFormat.Money(value);
     private static string MakeCode(string name) => string.Concat(name.Trim().ToUpperInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-') is { Length: > 0 } code ? code[..Math.Min(code.Length, 60)] + "-" + Guid.NewGuid().ToString("N")[..6] : "REPORTE-" + Guid.NewGuid().ToString("N")[..8];
-
-    private sealed record GridCell(int Column, int Row);
 
 }

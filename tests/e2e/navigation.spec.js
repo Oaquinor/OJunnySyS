@@ -330,6 +330,17 @@ test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ 
   await page.mouse.up();
   await expect.poll(() => controls.nth(0).evaluate(element => getComputedStyle(element).gridRowStart)).toBe('3');
 
+  const resizeHandle = controls.nth(0).locator('[data-designer-resize-handle]');
+  const resizeBox = await resizeHandle.boundingBox();
+  const canvasBox = await page.locator('#report-designer-elements').boundingBox();
+  await page.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => page.evaluate(() => window.ojunnyReportDesigner.pointerDragStates.get('report-designer-elements')?.active?.mode ?? null)).toBe('resize');
+  await page.mouse.move(canvasBox.x + canvasBox.width - 4, resizeBox.y + resizeBox.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.getByRole('navigation', { name: 'Propiedades' }).getByRole('button', { name: 'Diseño' }).click();
+  await expect(page.getByLabel('Ancho del elemento (%)')).toHaveValue('100');
+
   await page.getByRole('navigation', { name: 'Herramientas del diseñador' }).getByRole('button', { name: 'Capas' }).click();
   await page.locator('[data-report-layer]').filter({ hasText: 'Gracias por su compra.' }).click();
   await page.getByLabel('Columna (1–12)').fill('4');

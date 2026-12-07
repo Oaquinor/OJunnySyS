@@ -19,35 +19,59 @@ window.ojunnyReportDesigner = {
 
         const state = { canvas, dotnetReference, active: null };
         state.pointerDown = event => {
-            const handle = event.target.closest("[data-designer-drag-handle]");
+            const resizeHandle = event.target.closest("[data-designer-resize-handle]");
+            const handle = resizeHandle || event.target.closest("[data-designer-drag-handle]");
             const element = handle?.closest("[data-designer-id]");
             if (!handle || !element || !document.getElementById(containerId)?.contains(handle)) return;
             event.preventDefault();
             event.stopPropagation();
             state.active = {
                 id: Number(element.dataset.designerId),
+                mode: resizeHandle ? "resize" : "move",
                 pointerId: event.pointerId,
                 handle,
                 element,
                 startX: event.clientX,
-                startY: event.clientY
+                startY: event.clientY,
+                columnStart: Number.parseInt(getComputedStyle(element).gridColumnStart, 10) || 1,
+                columnSpan: Math.max(1, Number.parseInt(getComputedStyle(element).gridColumnEnd, 10) - (Number.parseInt(getComputedStyle(element).gridColumnStart, 10) || 1) || 1)
             };
-            element.classList.add("dragging");
+            const spanMatch = getComputedStyle(element).gridColumnEnd.match(/span\s+(\d+)/);
+            state.active.columnSpan = spanMatch ? Number.parseInt(spanMatch[1], 10) : state.active.columnSpan;
+            state.active.columnSpan = Math.min(12 - state.active.columnStart + 1, state.active.columnSpan);
+            element.classList.add(state.active.mode === "resize" ? "resizing" : "dragging");
         };
         state.pointerMove = event => {
             const drag = state.active;
             if (!drag || drag.pointerId !== event.pointerId) return;
             event.preventDefault();
-            drag.element.style.translate = `${event.clientX - drag.startX}px ${event.clientY - drag.startY}px`;
+            if (drag.mode === "resize") {
+                const rect = state.canvas.getBoundingClientRect();
+                const scale = rect.width / Math.max(1, state.canvas.offsetWidth);
+                const localX = (event.clientX - rect.left) / Math.max(scale, 0.01);
+                const column = Math.min(12, Math.max(1, Math.floor(localX / Math.max(1, state.canvas.clientWidth / 12)) + 1));
+                drag.columnSpan = Math.min(12 - drag.columnStart + 1, Math.max(1, column - drag.columnStart + 1));
+                drag.element.style.gridColumn = `${drag.columnStart} / span ${drag.columnSpan}`;
+            } else {
+                drag.element.style.translate = `${event.clientX - drag.startX}px ${event.clientY - drag.startY}px`;
+            }
         };
         state.pointerUp = async event => {
             const drag = state.active;
             if (!drag || drag.pointerId !== event.pointerId) return;
             state.active = null;
+            const destination = drag.mode === "move"
+                ? this.getGridCell(containerId, event.clientX, event.clientY, drag.id, drag.element)
+                : null;
             drag.element.style.removeProperty("translate");
-            drag.element.classList.remove("dragging");
+            drag.element.style.removeProperty("grid-column");
+            drag.element.classList.remove("dragging", "resizing");
             try {
-                await state.dotnetReference.invokeMethodAsync("CompletePointerMove", drag.id, event.clientX, event.clientY);
+                if (drag.mode === "resize") {
+                    await state.dotnetReference.invokeMethodAsync("CompletePointerResize", drag.id, drag.columnSpan);
+                } else {
+                    await state.dotnetReference.invokeMethodAsync("CompletePointerMove", drag.id, destination.column, destination.row);
+                }
             } catch (error) {
                 console.error("No se pudo guardar la posición del control del reporte.", error);
             }
@@ -55,7 +79,8 @@ window.ojunnyReportDesigner = {
         state.pointerCancel = event => {
             if (!state.active || state.active.pointerId !== event.pointerId) return;
             state.active.element.style.removeProperty("translate");
-            state.active.element.classList.remove("dragging");
+            state.active.element.style.removeProperty("grid-column");
+            state.active.element.classList.remove("dragging", "resizing");
             state.active = null;
         };
 
@@ -76,15 +101,26 @@ window.ojunnyReportDesigner = {
         if (state.active) state.pointerCancel({ pointerId: state.active.pointerId });
         this.pointerDragStates.delete(containerId);
     },
-    getGridCell(containerId, clientX, clientY) {
+    getGridCell(containerId, clientX, clientY, excludedElementId, movingElement = null) {
         const canvas = document.getElementById(containerId);
         if (!canvas) return { column: 1, row: 1 };
+        const originalPointerEvents = movingElement?.style.pointerEvents;
+        if (movingElement) movingElement.style.pointerEvents = "none";
+        const target = document.elementFromPoint(clientX, clientY)?.closest("[data-designer-id]");
+        if (movingElement) movingElement.style.pointerEvents = originalPointerEvents;
+        if (target && Number(target.dataset.designerId) !== excludedElementId && canvas.contains(target)) {
+            const targetStyle = getComputedStyle(target);
+            const column = Number.parseInt(targetStyle.gridColumnStart, 10);
+            const row = Number.parseInt(targetStyle.gridRowStart, 10);
+            if (Number.isFinite(column) && Number.isFinite(row)) return { column, row };
+        }
         const rect = canvas.getBoundingClientRect();
         const scale = rect.width / Math.max(1, canvas.offsetWidth);
-        const localX = (clientX - rect.left) / Math.max(scale, 0.01);
-        const localY = (clientY - rect.top) / Math.max(scale, 0.01);
-        const column = Math.min(12, Math.max(1, Math.floor(localX / Math.max(1, canvas.clientWidth / 12)) + 1));
         const styles = getComputedStyle(canvas);
+        const localX = (clientX - rect.left) / Math.max(scale, 0.01) - (Number.parseFloat(styles.paddingLeft) || 0);
+        const localY = (clientY - rect.top) / Math.max(scale, 0.01) - (Number.parseFloat(styles.paddingTop) || 0);
+        const contentWidth = canvas.clientWidth - (Number.parseFloat(styles.paddingLeft) || 0) - (Number.parseFloat(styles.paddingRight) || 0);
+        const column = Math.min(12, Math.max(1, Math.floor(localX / Math.max(1, contentWidth / 12)) + 1));
         const gap = Number.parseFloat(styles.rowGap) || 0;
         const rows = styles.gridTemplateRows.split(" ").map(value => Number.parseFloat(value)).filter(Number.isFinite);
         let row = 1;
