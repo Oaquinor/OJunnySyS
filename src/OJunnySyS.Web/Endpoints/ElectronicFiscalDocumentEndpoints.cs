@@ -35,7 +35,13 @@ public static class ElectronicFiscalDocumentEndpoints
         returns.MapPost("", async (Guid returnId, PrepareElectronicFiscalReturnRequest request,
             ElectronicFiscalDocumentService service, CancellationToken ct) =>
         {
-            try { return Results.Ok(await service.IssueCreditNoteAsync(returnId, request, ct)); }
+            try { return Results.Ok(await service.PrepareCreditNoteAsync(returnId, request, ct)); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["electronicFiscal"] = [ex.Message] }); }
+        });
+        returns.MapPost("/{documentId:guid}/submit", async (Guid returnId, Guid documentId,
+            ElectronicFiscalDocumentService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.SubmitPreparedCreditNoteAsync(returnId, documentId, ct)); }
             catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["electronicFiscal"] = [ex.Message] }); }
         });
         endpoints.MapPost("/api/v1/electronic-fiscal/{id:guid}/query", async (Guid id,

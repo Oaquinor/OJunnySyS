@@ -88,7 +88,7 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         }
     }
 
-    public async Task<ElectronicFiscalDocumentDto> IssueCreditNoteAsync(Guid returnId,
+    public async Task<ElectronicFiscalDocumentDto> PrepareCreditNoteAsync(Guid returnId,
         PrepareElectronicFiscalReturnRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -98,6 +98,15 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
             var signedXml = await profileService.ValidateAndSignXmlAsync("34", document.UnsignedXml, cancellationToken);
             document = await repository.RecordSignatureAsync(document.Id, signedXml, null, cancellationToken);
         }
+        return Map(document);
+    }
+
+    public async Task<ElectronicFiscalDocumentDto> SubmitPreparedCreditNoteAsync(Guid returnId, Guid documentId,
+        CancellationToken cancellationToken = default)
+    {
+        var document = await repository.GetAsync(documentId, cancellationToken);
+        if (document.SaleReturnId != returnId)
+            throw new DomainException("El comprobante fiscal no pertenece a esta devolución.");
         if (document.Status != ElectronicFiscalDocumentStatus.Signed) return Map(document);
         var profile = await profileService.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura el certificado digital DGII antes de emitir.");
