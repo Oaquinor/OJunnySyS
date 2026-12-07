@@ -33,10 +33,8 @@ test('navegación móvil inicia compacta, se puede abrir y lleva al resumen', as
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
   await selectModule(page, 'Gestión comercial');
-  if (!(await page.getByRole('checkbox', { name: 'Mostrar menú' }).isChecked())) await menu.click();
-  await expect(navigation).toBeVisible();
-  await navigation.getByRole('link', { name: 'Resumen' }).click();
   await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByRole('heading', { name: /Buenos días/ })).toBeVisible();
 });
 
 test('navegación de escritorio permanece disponible sin desplegar el menú', async ({ page }) => {
@@ -69,7 +67,7 @@ test('POS presenta el QR configurado para un medio de pago y su endpoint devuelv
   await expect(page.getByText(/Medio de pago creado\./)).toBeVisible();
 
   const posPageInteractive = waitForInteractiveRender(page);
-  await page.goto('/app/pos/client');
+  await page.goto('/app/pos');
   await posPageInteractive;
   await page.getByLabel('Medio de pago', { exact: true }).selectOption({ label: 'Transferencia QR E2E' });
   const qrImage = page.getByRole('img', { name: 'Código QR para pagar con Transferencia QR E2E' });
@@ -142,15 +140,11 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await page.goto('/app/pos');
   await posPageInteractive;
 
-  await page.getByRole('button', { name: 'Abrir turno', exact: true }).click();
-  const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
-  await expect(openingDialog).toBeVisible();
-  await openingDialog.getByRole('button', { name: 'Volver a la venta' }).click();
+  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toBeVisible();
   await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
-  await expect(page.getByRole('heading', { name: /Tu orden 1/ })).toBeVisible();
-  await expect(page.locator('#pos-checkout')).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Orden' })).toBeVisible();
   await page.locator('#pos-checkout').click();
-
+  const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
   await expect(openingDialog).toBeVisible();
   await openingDialog.getByLabel('Efectivo inicial').fill('1000');
   await openingDialog.getByRole('button', { name: 'Abrir turno y cobrar' }).click();
@@ -172,7 +166,7 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
 
   await page.getByRole('link', { name: 'Volver al punto de venta' }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
-  await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible({ timeout: 60_000 });
 
   await page.goto('/app/cash');
   const countedCash = page.getByLabel('Efectivo contado');
@@ -336,7 +330,7 @@ test('POS busca cualquier cliente y conserva la selección al cambiar de página
     }
 
     const interactive = waitForInteractiveRender(page);
-    await page.goto('/app/pos/client');
+    await page.goto('/app/pos');
     await interactive;
     const search = page.getByLabel('Buscar cliente');
     const selection = page.locator('#pos-customer-selection');
@@ -490,7 +484,7 @@ test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin dup
     await route.fulfill({ status: response.status(), headers: response.headers(), body: responseBody });
   });
 
-  await page.goto('/app/pos/client');
+  await page.goto('/app/pos');
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
   await expect(product).toBeVisible({ timeout: 60_000 });
   await product.click();
@@ -513,7 +507,7 @@ test('POS cliente conserva el borrador al perder la red y valida el catálogo al
   await ensureCashClosed(page);
   await ensureCashOpen(page);
 
-  await page.goto('/app/pos/client');
+  await page.goto('/app/pos');
   await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
   await expect(page.getByText(/Borrador cifrado guardado en este dispositivo/)).toBeVisible();
@@ -858,7 +852,7 @@ test('usuarios permite crear roles con permisos y asignar varios roles por perso
 test('POS señala cambios del catálogo en el borrador y exige revisarlos antes de cobrar', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
-  await page.goto('/app/pos/client');
+  await page.goto('/app/pos');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -881,7 +875,7 @@ test('POS señala cambios del catálogo en el borrador y exige revisarlos antes 
   await page.getByRole('button', { name: 'Guardar producto' }).click();
   await expect(page.getByText('Producto actualizado correctamente')).toBeVisible();
 
-  await page.goto('/app/pos/client');
+  await page.goto('/app/pos');
   await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible({ timeout: 60_000 });
   const conflictPanel = page.getByRole('region', { name: 'Revisa los cambios del catálogo' });
   await expect(conflictPanel).toContainText(/precio/);
@@ -911,7 +905,7 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
   await ensureCashClosed(page);
   await ensureCashOpen(page);
 
-  await page.goto('/app/pos/client');
+  await page.goto('/app/pos');
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
   await expect(product).toBeVisible({ timeout: 60_000 });
   await product.click();

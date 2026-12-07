@@ -12,10 +12,11 @@
 @inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationState
 @inject ILogger<Receipt> Logger
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Recibo · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="VENTAS / RECIBO" Title="Comprobante de venta" Description="Consulta o imprime el detalle de esta transacción.">
-    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/pos">Volver al punto de venta</a><a class="button button-secondary" href="/app/sales">Historial de ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
+    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/pos" data-enhance-nav="false" @onclick="ReturnToPointOfSale" @onclick:preventDefault="true">Volver al punto de venta</a><a class="button button-secondary" href="/app/sales">Historial de ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
 </PageHeader>
 
 @if (_loading) { <div class="panel receipt-loading">Cargando recibo…</div> }
@@ -407,6 +408,7 @@ else
     }
     private void ResetReturnKey() => _returnIdempotencyKey = null;
     private Task PrintAsync() => JS.InvokeVoidAsync("printReceipt").AsTask();
+    private void ReturnToPointOfSale() => Navigation.NavigateTo("/app/pos", forceLoad: true);
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? string.Empty, "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
     private Task PrintFiscalRepresentationAsync(string elementId) => JS.InvokeVoidAsync("printElectronicFiscalRepresentation", elementId).AsTask();
     private static string FiscalRepresentationElementId(Guid documentId) => $"fiscal-ri-{documentId}";

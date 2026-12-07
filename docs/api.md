@@ -8,7 +8,8 @@ Base path: `/api/v1`. Todas las rutas requieren sesión autenticada. Las respues
 | GET | `/users` | Administrador de la empresa | Listar únicamente usuarios del tenant activo |
 | POST | `/users` | Administrador de la empresa | Invitar un miembro por correo; devuelve si se entregó el mensaje sin exponer tokens |
 | POST | `/users/{id}/activation` | Administrador de la empresa | Activar/desactivar usuario del tenant; impide auto-desactivación y conservar cero administradores |
-| GET | `/pos/client/terminals` | Administrador, gerente o cajero | Terminales activas permitidas para la interfaz POS cliente |
+| GET | `/pos/client/navigation` | Usuario autenticado con acceso POS | Módulos e ítems visibles según los permisos de la empresa, usados por la navegación del POS web |
+| GET | `/pos/client/terminals` | Administrador, gerente o cajero | Terminales activas permitidas para la interfaz POS |
 | GET | `/pos/client/payment-options` | Administrador, gerente o cajero | Métodos activos que se pueden cobrar en el POS |
 | GET | `/pos/client/sellers` | Administrador, gerente o cajero | Vendedores confirmados disponibles para asignación de venta |
 | GET | `/pos/client/business-settings` | Administrador, gerente o cajero | Moneda, tasa y formato comercial que utiliza el POS |

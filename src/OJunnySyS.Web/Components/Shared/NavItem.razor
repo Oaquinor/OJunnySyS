@@ -2,6 +2,7 @@
 
 <NavLink class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 [&.active]:bg-brand-50 [&.active]:font-bold [&.active]:text-brand-600"
          href="@Href"
+         data-enhance-nav="@(Href == "/app/pos" ? "false" : null)"
          Match="Match">
     <AppIcon Name="@Icon" CssClass="size-4 shrink-0" />
     @ChildContent

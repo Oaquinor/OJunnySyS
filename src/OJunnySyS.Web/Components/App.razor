@@ -56,5 +56,5 @@
     private IComponentRenderMode PageRenderMode =>
         HttpContext.GetEndpoint()?.Metadata.GetMetadata<RenderModeAttribute>()?.Mode ?? InteractiveServer;
 
-    private bool IsPosClientRoute => HttpContext.Request.Path.StartsWithSegments("/app/pos/client");
+    private bool IsPosClientRoute => string.Equals(HttpContext.Request.Path.Value, "/app/pos", StringComparison.OrdinalIgnoreCase);
 }

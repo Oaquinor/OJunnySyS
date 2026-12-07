@@ -1,4 +1,4 @@
-@page "/app/pos/client"
+@page "/app/pos"
 @attribute [Authorize(Policy = "PosAccess")]
 @implements IAsyncDisposable
 @inject PosApiClient PosApi
@@ -6,14 +6,43 @@
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 
-<PageTitle>POS cliente · OJunnySyS</PageTitle>
+<PageTitle>Punto de venta · OJunnySyS</PageTitle>
 <div class="min-h-screen bg-canvas">
-    <header class="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 sm:px-6 xl:px-10">
+    <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" />
+    <header class="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-line bg-white px-4 py-3 sm:px-6 xl:px-10">
         <a class="flex min-w-0 items-center gap-3 text-ink no-underline" href="/app" aria-label="Volver al resumen de OJunnySyS">
             <img src="/images/branding/ojunnysy-logo.png" alt="" aria-hidden="true" class="h-auto w-36 max-w-full shrink-0 object-contain sm:w-40" />
         </a>
-        <a class="button button-secondary" href="/app/pos">Volver al POS principal</a>
+        <div class="flex items-center gap-2">
+            <div class="relative">
+                <button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink" @onclick="ToggleModuleMenu" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" aria-haspopup="true"><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
+                @if (_showModuleMenu)
+                {
+                    <nav id="module-switcher" class="fixed right-4 top-16 z-50 grid w-[min(42rem,calc(100vw-2rem))] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-5" aria-label="Cambiar de módulo">
+                        <div class="grid gap-1"><strong class="text-sm font-semibold text-ink">Tus espacios de trabajo</strong><span class="text-xs text-muted">Cambia entre las herramientas habilitadas para tu usuario.</span></div>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            @foreach (var module in _modules)
+                            {
+                                <a href="@module.EntryPath" class="flex min-w-0 items-center gap-3 rounded-xl border border-slate-100 p-3 text-left text-ink no-underline transition hover:border-brand-300 hover:bg-brand-50/50" @onclick="() => OpenModuleAsync(module)" @onclick:preventDefault="true"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><AppIcon Name="@module.Icon" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">@module.Label</strong><small class="text-xs text-muted">@module.Description</small></span>@if (module.Key == _activeModule?.Key) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }</a>
+                            }
+                        </div>
+                    </nav>
+                }
+            </div>
+            <a class="button button-secondary" href="/app/cash" data-enhance-nav="false" @onclick="OpenCashManagement" @onclick:preventDefault="true">Caja y arqueo</a>
+        </div>
+        <label for="primary-navigation-toggle" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink md:hidden"><AppIcon Name="menu" />Menú</label>
     </header>
+    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-3 peer-checked:grid md:grid md:max-h-none md:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] md:overflow-visible md:px-6 xl:px-10" aria-label="Navegación principal">
+        <span class="col-span-2 px-2 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-full">@(_activeModule?.Label.ToUpperInvariant() ?? "VENTAS Y CAJA")</span>
+        @if (_activeModule is not null)
+        {
+            @foreach (var item in _activeModule.Items)
+            {
+                <a href="@item.Href" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @onclick="() => OpenNavigationItemAsync(item)" @onclick:preventDefault="true"><AppIcon Name="@item.Icon" CssClass="size-4 shrink-0" />@item.Label</a>
+            }
+        }
+    </nav>
     <main class="mx-auto grid w-full max-w-[98rem] gap-5 px-4 py-6 sm:px-6 xl:px-10">
     <header class="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)] lg:items-end">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-3xl font-bold tracking-tight text-ink">Punto de venta</h1><p class="m-0 text-sm leading-6 text-slate-600">Registra ventas y conserva borradores cifrados si se interrumpe la conexión.</p></div>
@@ -55,7 +84,7 @@
             </div>
         </details>
     }
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>@(_online ? "Conectado" : "Sin conexión")</strong> · Las ventas solo se registran cuando el servidor confirma la transacción.@if (_cart.Count > 0 && _offlineDraftSaved) { <span class="font-semibold"> Borrador cifrado guardado en este dispositivo; pendiente de revisión y confirmación.</span> }</span><a class="font-semibold underline" href="/app/pos">Abrir POS actual</a></div>
+    <div class="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>@(_online ? "Conectado" : "Sin conexión")</strong> · Las ventas solo se registran cuando el servidor confirma la transacción.@if (_cart.Count > 0 && _offlineDraftSaved) { <span class="font-semibold"> Borrador cifrado guardado en este dispositivo; pendiente de revisión y confirmación.</span> }</span></div>
     @if (_offlineDrafts.Count > 0) { <details class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4" open="@_offlineDrafts.Any(x => x.PendingCheckout is not null)"><summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 font-display text-base font-bold text-ink"><span>Borradores locales</span><span class="rounded-full bg-slate-100 px-2.5 py-1 font-sans text-xs font-semibold text-slate-600">@_offlineDrafts.Count</span></summary><div class="grid gap-3 border-t border-slate-100 pt-3"><p class="m-0 text-xs text-slate-600">Órdenes cifradas en este dispositivo. Los cobros con respuesta incierta aparecen primero y se reintentan con su misma clave para evitar duplicados.</p>@foreach (var draft in _offlineDrafts.OrderByDescending(x => x.PendingCheckout is not null).ThenByDescending(x => x.SavedAtUtc)) { <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Lines.Sum(x => x.Quantity) artículos · terminal @draft.RegisterCode</strong><small class="text-xs text-slate-500">Guardado @draft.SavedAtUtc.ToLocalTime().ToString("g")@(draft.PendingCheckout is not null ? " · cobro pendiente de confirmar" : string.Empty)</small></div><div class="flex gap-2"><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50" @onclick="() => RestoreLocalDraftAsync(draft)" disabled="@(_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null)">@(draft.PendingCheckout is null ? "Retomar" : "Resolver cobro pendiente")</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => DeleteLocalDraftAsync(draft)" disabled="@(_busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0))">Eliminar</button></div></article> }</div></details> }
     @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Al recuperar conexión se reenvía exactamente la misma orden y clave; el servidor devuelve la venta existente o la registra una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
@@ -163,15 +192,28 @@
                 <div class="grid gap-2 border-t border-slate-200 pt-4 text-sm"><div class="flex items-center justify-between text-slate-600"><span>Subtotal</span><span>@Money(GrossSubtotal)</span></div>@if (DiscountTotal > 0m) { <div class="flex items-center justify-between text-rose-700"><span>Descuento</span><span>−@Money(DiscountTotal)</span></div> }<div class="flex items-center justify-between text-slate-600"><span>Base imponible</span><span>@Money(NetSubtotal)</span></div><div class="flex items-center justify-between text-slate-600"><span>Impuestos</span><span>@Money(TaxTotal)</span></div><div class="flex items-center justify-between border-t border-slate-100 pt-2 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div></div>
                 <small class="text-xs leading-5 text-slate-500">El borrador de la orden se conserva cifrado por empresa y usuario. Sin conexión no se confirma una venta nueva ni se emite recibo; al volver, revisa el catálogo actualizado y confirma para que el servidor valide precios, caja, impuestos e inventario. Si se perdió la respuesta de un cobro ya enviado, se resolverá automáticamente con su misma clave. El crédito requiere cliente y vencimiento.</small>
                 <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500" aria-label="Atajos de teclado"><span class="font-semibold">Atajos:</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F2</kbd> Buscar</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F3</kbd> Cliente</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F4</kbd> Vendedor</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F6</kbd> Pago</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F9</kbd> Cobrar</span></div>
-                <div class="flex flex-wrap gap-2"><button id="pos-checkout" type="button" class="button button-primary min-w-0 flex-1" @onclick="CheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : "Completar venta")</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button></div>
+                <div class="flex flex-wrap gap-2"><button id="pos-checkout" type="button" class="button button-primary min-w-0 flex-1" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button></div>
             </aside>
         </div>
     }
     </main>
 </div>
+@if (_showOpeningPrompt)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="CloseOpeningPrompt">
+        <section class="grid w-full max-w-xl gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="cash-opening-title" @onclick:stopPropagation="true">
+            <div class="grid gap-2"><span class="text-xs font-bold tracking-widest text-brand-700">PUNTO DE VENTA · APERTURA</span><h2 id="cash-opening-title" class="m-0 font-display text-xl font-bold text-ink">Abre el turno para cobrar</h2><p class="m-0 text-sm leading-6 text-slate-600">Terminal: @_registers.FirstOrDefault(x => x.Code == _registerCode)?.Name. El efectivo inicial se usará para el arqueo. Después de abrir el turno se completará esta venta.</p></div>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Efectivo inicial<InputNumber class="min-h-11 w-full rounded-xl border border-slate-200 px-3 text-base" @bind-Value="_openingFloat" min="0" step="0.01" /></label>
+            @if (!string.IsNullOrWhiteSpace(_openingError)) { <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">@_openingError</div> }
+            <div class="flex flex-col-reverse justify-end gap-2 border-t border-slate-200 pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseOpeningPrompt"><AppIcon Name="arrow-left" />Volver a la venta</button><button type="button" class="button button-primary" disabled="@_busy" @onclick="OpenShiftAndCheckoutAsync"><AppIcon Name="cash" />@(_busy ? "Abriendo turno…" : "Abrir turno y cobrar")</button></div>
+        </section>
+    </div>
+}
 
 @code {
     private IReadOnlyList<PosRegisterDto> _registers = [];
+    private IReadOnlyList<TenantNavigationModuleDto> _modules = [];
+    private TenantNavigationModuleDto? _activeModule;
     private IReadOnlyList<ProductDto> _products = [];
     private IReadOnlyList<TenantMemberDto> _sellers = [];
     private IReadOnlyList<TenantPaymentMethodDto> _paymentOptions = [];
@@ -186,8 +228,9 @@
     private string _registerCode = string.Empty, _search = string.Empty;
     private Guid? _customerId, _sellerId, _parkedSaleId, _priceListId;
     private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
-    private bool _loading = true, _busy, _online = true, _isCredit, _canApplyDiscount;
-    private string? _error, _notice, _customerName;
+    private bool _loading = true, _busy, _online = true, _isCredit, _canApplyDiscount, _showOpeningPrompt, _showModuleMenu;
+    private decimal _openingFloat;
+    private string? _error, _notice, _customerName, _openingError;
     private Guid _checkoutKey = Guid.NewGuid();
     private Guid _parkKey = Guid.NewGuid();
     private Guid? _lastSaleId;
@@ -233,7 +276,7 @@
     private bool CanCheckout => !_busy && _online && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
         (_pendingCheckoutRequest is { IdempotencyKey: var key } && key != Guid.Empty ||
         _pendingCheckoutRequest is null && _cart.Count > 0 && _cartProducts.Count == _cart.Count && !string.IsNullOrWhiteSpace(_registerCode) &&
-        (_isCredit ? _customerId is not null && _dueDate is not null : _cashSession?.Status == CashSessionStatus.Open && _tenders.Count > 0 &&
+        (_isCredit ? _customerId is not null && _dueDate is not null : _tenders.Count > 0 &&
             _tenders.All(x => x.PaymentMethodId != Guid.Empty && x.Amount > 0m) && _tenders.Select(x => x.PaymentMethodId).Distinct().Count() == _tenders.Count && TenderBalance == 0m));
 
     protected override async Task OnInitializedAsync()
@@ -278,12 +321,15 @@
                 else _offlineStorageError = "No se guardará una orden sin asociarla a la empresa y usuario de la sesión.";
             }
             catch (JSException) { _offlineModule = null; _offlineStorageError = "El navegador no habilitó el almacenamiento cifrado del borrador. La venta en línea puede continuar sin guardar borradores locales."; }
+            var navigationTask = PosApi.GetNavigationAsync();
             var registersTask = PosApi.GetRegistersAsync();
             var methodsTask = PosApi.GetPaymentOptionsAsync();
             var sellersTask = PosApi.GetSellersAsync();
             var settingsTask = PosApi.GetBusinessSettingsAsync();
             var priceListsTask = PosApi.GetPriceListsAsync();
-            await Task.WhenAll(registersTask, methodsTask, sellersTask, settingsTask, priceListsTask);
+            await Task.WhenAll(navigationTask, registersTask, methodsTask, sellersTask, settingsTask, priceListsTask);
+            _modules = await navigationTask;
+            _activeModule = _modules.FirstOrDefault(module => module.Key == "sales") ?? _modules.FirstOrDefault();
             _registers = await registersTask;
             _paymentOptions = await methodsTask;
             _sellers = await sellersTask;
@@ -526,6 +572,47 @@
     }
 
     private Task RefreshParkedSalesAsync() => LoadRegisterAsync();
+
+    private Task BeginCheckoutAsync()
+    {
+        if (_pendingCheckoutRequest is not null || _isCredit || _cashSession?.Status == CashSessionStatus.Open)
+            return CheckoutAsync();
+        _openingError = null;
+        _showOpeningPrompt = true;
+        return Task.CompletedTask;
+    }
+
+    private async Task OpenShiftAndCheckoutAsync()
+    {
+        if (_openingFloat < 0m) { _openingError = "El efectivo inicial no puede ser negativo."; return; }
+        if (string.IsNullOrWhiteSpace(_registerCode)) { _openingError = "Selecciona una terminal POS antes de abrir el turno."; return; }
+        _busy = true;
+        _openingError = null;
+        try
+        {
+            _cashSession = await PosApi.OpenCashSessionAsync(new OpenCashSessionRequest(_registerCode, _openingFloat));
+            _showOpeningPrompt = false;
+            _openingFloat = 0m;
+            _busy = false;
+            await CheckoutAsync();
+        }
+        catch (Exception ex) { _openingError = ex is PosApiException ? ex.Message : "No se pudo abrir el turno. Actualiza el estado de caja e inténtalo de nuevo."; }
+        finally { _busy = false; }
+    }
+
+    private void CloseOpeningPrompt() { if (!_busy) _showOpeningPrompt = false; }
+
+    private void ToggleModuleMenu() => _showModuleMenu = !_showModuleMenu;
+
+    private void OpenModuleAsync(TenantNavigationModuleDto module)
+    {
+        _showModuleMenu = false;
+        Navigation.NavigateTo(module.EntryPath, forceLoad: true);
+    }
+
+    private void OpenNavigationItemAsync(TenantNavigationItemDto item) => Navigation.NavigateTo(item.Href, forceLoad: true);
+
+    private void OpenCashManagement() => Navigation.NavigateTo("/app/cash", forceLoad: true);
 
     private async Task CheckoutAsync()
     {

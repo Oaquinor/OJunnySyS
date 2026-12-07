@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Web.Identity;
+using OJunnySyS.Web.Navigation;
 
 namespace OJunnySyS.Web.Endpoints;
 
@@ -11,28 +13,36 @@ public static class PosClientEndpoints
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization();
         var posClientApi = api.MapGroup("/pos/client").RequireAuthorization("Checkout");
-posClientApi.MapGet("/terminals", async (PosRegisterService service, CancellationToken ct) =>
-    Results.Ok(await service.GetAccessibleRegistersAsync(ct)));
-posClientApi.MapGet("/payment-options", async (PosPaymentMethodService service, CancellationToken ct) =>
-    Results.Ok(await service.GetAsync(includeInactive: false, ct)));
-posClientApi.MapGet("/payment-options/{paymentMethodId:guid}/qr", async (Guid paymentMethodId, PosPaymentMethodService service,
-    HttpContext httpContext, CancellationToken ct) =>
-{
-    try
-    {
-        var svg = await service.GetQrCodeSvgAsync(paymentMethodId, ct);
-        httpContext.Response.Headers["Cache-Control"] = "private, no-store";
-        return Results.Content(svg, "image/svg+xml; charset=utf-8");
-    }
-    catch (DomainException)
-    {
-        return Results.NotFound();
-    }
-});
-posClientApi.MapGet("/sellers", async (TenantUserService service, CancellationToken ct) =>
-    Results.Ok(await service.GetActiveSalespeopleAsync(ct)));
-posClientApi.MapGet("/business-settings", async (TenantSettingsService service, CancellationToken ct) =>
-    Results.Ok(await service.GetAsync(ct)));
+        posClientApi.MapGet("/navigation", (ClaimsPrincipal user) => Results.Ok(
+            ModuleNavigationCatalog.GetVisibleModules(user).Select(entry => new TenantNavigationModuleDto(
+                entry.Module.Key,
+                entry.Module.Label,
+                entry.Module.Description,
+                entry.Module.Icon,
+                entry.EntryPath,
+                entry.Module.GetVisibleItems(user).Select(item => new TenantNavigationItemDto(item.Href, item.Label, item.Icon, item.MatchExact)).ToArray()))));
+        posClientApi.MapGet("/terminals", async (PosRegisterService service, CancellationToken ct) =>
+            Results.Ok(await service.GetAccessibleRegistersAsync(ct)));
+        posClientApi.MapGet("/payment-options", async (PosPaymentMethodService service, CancellationToken ct) =>
+            Results.Ok(await service.GetAsync(includeInactive: false, ct)));
+        posClientApi.MapGet("/payment-options/{paymentMethodId:guid}/qr", async (Guid paymentMethodId, PosPaymentMethodService service,
+            HttpContext httpContext, CancellationToken ct) =>
+        {
+            try
+            {
+                var svg = await service.GetQrCodeSvgAsync(paymentMethodId, ct);
+                httpContext.Response.Headers["Cache-Control"] = "private, no-store";
+                return Results.Content(svg, "image/svg+xml; charset=utf-8");
+            }
+            catch (DomainException)
+            {
+                return Results.NotFound();
+            }
+        });
+        posClientApi.MapGet("/sellers", async (TenantUserService service, CancellationToken ct) =>
+            Results.Ok(await service.GetActiveSalespeopleAsync(ct)));
+        posClientApi.MapGet("/business-settings", async (TenantSettingsService service, CancellationToken ct) =>
+            Results.Ok(await service.GetAsync(ct)));
 posClientApi.MapGet("/price-lists", async (PriceListService service, CancellationToken ct) =>
     Results.Ok(await service.GetAsync(includeInactive: false, ct)));
 posClientApi.MapGet("/customers", async (string? search, int? page, int? pageSize, CustomerService service, CancellationToken ct) =>

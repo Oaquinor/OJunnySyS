@@ -18,14 +18,14 @@
         </div>
         <section class="grid gap-2 rounded-2xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950" aria-label="Estado de los borradores POS">
             <strong>Sobre tus borradores</strong>
-            <p class="m-0">Si guardaste una orden en el POS cliente, su borrador se conserva cifrado en este dispositivo. Al reconectar, abre el POS cliente y revisa los precios y existencias antes de cobrar.</p>
+            <p class="m-0">Si guardaste una orden, su borrador se conserva cifrado en este dispositivo. Al reconectar, abre el punto de venta y revisa los precios y existencias antes de cobrar.</p>
             <p class="m-0 text-xs">No borres los datos del sitio ni cambies de usuario en este dispositivo mientras haya una orden pendiente.</p>
         </section>
         <div class="flex flex-wrap items-center gap-3">
             <button id="retry" class="min-h-11 rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60" type="button">Comprobar conexión</button>
             <span id="connection-status" class="text-sm text-slate-600" role="status" aria-live="polite">Esperando conexión al servidor…</span>
         </div>
-        <a class="w-fit text-sm font-semibold text-emerald-800 underline underline-offset-4" href="/app/pos/client">Ir al POS cliente al reconectar</a>
+        <a class="w-fit text-sm font-semibold text-emerald-800 underline underline-offset-4" href="/app/pos">Ir al punto de venta al reconectar</a>
     </main>
     <script>
         const button = document.getElementById('retry');

@@ -5,7 +5,7 @@ OJunnySyS es una plataforma web/PWA para CRM, POS, inventario, compras y operaci
 ## Estado actual
 
 - La solución C# incluye landing, autenticación, espacio multiempresa, CRM, oportunidades, tareas, catálogo, inventario, POS, caja, compras y reportes.
-- El POS principal está en `/app/pos`; el cliente alternativo WebAssembly está en `/app/pos/client` e incluye crédito, pagos divididos, descuentos autorizados, ventas en espera, atajos y recibos. Ambos usan checkout protegido online; operar y completar ventas sin conexión sigue pendiente.
+- El POS principal está en `/app/pos` y usa la interfaz Blazor WebAssembly con crédito, pagos divididos, descuentos autorizados, ventas en espera, atajos, borradores locales cifrados y recibos. El checkout sigue validándose en línea en el servidor; registrar ventas nuevas sin conexión sigue pendiente.
 - Blazor ofrece UI interactiva web y PWA instalable con `manifest`, iconos y pantalla sin conexión.
 - La persistencia usa EF Core y MySQL, con migraciones versionadas y capas Domain, Application, Infrastructure y Web.
 - El diseñador de documentos está implementado en Blazor; guarda diseños JSON versionados y aislados por empresa, con vista imprimible y datos del catálogo/ventas.

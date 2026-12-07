@@ -6,6 +6,9 @@ namespace OJunnySyS.PosClient.Services;
 
 public sealed class PosApiClient(HttpClient http)
 {
+    public Task<IReadOnlyList<TenantNavigationModuleDto>> GetNavigationAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<TenantNavigationModuleDto>>("api/v1/pos/client/navigation", ct);
+
     public Task<IReadOnlyList<PosRegisterDto>> GetRegistersAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<PosRegisterDto>>("api/v1/pos/client/terminals", ct);
 
@@ -52,6 +55,9 @@ public sealed class PosApiClient(HttpClient http)
             ? null
             : System.Text.Json.JsonSerializer.Deserialize<CashSessionDto>(content, System.Text.Json.JsonSerializerOptions.Web);
     }
+
+    public async Task<CashSessionDto> OpenCashSessionAsync(OpenCashSessionRequest request, CancellationToken ct = default) =>
+        await PostAsync<CashSessionDto>("api/v1/cash/sessions", request, ct);
 
     public Task<IReadOnlyList<PosOfflineDeviceDto>> GetOfflineDevicesAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<PosOfflineDeviceDto>>("api/v1/pos/client/devices", ct);

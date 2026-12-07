@@ -30,11 +30,11 @@ test('service worker muestra el fallback al abrir el POS sin red', async ({ brow
     await page.goto(baseURL);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), { timeout: 20_000 });
     await context.setOffline(true);
-    await page.goto(new URL('/app/pos/client', baseURL).toString(), { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL('/app/pos', baseURL).toString(), { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByRole('heading', { name: 'Tu equipo está sin conexión' })).toBeVisible();
     await expect(page.getByText(/una venta solo se confirma cuando el servidor responde/i)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Ir al POS cliente al reconectar' })).toHaveAttribute('href', '/app/pos/client');
+    await expect(page.getByRole('link', { name: 'Ir al punto de venta al reconectar' })).toHaveAttribute('href', '/app/pos');
     await page.getByRole('button', { name: 'Comprobar conexión' }).click();
     await expect(page.getByRole('status')).toHaveText(/Aún no podemos conectar/i);
   } finally {
