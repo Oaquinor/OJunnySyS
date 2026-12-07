@@ -351,3 +351,28 @@ public sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<In
         
     }
 }
+
+public sealed class SupplierPaymentConfiguration : IEntityTypeConfiguration<SupplierPayment>
+{
+    public void Configure(EntityTypeBuilder<SupplierPayment> entity)
+    {
+        entity.HasKey(x => x.Id);
+        entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+        entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderId, x.CreatedAtUtc });
+        entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId });
+        entity.HasIndex(x => new { x.TenantId, x.LedgerAccountId });
+        entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<PurchaseOrder>().WithMany(nameof(PurchaseOrder.Payments)).HasForeignKey(x => new { x.TenantId, x.PurchaseOrderId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<SupplierInvoice>().WithMany().HasForeignKey(x => new { x.TenantId, x.SupplierInvoiceId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.PaidByUserId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<CashSession>().WithMany().HasForeignKey(x => x.CashSessionId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<ChartAccount>().WithMany().HasForeignKey(x => new { x.TenantId, x.LedgerAccountId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        entity.Property(x => x.Amount).HasPrecision(14, 2);
+        entity.Property(x => x.Method).HasConversion<int>();
+        entity.Property(x => x.Reference).HasMaxLength(100);
+        entity.Property(x => x.RegisterCode).HasMaxLength(40).IsRequired();
+
+    }
+}
