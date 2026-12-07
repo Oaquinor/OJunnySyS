@@ -667,6 +667,33 @@ async function signIn(page) {
   await interactive;
 }
 
+test('POS emite B02 desde un rango disponible y lo conserva en el recibo', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/settings/fiscal-sequences');
+  await interactive;
+  const first = 20_000_000 + Math.floor(Math.random() * 60_000_000);
+  await page.getByLabel('Tipo de NCF').selectOption('B02');
+  await page.getByLabel('Primer secuencial').fill(String(first));
+  await page.getByLabel('Último secuencial').fill(String(first + 5));
+  await page.getByLabel('Válido hasta').fill('2030-12-31');
+  await page.getByRole('button', { name: 'Registrar rango autorizado' }).click();
+  await expect(page.getByRole('status')).toContainText(/registrad/i);
+  await page.goto('/app/pos');
+  const type = page.getByRole('combobox', { name: /Comprobante de venta/ });
+  await expect(type.locator('option[value="B02"]')).toHaveCount(1);
+  await type.selectOption('B02');
+  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  const checkout = page.waitForRequest(request => request.url().endsWith('/api/v1/pos/checkout') && request.method() === 'POST');
+  await page.locator('#pos-checkout').click();
+  const opening = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
+  if (await opening.isVisible()) await opening.getByRole('button', { name: 'Abrir turno y cobrar' }).click();
+  expect((await checkout).postDataJSON().fiscalNcfType).toBe('B02');
+  await expect(page).toHaveURL(/\/app\/receipts\//);
+  await expect(page.locator('article.receipt-paper')).toContainText(/B02\d{8}/);
+});
+
 async function navigateMenu(page, linkName, expectedUrl) {
   const managementLinks = ['Proveedores', 'Solicitudes de compra', 'Órdenes de compra', 'Facturas de proveedores', 'Empresa'];
   const accountingLinks = ['Cuentas por pagar'];

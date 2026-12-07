@@ -6,6 +6,9 @@ namespace OJunnySyS.PosClient.Services;
 
 public sealed class PosApiClient(HttpClient http)
 {
+    public Task<IReadOnlyList<string>> GetNcfTypesAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<string>>("api/v1/pos/client/ncf-types", ct);
+
     public Task<IReadOnlyList<TenantNavigationModuleDto>> GetNavigationAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<TenantNavigationModuleDto>>("api/v1/pos/client/navigation", ct);
 

@@ -153,6 +153,13 @@
                     </div>
                 }
                 <CustomerSearchLookup @bind-SelectedId="_customerId" SelectedLabel="_customerName" SelectedCustomerChanged="CustomerSelectionChangedAsync" Disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
+                <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Comprobante de venta
+                    <select class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_fiscalNcfType" @bind:after="PersistCheckoutContextAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)">
+                        <option value="">Recibo sin NCF</option>
+                        @foreach (var type in _ncfTypes) { <option value="@type">@(type == "B01" ? "B01 · Crédito fiscal" : "B02 · Consumidor final")</option> }
+                    </select>
+                    <small class="font-normal text-xs leading-5 text-slate-500">Solo se muestran rangos vigentes con disponibilidad. La emisión electrónica se gestiona desde la factura.</small>
+                </label>
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Lista de precios<select class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_priceListId" @bind:after="OnPriceListChangedAsync" disabled="@(_cart.Count > 0 || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Precio general</option>@foreach (var priceList in _priceLists) { <option value="@priceList.Id">@priceList.Name</option> }</select></label>
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Vendedor<select id="seller" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_sellerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label>
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Forma de venta<select id="sale-mode" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" value="@(_isCredit ? "True" : "False")" @onchange="OnSaleModeChanged" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="False">Cobro inmediato</option><option value="True">A crédito</option></select></label>
@@ -251,6 +258,8 @@
     private Guid _tenantId, _userId;
     private string _deviceLabel = "POS · navegador actual";
     private bool _offlineDraftSaved;
+    private IReadOnlyList<string> _ncfTypes = [];
+    private string? _fiscalNcfType;
     private bool _localRecoveryBlocked;
     private string? _offlineStorageError;
     private string _currencyCode = "DOP";
@@ -336,7 +345,9 @@
             var sellersTask = PosApi.GetSellersAsync();
             var settingsTask = PosApi.GetBusinessSettingsAsync();
             var priceListsTask = PosApi.GetPriceListsAsync();
-            await Task.WhenAll(navigationTask, registersTask, methodsTask, sellersTask, settingsTask, priceListsTask);
+            var ncfTypesTask = PosApi.GetNcfTypesAsync();
+            await Task.WhenAll(navigationTask, registersTask, methodsTask, sellersTask, settingsTask, priceListsTask, ncfTypesTask);
+            _ncfTypes = await ncfTypesTask;
             _modules = await navigationTask;
             _activeModule = _modules.FirstOrDefault(module => module.Key == "sales") ?? _modules.FirstOrDefault();
             _registers = await registersTask;
@@ -632,7 +643,7 @@
             var request = _pendingCheckoutRequest ?? new CheckoutRequest(_customerId, SummaryPaymentMethod,
                 _cart.Select(item => new CheckoutLine(item.Key, item.Value, DiscountPercent(item.Key))).ToArray(), _checkoutKey, _registerCode,
                 _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, decimal.Round(x.Amount, 2, MidpointRounding.AwayFromZero))).ToArray(),
-                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId);
+                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType);
             _pendingCheckoutRequest = request;
             await PersistOfflineDraftAsync();
             if (_offlineModule is not null && !_offlineDraftSaved)
@@ -816,6 +827,7 @@
     private void ResetCartState()
     {
         _pendingCheckoutRequest = null;
+        _fiscalNcfType = null;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear(); _parkedSaleId = null; _isCredit = false;
         _draftConflicts = []; _draftConflictsReviewed = true;
         _customerId = null; _customerName = null; _sellerId = DefaultSellerFor(_registerCode); _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
@@ -866,7 +878,9 @@
                 var sellersTask = PosApi.GetSellersAsync();
                 var settingsTask = PosApi.GetBusinessSettingsAsync();
                 var priceListsTask = PosApi.GetPriceListsAsync();
-                await Task.WhenAll(methodsTask, sellersTask, settingsTask, priceListsTask);
+                var ncfTypesTask = PosApi.GetNcfTypesAsync();
+                await Task.WhenAll(methodsTask, sellersTask, settingsTask, priceListsTask, ncfTypesTask);
+                _ncfTypes = await ncfTypesTask;
                 _paymentOptions = await methodsTask; _sellers = await sellersTask; _settings = await settingsTask; _priceLists = await priceListsTask;
                 if (_offlineModule is not null) await RefreshOfflineDevicesAsync();
                 if (_tenders.Count == 0) SelectDefaultTender(_registerCode);
@@ -916,6 +930,7 @@
         if (draft is null || draft.Lines.Count == 0 || (draft.PendingCheckout is null && draft.SavedAtUtc < DateTimeOffset.UtcNow.AddDays(-7))) return;
         if (!string.IsNullOrWhiteSpace(_registerCode) && !string.Equals(draft.RegisterCode, _registerCode, StringComparison.OrdinalIgnoreCase)) return;
         _activeDraftId = draft.DraftId == Guid.Empty ? Guid.NewGuid() : draft.DraftId;
+        _fiscalNcfType = draft.FiscalNcfType;
         _registerCode = draft.RegisterCode;
         _priceListId = draft.PendingCheckout?.PriceListId ?? draft.PriceListId;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear();
@@ -929,6 +944,7 @@
         if (draft.PendingCheckout is { } pending && pending.IdempotencyKey != Guid.Empty)
         {
             _pendingCheckoutRequest = pending;
+            _fiscalNcfType = pending.FiscalNcfType;
             _checkoutKey = pending.IdempotencyKey;
             _customerId = pending.CustomerId;
             _sellerId = pending.SellerUserId;
@@ -1038,7 +1054,7 @@
         {
             var lines = _cart.Select(item => new OfflineDraftLine(_cartProducts[item.Key], item.Value, DiscountPercent(item.Key))).ToArray();
             var draft = new OfflineDraft(_registerCode, lines, DateTimeOffset.UtcNow, _pendingCheckoutRequest, _activeDraftId,
-                _priceListId, _settings?.DefaultTaxRate ?? _defaultTaxRate);
+                _priceListId, _settings?.DefaultTaxRate ?? _defaultTaxRate, _fiscalNcfType);
             await _offlineModule.InvokeVoidAsync("saveDraft", draft);
             _offlineDraftSaved = true; _offlineStorageError = null;
             _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
@@ -1097,7 +1113,7 @@
     }
 
     private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
-        CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? PriceListId = null, decimal? DefaultTaxRate = null);
+        CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? PriceListId = null, decimal? DefaultTaxRate = null, string? FiscalNcfType = null);
     private sealed record OfflineDraftConflict(Guid ProductId, string Name, string Sku, decimal PreviousPrice, decimal CurrentPrice,
         decimal PreviousTaxRate, decimal CurrentTaxRate, int PreviousStock, int CurrentStock, int Quantity, bool IsAvailable,
         bool NameChanged = false, string? PreviousName = null, bool SkuChanged = false, string? PreviousSku = null,

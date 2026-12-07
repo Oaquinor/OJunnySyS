@@ -25,6 +25,14 @@ public static class PosClientEndpoints
             Results.Ok(await service.GetAccessibleRegistersAsync(ct)));
         posClientApi.MapGet("/payment-options", async (PosPaymentMethodService service, CancellationToken ct) =>
             Results.Ok(await service.GetAsync(includeInactive: false, ct)));
+        posClientApi.MapGet("/ncf-types", async (NcfSequenceService service,
+            OJunnySyS.Application.Abstractions.IBusinessClock clock, CancellationToken ct) =>
+        {
+            var today = DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
+            return Results.Ok((await service.GetAsync(ct))
+                .Where(x => x.IsActive && !x.IsExhausted && x.ValidThrough >= today && x.Type is "B01" or "B02")
+                .Select(x => x.Type).Distinct().Order().ToArray());
+        });
         posClientApi.MapGet("/payment-options/{paymentMethodId:guid}/qr", async (Guid paymentMethodId, PosPaymentMethodService service,
             HttpContext httpContext, CancellationToken ct) =>
         {
