@@ -48,6 +48,19 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
         return Map(opportunity, customer.FullName, await GetAssigneeNameAsync(db, opportunity.AssignedToUserId, cancellationToken));
     }
 
+    public async Task<OpportunityDto> UpdateOpportunityAsync(Guid id, UpdateOpportunityRequest request, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var opportunity = await db.Opportunities.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new DomainException("La oportunidad no existe.");
+        var customer = await db.Customers.SingleAsync(x => x.Id == opportunity.CustomerId, cancellationToken);
+        var assigneeName = await ValidateAssigneeAsync(db, tenantId, request.AssignedToUserId, cancellationToken);
+        opportunity.UpdateDetails(request.Title, request.ExpectedValue, request.ExpectedCloseDate, request.Description, request.AssignedToUserId);
+        await db.SaveChangesAsync(cancellationToken);
+        return Map(opportunity, customer.FullName, assigneeName);
+    }
+
     public async Task<IReadOnlyList<CrmActivityDto>> GetActivitiesAsync(Guid? customerId = null, bool openTasksOnly = false, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);

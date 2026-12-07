@@ -13,7 +13,7 @@ public sealed class Opportunity : TenantEntity
     {
         CustomerId = customerId;
         AssignedToUserId = assignedToUserId;
-        UpdateDetails(title, expectedValue, expectedCloseDate, description);
+        UpdateDetails(title, expectedValue, expectedCloseDate, description, assignedToUserId);
         Stage = OpportunityStage.Qualification;
     }
 
@@ -26,8 +26,10 @@ public sealed class Opportunity : TenantEntity
     public OpportunityStage Stage { get; private set; }
     public DateTimeOffset? ClosedAtUtc { get; private set; }
 
-    public void UpdateDetails(string title, decimal expectedValue, DateOnly? expectedCloseDate, string? description)
+    public void UpdateDetails(string title, decimal expectedValue, DateOnly? expectedCloseDate, string? description, Guid? assignedToUserId)
     {
+        if (Stage is OpportunityStage.Won or OpportunityStage.Lost)
+            throw new DomainException("No se pueden editar los detalles de una oportunidad cerrada.");
         if (string.IsNullOrWhiteSpace(title)) throw new DomainException("El nombre de la oportunidad es obligatorio.");
         if (title.Trim().Length > 160) throw new DomainException("El nombre de la oportunidad no puede exceder 160 caracteres.");
         if (expectedValue < 0) throw new DomainException("El valor esperado no puede ser negativo.");
@@ -35,6 +37,7 @@ public sealed class Opportunity : TenantEntity
         ExpectedValue = decimal.Round(expectedValue, 2, MidpointRounding.AwayFromZero);
         ExpectedCloseDate = expectedCloseDate;
         Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        AssignedToUserId = assignedToUserId;
         MarkUpdated();
     }
 

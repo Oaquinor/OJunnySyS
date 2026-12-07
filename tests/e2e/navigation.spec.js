@@ -201,6 +201,53 @@ test('certificación e-CF muestra tipos de documento legibles y seleccionables',
   await expect(documentType).toHaveValue('34');
 });
 
+test('CRM permite actualizar una oportunidad y reasignar a la persona responsable', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const suffix = randomUUID().slice(0, 8);
+  const customerName = `Cliente CRM ${suffix}`;
+  const email = `cliente-crm-${suffix}@example.test`;
+
+  const customersInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/customers');
+  await customersInteractive;
+  await page.getByRole('button', { name: 'Nuevo cliente' }).click();
+  const customerForm = page.locator('.modal-card');
+  await customerForm.getByLabel('Nombre', { exact: true }).fill(customerName);
+  await customerForm.getByLabel('Correo electrónico').fill(email);
+  await customerForm.getByLabel('Teléfono').fill('809-555-8181');
+  await customerForm.getByRole('button', { name: 'Guardar cliente' }).click();
+  await expect(page.getByText('Cliente agregado correctamente')).toBeVisible();
+
+  const crmInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/crm');
+  await crmInteractive;
+  await page.getByRole('button', { name: 'Nueva oportunidad' }).click();
+  const opportunityForm = page.locator('.modal-card');
+  await opportunityForm.getByRole('searchbox', { name: 'Buscar cliente' }).fill(email);
+  await opportunityForm.getByRole('button', { name: 'Buscar clientes' }).click();
+  await opportunityForm.getByLabel('Cliente', { exact: true }).selectOption({ label: customerName });
+  await opportunityForm.getByLabel('Nombre del negocio').fill(`Contrato ${suffix}`);
+  await opportunityForm.getByLabel('Valor estimado').fill('12500');
+  await opportunityForm.getByLabel('Responsable').selectOption({ index: 1 });
+  await opportunityForm.getByRole('button', { name: 'Crear oportunidad' }).click();
+  await expect(page.getByText('Oportunidad creada')).toBeVisible();
+
+  const opportunity = page.locator('article').filter({ hasText: `Contrato ${suffix}` }).first();
+  await opportunity.getByRole('button', { name: 'Editar' }).click();
+  const editForm = page.locator('.modal-card');
+  await expect(editForm.getByText(customerName)).toBeVisible();
+  await editForm.getByLabel('Nombre del negocio').fill(`Contrato renovado ${suffix}`);
+  await editForm.getByLabel('Valor estimado').fill('18750');
+  await editForm.getByLabel('Responsable').selectOption('');
+  await editForm.getByRole('button', { name: 'Guardar cambios' }).click();
+
+  await expect(page.getByText('Oportunidad actualizada')).toBeVisible();
+  const updated = page.locator('article').filter({ hasText: `Contrato renovado ${suffix}` }).first();
+  await expect(updated).toContainText('RD$18,750');
+  await expect(updated).toContainText('Sin asignar');
+});
+
 test('segmentos CRM pagina todos sus clientes y la API respeta el desplazamiento', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
