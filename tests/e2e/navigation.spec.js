@@ -182,7 +182,7 @@ test('certificación e-CF muestra tipos de documento legibles y seleccionables',
   await signIn(page);
   await page.goto('/app/settings/electronic-certification');
   await expect(page.getByRole('heading', { name: 'Certificación e-CF' })).toBeVisible();
-  const documentType = page.getByLabel('Tipo e-CF del escenario');
+  const documentType = page.getByLabel('Tipo de documento fiscal');
   await expect(documentType).toHaveValue('31');
   await expect(documentType.locator('option')).toHaveText([
     'E31 — Factura de Crédito Fiscal Electrónica',
@@ -195,6 +195,7 @@ test('certificación e-CF muestra tipos de documento legibles y seleccionables',
     'E45 — Gubernamental Electrónico',
     'E46 — Comprobante de Exportaciones Electrónico',
     'E47 — Comprobante para Pagos al Exterior Electrónico',
+    'ACECF — Aprobación comercial (validación local)',
   ]);
   await documentType.selectOption('34');
   await expect(documentType).toHaveValue('34');
@@ -497,7 +498,7 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await signIn(page);
 
   await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
-  await page.getByLabel('Cliente').selectOption({ label: 'Carlos Méndez' });
+  await page.getByLabel('Cliente', { exact: true }).selectOption({ label: 'Carlos Méndez' });
   await page.getByLabel('Forma de venta').selectOption({ label: 'A crédito' });
   await expect(page.getByLabel('Forma de venta')).toHaveValue('credit');
   await expect(page.getByLabel('Vencimiento')).toBeVisible();
@@ -830,7 +831,9 @@ test('POS señala cambios del catálogo en el borrador y exige revisarlos antes 
   await expect(page.getByRole('status').filter({ hasText: 'Cambios revisados' })).toBeVisible();
   await page.getByRole('button', { name: 'Vaciar' }).click();
 
+  const restoreProductsPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/products');
+  await restoreProductsPageInteractive;
   const updatedProductRow = page.getByRole('row').filter({ hasText: 'CAF-001-CAT-E2E' });
   await updatedProductRow.getByRole('button', { name: 'Editar' }).click();
   await page.getByLabel('Nombre', { exact: true }).fill(oldName);
