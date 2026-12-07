@@ -6,7 +6,7 @@ Los archivos de facturas de proveedores y solicitudes de gastos se conservan en 
 
 No existe purga automática ni borrado de los archivos mediante la interfaz. Por ello, el comportamiento actual es conservarlos indefinidamente.
 
-La pantalla `/app/document-retention` ofrece un inventario tenant-scoped de los metadatos de adjuntos de facturas de proveedores y solicitudes de gasto. Permite aplicar o liberar un bloqueo legal con motivo obligatorio, usuario responsable, fecha y control de concurrencia. No presenta el contenido binario ni calcula una fecha legal de borrado. El bloqueo es una protección inicial; no equivale a una política completa de retención por categoría.
+La pantalla `/app/document-retention` ofrece un inventario tenant-scoped de los metadatos de adjuntos de facturas de proveedores y solicitudes de gasto. Permite aplicar o liberar un bloqueo legal con motivo y control de concurrencia. Cada acción agrega un evento inmutable con empresa, tipo e identificador del adjunto, número del documento padre, nombre y huella del archivo, acción, motivo, actor, fecha UTC y revisión resultante. El historial conserva por separado la aplicación y cada liberación, se consulta con el permiso de conservación y no incluye el contenido binario. No calcula una fecha legal de borrado. El bloqueo es una protección inicial; no equivale a una política completa de retención por categoría.
 
 ## Base de retención para República Dominicana
 
@@ -27,4 +27,4 @@ Una política futura debe configurarse por empresa e incluir:
 - Separación entre borrar el contenido binario y conservar los metadatos mínimos de auditoría.
 - Historial inmutable y consultable de cada aplicación y liberación del bloqueo, sin sobrescribir eventos anteriores.
 
-La purga permanece desactivada por defecto. La evidencia disponible establece un mínimo de diez años para documentos fiscales y contables en República Dominicana, pero no basta para elegir automáticamente la fecha inicial de cada categoría ni resolver extensiones por períodos no prescritos, auditorías u otras obligaciones. Una política futura no puede habilitar una purga antes del mínimo legal y debe conservar el bloqueo hasta que esas reglas estén representadas y verificadas por categoría.
+La purga permanece desactivada por defecto. La evidencia disponible establece un mínimo de diez años para documentos fiscales y contables en República Dominicana, pero no basta para elegir automáticamente la fecha inicial de cada categoría ni resolver extensiones por períodos no prescritos, auditorías u otras obligaciones. Una política futura no puede habilitar una purga antes del mínimo legal y debe conservar el bloqueo hasta que esas reglas estén representadas y verificadas por categoría. El historial append-only de bloqueos tampoco habilita el borrado ni sustituye una exportación previa.

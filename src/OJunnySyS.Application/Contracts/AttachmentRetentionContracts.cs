@@ -11,5 +11,9 @@ public sealed record AttachmentRetentionItemDto(Guid Id, RetentionAttachmentKind
 public sealed record AttachmentRetentionPageDto(IReadOnlyList<AttachmentRetentionItemDto> Items,
     int Page, int PageSize, int TotalCount);
 
+public sealed record AttachmentLegalHoldEventDto(Guid Id, bool HoldPlaced, string Reason, string FileName,
+    string ParentNumber, string Sha256, Guid ActorUserId, string ActorName, DateTimeOffset OccurredAtUtc,
+    long AttachmentRevision);
+
 public sealed record SetAttachmentLegalHoldRequest(RetentionAttachmentKind Kind, Guid AttachmentId,
     bool PlaceHold, string Reason, long ExpectedRevision);

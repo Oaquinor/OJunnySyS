@@ -10,6 +10,14 @@ public sealed class AttachmentRetentionService(IAttachmentRetentionRepository re
         CancellationToken cancellationToken = default) =>
         repository.GetPageAsync(Math.Max(1, page), Math.Clamp(pageSize, 10, 50), cancellationToken);
 
+    public Task<IReadOnlyList<AttachmentLegalHoldEventDto>> GetLegalHoldHistoryAsync(RetentionAttachmentKind kind,
+        Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(kind) || attachmentId == Guid.Empty)
+            throw new DomainException("El adjunto seleccionado no es válido.");
+        return repository.GetLegalHoldHistoryAsync(kind, attachmentId, cancellationToken);
+    }
+
     public Task SetLegalHoldAsync(SetAttachmentLegalHoldRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -94,6 +94,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
+    public DbSet<AttachmentLegalHoldEvent> AttachmentLegalHoldEvents => Set<AttachmentLegalHoldEvent>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<ElectronicFiscalDocument> ElectronicFiscalDocuments => Set<ElectronicFiscalDocument>();
     public DbSet<ReceivedElectronicFiscalDocument> ReceivedElectronicFiscalDocuments => Set<ReceivedElectronicFiscalDocument>();
@@ -115,6 +116,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        EnforceAppendOnlyLegalHoldHistory();
         EnforceTenantBoundary();
         var hasJournalChanges = HasJournalEntryChanges();
         using var ownedTransaction = hasJournalChanges && Database.CurrentTransaction is null
@@ -146,6 +148,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        EnforceAppendOnlyLegalHoldHistory();
         EnforceTenantBoundary();
         var hasJournalChanges = HasJournalEntryChanges();
         var auditEntries = AppendAuditEvents();
@@ -362,6 +365,13 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         }
     }
 
+    private void EnforceAppendOnlyLegalHoldHistory()
+    {
+        if (ChangeTracker.Entries<AttachmentLegalHoldEvent>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("El historial de bloqueos legales es append-only y no admite cambios ni borrados.");
+    }
+
     private void EnforceTenantBoundary()
     {
         foreach (var entry in ChangeTracker.Entries<TenantEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -476,6 +486,23 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.ChangedFieldsJson).HasMaxLength(4000);
             entity.Property(x => x.ChangedValuesJson).HasMaxLength(8000);
             entity.Property(x => x.OccurredAtUtc).IsRequired();
+        });
+
+        modelBuilder.Entity<AttachmentLegalHoldEvent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.AttachmentKind, x.AttachmentId, x.OccurredAtUtc });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasQueryFilter(x => CurrentTenantId != null && x.TenantId == CurrentTenantId);
+            entity.Property(x => x.AttachmentKind).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.ParentNumber).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.FileName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.OccurredAtUtc).IsRequired();
+            entity.Property(x => x.AttachmentRevision).IsRequired();
         });
 
         modelBuilder.Entity<NcfSequence>(entity =>

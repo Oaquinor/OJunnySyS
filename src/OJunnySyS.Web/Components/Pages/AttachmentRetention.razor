@@ -47,7 +47,7 @@
                                 </td>
                                 <td class="px-4 py-3 font-mono text-xs text-slate-600" title="@item.Sha256">@item.Sha256[..Math.Min(item.Sha256.Length, 16)]…</td>
                                 <td class="px-4 py-3 text-xs text-slate-600">Rev. @item.Revision<div class="mt-1">@(item.LegalHoldPlacedAtUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "Sin fecha de bloqueo")</div></td>
-                                <td class="px-4 py-3"><button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button></td>
+                                <td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button><button class="button button-secondary" aria-label="Historial de bloqueo: @item.FileName" @onclick="() => LoadHistoryAsync(item)"><AppIcon Name="report" />Historial</button></div></td>
                             </tr>
                         }
                     </tbody>
@@ -73,14 +73,44 @@
     </div>
 }
 
+@if (_historyItem is not null)
+{
+    <div class="fixed inset-0 z-40 grid place-items-center bg-slate-950/40 p-4" role="presentation" @onclick="CloseHistory">
+        <section role="dialog" aria-modal="true" aria-labelledby="hold-history-title" class="grid w-full max-w-3xl gap-4 rounded-2xl bg-white p-5 shadow-xl" @onclick:stopPropagation="true">
+            <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 id="hold-history-title" class="m-0 font-display text-lg font-bold text-ink">Historial del bloqueo</h2><p class="m-0 mt-1 text-sm text-slate-600">@_historyItem.FileName · @_historyItem.ParentNumber · SHA-256 @_historyItem.Sha256[..Math.Min(_historyItem.Sha256.Length, 16)]…</p></div><button class="button button-secondary" @onclick="CloseHistory">Cerrar</button></div>
+            @if (_historyLoading)
+            {
+                <div class="grid min-h-24 place-items-center text-sm text-slate-500" role="status">Cargando historial…</div>
+            }
+            else if (_historyError is not null)
+            {
+                <div class="rounded-xl bg-rose-50 p-3 text-sm text-rose-800" role="alert">@_historyError</div>
+            }
+            else if (_history.Count == 0)
+            {
+                <div class="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Este archivo todavía no tiene eventos de bloqueo o liberación.</div>
+            }
+            else
+            {
+                <div class="max-h-[65vh] overflow-auto rounded-xl border border-slate-200"><table class="w-full text-left text-sm"><thead class="sticky top-0 bg-slate-50 text-xs text-slate-500"><tr><th class="px-3 py-2">FECHA UTC</th><th class="px-3 py-2">CAMBIO</th><th class="px-3 py-2">RESPONSABLE</th><th class="px-3 py-2">MOTIVO</th></tr></thead><tbody>@foreach (var entry in _history) { <tr class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-3 py-3 text-xs">@entry.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</td><td class="px-3 py-3"><span class="rounded-full px-2 py-1 text-xs font-semibold @(entry.HoldPlaced ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700")">@(entry.HoldPlaced ? "Bloqueo aplicado" : "Bloqueo liberado")</span><div class="mt-1 text-xs text-slate-500">Revisión @entry.AttachmentRevision</div></td><td class="px-3 py-3">@entry.ActorName</td><td class="max-w-sm whitespace-pre-wrap px-3 py-3 text-slate-600">@entry.Reason</td></tr> }</tbody></table></div>
+                <p class="m-0 text-xs text-slate-500">Se muestran los últimos @_history.Count eventos. Los eventos se conservan aunque cambie el estado actual del bloqueo.</p>
+            }
+        </section>
+    </div>
+}
+
 @code {
     private AttachmentRetentionPageDto? _page;
     private AttachmentRetentionItemDto? _selected;
+    private AttachmentRetentionItemDto? _historyItem;
+    private IReadOnlyList<AttachmentLegalHoldEventDto> _history = [];
     private string _reason = string.Empty;
     private string? _error;
     private string? _notice;
+    private string? _historyError;
     private bool _loading = true;
     private bool _saving;
+    private bool _historyLoading;
     private int _pageNumber = 1;
     private const int PageSize = 25;
     private int PageCount => Math.Max(1, (int)Math.Ceiling((_page?.TotalCount ?? 0) / (double)PageSize));
@@ -104,6 +134,16 @@
 
     private void BeginHold(AttachmentRetentionItemDto item) { _selected = item; _reason = string.Empty; _error = null; _notice = null; }
     private void CancelHold() { if (!_saving) { _selected = null; _error = null; } }
+
+    private async Task LoadHistoryAsync(AttachmentRetentionItemDto item)
+    {
+        _historyItem = item; _history = []; _historyError = null; _historyLoading = true;
+        try { _history = await Retention.GetLegalHoldHistoryAsync(item.Kind, item.Id); }
+        catch (Exception ex) { Logger.LogWarning(ex, "No se pudo consultar el historial del bloqueo legal del adjunto."); _historyError = "No se pudo cargar el historial. Comprueba el acceso e inténtalo de nuevo."; }
+        finally { _historyLoading = false; }
+    }
+
+    private void CloseHistory() { _historyItem = null; _history = []; _historyError = null; }
 
     private async Task SaveHoldAsync()
     {

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Common;
 
 namespace OJunnySyS.Infrastructure.Persistence;
@@ -55,6 +56,34 @@ public sealed class EfAttachmentRetentionRepository(
             row.LegalHoldReleasedAtUtc, row.Revision)).ToArray(), page, pageSize, total);
     }
 
+    public async Task<IReadOnlyList<AttachmentLegalHoldEventDto>> GetLegalHoldHistoryAsync(
+        RetentionAttachmentKind kind, Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var actorId = tenantContext.CurrentUserId;
+        await tenantAccess.EnsureCanOperateAsync(tenantId, actorId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = actorId;
+
+        var attachmentKind = kind.ToString();
+        var events = await db.AttachmentLegalHoldEvents.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.AttachmentKind == attachmentKind && x.AttachmentId == attachmentId)
+            .OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id).Take(100)
+            .Select(x => new { x.Id, x.HoldPlaced, x.Reason, x.FileName, x.ParentNumber, x.Sha256,
+                x.ActorUserId, x.OccurredAtUtc, x.AttachmentRevision })
+            .ToListAsync(cancellationToken);
+        var actorIds = events.Select(x => x.ActorUserId).Distinct().ToArray();
+        var actorNames = actorIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Users.AsNoTracking().Where(x => x.TenantId == tenantId && actorIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.DisplayName, cancellationToken);
+        return events.Select(x => new AttachmentLegalHoldEventDto(x.Id, x.HoldPlaced, x.Reason,
+            x.FileName, x.ParentNumber, x.Sha256, x.ActorUserId,
+            actorNames.GetValueOrDefault(x.ActorUserId, "Usuario no disponible"), x.OccurredAtUtc,
+            x.AttachmentRevision)).ToArray();
+    }
+
     public async Task SetLegalHoldAsync(SetAttachmentLegalHoldRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -65,6 +94,10 @@ public sealed class EfAttachmentRetentionRepository(
         db.CurrentTenantId = tenantId;
         db.CurrentUserId = actorId;
         var now = DateTimeOffset.UtcNow;
+        string parentNumber = string.Empty;
+        string fileName = string.Empty;
+        string sha256 = string.Empty;
+        long revision = 0;
 
         try
         {
@@ -75,8 +108,12 @@ public sealed class EfAttachmentRetentionRepository(
                     var attachment = await db.SupplierInvoiceAttachments.SingleOrDefaultAsync(
                         x => x.Id == request.AttachmentId, cancellationToken)
                         ?? throw new DomainException("No se encontró el comprobante dentro de la empresa activa.");
+                    var invoice = await db.SupplierInvoices.AsNoTracking()
+                        .SingleOrDefaultAsync(x => x.Id == attachment.SupplierInvoiceId, cancellationToken)
+                        ?? throw new DomainException("No se encontró la factura de proveedor del comprobante.");
                     if (request.PlaceHold) attachment.PlaceLegalHold(actorId, request.Reason, request.ExpectedRevision, now);
                     else attachment.ReleaseLegalHold(actorId, request.Reason, request.ExpectedRevision, now);
+                    parentNumber = invoice.InvoiceNumber; fileName = attachment.FileName; sha256 = attachment.Sha256; revision = attachment.Revision;
                     break;
                 }
                 case RetentionAttachmentKind.ExpenseApproval:
@@ -84,14 +121,21 @@ public sealed class EfAttachmentRetentionRepository(
                     var attachment = await db.ExpenseApprovalAttachments.SingleOrDefaultAsync(
                         x => x.Id == request.AttachmentId, cancellationToken)
                         ?? throw new DomainException("No se encontró el comprobante dentro de la empresa activa.");
+                    var approval = await db.ExpenseApprovalRequests.AsNoTracking()
+                        .SingleOrDefaultAsync(x => x.Id == attachment.ExpenseApprovalRequestId, cancellationToken)
+                        ?? throw new DomainException("No se encontró la solicitud de gasto del comprobante.");
                     if (request.PlaceHold) attachment.PlaceLegalHold(actorId, request.Reason, request.ExpectedRevision, now);
                     else attachment.ReleaseLegalHold(actorId, request.Reason, request.ExpectedRevision, now);
+                    parentNumber = approval.Number; fileName = attachment.FileName; sha256 = attachment.Sha256; revision = attachment.Revision;
                     break;
                 }
                 default:
                     throw new DomainException("El tipo de comprobante no es válido.");
             }
 
+            db.AttachmentLegalHoldEvents.Add(new AttachmentLegalHoldEvent(tenantId, request.Kind.ToString(),
+                request.AttachmentId, parentNumber, fileName, sha256, request.PlaceHold,
+                request.Reason, actorId, now, revision));
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
