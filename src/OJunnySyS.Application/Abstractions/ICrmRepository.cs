@@ -5,6 +5,7 @@ namespace OJunnySyS.Application.Abstractions;
 
 public interface ICrmRepository
 {
+    Task<CrmActivityPageDto> GetActivitiesPageAsync(Guid? customerId, bool openTasksOnly, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OpportunityDto>> GetOpportunitiesAsync(Guid? customerId = null, CancellationToken cancellationToken = default);
     Task<OpportunityDto> CreateOpportunityAsync(CreateOpportunityRequest request, CancellationToken cancellationToken = default);
     Task<OpportunityDto> UpdateOpportunityAsync(Guid id, UpdateOpportunityRequest request, CancellationToken cancellationToken = default);

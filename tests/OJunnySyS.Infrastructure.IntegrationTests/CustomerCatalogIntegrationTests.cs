@@ -45,9 +45,12 @@ public sealed class CustomerCatalogIntegrationTests
                 $"customer-{number:00}-{suffix}@example.test", $"809555{number:04}")));
             await db.SaveChangesAsync();
         }
+        var otherUserId = Guid.NewGuid();
         await using (var otherDb = new StoreDbContext(options))
         {
             otherDb.CurrentTenantId = otherTenant.Id;
+            otherDb.Users.Add(new ApplicationUser { Id = otherUserId, TenantId = otherTenant.Id,
+                UserName = "other-crm-" + suffix + "@example.test", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() });
             otherDb.Customers.Add(new Customer(otherTenant.Id, "Cliente privado", "Ajeno", "private-" + suffix + "@example.test", "8095559999"));
             await otherDb.SaveChangesAsync();
         }
@@ -63,6 +66,25 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.AreEqual(25, firstPage.Count);
         Assert.AreEqual(6, secondPage.Count);
         Assert.AreEqual(31, firstPage.Concat(secondPage).Select(x => x.Id).Distinct().Count());
+        await using (var activityDb = new StoreDbContext(options))
+        {
+            activityDb.CurrentTenantId = tenant.Id;
+            activityDb.CrmActivities.AddRange(Enumerable.Range(1, 305).Select(number =>
+                new OJunnySyS.Domain.Crm.CrmActivity(tenant.Id, firstPage[0].Id, null, user.Id,
+                    OJunnySyS.Domain.Crm.CrmActivityKind.Task, $"Seguimiento {number}", null, clock.UtcNow, null, null)));
+            await activityDb.SaveChangesAsync();
+        }
+        var crm = new EfCrmRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
+        var activitiesFirst = await crm.GetActivitiesPageAsync(null, false, 1, 25);
+        var activitiesLast = await crm.GetActivitiesPageAsync(null, false, 13, 25);
+        Assert.AreEqual(305, activitiesFirst.TotalCount);
+        Assert.AreEqual(305, activitiesFirst.OpenTasksCount);
+        Assert.AreEqual(25, activitiesFirst.Items.Count);
+        Assert.AreEqual(5, activitiesLast.Items.Count);
+        Assert.IsFalse(activitiesFirst.Items.Select(x => x.Id).Intersect(activitiesLast.Items.Select(x => x.Id)).Any());
+        Assert.AreEqual(0, (await crm.GetActivitiesPageAsync(firstPage[1].Id, false, 1, 25)).TotalCount);
+        var otherCrm = new EfCrmRepository(factory, new CustomerCatalogTestTenantContext(otherTenant.Id, otherUserId), new TenantAccessGuard(factory, clock), clock);
+        Assert.AreEqual(0, (await otherCrm.GetActivitiesPageAsync(null, false, 1, 25)).TotalCount);
         Assert.AreEqual(1, await repository.CountCustomersAsync("Cliente 30 Prueba"));
         Assert.AreEqual(0, await repository.CountCustomersAsync("Cliente privado"), "El catálogo no debe revelar datos de otra empresa.");
         Assert.AreEqual(1, (await repository.SearchCustomersAsync("Cliente 30 Prueba")).Count);

@@ -61,7 +61,10 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
         return Map(opportunity, customer.FullName, assigneeName);
     }
 
-    public async Task<IReadOnlyList<CrmActivityDto>> GetActivitiesAsync(Guid? customerId = null, bool openTasksOnly = false, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<CrmActivityDto>> GetActivitiesAsync(Guid? customerId = null, bool openTasksOnly = false, CancellationToken cancellationToken = default) =>
+        (await GetActivitiesPageAsync(customerId, openTasksOnly, 1, 300, cancellationToken)).Items;
+
+    public async Task<CrmActivityPageDto> GetActivitiesPageAsync(Guid? customerId, bool openTasksOnly, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         var query = from activity in db.CrmActivities.AsNoTracking()
@@ -69,12 +72,16 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
                     select new { activity, customer };
         if (customerId is { } id) query = query.Where(x => x.activity.CustomerId == id);
         if (openTasksOnly) query = query.Where(x => x.activity.Kind == CrmActivityKind.Task && x.activity.CompletedAtUtc == null);
+        pageSize = Math.Clamp(pageSize, 1, 300);
+        var total = await query.CountAsync(cancellationToken);
+        var openTasks = await query.CountAsync(x => x.activity.Kind == CrmActivityKind.Task && x.activity.CompletedAtUtc == null, cancellationToken);
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
         var result = await query.OrderBy(x => x.activity.DueAtUtc == null).ThenBy(x => x.activity.DueAtUtc ?? x.activity.OccurredAtUtc)
-            .ThenByDescending(x => x.activity.OccurredAtUtc).Take(300)
+            .ThenByDescending(x => x.activity.OccurredAtUtc).ThenBy(x => x.activity.Id).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(x => new CrmActivityDto(x.activity.Id, x.activity.CustomerId, x.customer.FirstName + " " + x.customer.LastName,
                 x.activity.OpportunityId, x.activity.CreatedByUserId, x.activity.Kind, x.activity.Subject, x.activity.Details,
                 x.activity.OccurredAtUtc, x.activity.DueAtUtc, x.activity.CompletedAtUtc, x.activity.AssignedToUserId)).ToListAsync(cancellationToken);
-        return await AddAssigneeNamesAsync(db, result, tenantContext.GetRequiredTenantId(), cancellationToken);
+        return new(await AddAssigneeNamesAsync(db, result, tenantContext.GetRequiredTenantId(), cancellationToken), total, openTasks, page, pageSize);
     }
 
     public async Task<CrmActivityDto> CreateActivityAsync(CreateCrmActivityRequest request, Guid actorId, CancellationToken cancellationToken = default)

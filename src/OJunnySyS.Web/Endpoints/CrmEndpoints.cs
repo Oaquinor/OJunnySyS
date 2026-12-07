@@ -64,6 +64,8 @@ api.MapPatch("/crm/opportunities/{id:guid}/stage", async (Guid id, MoveOpportuni
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["opportunity"] = [ex.Message] }); }
 }).RequireAuthorization("CrmWrite");
 api.MapGet("/crm/activities", async (Guid? customerId, bool? openTasksOnly, CrmService crm, CancellationToken ct) => Results.Ok(await crm.GetActivitiesAsync(customerId, openTasksOnly ?? false, ct))).RequireAuthorization("CrmWrite");
+api.MapGet("/crm/activities/page", async (Guid? customerId, bool? openTasksOnly, int? page, int? pageSize, CrmService crm, CancellationToken ct) =>
+    Results.Ok(await crm.GetActivitiesPageAsync(customerId, openTasksOnly ?? false, page ?? 1, pageSize ?? 25, ct))).RequireAuthorization("CrmWrite");
 api.MapPost("/crm/activities", async (CreateCrmActivityRequest request, ClaimsPrincipal user, CrmService crm, CancellationToken ct) =>
 {
     try { var activity = await crm.CreateActivityAsync(request, CurrentActorId(user), ct); return Results.Created($"/api/v1/crm/activities/{activity.Id}", activity); }

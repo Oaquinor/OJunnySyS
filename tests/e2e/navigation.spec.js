@@ -667,6 +667,32 @@ async function signIn(page) {
   await interactive;
 }
 
+test('seguimiento CRM permite consultar páginas posteriores con filtros de cliente', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const customers = await (await page.request.get('/api/v1/customers')).json();
+  const customerId = customers[0].id;
+  for (let index = 0; index < 26; index++) {
+    const response = await page.request.post('/api/v1/crm/activities', { data: {
+      customerId, kind: 4, subject: `Seguimiento paginado ${randomUUID()}`, details: null,
+    } });
+    expect(response.ok()).toBe(true);
+  }
+  const first = await (await page.request.get(`/api/v1/crm/activities/page?customerId=${customerId}&page=1`)).json();
+  const second = await (await page.request.get(`/api/v1/crm/activities/page?customerId=${customerId}&page=2`)).json();
+  expect(first.totalCount).toBeGreaterThanOrEqual(26);
+  expect(first.items).toHaveLength(25);
+  expect(first.items.some(item => second.items.some(other => item.id === other.id))).toBe(false);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto(`/app/crm?customerId=${customerId}`);
+  await interactive;
+  const paging = page.getByRole('navigation', { name: 'Paginación del seguimiento CRM' });
+  await paging.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(paging).toContainText('página 2');
+  await paging.getByRole('button', { name: 'Anterior' }).click();
+  await expect(paging).toContainText('página 1');
+});
+
 test('POS deja el catálogo visible al entrar y se ajusta al móvil sin desbordamiento', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await signIn(page);
