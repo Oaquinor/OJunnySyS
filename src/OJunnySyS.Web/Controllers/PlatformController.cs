@@ -1,4 +1,5 @@
 using System.Text;
+using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ namespace OJunnySyS.Web.Controllers;
 public sealed class PlatformController(
     PlatformManagementService service,
     TenantSubscriptionBillingService subscriptionBilling,
+    PlatformAuditService platformAudit,
     UserManager<ApplicationUser> userManager,
     IAccountEmailSender emailSender,
     IWebHostEnvironment environment,
@@ -25,7 +27,22 @@ public sealed class PlatformController(
     public async Task<IActionResult> Tenants(CancellationToken ct) => View(await service.GetManagementPageAsync(ct));
 
     [HttpGet("billing")]
-    public async Task<IActionResult> Billing(CancellationToken ct) => View(await subscriptionBilling.GetPlatformBillingAsync(ct));
+    public async Task<IActionResult> Billing(CancellationToken ct)
+    {
+        try
+        {
+            await platformAudit.RecordReadAsync("platform.billing.read", "PlatformBilling",
+                Activity.Current?.TraceId.ToString(), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo auditar el acceso al panel de facturación de plataforma.");
+            return Problem("No se pudo registrar el acceso. Vuelve a intentarlo.", statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        var page = await subscriptionBilling.GetPlatformBillingAsync(ct);
+        return View(page);
+    }
 
     [HttpPost("billing/payments/{paymentId:guid}/review")]
     [ValidateAntiForgeryToken]

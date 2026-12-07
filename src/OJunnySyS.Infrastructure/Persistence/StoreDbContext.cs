@@ -94,6 +94,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
     public DbSet<TenantAuditEvent> TenantAuditEvents => Set<TenantAuditEvent>();
+    public DbSet<PlatformAuditEvent> PlatformAuditEvents => Set<PlatformAuditEvent>();
     public DbSet<AttachmentLegalHoldEvent> AttachmentLegalHoldEvents => Set<AttachmentLegalHoldEvent>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<ElectronicFiscalDocument> ElectronicFiscalDocuments => Set<ElectronicFiscalDocument>();
@@ -117,6 +118,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnforceAppendOnlyLegalHoldHistory();
+        EnforceAppendOnlyPlatformAudit();
         EnforceTenantBoundary();
         var hasJournalChanges = HasJournalEntryChanges();
         using var ownedTransaction = hasJournalChanges && Database.CurrentTransaction is null
@@ -149,6 +151,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         EnforceAppendOnlyLegalHoldHistory();
+        EnforceAppendOnlyPlatformAudit();
         EnforceTenantBoundary();
         var hasJournalChanges = HasJournalEntryChanges();
         var auditEntries = AppendAuditEvents();
@@ -372,6 +375,13 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             throw new InvalidOperationException("El historial de bloqueos legales es append-only y no admite cambios ni borrados.");
     }
 
+    private void EnforceAppendOnlyPlatformAudit()
+    {
+        if (ChangeTracker.Entries<PlatformAuditEvent>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("La auditoría de plataforma es append-only y no admite cambios ni borrados.");
+    }
+
     private void EnforceTenantBoundary()
     {
         foreach (var entry in ChangeTracker.Entries<TenantEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -485,6 +495,18 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
             entity.Property(x => x.CorrelationId).HasMaxLength(64);
             entity.Property(x => x.ChangedFieldsJson).HasMaxLength(4000);
             entity.Property(x => x.ChangedValuesJson).HasMaxLength(8000);
+            entity.Property(x => x.OccurredAtUtc).IsRequired();
+        });
+
+        modelBuilder.Entity<PlatformAuditEvent>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.OccurredAtUtc, x.Id });
+            entity.HasIndex(x => new { x.ActorUserId, x.OccurredAtUtc });
+            entity.Property(x => x.ActorUserId).IsRequired();
+            entity.Property(x => x.EventCode).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ResourceType).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.CorrelationId).HasMaxLength(64);
             entity.Property(x => x.OccurredAtUtc).IsRequired();
         });
 
