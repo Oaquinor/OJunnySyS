@@ -17,7 +17,13 @@ public static class ElectronicFiscalDocumentEndpoints
         api.MapPost("", async (Guid saleId, PrepareElectronicFiscalSaleRequest request,
             ElectronicFiscalDocumentService service, CancellationToken ct) =>
         {
-            try { return Results.Ok(await service.IssueConsumerInvoiceAsync(saleId, request, ct)); }
+            try { return Results.Ok(await service.PrepareConsumerInvoiceAsync(saleId, request, ct)); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["electronicFiscal"] = [ex.Message] }); }
+        });
+        api.MapPost("/{documentId:guid}/submit", async (Guid saleId, Guid documentId,
+            ElectronicFiscalDocumentService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.SubmitPreparedSaleAsync(saleId, documentId, ct)); }
             catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["electronicFiscal"] = [ex.Message] }); }
         });
         var returns = endpoints.MapGroup("/api/v1/returns/{returnId:guid}/electronic-fiscal").RequireAuthorization("CompanyManage");

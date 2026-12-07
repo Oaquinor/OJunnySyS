@@ -129,10 +129,14 @@ else
             }
             <AuthorizeView Policy="CompanyManage">
                 <Authorized>
-                    @if (_electronicFiscal is null || _electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
+                    @if (_electronicFiscal is null || _electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared)
                     {
-                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button class="button button-primary" @onclick="IssueElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="arrow-right" />@(_issuingElectronicFiscal ? "Transmitiendo…" : _electronicFiscal is null ? "Emitir e-CF" : "Continuar emisión")</button></div>
+                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType" disabled="@(_electronicFiscal is not null)"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType" disabled="@(_electronicFiscal is not null)"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button type="button" class="button button-primary" @onclick="PrepareElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="check" />@(_issuingElectronicFiscal ? "Preparando y firmando…" : "Preparar y firmar e-CF")</button></div>
                         @if (_documentType == "31") { <p class="m-0 text-xs leading-5 text-muted">E31 necesita un cliente con RNC y razón social, además de un rango E31 vigente configurado en Certificación DGII.</p> }
+                    }
+                    @if (_electronicFiscal?.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
+                    {
+                        <div class="grid gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><p class="m-0 text-sm leading-6 text-amber-950">El e-CF @(_electronicFiscal.ENcf) fue firmado y está listo. La preparación no contactó a DGII. Revisa la empresa y el ambiente <strong>@_electronicFiscal.Environment</strong>; el envío requiere una acción separada.</p><label class="flex items-start gap-2 text-sm text-amber-950"><input class="mt-1" type="checkbox" @bind="_confirmFiscalSubmission" />Confirmo transmitir este comprobante a DGII.</label><button type="button" class="button button-primary w-fit" @onclick="SubmitElectronicFiscalAsync" disabled="@(_issuingElectronicFiscal || !_confirmFiscalSubmission)"><AppIcon Name="arrow-right" />@(_issuingElectronicFiscal ? "Transmitiendo…" : "Enviar e-CF a DGII")</button></div>
                     }
                 </Authorized>
             </AuthorizeView>
@@ -214,6 +218,7 @@ else
     private string? _electronicFiscalError, _electronicFiscalNotice;
     private string? _creditNoteError, _creditNoteNotice;
     private bool _issuingElectronicFiscal;
+    private bool _confirmFiscalSubmission;
     private bool _returning;
     private bool HasReturnLines => _returnQuantities.Values.Any(x => x > 0);
     private decimal ReturnEstimate => _receipt is null ? 0m : _receipt.Lines.Sum(x => ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.LineTotal) + ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.TaxAmount));
@@ -238,7 +243,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        _autoPrintRequested = false; _loading = true; _readError = null; _electronicFiscal = null; _manualTrackId = "";
+        _autoPrintRequested = false; _loading = true; _readError = null; _electronicFiscal = null; _manualTrackId = ""; _confirmFiscalSubmission = false;
         _returnElectronicFiscal.Clear(); _creditTrackIds.Clear();
         _receipt = await Store.GetSaleReceiptAsync(SaleId);
         if (_receipt is not null)
@@ -319,12 +324,21 @@ else
         catch (Exception ex) { Logger.LogError(ex, "No se pudo reconciliar el TrackId DGII de la nota {DocumentId}.", documentId); _creditNoteError = "No se pudo verificar el envío. No se volvió a transmitir la nota."; }
         finally { _issuingElectronicFiscal = false; }
     }
-    private async Task IssueElectronicFiscalAsync()
+    private async Task PrepareElectronicFiscalAsync()
     {
         _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
-        try { _electronicFiscal = await ElectronicFiscal.IssueConsumerInvoiceAsync(SaleId, new(_incomeType, _documentType)); _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
+        try { _electronicFiscal = await ElectronicFiscal.PrepareConsumerInvoiceAsync(SaleId, new(_incomeType, _documentType)); _electronicFiscalNotice = _electronicFiscal.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed ? "e-CF preparado y firmado localmente. Aún no se ha enviado a DGII." : $"Estado del documento: {FiscalStatus(_electronicFiscal.Status)}."; }
         catch (DomainException ex) { _electronicFiscalError = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo emitir e-CF para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo confirmar la respuesta DGII. Consulta el estado antes de intentar otra transmisión."; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar e-CF para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo preparar y firmar el documento localmente. No se transmitió a DGII."; }
+        finally { _issuingElectronicFiscal = false; }
+    }
+    private async Task SubmitElectronicFiscalAsync()
+    {
+        if (_electronicFiscal is null || !_confirmFiscalSubmission) return;
+        _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
+        try { _electronicFiscal = await ElectronicFiscal.SubmitPreparedSaleAsync(SaleId, _electronicFiscal.Id); _confirmFiscalSubmission = false; _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
+        catch (DomainException ex) { _electronicFiscalError = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo confirmar el envío DGII para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo confirmar la respuesta DGII. Consulta el estado antes de intentar otra transmisión."; }
         finally { _issuingElectronicFiscal = false; }
     }
     private async Task QueryElectronicFiscalAsync()

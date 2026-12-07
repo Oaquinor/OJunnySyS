@@ -29,7 +29,7 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         return documents.Select(Map).ToArray();
     }
 
-    public async Task<ElectronicFiscalDocumentDto> IssueConsumerInvoiceAsync(Guid saleId,
+    public async Task<ElectronicFiscalDocumentDto> PrepareConsumerInvoiceAsync(Guid saleId,
         PrepareElectronicFiscalSaleRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -46,6 +46,15 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
             document = await repository.RecordSignatureAsync(document.Id, signedEcf, signedSubmission, cancellationToken);
         }
 
+        return Map(document);
+    }
+
+    public async Task<ElectronicFiscalDocumentDto> SubmitPreparedSaleAsync(Guid saleId, Guid documentId,
+        CancellationToken cancellationToken = default)
+    {
+        var document = await repository.GetAsync(documentId, cancellationToken);
+        if (document.SaleId != saleId || document.SaleReturnId is not null)
+            throw new DomainException("El comprobante fiscal no pertenece a esta venta.");
         if (document.Status != ElectronicFiscalDocumentStatus.Signed)
             return Map(document);
         var profile = await profileService.GetAsync(cancellationToken)
