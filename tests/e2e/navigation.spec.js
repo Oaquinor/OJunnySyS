@@ -364,6 +364,7 @@ test('la plantilla aplicada desde el diseñador controla el recibo real del POS'
   await page.getByLabel(/Usar en el recibo del POS/).check();
   await page.getByRole('button', { name: 'Guardar diseño' }).click();
   await expect(page.getByText('Plantilla guardada y aplicada al recibo del POS.')).toBeVisible();
+  const savedTemplateId = await page.getByLabel('Plantilla guardada').inputValue();
 
   await ensureCashClosed(page);
   await ensureCashOpen(page);
@@ -383,6 +384,14 @@ test('la plantilla aplicada desde el diseñador controla el recibo real del POS'
   await expect(receipt).toContainText('Café de origen · 250 g');
   await expect(receipt).toContainText('N.º DE VENTA');
   await expect(receipt).toHaveAttribute('style', /--receipt-width:58mm/);
+
+  const designerPreview = waitForInteractiveRender(page);
+  await page.goto('/app/reports/designer');
+  await designerPreview;
+  await page.getByLabel('Plantilla guardada').selectOption(savedTemplateId);
+  const previewPage = page.locator('.report-designer-page');
+  await expect(previewPage).toContainText('Café de origen · 250 g');
+  await expect(previewPage).not.toContainText('V-000123');
 });
 
 test('POS cliente recupera un cobro confirmado cuya respuesta se perdió sin duplicar la venta', async ({ page }) => {
