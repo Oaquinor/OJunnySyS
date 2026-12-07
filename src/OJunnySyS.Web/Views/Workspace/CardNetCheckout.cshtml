@@ -1,0 +1,22 @@
+@model CardNetCheckoutPageModel
+<!doctype html>
+<html lang="es-DO">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" href="/images/branding/ojunnysy-icon.png" />
+    <title>Continuar pago con CardNET · OJunnySyS</title>
+    <link rel="stylesheet" href="@Url.Content("~/tailwind.css")" />
+</head>
+<body class="grid min-h-screen place-items-center bg-canvas px-4 py-8 text-ink">
+    <main class="grid w-full max-w-lg gap-4 rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7">
+        <a class="w-fit" href="/app/workspace/billing" aria-label="Volver a Plan y facturas"><img src="/images/branding/ojunnysy-logo.png" alt="OJunnySyS" class="h-auto w-36 object-contain" /></a>
+        <div class="grid gap-1"><span class="text-xs font-bold tracking-[0.14em] text-brand-700">PAGO SEGURO ALOJADO</span><h1 class="m-0 font-display text-2xl font-bold">Continuar a CardNET</h1><p class="m-0 text-sm leading-6 text-muted">Factura @Model.InvoiceNumber · @Model.CurrencyCode @Model.Amount.ToString("N2"). Los datos de tarjeta se introducen directamente en la pantalla de CardNET.</p></div>
+        <form method="post" action="@Model.AuthorizationUri.AbsoluteUri" class="grid gap-3">
+            <input type="hidden" name="SESSION" value="@Model.SessionId" />
+            <button type="submit" class="button button-primary w-full justify-center">Continuar al pago seguro</button>
+        </form>
+        <a class="text-center text-sm font-semibold text-brand-700 underline underline-offset-4" href="/app/workspace/billing">Cancelar y volver</a>
+    </main>
+</body>
+</html>

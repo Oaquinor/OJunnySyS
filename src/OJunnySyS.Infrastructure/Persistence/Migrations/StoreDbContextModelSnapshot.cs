@@ -5680,6 +5680,30 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrecision(11, 2)
                         .HasColumnType("decimal(11,2)");
 
+                    b.Property<string>("CardNetAuthorizationCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("CardNetOrderId")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("CardNetRetrievalReferenceNumber")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<string>("CardNetSessionId")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<string>("CardNetSessionKeyProtected")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("CardNetTransactionId")
+                        .HasMaxLength(6)
+                        .HasColumnType("varchar(6)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
@@ -5734,6 +5758,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("CardNetSessionId")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "InvoiceId", "Status");
 

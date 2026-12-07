@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OJunnySyS.Domain.Tenancy;
 
 namespace OJunnySyS.Application.Contracts;
 
@@ -26,3 +27,15 @@ public sealed record CardNetHostedTransactionResult(
     string? AuthorizationCode,
     [property: JsonPropertyName("RetrievalReferenceNumber")]
     string? RetrievalReferenceNumber);
+
+public sealed record CardNetInvoiceForCheckout(Guid InvoiceId, string InvoiceNumber, decimal Amount,
+    string CurrencyCode, SubscriptionInvoiceStatus Status);
+
+public sealed record CardNetPendingCheckout(Guid PaymentId, Guid InvoiceId, string SessionId,
+    string? ProtectedSessionKey, string OrderId, string TransactionId, decimal Amount, string CurrencyCode,
+    SubscriptionPaymentStatus Status, DateTimeOffset StartedAtUtc, SubscriptionPaymentSummary PaymentSummary);
+
+public sealed record CardNetCheckoutLaunch(Uri AuthorizationUri, string SessionId, string InvoiceNumber,
+    decimal Amount, string CurrencyCode);
+
+public sealed record StartCardNetCheckoutRequest(Guid InvoiceId, Uri ReturnUrl, Uri CancelUrl);

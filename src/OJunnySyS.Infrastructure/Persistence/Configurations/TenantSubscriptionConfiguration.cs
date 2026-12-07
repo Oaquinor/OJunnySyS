@@ -59,6 +59,13 @@ public sealed class TenantSubscriptionPaymentConfiguration : IEntityTypeConfigur
         entity.Property(x => x.Amount).HasPrecision(11, 2).IsRequired();
         entity.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
         entity.Property(x => x.Reference).HasMaxLength(120).IsRequired();
+        entity.HasIndex(x => x.CardNetSessionId).IsUnique();
+        entity.Property(x => x.CardNetSessionId).HasMaxLength(80);
+        entity.Property(x => x.CardNetSessionKeyProtected).HasMaxLength(2048);
+        entity.Property(x => x.CardNetOrderId).HasMaxLength(20);
+        entity.Property(x => x.CardNetTransactionId).HasMaxLength(6);
+        entity.Property(x => x.CardNetAuthorizationCode).HasMaxLength(16);
+        entity.Property(x => x.CardNetRetrievalReferenceNumber).HasMaxLength(24);
         entity.Property(x => x.Status).HasConversion<int>();
         entity.Property(x => x.ReviewNote).HasMaxLength(240);
         entity.Property(x => x.ReceiptNumber).HasMaxLength(24);

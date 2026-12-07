@@ -14,6 +14,7 @@ public sealed class WorkspaceBillingController(
     TenantSubscriptionBillingService billing,
     AuditLogService audit,
     ITenantContext tenantContext,
+    IConfiguration configuration,
     ILogger<WorkspaceBillingController> logger) : Controller
 {
     [HttpGet]
@@ -72,11 +73,78 @@ public sealed class WorkspaceBillingController(
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpPost("cardnet/checkout")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> StartCardNetCheckout(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!Uri.TryCreate(configuration["CardNet:PublicBaseUrl"], UriKind.Absolute, out var publicBaseUrl))
+                throw new DomainException("Configura la URL pública de retorno de CardNET antes de habilitar pagos con tarjeta.");
+            var returnUrl = new Uri(publicBaseUrl, "/app/workspace/billing/cardnet/return");
+            var checkout = await billing.StartCardNetCheckoutAsync(
+                new StartCardNetCheckoutRequest(invoiceId, returnUrl, returnUrl), cancellationToken);
+            return View("~/Views/Workspace/CardNetCheckout.cshtml", new CardNetCheckoutPageModel(
+                checkout.AuthorizationUri, checkout.SessionId, checkout.InvoiceNumber, checkout.Amount,
+                checkout.CurrencyCode));
+        }
+        catch (DomainException ex) { TempData["BillingError"] = ex.Message; }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo iniciar el checkout de suscripción CardNET.");
+            TempData["BillingError"] = "No se pudo iniciar el pago con tarjeta. Inténtalo de nuevo.";
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet("cardnet/return")]
+    public async Task<IActionResult> ReturnFromCardNet([FromQuery(Name = "SESSION")] string? sessionId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(sessionId)) throw new DomainException("CardNET no devolvió el identificador de sesión.");
+            var payment = await billing.VerifyCardNetCheckoutAsync(sessionId, cancellationToken);
+            TempData[payment.Status == SubscriptionPaymentStatus.Confirmed ? "BillingNotice" : "BillingError"] =
+                payment.Status == SubscriptionPaymentStatus.Confirmed
+                    ? $"Pago CardNET confirmado. Recibo {payment.ReceiptNumber}. La suscripción está activa."
+                    : "CardNET no aprobó el pago. La factura sigue abierta y el plan no se activó.";
+        }
+        catch (DomainException ex) { TempData["BillingError"] = ex.Message; }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar el resultado de retorno de CardNET.");
+            TempData["BillingError"] = "No se pudo verificar el pago con CardNET. Vuelve a intentarlo desde Plan y facturas.";
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost("cardnet/verify")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> VerifyCardNetPayment(string sessionId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var payment = await billing.VerifyCardNetCheckoutAsync(sessionId, cancellationToken);
+            TempData[payment.Status == SubscriptionPaymentStatus.Confirmed ? "BillingNotice" : "BillingError"] =
+                payment.Status == SubscriptionPaymentStatus.Confirmed
+                    ? $"Pago CardNET confirmado. Recibo {payment.ReceiptNumber}. La suscripción está activa."
+                    : "CardNET no aprobó el pago. La factura sigue abierta y el plan no se activó.";
+        }
+        catch (DomainException ex) { TempData["BillingError"] = ex.Message; }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo verificar el pago CardNET desde Plan y facturas.");
+            TempData["BillingError"] = "No se pudo verificar el pago con CardNET. Inténtalo de nuevo.";
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
     private async Task<WorkspaceBillingPageModel> BuildPageAsync(string? notice, string? error, CancellationToken cancellationToken)
     {
         var subscription = await billing.GetMyBillingAsync(cancellationToken);
         var plans = subscription is null ? await billing.GetAvailablePlansAsync(cancellationToken) : [];
-        return new WorkspaceBillingPageModel(subscription, plans, notice, error);
+        return new WorkspaceBillingPageModel(subscription, plans, notice, error, billing.IsCardNetCheckoutEnabled);
     }
 }
 
@@ -84,4 +152,8 @@ public sealed record WorkspaceBillingPageModel(
     TenantSubscriptionBillingSummary? Subscription,
     IReadOnlyList<TenantPlanSummary> Plans,
     string? Notice,
-    string? Error);
+    string? Error,
+    bool CardNetEnabled);
+
+public sealed record CardNetCheckoutPageModel(Uri AuthorizationUri, string SessionId, string InvoiceNumber,
+    decimal Amount, string CurrencyCode);

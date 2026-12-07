@@ -54,7 +54,7 @@
         @if (Model.Subscription is null)
         {
             <section class="grid gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-6">
-                <div><span class="text-xs font-bold tracking-[0.12em] text-muted">CONTRATACIÓN</span><h2 class="m-0 mt-1 font-display text-xl font-bold">Elige el plan para tu empresa</h2><p class="mb-0 mt-1 text-sm leading-6 text-muted">Al continuar se genera una factura. La transferencia debe ser conciliada antes de activar el plan.</p></div>
+                <div><span class="text-xs font-bold tracking-[0.12em] text-muted">CONTRATACIÓN</span><h2 class="m-0 mt-1 font-display text-xl font-bold">Elige el plan para tu empresa</h2><p class="mb-0 mt-1 text-sm leading-6 text-muted">Al continuar se genera una factura. Los pagos por transferencia se concilian antes de activar el plan.</p></div>
                 @if (Model.Plans.Count == 0)
                 {
                     <p class="m-0 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">No hay planes disponibles ahora. Contacta al equipo de OJunnySyS.</p>
@@ -96,6 +96,14 @@
                         <div class="flex flex-wrap items-center gap-2"><span class="rounded-full px-3 py-1 text-xs font-bold @(invoice.Status == SubscriptionInvoiceStatus.Paid ? "bg-emerald-50 text-emerald-800" : invoice.Status == SubscriptionInvoiceStatus.Void ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-800")">@InvoiceLabel(invoice.Status)</span></div>
                         @if (invoice.Status == SubscriptionInvoiceStatus.Open)
                         {
+                            @if (Model.CardNetEnabled)
+                            {
+                                <form asp-action="StartCardNetCheckout" method="post" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 sm:col-span-2">
+                                    <input type="hidden" name="invoiceId" value="@invoice.Id" />
+                                    <span class="grid gap-0.5"><strong class="text-sm text-emerald-950">Pagar con tarjeta</strong><small class="text-xs text-emerald-800">Checkout seguro alojado por CardNET.</small></span>
+                                    <button class="button button-primary button-small" type="submit">Continuar a CardNET</button>
+                                </form>
+                            }
                             <form asp-action="ReportTransfer" method="post" class="grid gap-3 rounded-xl bg-slate-50 p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                                 <input type="hidden" name="invoiceId" value="@invoice.Id" /><input type="hidden" name="amount" value="@invoice.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" /><input type="hidden" name="currencyCode" value="@invoice.CurrencyCode" />
                                 <label class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-700">Referencia de transferencia<input class="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm" name="reference" maxlength="120" required placeholder="Código de operación del banco" /></label>
@@ -108,11 +116,26 @@
 
             @if (subscription.Payments.Count > 0)
             {
-                <section class="grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5"><div><h2 class="m-0 font-display text-lg font-bold">Pagos y recibos</h2><p class="mb-0 mt-1 text-sm text-muted">Un pago pendiente no activa el plan hasta que se concilie.</p></div>
-                    <div class="grid gap-2">@foreach (var payment in subscription.Payments.OrderByDescending(x => x.SubmittedAtUtc)) { <article class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-3"><div class="grid min-w-0 gap-1"><strong class="font-mono text-xs">@payment.Reference</strong><span class="text-xs text-muted">@payment.InvoiceNumber · @payment.CurrencyCode @payment.Amount.ToString("N2") · @payment.SubmittedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>@if (!string.IsNullOrWhiteSpace(payment.ReviewNote)) { <small class="text-xs text-slate-600">Nota: @payment.ReviewNote</small> }</div><div class="grid justify-items-end gap-1"><span class="rounded-full px-2.5 py-1 text-xs font-bold @(payment.Status == SubscriptionPaymentStatus.Confirmed ? "bg-emerald-50 text-emerald-800" : payment.Status == SubscriptionPaymentStatus.Rejected ? "bg-rose-50 text-rose-800" : "bg-amber-50 text-amber-800")">@PaymentLabel(payment.Status)</span>@if (payment.ReceiptNumber is not null) { <small class="font-mono text-xs text-slate-500">Recibo @payment.ReceiptNumber</small> }</div></article> }</div>
+                <section class="grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5"><div><h2 class="m-0 font-display text-lg font-bold">Pagos y recibos</h2><p class="mb-0 mt-1 text-sm text-muted">Un pago pendiente no activa el plan hasta que se concilie o verifique con CardNET.</p></div>
+                    <div class="grid gap-2">
+                        @foreach (var payment in subscription.Payments.OrderByDescending(x => x.SubmittedAtUtc))
+                        {
+                            <article class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                                <div class="grid min-w-0 gap-1"><strong class="font-mono text-xs">@(payment.Method == SubscriptionPaymentMethod.Cardnet ? "CardNET" : payment.Reference)</strong><span class="text-xs text-muted">@payment.InvoiceNumber · @payment.CurrencyCode @payment.Amount.ToString("N2") · @payment.SubmittedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span>@if (!string.IsNullOrWhiteSpace(payment.ReviewNote)) { <small class="text-xs text-slate-600">Nota: @payment.ReviewNote</small> }</div>
+                                <div class="flex flex-wrap items-center justify-end gap-2">
+                                    <span class="rounded-full px-2.5 py-1 text-xs font-bold @(payment.Status == SubscriptionPaymentStatus.Confirmed ? "bg-emerald-50 text-emerald-800" : payment.Status == SubscriptionPaymentStatus.Rejected ? "bg-rose-50 text-rose-800" : "bg-amber-50 text-amber-800")">@PaymentLabel(payment.Status)</span>
+                                    @if (payment.Method == SubscriptionPaymentMethod.Cardnet && payment.Status == SubscriptionPaymentStatus.AwaitingReview)
+                                    {
+                                        <form asp-action="VerifyCardNetPayment" method="post"><input type="hidden" name="sessionId" value="@payment.Reference" /><button class="button button-secondary button-small" type="submit">Verificar pago</button></form>
+                                    }
+                                    @if (payment.ReceiptNumber is not null) { <small class="font-mono text-xs text-slate-500">Recibo @payment.ReceiptNumber</small> }
+                                </div>
+                            </article>
+                        }
+                    </div>
                 </section>
             }
-            <p class="m-0 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">El pago con tarjeta aún no está habilitado. OJunnySyS no almacena datos de tarjeta y no confirmará un cobro que no haya conciliado.</p>
+            @if (!Model.CardNetEnabled) { <p class="m-0 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">El pago con tarjeta todavía no está habilitado para esta instalación. OJunnySyS no almacena datos de tarjeta y solo activará el plan después de verificar el resultado con CardNET.</p> }
         }
     </main>
 </body>

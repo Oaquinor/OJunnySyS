@@ -175,7 +175,9 @@ public sealed class TenantSubscriptionPayment : TenantEntity
         Method = method;
         Amount = amount;
         CurrencyCode = currencyCode;
-        Reference = reference.Trim();
+        Reference = method == SubscriptionPaymentMethod.Cardnet
+            ? $"CARDNET-{Id.ToString("N").ToUpperInvariant()}"
+            : reference.Trim();
         SubmittedAtUtc = submittedAtUtc.ToUniversalTime();
         Status = SubscriptionPaymentStatus.AwaitingReview;
     }
@@ -191,7 +193,94 @@ public sealed class TenantSubscriptionPayment : TenantEntity
     public Guid? ReviewedByUserId { get; private set; }
     public string? ReviewNote { get; private set; }
     public string? ReceiptNumber { get; private set; }
+    public string? CardNetSessionId { get; private set; }
+    public string? CardNetSessionKeyProtected { get; private set; }
+    public string? CardNetOrderId { get; private set; }
+    public string? CardNetTransactionId { get; private set; }
+    public string? CardNetAuthorizationCode { get; private set; }
+    public string? CardNetRetrievalReferenceNumber { get; private set; }
     public long Revision { get; private set; }
+
+    public void AttachCardNetSession(string sessionId, string protectedSessionKey, string orderId,
+        string transactionId)
+    {
+        if (Method != SubscriptionPaymentMethod.Cardnet || Status != SubscriptionPaymentStatus.AwaitingReview
+            || CardNetSessionId is not null)
+            throw new DomainException("No se puede asociar una sesión CardNET a este pago.");
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Length > 80
+            || string.IsNullOrWhiteSpace(protectedSessionKey) || protectedSessionKey.Length > 2048
+            || string.IsNullOrWhiteSpace(orderId) || orderId.Length > 20
+            || string.IsNullOrWhiteSpace(transactionId) || transactionId.Length != 6
+            || !transactionId.All(char.IsAsciiDigit))
+            throw new DomainException("Los datos de la sesión CardNET no son válidos.");
+        CardNetSessionId = sessionId;
+        CardNetSessionKeyProtected = protectedSessionKey;
+        CardNetOrderId = orderId;
+        CardNetTransactionId = transactionId;
+        Revision++;
+        MarkUpdated();
+    }
+
+    public void ConfirmFromCardNet(string sessionId, string orderId, string transactionId, string responseCode,
+        string remoteResponseCode, string authorizationCode, string retrievalReferenceNumber,
+        DateTimeOffset confirmedAtUtc)
+    {
+        if (Status == SubscriptionPaymentStatus.Confirmed)
+        {
+            if (Method == SubscriptionPaymentMethod.Cardnet && CardNetSessionId == sessionId
+                && CardNetOrderId == orderId && CardNetTransactionId == transactionId
+                && CardNetAuthorizationCode == authorizationCode
+                && CardNetRetrievalReferenceNumber == retrievalReferenceNumber) return;
+            throw new DomainException("La respuesta CardNET no coincide con el pago ya confirmado.");
+        }
+        if (Method != SubscriptionPaymentMethod.Cardnet || Status != SubscriptionPaymentStatus.AwaitingReview
+            || CardNetSessionId != sessionId || CardNetOrderId != orderId || CardNetTransactionId != transactionId)
+            throw new DomainException("La sesión CardNET no coincide con el pago pendiente.");
+        if (responseCode != "00" || remoteResponseCode != "00")
+            throw new DomainException("CardNET no aprobó el pago.");
+        if (string.IsNullOrWhiteSpace(authorizationCode) || authorizationCode.Length > 16
+            || string.IsNullOrWhiteSpace(retrievalReferenceNumber) || retrievalReferenceNumber.Length > 24)
+            throw new DomainException("CardNET no devolvió una autorización y referencia válidas.");
+
+        Status = SubscriptionPaymentStatus.Confirmed;
+        ReviewedAtUtc = confirmedAtUtc.ToUniversalTime();
+        ReviewNote = "Pago aprobado y verificado directamente con CardNET.";
+        CardNetAuthorizationCode = authorizationCode;
+        CardNetRetrievalReferenceNumber = retrievalReferenceNumber;
+        CardNetSessionKeyProtected = null;
+        ReceiptNumber = $"REC-{Id.ToString("N")[..12].ToUpperInvariant()}";
+        Revision++;
+        MarkUpdated();
+    }
+
+    public void RejectFromCardNet(string sessionId, string orderId, string transactionId, string responseCode,
+        string remoteResponseCode, DateTimeOffset rejectedAtUtc)
+    {
+        if (Method != SubscriptionPaymentMethod.Cardnet || Status != SubscriptionPaymentStatus.AwaitingReview
+            || CardNetSessionId != sessionId || CardNetOrderId != orderId || CardNetTransactionId != transactionId)
+            throw new DomainException("La sesión CardNET no coincide con el pago pendiente.");
+        if (responseCode == "00" && remoteResponseCode == "00")
+            throw new DomainException("CardNET aprobó el pago; no se puede registrar como rechazado.");
+        Status = SubscriptionPaymentStatus.Rejected;
+        ReviewedAtUtc = rejectedAtUtc.ToUniversalTime();
+        ReviewNote = "CardNET informó que el pago no fue aprobado.";
+        CardNetSessionKeyProtected = null;
+        Revision++;
+        MarkUpdated();
+    }
+
+    public bool ExpireCardNetSession(DateTimeOffset nowUtc)
+    {
+        if (Method != SubscriptionPaymentMethod.Cardnet || Status != SubscriptionPaymentStatus.AwaitingReview
+            || nowUtc < SubmittedAtUtc.AddMinutes(30)) return false;
+        Status = SubscriptionPaymentStatus.Rejected;
+        ReviewedAtUtc = nowUtc.ToUniversalTime();
+        ReviewNote = "La sesión CardNET expiró sin confirmación. Inicia un nuevo intento desde la factura.";
+        CardNetSessionKeyProtected = null;
+        Revision++;
+        MarkUpdated();
+        return true;
+    }
 
     public void Confirm(Guid reviewerUserId, string? note, DateTimeOffset reviewedAtUtc)
     {
