@@ -9,9 +9,9 @@
 <PageTitle>Punto de venta · OJunnySyS</PageTitle>
 <div class="min-h-screen bg-canvas">
     <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" />
-    <header class="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-line bg-white px-4 py-3 sm:px-6 xl:px-10">
+    <header class="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 sm:px-6">
         <a class="flex min-w-0 items-center gap-3 text-ink no-underline" href="/app" aria-label="Volver al resumen de OJunnySyS">
-            <img src="/images/branding/ojunnysy-logo.png" alt="" aria-hidden="true" class="h-auto w-36 max-w-full shrink-0 object-contain sm:w-40" />
+            <img src="/images/branding/ojunnysy-logo.png" alt="" aria-hidden="true" class="h-auto w-28 max-w-full object-contain sm:w-32" />
         </a>
         <div class="flex items-center gap-2">
             <div class="relative">
@@ -33,8 +33,8 @@
         </div>
         <label for="primary-navigation-toggle" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink md:hidden"><AppIcon Name="menu" />Menú</label>
     </header>
-    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-3 peer-checked:grid md:grid md:max-h-none md:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] md:overflow-visible md:px-6 xl:px-10" aria-label="Navegación principal">
-        <span class="col-span-2 px-2 pb-1 text-xs font-bold tracking-[0.12em] text-muted md:col-span-full">@(_activeModule?.Label.ToUpperInvariant() ?? "VENTAS Y CAJA")</span>
+    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-wrap md:items-center md:overflow-visible md:px-6" aria-label="Navegación principal">
+        <span class="col-span-2 px-2 text-xs font-bold tracking-wide text-muted">@(_activeModule?.Label.ToUpperInvariant() ?? "VENTAS Y CAJA")</span>
         @if (_activeModule is not null)
         {
             @foreach (var item in _activeModule.Items)
@@ -43,10 +43,10 @@
             }
         }
     </nav>
-    <main class="mx-auto grid w-full max-w-[98rem] gap-5 px-4 py-6 sm:px-6 xl:px-10">
-    <PosPrintQuickSettings />
-    <header class="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)] lg:items-end">
-        <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-3xl font-bold tracking-tight text-ink">Punto de venta</h1><p class="m-0 text-sm leading-6 text-slate-600">Registra ventas y conserva borradores cifrados si se interrumpe la conexión.</p></div>
+    <main class="mx-auto grid w-full max-w-[98rem] gap-3 px-4 py-3 sm:px-6">
+    <header class="flex min-w-0 flex-wrap items-end justify-between gap-3">
+        <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-2xl font-bold tracking-tight text-ink">Punto de venta</h1></div>
+        <PosPrintQuickSettings />
         <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
     </header>
 
@@ -71,7 +71,7 @@
     @if (_lastSaleId is { } saleId) { <a class="w-fit rounded-lg font-semibold text-brand-700 underline underline-offset-4" href="/app/receipts/@saleId">Volver a abrir el recibo · @_lastSaleNumber</a> }
     @if (_offlineModule is not null)
     {
-        <details class="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+        <details class="rounded-xl border border-slate-200 bg-white px-3 py-2">
             <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-sm font-semibold text-slate-700">
                 <span>Seguridad de este dispositivo</span>
                 <span class="text-xs font-medium text-slate-500">@(_offlineDevice is null ? "Inscripción opcional" : "Dispositivo inscrito")</span>
@@ -81,7 +81,7 @@
                     @if (_offlineDevices.Count > 0) { <div class="grid gap-2 pt-2">@foreach (var device in _offlineDevices) { <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"><span><strong>@device.Label</strong> · @(device.IsActive ? "Activo" : "Revocado") · @device.Fingerprint[..Math.Min(12, device.Fingerprint.Length)]</span>@if (device.IsActive) { <button type="button" class="font-semibold text-rose-700 underline" @onclick="() => RevokeOfflineDeviceAsync(device)" disabled="@(_busy || _pendingCheckoutRequest is not null)">Revocar</button> }</div> }</div> }
                     @if (_offlineDevice is null) { <p class="m-0 text-xs font-semibold text-amber-800">La inscripción solo se requiere para firmar órdenes recuperadas; los cobros conectados no la requieren.</p> }
                 </div>
-                <div class="flex flex-wrap items-center gap-2"><input aria-label="Nombre del dispositivo POS" class="min-h-10 min-w-48 rounded-xl border border-slate-200 px-3 text-sm" @bind="_deviceLabel" maxlength="80" disabled="@(!_online || _busy)" /><button type="button" class="button button-primary" @onclick="EnrollOfflineDeviceAsync" disabled="@(!_online || _busy || _offlineDevice is not null)"><AppIcon Name="save" />@(_offlineDevice is null ? "Inscribir dispositivo" : "Dispositivo inscrito")</button></div>
+                <div class="flex flex-wrap items-center gap-2"><input aria-label="Nombre del dispositivo POS" class="min-h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3 text-sm sm:w-auto" @bind="_deviceLabel" maxlength="80" disabled="@(!_online || _busy)" /><button type="button" class="button button-primary" @onclick="EnrollOfflineDeviceAsync" disabled="@(!_online || _busy || _offlineDevice is not null)"><AppIcon Name="save" />@(_offlineDevice is null ? "Inscribir dispositivo" : "Dispositivo inscrito")</button></div>
             </div>
         </details>
     }

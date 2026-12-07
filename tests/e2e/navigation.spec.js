@@ -667,6 +667,21 @@ async function signIn(page) {
   await interactive;
 }
 
+test('POS deja el catálogo visible al entrar y se ajusta al móvil sin desbordamiento', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await signIn(page);
+  const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
+  await expect(product).toBeVisible();
+  const bounds = await product.boundingBox();
+  expect(bounds.y + bounds.height).toBeLessThan(768);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(product).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Impresión rápida', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Impresión rápida' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('impresión rápida del POS guarda el ancho y textos sin cambiar la identidad de empresa', async ({ page }) => {
   await signIn(page);
   const settingsUrl = '/api/v1/pos/client/business-settings';
