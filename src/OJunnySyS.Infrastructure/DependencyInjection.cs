@@ -5,6 +5,7 @@ using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Infrastructure.Persistence;
 using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Infrastructure.Fiscal;
+using OJunnySyS.Infrastructure.Payments;
 
 namespace OJunnySyS.Infrastructure;
 
@@ -14,7 +15,10 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         services.Configure<DgiiIncomingSignatureOptions>(configuration.GetSection("ElectronicFiscal:Inbound"));
+        services.Configure<CardNetHostedCheckoutOptions>(configuration.GetSection("CardNet"));
         services.AddDbContextFactory<StoreDbContext>(options => options.UseMySQL(connectionString));
+        services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
+        services.AddScoped<ICardNetHostedCheckoutGateway, CardNetHostedCheckoutGateway>();
         services.AddScoped<ISalesRepository, EfSalesRepository>();
         services.AddSingleton<IPaymentQrCodeRenderer, PaymentQrCodeRenderer>();
         services.AddScoped<ICashSessionRepository, EfCashSessionRepository>();
