@@ -674,6 +674,13 @@ test('POS deja el catálogo visible al entrar y se ajusta al móvil sin desborda
   await expect(product).toBeVisible();
   const bounds = await product.boundingBox();
   expect(bounds.y + bounds.height).toBeLessThan(768);
+  await product.click();
+  await expect(page.locator('#pos-checkout')).toBeEnabled();
+  const checkoutBounds = await page.locator('#pos-checkout').boundingBox();
+  expect(checkoutBounds.y + checkoutBounds.height).toBeLessThanOrEqual(768);
+  await page.getByLabel('Forma de venta').scrollIntoViewIfNeeded();
+  await expect(page.getByLabel('Forma de venta')).toBeInViewport();
+  await expect(page.locator('#pos-checkout')).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(product).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

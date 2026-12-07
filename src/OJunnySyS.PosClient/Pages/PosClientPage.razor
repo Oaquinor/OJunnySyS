@@ -7,7 +7,7 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Punto de venta · OJunnySyS</PageTitle>
-<div class="min-h-screen bg-canvas">
+<div class="flex min-h-screen flex-col bg-canvas lg:h-dvh">
     <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" />
     <header class="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 sm:px-6">
         <a class="flex min-w-0 items-center gap-3 text-ink no-underline" href="/app" aria-label="Volver al resumen de OJunnySyS">
@@ -43,7 +43,7 @@
             }
         }
     </nav>
-    <main class="mx-auto grid w-full max-w-[98rem] gap-3 px-4 py-3 sm:px-6">
+    <main class="mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 px-4 py-3 sm:px-6 lg:overflow-y-auto">
     <header class="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-2xl font-bold tracking-tight text-ink">Punto de venta</h1></div>
         <PosPrintQuickSettings />
@@ -114,8 +114,8 @@
     }
     else
     {
-        <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)]">
-            <section class="grid min-w-0 gap-4">
+        <div class="grid min-w-0 items-start gap-4 lg:min-h-[23rem] lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:items-stretch">
+            <section class="grid min-h-0 min-w-0 content-start gap-4 lg:overflow-y-auto">
                 <form class="flex flex-wrap gap-2" @onsubmit="SearchAsync" @onsubmit:preventDefault>
                     <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Buscar por nombre, SKU o código de barras" aria-label="Buscar productos" />
                     <button class="min-h-11 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled="@_busy">Buscar</button>
@@ -139,8 +139,9 @@
                 }
             </section>
 
-            <aside class="grid h-fit min-w-0 grid-cols-1 content-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-3 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto">
+            <aside class="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:min-h-0 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)_auto]">
                 <div class="flex flex-wrap items-center justify-between gap-3"><div><span class="text-xs font-bold tracking-widest text-slate-400">VENTA ACTUAL</span><h2 class="font-display text-xl font-bold text-ink">Orden</h2><span class="text-xs font-semibold @(_cashSession?.Status == CashSessionStatus.Open ? "text-emerald-700" : "text-amber-800")">@(_cashSession?.Status == CashSessionStatus.Open ? "Turno abierto" : "Turno cerrado") · @_registerCode</span></div><div class="flex items-center gap-2"><a class="text-xs font-semibold text-brand-700 underline" href="/app/cash">Administrar caja</a><span class="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">@_cart.Values.Sum()</span></div></div>
+                <div class="grid min-h-0 min-w-0 content-start gap-3 lg:overflow-y-auto lg:pr-2" role="region" aria-label="Artículos y opciones de la venta" tabindex="0">
                 @if (_cart.Count == 0) { <p class="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Agrega productos para iniciar una venta.</p> }
                 else
                 {
@@ -197,10 +198,16 @@
                         <small class="text-xs font-semibold @(TenderBalance == 0 ? "text-emerald-700" : "text-amber-800")">@(TenderBalance == 0 ? "Pago completo" : TenderBalance > 0 ? $"Falta {Money(TenderBalance)}" : $"Exceso {Money(-TenderBalance)}")</small>
                     </div>
                 }
+                <details class="rounded-xl border border-slate-200 p-3"><summary class="cursor-pointer text-sm font-semibold">Desglose de importes</summary>
                 <div class="grid gap-2 border-t border-slate-200 pt-4 text-sm"><div class="flex items-center justify-between text-slate-600"><span>Subtotal</span><span>@Money(GrossSubtotal)</span></div>@if (DiscountTotal > 0m) { <div class="flex items-center justify-between text-rose-700"><span>Descuento</span><span>−@Money(DiscountTotal)</span></div> }<div class="flex items-center justify-between text-slate-600"><span>Base imponible</span><span>@Money(NetSubtotal)</span></div><div class="flex items-center justify-between text-slate-600"><span>Impuestos</span><span>@Money(TaxTotal)</span></div><div class="flex items-center justify-between border-t border-slate-100 pt-2 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div></div>
+                </details>
                 <small class="text-xs leading-5 text-slate-500">El borrador de la orden se conserva cifrado por empresa y usuario. Sin conexión no se confirma una venta nueva ni se emite recibo; al volver, revisa el catálogo actualizado y confirma para que el servidor valide precios, caja, impuestos e inventario. Si se perdió la respuesta de un cobro ya enviado, se resolverá automáticamente con su misma clave. El crédito requiere cliente y vencimiento.</small>
                 <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500" aria-label="Atajos de teclado"><span class="font-semibold">Atajos:</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F2</kbd> Buscar</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F3</kbd> Cliente</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F4</kbd> Vendedor</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F6</kbd> Pago</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F9</kbd> Cobrar</span></div>
-                <div class="flex flex-wrap gap-2"><button id="pos-checkout" type="button" class="button button-primary min-w-0 flex-1" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button></div>
+                </div>
+                <div class="grid min-w-0 gap-3 bg-white">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div>
+                <div class="grid grid-cols-3 gap-2"><button id="pos-checkout" type="button" class="button button-primary col-span-3 min-h-11 min-w-0 justify-center" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button></div>
+                </div>
             </aside>
         </div>
     }
