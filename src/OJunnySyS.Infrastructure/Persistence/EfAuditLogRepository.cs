@@ -123,6 +123,7 @@ public sealed class EfAuditLogRepository(
             SensitiveReadKind.IncomingFiscalDocument => ("Compras", "Documento fiscal recibido", "ReceivedElectronicFiscalDocument", "IncomingFiscalDocumentRead"),
             SensitiveReadKind.IncomingFiscalAcknowledgement => ("Compras", "Acuse fiscal recibido", "ReceivedElectronicFiscalDocument", "IncomingFiscalAcknowledgementRead"),
             SensitiveReadKind.CustomerProfile => ("CRM", "Ficha de cliente", "CustomerProfile", "CustomerProfileRead"),
+            SensitiveReadKind.SubscriptionBillingPage => ("Suscripciones", "Plan y facturas", "TenantSubscription", "SubscriptionBillingPageRead"),
             _ => throw new OJunnySyS.Domain.Common.DomainException("El tipo de lectura protegida no es válido.")
         };
         db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,

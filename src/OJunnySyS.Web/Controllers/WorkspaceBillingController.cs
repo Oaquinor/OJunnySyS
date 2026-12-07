@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
@@ -11,12 +12,25 @@ namespace OJunnySyS.Web.Controllers;
 [Route("app/workspace/billing")]
 public sealed class WorkspaceBillingController(
     TenantSubscriptionBillingService billing,
+    AuditLogService audit,
+    ITenantContext tenantContext,
     ILogger<WorkspaceBillingController> logger) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         var model = await BuildPageAsync(TempData["BillingNotice"] as string, TempData["BillingError"] as string, cancellationToken);
+        try
+        {
+            await audit.RecordSensitiveReadAsync(new SensitiveReadRequest(tenantContext.GetRequiredTenantId(),
+                SensitiveReadKind.SubscriptionBillingPage), cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "No se pudo auditar la lectura de facturación de la empresa.");
+            return StatusCode(StatusCodes.Status500InternalServerError,
+                "No se pudo registrar el acceso a Plan y facturas. Vuelve a intentarlo.");
+        }
         return View("~/Views/Workspace/Billing.cshtml", model);
     }
 

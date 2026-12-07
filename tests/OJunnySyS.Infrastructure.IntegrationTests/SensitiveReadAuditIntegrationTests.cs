@@ -108,6 +108,52 @@ public sealed class SensitiveReadAuditIntegrationTests
             "La auditoría de la ficha CRM no debe ser visible desde otra empresa.");
     }
 
+    [TestMethod]
+    public async Task Subscription_billing_page_read_is_audited_without_invoice_or_payment_data()
+    {
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSY_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa auditoría facturación " + suffix, "billing-audit-" + suffix,
+            "billing-audit-" + suffix + "@example.test", "America/Santo_Domingo");
+        var otherTenant = new Tenant("Otra empresa auditoría facturación " + suffix, "billing-audit-other-" + suffix,
+            "billing-audit-other-" + suffix + "@example.test", "America/Santo_Domingo");
+        var user = CreateUser(tenant.Id, "billing-audit-user-" + suffix + "@example.test");
+
+        await using (var setup = new StoreDbContext(options))
+        {
+            await setup.Database.MigrateAsync();
+            setup.Tenants.AddRange(tenant, otherTenant);
+            setup.Users.Add(user);
+            await setup.SaveChangesAsync();
+        }
+
+        var tenantContext = new TestTenantContext(tenant.Id, user.Id);
+        var factory = new TestContextFactory(options);
+        var repository = new EfAuditLogRepository(factory, tenantContext, new TenantAccessGuard(factory, new TestClock()));
+        await repository.RecordSensitiveReadAsync(new SensitiveReadRequest(tenant.Id, SensitiveReadKind.SubscriptionBillingPage));
+
+        await using (var verify = new StoreDbContext(options))
+        {
+            verify.CurrentTenantId = tenant.Id;
+            var audit = await verify.TenantAuditEvents.AsNoTracking().SingleAsync(x => x.EntityId == tenant.Id
+                && x.EventCode == "SubscriptionBillingPageRead");
+            Assert.AreEqual(tenant.Id, audit.TenantId);
+            Assert.AreEqual(user.Id, audit.ActorUserId);
+            Assert.AreEqual(AuditAction.SecurityEvent, audit.Action);
+            Assert.AreEqual("Suscripciones", audit.Module);
+            Assert.AreEqual("TenantSubscription", audit.EntityType);
+            Assert.IsNull(audit.ChangedFieldsJson);
+            Assert.IsNull(audit.ChangedValuesJson);
+        }
+
+        await using var otherScope = new StoreDbContext(options);
+        otherScope.CurrentTenantId = otherTenant.Id;
+        Assert.AreEqual(0, await otherScope.TenantAuditEvents.AsNoTracking().CountAsync(x => x.EntityId == tenant.Id),
+            "La lectura de facturación no debe ser visible desde otra empresa.");
+    }
+
     private static ApplicationUser CreateUser(Guid tenantId, string email) => new()
     {
         Id = Guid.NewGuid(), TenantId = tenantId, DisplayName = "Usuario fiscal",

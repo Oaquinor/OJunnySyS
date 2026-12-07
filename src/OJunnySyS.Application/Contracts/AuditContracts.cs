@@ -25,5 +25,5 @@ public sealed record PrivateAttachmentReadRequest(Guid AttachmentId, PrivateAtta
 public sealed record CustomerStatementReadRequest(Guid CustomerId, DateOnly From, DateOnly To, string? CorrelationId = null);
 public sealed record SaleReceiptReadRequest(Guid SaleId, string? CorrelationId = null);
 
-public enum SensitiveReadKind { IncomingFiscalDocument, IncomingFiscalAcknowledgement, CustomerProfile }
+public enum SensitiveReadKind { IncomingFiscalDocument, IncomingFiscalAcknowledgement, CustomerProfile, SubscriptionBillingPage }
 public sealed record SensitiveReadRequest(Guid RecordId, SensitiveReadKind Kind, string? CorrelationId = null);
