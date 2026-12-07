@@ -128,12 +128,8 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == assignedToUserId && x.TenantId == tenantId, ct)
             ?? throw new DomainException("El responsable debe ser un usuario de esta empresa.");
         if (user.LockoutEnd is { } until && until > clock.UtcNow) throw new DomainException("El responsable seleccionado está desactivado o bloqueado.");
-        var accessRoles = new[] { AppRoles.Administrator, AppRoles.Manager, AppRoles.Salesperson, AppRoles.PurchasingAgent, AppRoles.Cashier };
-        var hasBusinessRole = await (from userRole in db.UserRoles
-                                     join role in db.Roles on userRole.RoleId equals role.Id
-                                     where userRole.UserId == user.Id && role.Name != null && accessRoles.Contains(role.Name)
-                                     select userRole.UserId).AnyAsync(ct);
-        if (!hasBusinessRole) throw new DomainException("El responsable no tiene un rol de acceso al negocio.");
+        if (!await TenantMemberQueries.ActiveMembers(db, tenantId, clock.UtcNow).AnyAsync(member => member.Id == user.Id, ct))
+            throw new DomainException("El responsable debe tener el correo confirmado y un rol de acceso activo de esta empresa.");
         return user.DisplayName;
     }
 

@@ -27,16 +27,9 @@ public sealed class EfTenantUserRepository(
     public async Task<IReadOnlyList<TenantMemberDto>> GetActiveMembersAsync(CancellationToken cancellationToken = default)
     {
         var tenantId = await AuthorizeAsync(cancellationToken);
-        var now = DateTimeOffset.UtcNow;
-        var customRolePrefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
-        var businessRoles = new[] { AppRoles.Administrator, AppRoles.Manager, AppRoles.Salesperson, AppRoles.PurchasingAgent, AppRoles.Cashier };
-        return await (from user in db.Users.AsNoTracking()
-                      join userRole in db.UserRoles on user.Id equals userRole.UserId
-                      join role in db.Roles on userRole.RoleId equals role.Id
-                      where user.TenantId == tenantId && user.EmailConfirmed && (user.LockoutEnd == null || user.LockoutEnd <= now) &&
-                            role.Name != null && (businessRoles.Contains(role.Name) || role.Name.StartsWith(customRolePrefix))
-                      orderby user.DisplayName
-                      select new TenantMemberDto(user.Id, user.DisplayName)).Distinct().ToListAsync(cancellationToken);
+        return await TenantMemberQueries.ActiveMembers(db, tenantId, DateTimeOffset.UtcNow).AsNoTracking()
+            .OrderBy(user => user.DisplayName).ThenBy(user => user.Id)
+            .Select(user => new TenantMemberDto(user.Id, user.DisplayName)).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<TenantMemberDto>> GetActiveSalespeopleAsync(CancellationToken cancellationToken = default)

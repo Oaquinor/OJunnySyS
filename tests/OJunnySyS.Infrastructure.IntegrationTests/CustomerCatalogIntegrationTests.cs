@@ -85,6 +85,29 @@ public sealed class CustomerCatalogIntegrationTests
         Assert.AreEqual(0, (await crm.GetActivitiesPageAsync(firstPage[1].Id, false, 1, 25)).TotalCount);
         var otherCrm = new EfCrmRepository(factory, new CustomerCatalogTestTenantContext(otherTenant.Id, otherUserId), new TenantAccessGuard(factory, clock), clock);
         Assert.AreEqual(0, (await otherCrm.GetActivitiesPageAsync(null, false, 1, 25)).TotalCount);
+        var customRoleId = Guid.NewGuid();
+        await using (var roleDb = new StoreDbContext(options))
+        {
+            var member = await roleDb.Users.SingleAsync(x => x.Id == user.Id);
+            member.EmailConfirmed = true;
+            roleDb.Roles.Add(new IdentityRole<Guid> { Id = customRoleId,
+                Name = TenantRoleIdentity.CustomRoleName(tenant.Id, customRoleId) });
+            roleDb.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = customRoleId });
+            roleDb.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = customRoleId,
+                ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.CrmManage });
+            await roleDb.SaveChangesAsync();
+        }
+        var assignedTask = await crm.CreateActivityAsync(new(firstPage[0].Id, null,
+            OJunnySyS.Domain.Crm.CrmActivityKind.Task, "Responsable con rol personalizado", null, null, user.Id), user.Id);
+        Assert.AreEqual(user.Id, assignedTask.AssignedToUserId);
+        await using (var roleDb = new StoreDbContext(options))
+        {
+            roleDb.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = customRoleId,
+                ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "false" });
+            await roleDb.SaveChangesAsync();
+        }
+        await Assert.ThrowsAsync<DomainException>(() => crm.CreateActivityAsync(new(firstPage[0].Id, null,
+            OJunnySyS.Domain.Crm.CrmActivityKind.Task, "Rol desactivado", null, null, user.Id), user.Id));
         Assert.AreEqual(1, await repository.CountCustomersAsync("Cliente 30 Prueba"));
         Assert.AreEqual(0, await repository.CountCustomersAsync("Cliente privado"), "El catálogo no debe revelar datos de otra empresa.");
         Assert.AreEqual(1, (await repository.SearchCustomersAsync("Cliente 30 Prueba")).Count);
