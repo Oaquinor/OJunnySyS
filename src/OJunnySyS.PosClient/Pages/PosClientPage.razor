@@ -44,6 +44,7 @@
         }
     </nav>
     <main class="mx-auto grid w-full max-w-[98rem] gap-5 px-4 py-6 sm:px-6 xl:px-10">
+    <PosPrintQuickSettings />
     <header class="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)] lg:items-end">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-3xl font-bold tracking-tight text-ink">Punto de venta</h1><p class="m-0 text-sm leading-6 text-slate-600">Registra ventas y conserva borradores cifrados si se interrumpe la conexión.</p></div>
         <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>

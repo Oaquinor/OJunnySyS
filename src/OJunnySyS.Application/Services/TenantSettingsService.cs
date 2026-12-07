@@ -8,6 +8,19 @@ public sealed class TenantSettingsService(ITenantSettingsRepository repository, 
 {
     public Task<TenantBusinessSettingsDto> GetAsync(CancellationToken cancellationToken = default) => repository.GetAsync(cancellationToken);
 
+    public async Task<TenantBusinessSettingsDto> UpdateReceiptQuickSettingsAsync(UpdateReceiptQuickSettingsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var current = await GetAsync(cancellationToken);
+        return await UpdateAsync(new UpdateTenantBusinessSettingsRequest(current.TimeZoneId, current.CurrencyCode,
+            current.DefaultTaxRate, current.LegalName, current.TaxIdentifier, current.BusinessPhone, current.BusinessAddress,
+            current.BusinessMunicipality, current.BusinessProvince, request.Header, request.Footer, request.PaperWidthMm,
+            current.ReceiptShowCustomer, current.ReceiptShowSku, current.ReceiptShowTax, request.Design,
+            current.ReceiptCompactLineSpacing, current.ReceiptFontFamily, current.ReceiptFontSize, current.ReceiptMarginLeftMm,
+            current.ReceiptMarginRightMm, current.ReceiptShowUnitPrice, current.ReceiptShowLineTotals), cancellationToken);
+    }
+
     public Task<TenantBusinessSettingsDto> UpdateAsync(UpdateTenantBusinessSettingsRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -667,6 +667,35 @@ async function signIn(page) {
   await interactive;
 }
 
+test('impresión rápida del POS guarda el ancho y textos sin cambiar la identidad de empresa', async ({ page }) => {
+  await signIn(page);
+  const settingsUrl = '/api/v1/pos/client/business-settings';
+  const previous = await (await page.request.get(settingsUrl)).json();
+  try {
+    await page.getByRole('button', { name: 'Impresión rápida', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Impresión rápida' });
+    await dialog.getByLabel('Ancho del papel').selectOption('58');
+    await dialog.getByLabel('Mensaje al pie').fill('Gracias · impresión POS E2E');
+    await dialog.getByRole('button', { name: 'Guardar opciones' }).click();
+    await expect(dialog.getByRole('status')).toContainText('Opciones guardadas');
+    await dialog.getByRole('button', { name: 'Cerrar impresión rápida' }).click();
+    await page.getByRole('button', { name: 'Impresión rápida', exact: true }).click();
+    await expect(dialog.getByLabel('Ancho del papel')).toHaveValue('58');
+    await expect(dialog.getByLabel('Mensaje al pie')).toHaveValue('Gracias · impresión POS E2E');
+    const saved = await (await page.request.get(settingsUrl)).json();
+    expect(saved.currencyCode).toBe(previous.currencyCode);
+    expect(saved.legalName).toBe(previous.legalName);
+    expect(saved.defaultTaxRate).toBe(previous.defaultTaxRate);
+    expect(saved.receiptFontFamily).toBe(previous.receiptFontFamily);
+  } finally {
+    const response = await page.request.post('/api/v1/pos/client/receipt-settings', { data: {
+      paperWidthMm: previous.receiptPaperWidthMm, design: previous.receiptDesign,
+      header: previous.receiptHeader, footer: previous.receiptFooter,
+    } });
+    expect(response.ok()).toBe(true);
+  }
+});
+
 test('POS emite B02 desde un rango disponible y lo conserva en el recibo', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);

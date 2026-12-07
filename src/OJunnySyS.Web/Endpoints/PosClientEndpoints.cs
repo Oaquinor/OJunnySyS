@@ -51,6 +51,11 @@ public static class PosClientEndpoints
             Results.Ok(await service.GetActiveSalespeopleAsync(ct)));
         posClientApi.MapGet("/business-settings", async (TenantSettingsService service, CancellationToken ct) =>
             Results.Ok(await service.GetAsync(ct)));
+        posClientApi.MapPost("/receipt-settings", async (UpdateReceiptQuickSettingsRequest request, TenantSettingsService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.UpdateReceiptQuickSettingsAsync(request, ct)); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["printing"] = [ex.Message] }); }
+        }).RequireAuthorization("CompanyManage");
 posClientApi.MapGet("/price-lists", async (PriceListService service, CancellationToken ct) =>
     Results.Ok(await service.GetAsync(includeInactive: false, ct)));
 posClientApi.MapGet("/customers", async (string? search, int? page, int? pageSize, CustomerService service, CancellationToken ct) =>

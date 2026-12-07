@@ -1,0 +1,59 @@
+@inject PosApiClient PosApi
+
+<div class="flex flex-wrap items-center justify-end gap-2">
+    <AuthorizeView Policy="CompanyManage"><Authorized><button type="button" class="button button-secondary" @onclick="OpenAsync"><AppIcon Name="print" />Impresión rápida</button></Authorized></AuthorizeView>
+    <AuthorizeView Policy="ReportsRead"><Authorized><a class="button button-secondary" href="/app/reports/designer" target="_blank" rel="noopener"><AppIcon Name="report" />Diseñar impresión</a></Authorized></AuthorizeView>
+</div>
+@if (_open)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
+        <section class="grid w-full max-w-xl gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="pos-print-title">
+            <div class="flex items-start justify-between gap-3"><div class="grid gap-1"><h2 id="pos-print-title" class="m-0 font-display text-xl font-bold">Impresión rápida</h2><p class="m-0 text-sm leading-6 text-slate-600">Los ajustes se guardan para los próximos recibos de la empresa.</p></div><button type="button" class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200" aria-label="Cerrar impresión rápida" disabled="@_saving" @onclick="Close"><AppIcon Name="close" /></button></div>
+            @if (_loading) { <p role="status">Cargando opciones…</p> }
+            else if (_loaded)
+            {
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="grid gap-1.5 text-sm font-semibold">Ancho del papel<select class="min-h-11 w-full rounded-xl border border-slate-200 px-3" @bind="_width"><option value="58">58 mm · compacto</option><option value="80">80 mm · estándar</option><option value="210">A4</option></select></label>
+                    <label class="grid gap-1.5 text-sm font-semibold">Diseño<select class="min-h-11 w-full rounded-xl border border-slate-200 px-3" @bind="_design"><option value="classic">Clásico</option><option value="minimal">Minimalista</option><option value="detailed">Detallado</option></select></label>
+                    <label class="grid gap-1.5 text-sm font-semibold sm:col-span-2">Texto superior del recibo<input class="min-h-11 w-full rounded-xl border border-slate-200 px-3" maxlength="160" @bind="_header" /></label>
+                    <label class="grid gap-1.5 text-sm font-semibold sm:col-span-2">Mensaje al pie<textarea class="w-full rounded-xl border border-slate-200 p-3" rows="3" maxlength="240" @bind="_footer"></textarea></label>
+                </div>
+                <p class="m-0 text-sm leading-6 text-slate-600">Al cobrar se abre el recibo y el diálogo de impresión. Elige tu impresora en el navegador. Para tipografía, márgenes y campos, usa la configuración completa.</p>
+            }
+            @if (_error is not null) { <p role="alert" class="m-0 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">@_error</p> }
+            @if (_saved) { <p role="status" class="m-0 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Opciones guardadas para los próximos recibos.</p> }
+            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4"><a class="button button-secondary" href="/app/settings" target="_blank" rel="noopener">Configuración completa</a><button type="button" class="button button-primary" disabled="@(_loading || _saving || !_loaded)" @onclick="SaveAsync"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar opciones")</button></div>
+        </section>
+    </div>
+}
+
+@code {
+    private bool _open, _loading, _saving, _loaded, _saved;
+    private int _width = 80;
+    private string _design = "classic", _header = "", _footer = "";
+    private string? _error;
+
+    private async Task OpenAsync()
+    {
+        _open = _loading = true; _loaded = _saved = false; _error = null;
+        try
+        {
+            var settings = await PosApi.GetBusinessSettingsAsync();
+            _width = settings.ReceiptPaperWidthMm; _design = settings.ReceiptDesign;
+            _header = settings.ReceiptHeader; _footer = settings.ReceiptFooter; _loaded = true;
+        }
+        catch { _error = "No se pudieron cargar las opciones. Cierra y vuelve a intentar."; }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !_loaded) return;
+        _saving = true; _saved = false; _error = null;
+        try { await PosApi.UpdateReceiptSettingsAsync(new(_width, _design, _header, _footer)); _saved = true; }
+        catch { _error = "No se pudieron guardar las opciones. Revisa tu conexión y permisos e inténtalo otra vez."; }
+        finally { _saving = false; }
+    }
+
+    private void Close() { if (!_saving) _open = false; }
+}

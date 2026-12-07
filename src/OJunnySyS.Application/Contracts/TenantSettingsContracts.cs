@@ -1,5 +1,7 @@
 namespace OJunnySyS.Application.Contracts;
 
+public sealed record UpdateReceiptQuickSettingsRequest(int PaperWidthMm, string Design, string Header, string Footer);
+
 public sealed record ElectronicFiscalLocationOption(string Code, string Name);
 
 public sealed record TenantBusinessSettingsDto(string Name, string Slug, string TimeZoneId, string CurrencyCode, decimal DefaultTaxRate,

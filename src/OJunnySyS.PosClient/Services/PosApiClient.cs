@@ -24,6 +24,9 @@ public sealed class PosApiClient(HttpClient http)
     public Task<TenantBusinessSettingsDto> GetBusinessSettingsAsync(CancellationToken ct = default) =>
         GetAsync<TenantBusinessSettingsDto>("api/v1/pos/client/business-settings", ct);
 
+    public Task<TenantBusinessSettingsDto> UpdateReceiptSettingsAsync(UpdateReceiptQuickSettingsRequest request, CancellationToken ct = default) =>
+        PostAsync<TenantBusinessSettingsDto>("api/v1/pos/client/receipt-settings", request, ct);
+
     public Task<IReadOnlyList<PriceListDto>> GetPriceListsAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<PriceListDto>>("api/v1/pos/client/price-lists", ct);
 
