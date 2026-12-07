@@ -209,14 +209,18 @@ export async function loadDrafts() {
                     drafts.push(safe);
                 }
             }
-            catch { await remove("draftItems", key); }
+            catch {
+                throw new Error("No se pudo recuperar una orden cifrada. Sus datos se conservaron; vuelve a intentar desde este dispositivo.");
+            }
         }
 
         // Migrate the v1 aggregate record lazily. Each order becomes an independent
         // encrypted record so concurrent tabs cannot overwrite one another's queue.
         let legacy;
         try { legacy = await decrypt(await read("drafts", currentScope)); }
-        catch { await remove("drafts", currentScope); }
+        catch {
+            throw new Error("No se pudo recuperar la cola anterior de órdenes. Sus datos se conservaron.");
+        }
         if (legacy) {
             const legacyDrafts = await Promise.all((Array.isArray(legacy) ? legacy : [legacy])
                 .filter(draft => draft?.lines?.length)
@@ -234,7 +238,9 @@ export async function loadDrafts() {
         }
         return drafts;
     }
-    catch { return []; }
+    catch (error) {
+        throw error instanceof Error ? error : new Error("No se pudo leer la cola local de órdenes.");
+    }
 }
 
 export async function deleteDraft(draftId) {

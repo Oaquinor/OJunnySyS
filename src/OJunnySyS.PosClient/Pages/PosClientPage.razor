@@ -251,6 +251,7 @@
     private Guid _tenantId, _userId;
     private string _deviceLabel = "POS · navegador actual";
     private bool _offlineDraftSaved;
+    private bool _localRecoveryBlocked;
     private string? _offlineStorageError;
     private string _currencyCode = "DOP";
     private decimal _defaultTaxRate;
@@ -273,7 +274,7 @@
     private decimal EstimatedTotal => NetSubtotal + TaxTotal;
     private decimal TenderBalance => decimal.Round(EstimatedTotal - _tenders.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero);
     private bool _canAcknowledgeDraftConflicts => _draftConflicts.Count > 0 && _draftConflicts.All(conflict => conflict.IsAvailable && _cart.GetValueOrDefault(conflict.ProductId) <= conflict.CurrentStock);
-    private bool CanCheckout => !_busy && _online && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
+    private bool CanCheckout => !_localRecoveryBlocked && !_busy && _online && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
         (_pendingCheckoutRequest is { IdempotencyKey: var key } && key != Guid.Empty ||
         _pendingCheckoutRequest is null && _cart.Count > 0 && _cartProducts.Count == _cart.Count && !string.IsNullOrWhiteSpace(_registerCode) &&
         (_isCredit ? _customerId is not null && _dueDate is not null : _tenders.Count > 0 &&
@@ -300,7 +301,9 @@
                     await _offlineModule.InvokeVoidAsync("initialize", userId, tenantId);
                     var localIdentity = await _offlineModule.InvokeAsync<LocalDeviceIdentity?>("getDeviceIdentity");
                     _localDeviceId = localIdentity?.DeviceId;
+                    _localRecoveryBlocked = true;
                     _offlineDrafts = (await _offlineModule.InvokeAsync<OfflineDraft[]>("loadDrafts")).ToList();
+                    _localRecoveryBlocked = false;
                     foreach (var expired in _offlineDrafts.Where(x => x.PendingCheckout is null && x.SavedAtUtc < DateTimeOffset.UtcNow.AddDays(-7)).ToArray())
                     {
                         await _offlineModule.InvokeVoidAsync("deleteDraft", expired.DraftId.ToString());
@@ -320,7 +323,13 @@
                 }
                 else _offlineStorageError = "No se guardará una orden sin asociarla a la empresa y usuario de la sesión.";
             }
-            catch (JSException) { _offlineModule = null; _offlineStorageError = "El navegador no habilitó el almacenamiento cifrado del borrador. La venta en línea puede continuar sin guardar borradores locales."; }
+            catch (JSException)
+            {
+                _offlineModule = null;
+                _offlineStorageError = _localRecoveryBlocked
+                    ? "No se pudo recuperar la cola local. Los datos se conservaron. Los cobros están bloqueados para evitar repetir una venta pendiente; vuelve a cargar desde este dispositivo para reintentar."
+                    : "El navegador no habilitó el almacenamiento cifrado del borrador. La venta en línea puede continuar sin guardar borradores locales.";
+            }
             var navigationTask = PosApi.GetNavigationAsync();
             var registersTask = PosApi.GetRegistersAsync();
             var methodsTask = PosApi.GetPaymentOptionsAsync();

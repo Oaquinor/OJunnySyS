@@ -74,6 +74,29 @@ test('cola POS cifrada mantiene borradores entre pestañas y aislados por usuari
     }, { otherUserId, tenantId });
     expect(isolatedCount).toBe(0);
     expect((await firstTab.evaluate(() => window.posOfflineDrafts.loadDrafts())).map(value => value.draftId)).toEqual([secondDraftId]);
+    // A damaged encrypted record must remain available for recovery. In particular,
+    // never silently erase an order whose checkout response might have been lost.
+    const recovery = await firstTab.evaluate(async draftId => {
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${window.posTestTenantId}:${window.posTestUserId}`));
+      const scope = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+      const request = indexedDB.open('ojunnysy-pos-private-v1', 2);
+      const db = await new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+      const key = `${scope}:${draftId}`;
+      const damaged = { iv: Array(12).fill(0), cipherText: new Uint8Array([1, 2, 3]).buffer };
+      const transaction = db.transaction('draftItems', 'readwrite');
+      transaction.objectStore('draftItems').put(damaged, key);
+      await new Promise((resolve, reject) => { transaction.oncomplete = resolve; transaction.onerror = () => reject(transaction.error); });
+      let message;
+      try { await window.posOfflineDrafts.loadDrafts(); } catch (error) { message = error.message; }
+      const retained = await new Promise((resolve, reject) => {
+        const read = db.transaction('draftItems', 'readonly').objectStore('draftItems').get(key);
+        read.onsuccess = () => resolve(Boolean(read.result)); read.onerror = () => reject(read.error);
+      });
+      db.close();
+      return { message, retained };
+    }, secondDraftId);
+    expect(recovery.message).toContain('Sus datos se conservaron');
+    expect(recovery.retained).toBe(true);
   } finally {
     await firstTab.evaluate(() => window.posOfflineDrafts?.clearDraft()).catch(() => {});
     await firstTab.evaluate(async ({ tenantId, userIds }) => {
