@@ -155,7 +155,7 @@
                 <CustomerSearchLookup @bind-SelectedId="_customerId" SelectedLabel="_customerName" SelectedCustomerChanged="CustomerSelectionChangedAsync" Disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Lista de precios<select class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_priceListId" @bind:after="OnPriceListChangedAsync" disabled="@(_cart.Count > 0 || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Precio general</option>@foreach (var priceList in _priceLists) { <option value="@priceList.Id">@priceList.Name</option> }</select></label>
                 <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Vendedor<select id="seller" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_sellerId" @bind:after="PersistOrderContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label>
-                <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Forma de venta<select id="sale-mode" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" @bind="_isCredit" @bind:after="OnSaleModeChanged" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="false">Cobro inmediato</option><option value="true">A crédito</option></select></label>
+                <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Forma de venta<select id="sale-mode" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3" value="@(_isCredit ? "True" : "False")" @onchange="OnSaleModeChanged" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)"><option value="False">Cobro inmediato</option><option value="True">A crédito</option></select></label>
                 @if (_isCredit)
                 {
                     <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento<InputDate class="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_dueDate" @bind-Value:after="PersistCheckoutContextAsync" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label>
@@ -760,8 +760,9 @@
         await PersistOfflineDraftAsync();
     }
 
-    private async Task OnSaleModeChanged()
+    private async Task OnSaleModeChanged(ChangeEventArgs args)
     {
+        _isCredit = bool.TryParse(args.Value?.ToString(), out var isCredit) && isCredit;
         if (_pendingCheckoutRequest is not null || _busy) return;
         if (!_isCredit && _tenders.Count == 0) SelectDefaultTender(_registerCode);
         ResetCheckoutKey();

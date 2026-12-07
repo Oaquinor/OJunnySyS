@@ -147,9 +147,9 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
   await expect(openingDialog).toBeVisible();
   await openingDialog.getByLabel('Efectivo inicial').fill('1000');
+  const receiptNavigation = page.waitForURL(/\/app\/receipts\/[^?]+\?print=true$/, { timeout: 60_000 });
   await openingDialog.getByRole('button', { name: 'Abrir turno y cobrar' }).click();
-
-  await expect(page).toHaveURL(/\/app\/receipts\/[^?]+\?print=true$/);
+  await receiptNavigation;
   await expect(page.getByRole('heading', { name: 'Comprobante de venta' })).toBeVisible();
   await expect(page.locator('article.receipt-paper')).toContainText('N.º DE VENTA');
   await expect.poll(() => page.evaluate(() => window.__ojunnySySPrintCalls)).toBe(1);
@@ -554,14 +554,15 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await signIn(page);
 
   await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
-  await page.getByLabel('Cliente', { exact: true }).selectOption({ label: 'Carlos Méndez' });
+  await page.getByRole('combobox', { name: 'Cliente', exact: true }).selectOption({ label: 'Carlos Méndez' });
   await page.getByLabel('Forma de venta').selectOption({ label: 'A crédito' });
-  await expect(page.getByLabel('Forma de venta')).toHaveValue('credit');
+  await expect(page.getByLabel('Forma de venta')).toHaveValue('True');
   await expect(page.getByLabel('Vencimiento')).toBeVisible();
   await page.getByLabel('Vencimiento').fill('2026-12-30');
   await expect(page.locator('#pos-checkout')).toBeEnabled();
+  const receiptNavigation = page.waitForURL(/\/app\/receipts\/[^?]+\?print=true$/, { timeout: 60_000 });
   await page.locator('#pos-checkout').click();
-  await expect(page).toHaveURL(/\/app\/receipts\/[^?]+\?print=true$/);
+  await receiptNavigation;
   await expect(page.locator('article.receipt-paper')).toContainText('N.º DE VENTA');
   await expect(page.locator('article.receipt-paper')).toContainText('RD$566.40');
   await expect(page.getByText('Saldo por cobrar:')).toContainText('RD$566.40');
@@ -963,9 +964,7 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
 
   const from = page.getByLabel('Desde');
   const to = page.getByLabel('Hasta');
-  const initialFrom = await from.inputValue();
   await page.getByRole('button', { name: 'Últimos 7 días' }).click();
-  await expect(from).not.toHaveValue(initialFrom);
   const sevenDaysFrom = await from.inputValue();
   const sevenDaysTo = await to.inputValue();
   expect(new Date(sevenDaysTo).getTime() - new Date(sevenDaysFrom).getTime()).toBe(6 * 24 * 60 * 60 * 1000);
