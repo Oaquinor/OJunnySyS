@@ -73,7 +73,7 @@ public sealed class EfAuditLogRepository(
         };
         db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, tenantContext.CurrentUserId, null,
             AuditAction.SecurityEvent, module, screen, entityType, request.AttachmentId,
-            DateTimeOffset.UtcNow, "ReadSucceeded", null, "PrivateAttachmentRead", request.CorrelationId,
+            DateTimeOffset.UtcNow, "ReadSucceeded", null, request.IsArchiveExport ? "PrivateAttachmentArchiveExport" : "PrivateAttachmentRead", request.CorrelationId,
             null, null));
         await db.SaveChangesAsync(cancellationToken);
     }

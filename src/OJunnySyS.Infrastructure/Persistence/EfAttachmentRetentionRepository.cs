@@ -84,6 +84,50 @@ public sealed class EfAttachmentRetentionRepository(
             x.AttachmentRevision)).ToArray();
     }
 
+    public async Task<AttachmentRetentionArchiveSource> GetArchiveSourceAsync(RetentionAttachmentKind kind,
+        Guid attachmentId, CancellationToken cancellationToken = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var actorId = tenantContext.CurrentUserId;
+        await tenantAccess.EnsureCanOperateAsync(tenantId, actorId, cancellationToken);
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        db.CurrentTenantId = tenantId;
+        db.CurrentUserId = actorId;
+
+        return kind switch
+        {
+            RetentionAttachmentKind.SupplierInvoice => await (
+                from attachment in db.SupplierInvoiceAttachments.AsNoTracking()
+                join invoice in db.SupplierInvoices.AsNoTracking()
+                    on new { attachment.TenantId, InvoiceId = attachment.SupplierInvoiceId }
+                    equals new { invoice.TenantId, InvoiceId = invoice.Id }
+                join content in db.SupplierInvoiceAttachmentContents.AsNoTracking()
+                    on new { attachment.TenantId, AttachmentId = attachment.Id }
+                    equals new { content.TenantId, content.AttachmentId }
+                where attachment.Id == attachmentId
+                select new AttachmentRetentionArchiveSource(kind, invoice.InvoiceNumber, invoice.IssuedOn,
+                    attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.Sha256,
+                    attachment.CreatedAtUtc, content.Content))
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("No se encontró el comprobante dentro de la empresa activa."),
+            RetentionAttachmentKind.ExpenseApproval => await (
+                from attachment in db.ExpenseApprovalAttachments.AsNoTracking()
+                join request in db.ExpenseApprovalRequests.AsNoTracking()
+                    on new { attachment.TenantId, RequestId = attachment.ExpenseApprovalRequestId }
+                    equals new { request.TenantId, RequestId = request.Id }
+                join content in db.ExpenseApprovalAttachmentContents.AsNoTracking()
+                    on new { attachment.TenantId, AttachmentId = attachment.Id }
+                    equals new { content.TenantId, content.AttachmentId }
+                where attachment.Id == attachmentId
+                select new AttachmentRetentionArchiveSource(kind, request.Number, request.IssuedOn,
+                    attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.Sha256,
+                    attachment.CreatedAtUtc, content.Content))
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new DomainException("No se encontró el comprobante dentro de la empresa activa."),
+            _ => throw new DomainException("El tipo de comprobante no es válido.")
+        };
+    }
+
     public async Task SetLegalHoldAsync(SetAttachmentLegalHoldRequest request,
         CancellationToken cancellationToken = default)
     {

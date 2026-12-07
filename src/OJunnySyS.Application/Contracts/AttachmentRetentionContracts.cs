@@ -11,6 +11,12 @@ public sealed record AttachmentRetentionItemDto(Guid Id, RetentionAttachmentKind
 public sealed record AttachmentRetentionPageDto(IReadOnlyList<AttachmentRetentionItemDto> Items,
     int Page, int PageSize, int TotalCount);
 
+public sealed record AttachmentRetentionArchiveSource(RetentionAttachmentKind Kind, string ParentNumber,
+    DateOnly DocumentDate, string FileName, string ContentType, int SizeBytes, string Sha256,
+    DateTimeOffset UploadedAtUtc, byte[] Content);
+
+public sealed record AttachmentRetentionArchiveFile(string FileName, byte[] Content);
+
 public sealed record AttachmentLegalHoldEventDto(Guid Id, bool HoldPlaced, string Reason, string FileName,
     string ParentNumber, string Sha256, Guid ActorUserId, string ActorName, DateTimeOffset OccurredAtUtc,
     long AttachmentRevision);

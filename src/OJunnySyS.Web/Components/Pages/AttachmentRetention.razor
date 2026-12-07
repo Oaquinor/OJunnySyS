@@ -47,7 +47,7 @@
                                 </td>
                                 <td class="px-4 py-3 font-mono text-xs text-slate-600" title="@item.Sha256">@item.Sha256[..Math.Min(item.Sha256.Length, 16)]…</td>
                                 <td class="px-4 py-3 text-xs text-slate-600">Rev. @item.Revision<div class="mt-1">@(item.LegalHoldPlacedAtUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "Sin fecha de bloqueo")</div></td>
-                                <td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button><button class="button button-secondary" aria-label="Historial de bloqueo: @item.FileName" @onclick="() => LoadHistoryAsync(item)"><AppIcon Name="report" />Historial</button></div></td>
+                                <td class="px-4 py-3"><div class="flex flex-wrap gap-2"><a class="button button-secondary" href="@ArchiveUrl(item)" aria-label="Exportar archivo y manifiesto: @item.FileName"><AppIcon Name="download" />Exportar</a><button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button><button class="button button-secondary" aria-label="Historial de bloqueo: @item.FileName" @onclick="() => LoadHistoryAsync(item)"><AppIcon Name="report" />Historial</button></div></td>
                             </tr>
                         }
                     </tbody>
@@ -161,4 +161,5 @@
     }
 
     private static string FormatSize(int bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024d:0.#} KB" : $"{bytes / (1024d * 1024d):0.#} MB";
+    private static string ArchiveUrl(AttachmentRetentionItemDto item) => $"/api/v1/document-retention/{item.Kind}/{item.Id:D}/archive";
 }

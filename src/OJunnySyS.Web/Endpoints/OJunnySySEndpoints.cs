@@ -58,6 +58,7 @@ app.MapSupplierInvoiceEndpoints();
 app.MapSupplierCreditNoteEndpoints();
 app.MapSupplierAdvanceEndpoints();
         app.MapExpenseApprovalEndpoints();
+        app.MapAttachmentRetentionEndpoints();
 app.MapCustomerAdvanceEndpoints();
 app.MapAuditEndpoints();
 api.MapGet("/sales", async (int? limit, StoreService store, CancellationToken ct) => Results.Ok(await store.GetRecentSalesAsync(limit ?? 50, ct))).RequireAuthorization("SalesRead");
