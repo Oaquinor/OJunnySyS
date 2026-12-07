@@ -1,0 +1,30 @@
+@inject OJunnySyS.Application.Abstractions.IQrCodeRenderer Renderer
+
+@if (_dataUri is not null)
+{
+    <figure class="m-0 grid min-w-0 justify-items-center gap-1">
+        <img class="size-28 max-w-full object-contain" src="@_dataUri" alt="Código QR del documento" />
+        <figcaption class="max-w-full break-all text-center text-xs">@Payload</figcaption>
+    </figure>
+}
+else
+{
+    <span class="text-xs text-slate-600">@_message</span>
+}
+
+@code {
+    [Parameter] public string? Payload { get; set; }
+    private string? _previous, _dataUri;
+    private string _message = "Escribe el contenido del código QR.";
+
+    protected override void OnParametersSet()
+    {
+        if (Payload == _previous) return;
+        _previous = Payload; _dataUri = null;
+        if (string.IsNullOrWhiteSpace(Payload)) { _message = "Escribe el contenido del código QR."; return; }
+        if (Payload.Contains("{{", StringComparison.Ordinal)) { _message = "Completa los campos del código QR."; return; }
+        if (System.Text.Encoding.UTF8.GetByteCount(Payload) > 1500) { _message = "El contenido QR es demasiado extenso; utiliza un texto o enlace más corto."; return; }
+        var svg = Renderer.RenderSvg(Payload);
+        _dataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
+    }
+}

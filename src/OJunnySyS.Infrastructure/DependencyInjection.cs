@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<ICardNetHostedCheckoutGateway, CardNetHostedCheckoutGateway>();
         services.AddScoped<ISalesRepository, EfSalesRepository>();
         services.AddSingleton<IPaymentQrCodeRenderer, PaymentQrCodeRenderer>();
+        services.AddSingleton<IQrCodeRenderer>(provider => provider.GetRequiredService<IPaymentQrCodeRenderer>());
         services.AddScoped<ICashSessionRepository, EfCashSessionRepository>();
         services.AddScoped<IPurchaseOrderRepository, EfPurchaseOrderRepository>();
         services.AddScoped<IProductCatalogRepository, EfProductCatalogRepository>();
