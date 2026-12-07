@@ -51,6 +51,13 @@ test('navegación de escritorio permanece disponible sin desplegar el menú', as
   await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: /Punto de venta/ })).toHaveCount(0);
 });
 
+test('la ruta histórica del POS redirige a la única experiencia vigente', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/app/pos/legacy');
+  await expect(page).toHaveURL(/\/app\/pos$/);
+  await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
+});
+
 test('POS presenta el QR configurado para un medio de pago y su endpoint devuelve SVG protegido', async ({ page }) => {
   await signIn(page);
   const paymentsPageInteractive = waitForInteractiveRender(page);
