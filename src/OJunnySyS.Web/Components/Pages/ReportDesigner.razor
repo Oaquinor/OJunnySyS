@@ -246,22 +246,10 @@ else
     private decimal PreviewTotal => _reportType == "Orden de compra" ? (_previewPurchase?.Total ?? 0m) : IsSalePreview ? _previewReceipt!.Total : _salesTotal;
     private bool IsPurchasePreview => _reportType == "Orden de compra" && _previewPurchase is not null;
     private bool IsSalePreview => _previewReceipt is not null && _reportType.Contains("venta", StringComparison.OrdinalIgnoreCase);
-    private string PaperWidth => _document.Paper switch
-    {
-        "Térmico 58 mm" => _document.Orientation == "Horizontal" ? "297mm" : "58mm",
-        "Térmico 80 mm" => _document.Orientation == "Horizontal" ? "297mm" : "80mm",
-        "Legal" => _document.Orientation == "Horizontal" ? "356mm" : "216mm",
-        "Carta" => _document.Orientation == "Horizontal" ? "279mm" : "216mm",
-        _ => _document.Orientation == "Horizontal" ? "297mm" : "210mm"
-    };
-    private string PaperMinHeight => _document.Paper switch
-    {
-        "Térmico 58 mm" or "Térmico 80 mm" => "40rem",
-        "Legal" => _document.Orientation == "Horizontal" ? "216mm" : "356mm",
-        "Carta" => _document.Orientation == "Horizontal" ? "216mm" : "279mm",
-        _ => _document.Orientation == "Horizontal" ? "210mm" : "297mm"
-    };
-    private string PagePadding => _document.Margin switch { "Compacto" => "1.5rem", "Amplio" => "3.5rem", _ => "2.5rem" };
+    private ReportPaperSettings PaperSettings => ReportPaperSettings.From(_document);
+    private string PaperWidth => PaperSettings.WidthCss;
+    private string PaperMinHeight => PaperSettings.Continuous ? "40rem" : PaperSettings.HeightCss;
+    private string PagePadding => PaperSettings.MarginCss;
     private bool MatchesPalette(string value) => string.IsNullOrWhiteSpace(_paletteSearch) || value.Contains(_paletteSearch, StringComparison.OrdinalIgnoreCase);
     private void SetAccent(string color) { RecordHistory(); _document.Accent = color; MarkChanged(); }
     private IEnumerable<ReportTemplateDto> FilteredTemplates => _templates.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || x.ReportType.Contains(_search, StringComparison.OrdinalIgnoreCase)).Where(x => _centerFilter != "Favoritos" || ReadMetadata(x.DefinitionJson).IsFavorite);

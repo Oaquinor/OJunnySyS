@@ -686,6 +686,8 @@ test('una plantilla del diseñador resuelve datos reales en la orden de compra i
   const name = `Compra personalizada ${randomUUID().slice(0, 8)}`;
   await page.getByRole('combobox', { name: /Tipo de documento/ }).selectOption('Orden de compra');
   await page.getByLabel('Nombre del diseño').fill(name);
+  await page.getByRole('combobox', { name: /^Tamaño/ }).first().selectOption('Carta');
+  await page.getByRole('combobox', { name: /^Orientación/ }).selectOption('Horizontal');
   await page.locator('[data-report-component]').filter({ hasText: 'Texto' }).click();
   await page.getByLabel('Contenido', { exact: true }).fill('ORDEN PERSONALIZADA {{compra.numero}} · {{compra.proveedor}}');
   await page.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
@@ -697,6 +699,36 @@ test('una plantilla del diseñador resuelve datos reales en la orden de compra i
   await expect(page.getByRole('region', { name: 'Contenido de la plantilla' })).toContainText(`ORDEN PERSONALIZADA ${order.number}`);
   await expect(page.locator('article')).toContainText(order.supplierName);
   await expect(page.locator('article')).toContainText(order.lines[0].productName);
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
+  await expect(page.locator('#ojunnysy-receipt-page-size')).toBeAttached();
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  const mediaBox = pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+  expect(mediaBox).not.toBeNull();
+  expect(Number(mediaBox[1])).toBeCloseTo(792, 0);
+  expect(Number(mediaBox[2])).toBeCloseTo(612, 0);
+  const templateId = await page.getByLabel('Plantilla de impresión').inputValue();
+  for (const width of [58, 80]) {
+    const editing = waitForInteractiveRender(page);
+    await page.goto('/app/reports/designer');
+    await editing;
+    await page.getByRole('combobox', { name: /Plantilla guardada/ }).selectOption(templateId);
+    await expect(page.getByLabel('Nombre del diseño')).toHaveValue(name);
+    await page.getByRole('combobox', { name: /^Tamaño/ }).first().selectOption(`Térmico ${width} mm`);
+    await page.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
+    await expect(page.getByText('Diseño guardado para esta empresa.', { exact: false })).toBeVisible();
+    const printing = waitForInteractiveRender(page);
+    await page.goto(`/app/purchases/${order.id}/print`);
+    await printing;
+    await page.getByLabel('Plantilla de impresión').selectOption(templateId);
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
+    await expect(page.locator('#ojunnysy-receipt-page-size')).toBeAttached();
+    const roll = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+    const box = roll.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+    expect(Number(box[1])).toBeCloseTo(width * 72 / 25.4, 0);
+    expect((roll.match(/\/Type\s*\/Page\b/g) || []).length).toBe(1);
+  }
 });
 
 test('embudo CRM pagina oportunidades sin cambiar sus indicadores globales', async ({ page }) => {
