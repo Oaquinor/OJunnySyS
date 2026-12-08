@@ -77,6 +77,13 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(1L, changedDraft.Revision);
         await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.SaveDraftAsync(draft.Id,
             new("Edición obsoleta", input, draft.Revision), user.Id));
+        var cancelled = await service.SaveDraftAsync(null, new("Borrador descartado", input), user.Id);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.CancelDraftAsync(cancelled.Id, 10, user.Id));
+        var cancelledResult = await service.CancelDraftAsync(cancelled.Id, cancelled.Revision, user.Id);
+        Assert.AreEqual(SalesInvoiceDraftStatus.Cancelled, cancelledResult.Status);
+        Assert.AreEqual(cancelled.Id, (await service.GetDraftsAsync(1, user.Id, status: SalesInvoiceDraftStatus.Cancelled)).Items.Single().Id);
+        Assert.AreEqual(SalesInvoiceDraftStatus.Cancelled, (await service.GetDraftAsync(cancelled.Id, user.Id))!.Status);
+        await Assert.ThrowsAsync<DomainException>(() => service.SaveDraftAsync(cancelled.Id, new("Reabrir", input, cancelledResult.Revision), user.Id));
         var preview = await service.PrepareAsync(input, user.Id);
         Assert.AreEqual(188.80m, preview.Total);
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })

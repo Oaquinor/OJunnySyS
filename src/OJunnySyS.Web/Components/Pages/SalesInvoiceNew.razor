@@ -83,21 +83,35 @@
 
 <section class="panel mt-4 grid min-w-0 gap-3 p-4 sm:p-5" aria-label="Borradores de facturación">
     <h2 class="m-0 text-lg font-bold">Borradores guardados</h2>
+    <label class="grid max-w-xs gap-1.5 text-sm font-semibold">Estado del borrador<InputSelect @bind-Value="_draftStatus" @bind-Value:after="FilterDraftsAsync" disabled="@(_saving || _draftLoading)"><option value="@SalesInvoiceDraftStatus.Draft">Pendientes</option><option value="@SalesInvoiceDraftStatus.Issued">Emitidos</option><option value="@SalesInvoiceDraftStatus.Cancelled">Cancelados</option></InputSelect></label>
     <p class="m-0 text-sm text-muted">Estos documentos no afectan inventario ni contabilidad hasta su emisión.</p>
     @foreach (var draft in _drafts)
     {
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Title</strong><small class="text-xs text-muted">@Clock.ToBusinessTime(draft.CreatedAtUtc).ToString("dd/MM/yyyy") · Versión @draft.Revision</small></div><button type="button" class="button button-secondary button-small" disabled="@(_saving || _pending is not null)" @onclick="() => OpenDraftAsync(draft.Id)"><AppIcon Name="edit" />Abrir borrador</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Title</strong><small class="text-xs text-muted">@Clock.ToBusinessTime(draft.CreatedAtUtc).ToString("dd/MM/yyyy") · Versión @draft.Revision</small></div>@if (draft.Status == SalesInvoiceDraftStatus.Draft) { <button type="button" class="button button-secondary button-small" disabled="@(_saving || _pending is not null)" @onclick="() => OpenDraftAsync(draft.Id)"><AppIcon Name="edit" />Abrir borrador</button><button type="button" class="button button-quiet-danger button-small" disabled="@(_saving || _pending is not null)" @onclick="() => _cancelDraft = draft"><AppIcon Name="cancel" />Cancelar borrador</button> } else if (draft.IssuedSaleId is { } saleId) { <a class="button button-secondary button-small" href="/app/sales/invoices/@saleId/print"><AppIcon Name="document" />Ver factura</a> } else { <span class="text-sm font-semibold text-slate-600">Cancelado</span> }</div>
     }
     <nav class="flex flex-wrap items-center justify-between gap-2" aria-label="Paginación de borradores"><span class="text-xs text-muted">@_draftTotal borradores · página @_draftPage</span><div class="flex gap-2"><button type="button" class="button button-secondary button-small" disabled="@(_draftPage <= 1 || _saving)" @onclick="PreviousDraftsAsync">Anterior</button><button type="button" class="button button-secondary button-small" disabled="@(_draftPage * 25 >= _draftTotal || _saving)" @onclick="NextDraftsAsync">Siguiente</button></div></nav>
 </section>
 
+@if (_cancelDraft is not null)
+{
+    <div class="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cancel-invoice-draft-title">
+        <h2 id="cancel-invoice-draft-title" class="m-0 text-lg font-bold">Cancelar borrador</h2>
+        <p class="text-sm text-muted">¿Deseas cancelar «@_cancelDraft.Title»? Se conservará su historial y ya no podrá emitirse.</p>
+        <div class="modal-actions"><button type="button" class="button button-secondary" disabled="@_saving" @onclick="() => _cancelDraft = null">Volver</button><button type="button" class="button button-quiet-danger" disabled="@_saving" @onclick="CancelDraftAsync"><AppIcon Name="cancel" />Confirmar cancelación</button></div>
+    </section></div>
+}
+
 @code {
     private IReadOnlyList<SalesInvoiceDraftDto> _drafts = [];
+    private SalesInvoiceDraftDto? _cancelDraft;
     private Guid? _draftId;
     private long? _draftRevision;
     private string _draftTitle = "Factura en preparación";
     private string? _draftNotice;
     private int _draftPage = 1, _draftTotal;
+    private SalesInvoiceDraftStatus _draftStatus = SalesInvoiceDraftStatus.Draft;
+    private bool _draftLoading;
+    private long _draftLoadVersion;
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private IReadOnlyList<PriceListDto> _priceLists = [];
     private IReadOnlyList<TenantMemberDto> _sellers = [];
@@ -229,13 +243,40 @@
     }
     private PrepareSalesInvoiceRequest CurrentInvoice() => new(_customerId, _registerCode, _dueDate,
         _lines.Select(x => new CheckoutLine(x.ProductId, x.Quantity)).ToArray(), _sellerId, _priceListId, _fiscalType);
+    private Task FilterDraftsAsync() { _draftPage = 1; return LoadDraftsAsync(); }
     private async Task LoadDraftsAsync()
     {
-        var result = await Invoices.GetDraftsAsync(_draftPage, Actor);
-        _drafts = result.Items; _draftPage = result.Page; _draftTotal = result.TotalCount;
+        var version = ++_draftLoadVersion; _draftLoading = true;
+        try
+        {
+            var result = await Invoices.GetDraftsAsync(_draftPage, Actor, status: _draftStatus);
+            if (version != _draftLoadVersion) return;
+            _drafts = result.Items; _draftPage = result.Page; _draftTotal = result.TotalCount;
+        }
+        finally { if (version == _draftLoadVersion) _draftLoading = false; }
     }
     private async Task PreviousDraftsAsync() { _draftPage = Math.Max(1, _draftPage - 1); await LoadDraftsAsync(); }
     private async Task NextDraftsAsync() { _draftPage++; await LoadDraftsAsync(); }
+    private async Task CancelDraftAsync()
+    {
+        if (_saving || _cancelDraft is null || _pending is not null) return;
+        _saving = true; _error = null;
+        var draft = _cancelDraft;
+        try
+        {
+            await Invoices.CancelDraftAsync(draft.Id, draft.Revision, Actor);
+            if (_draftId == draft.Id) NewInvoice();
+            _cancelDraft = null; _draftNotice = "Borrador cancelado. Su historial se conserva.";
+            await LoadDraftsAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "No se pudo cancelar el borrador.");
+            _cancelDraft = null;
+            _error = ex is DomainException or ConcurrencyConflictException ? ex.Message : "No se pudo confirmar la cancelación. Actualiza el listado antes de reintentar.";
+        }
+        finally { _saving = false; }
+    }
     private async Task SaveDraftAsync()
     {
         if (_saving || Locked) return;

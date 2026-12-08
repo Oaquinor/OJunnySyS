@@ -28,3 +28,5 @@ public sealed record SaveSalesInvoiceDraftRequest(string Title, PrepareSalesInvo
 public sealed record SalesInvoiceDraftDto(Guid Id, string Title, PrepareSalesInvoiceRequest Invoice, long Revision,
     SalesInvoiceDraftStatus Status, Guid? IssuedSaleId, DateTimeOffset CreatedAtUtc, string? CustomerName = null, IReadOnlyList<SalesInvoiceDraftItem>? Items = null);
 public sealed record SalesInvoiceDraftItem(Guid ProductId, string Sku, string Name, int Quantity);
+
+public sealed record CancelSalesInvoiceDraftRequest(long ExpectedRevision);

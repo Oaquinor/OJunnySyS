@@ -6,8 +6,13 @@ namespace OJunnySyS.Application.Services;
 
 public sealed class SalesInvoiceService(ISalesInvoiceRepository repository, IBusinessClock clock)
 {
-    public Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, Guid actorId, CancellationToken ct = default) =>
-        repository.GetDraftsAsync(Math.Max(1, page), 25, actorId, ct);
+    public Task<SalesInvoiceDraftDto> CancelDraftAsync(Guid id, long expectedRevision, Guid actorId, CancellationToken ct = default) =>
+        repository.CancelDraftAsync(id, expectedRevision, actorId, ct);
+    public Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, Guid actorId, CancellationToken ct = default, OJunnySyS.Domain.Sales.SalesInvoiceDraftStatus status = OJunnySyS.Domain.Sales.SalesInvoiceDraftStatus.Draft)
+    {
+        if (!Enum.IsDefined(status)) throw new DomainException("El estado del borrador no es válido.");
+        return repository.GetDraftsAsync(Math.Max(1, page), 25, actorId, ct, status);
+    }
     public Task<SalesInvoiceDraftDto?> GetDraftAsync(Guid id, Guid actorId, CancellationToken ct = default) => repository.GetDraftAsync(id, actorId, ct);
     public Task<SalesInvoiceDraftDto> SaveDraftAsync(Guid? id, SaveSalesInvoiceDraftRequest request, Guid actorId, CancellationToken ct = default)
     {

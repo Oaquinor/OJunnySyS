@@ -8,6 +8,17 @@ namespace OJunnySyS.Infrastructure.Persistence;
 
 public sealed partial class EfSalesRepository
 {
+    public async Task<SalesInvoiceDraftDto> CancelDraftAsync(Guid id, long expectedRevision, Guid actorId, CancellationToken ct = default)
+    {
+        await using var db = await CreateDbContextAsync(ct);
+        await RequireInvoiceAccessAsync(db, actorId, ct);
+        var draft = await db.SalesInvoiceDrafts.SingleOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new DomainException("El borrador no existe.");
+        draft.Cancel(expectedRevision);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException("El borrador cambió antes de cancelarse. Recarga su estado."); }
+        return MapDraft(draft);
+    }
     public async Task<SalesInvoiceDraftDto> SaveDraftAsync(Guid? id, SaveSalesInvoiceDraftRequest request, Guid actorId, CancellationToken ct = default)
     {
         await using var db = await CreateDbContextAsync(ct);
@@ -48,11 +59,11 @@ public sealed partial class EfSalesRepository
         return result with { CustomerName = customer?.FullName ?? "Cliente no disponible", Items = result.Invoice.Lines.Select(x =>
             new SalesInvoiceDraftItem(x.ProductId, products.GetValueOrDefault(x.ProductId)?.Sku ?? "", products.GetValueOrDefault(x.ProductId)?.DisplayName ?? "Artículo no disponible", x.Quantity)).ToArray() };
     }
-    public async Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, int pageSize, Guid actorId, CancellationToken ct = default)
+    public async Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, int pageSize, Guid actorId, CancellationToken ct = default, SalesInvoiceDraftStatus status = SalesInvoiceDraftStatus.Draft)
     {
         await using var db = await CreateDbContextAsync(ct);
         await RequireInvoiceAccessAsync(db, actorId, ct);
-        var query = db.SalesInvoiceDrafts.AsNoTracking().Where(x => x.Status == SalesInvoiceDraftStatus.Draft);
+        var query = db.SalesInvoiceDrafts.AsNoTracking().Where(x => x.Status == status);
         var total = await query.CountAsync(ct); pageSize = Math.Clamp(pageSize, 1, 100);
         page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
         var items = await query.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(ct);

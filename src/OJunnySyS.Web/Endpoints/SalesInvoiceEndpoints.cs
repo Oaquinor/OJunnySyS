@@ -10,8 +10,11 @@ public static class SalesInvoiceEndpoints
     public static void MapSalesInvoiceEndpoints(this WebApplication app)
     {
         var invoices = app.MapGroup("/api/v1/sales/invoices").RequireAuthorization("SalesInvoiceManage");
-        invoices.MapGet("/drafts", async (int? page, ClaimsPrincipal user, SalesInvoiceService service, CancellationToken ct) =>
-            Results.Ok(await service.GetDraftsAsync(page ?? 1, Actor(user), ct)));
+        invoices.MapGet("/drafts", async (int? page, OJunnySyS.Domain.Sales.SalesInvoiceDraftStatus? status, ClaimsPrincipal user, SalesInvoiceService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.GetDraftsAsync(page ?? 1, Actor(user), ct, status ?? OJunnySyS.Domain.Sales.SalesInvoiceDraftStatus.Draft)); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = [ex.Message] }); }
+        });
         invoices.MapGet("/drafts/{id:guid}", async (Guid id, ClaimsPrincipal user, SalesInvoiceService service, CancellationToken ct) =>
             await service.GetDraftAsync(id, Actor(user), ct) is { } draft ? Results.Ok(draft) : Results.NotFound());
         invoices.MapPost("/drafts", async (SaveSalesInvoiceDraftRequest request, ClaimsPrincipal user, SalesInvoiceService service, CancellationToken ct) =>
@@ -22,6 +25,12 @@ public static class SalesInvoiceEndpoints
         invoices.MapPut("/drafts/{id:guid}", async (Guid id, SaveSalesInvoiceDraftRequest request, ClaimsPrincipal user, SalesInvoiceService service, CancellationToken ct) =>
         {
             try { return Results.Ok(await service.SaveDraftAsync(id, request, Actor(user), ct)); }
+            catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["draft"] = [ex.Message] }); }
+        });
+        invoices.MapPost("/drafts/{id:guid}/cancel", async (Guid id, CancelSalesInvoiceDraftRequest request, ClaimsPrincipal user, SalesInvoiceService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.CancelDraftAsync(id, request.ExpectedRevision, Actor(user), ct)); }
             catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
             catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["draft"] = [ex.Message] }); }
         });

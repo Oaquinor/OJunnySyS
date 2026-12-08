@@ -358,6 +358,31 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   const box = pdf.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
   expect(Number(box[1])).toBeCloseTo(595.28, 0);
   expect(Number(box[2])).toBeCloseTo(841.89, 0);
+  const cancelTitle = `Descartar ${suffix}`;
+  const cancelResponse = await page.request.post('/api/v1/sales/invoices/drafts', { data: { title: cancelTitle, invoice: command.invoice } });
+  expect(cancelResponse.status()).toBe(201);
+  const cancelDraft = await cancelResponse.json();
+  const cancelInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/sales/invoices/new'); await cancelInteractive;
+  const cancelRow = page.getByRole('region', { name: 'Borradores de facturación' }).locator('div.rounded-xl').filter({ hasText: cancelTitle });
+  await cancelRow.getByRole('button', { name: 'Abrir borrador' }).click();
+  await expect(page.getByLabel('Nombre del borrador')).toHaveValue(cancelTitle);
+  await cancelRow.getByRole('button', { name: 'Cancelar borrador' }).click();
+  const cancelDialog = page.getByRole('dialog', { name: 'Cancelar borrador' });
+  await cancelDialog.getByRole('button', { name: 'Volver', exact: true }).click();
+  expect((await (await page.request.get(`/api/v1/sales/invoices/drafts/${cancelDraft.id}`)).json()).status).toBe(0);
+  await cancelRow.getByRole('button', { name: 'Cancelar borrador' }).click();
+  await cancelDialog.getByRole('button', { name: 'Confirmar cancelación' }).click();
+  await expect(page.getByText('Borrador cancelado. Su historial se conserva.')).toBeVisible();
+  await expect(cancelRow).toHaveCount(0);
+  await page.getByLabel('Estado del borrador').selectOption('Cancelled');
+  await expect(cancelRow).toContainText('Cancelado');
+  await expect(cancelRow.getByRole('button', { name: 'Cancelar borrador' })).toHaveCount(0);
+
+  await expect(page.getByLabel('Nombre del borrador')).toHaveValue('Factura en preparación');
+  expect((await (await page.request.get(`/api/v1/sales/invoices/drafts/${cancelDraft.id}`)).json()).status).toBe(2);
+  expect((await (await page.request.get(`/api/v1/products?search=${product.sku}`)).json())[0].stockOnHand).toBe(8);
+
 
 });
 

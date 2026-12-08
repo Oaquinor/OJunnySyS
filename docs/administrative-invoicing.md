@@ -32,3 +32,9 @@ Las pruebas MySQL verifican revisión sin efectos, reversión por cambio de prec
 Se agregó `SalesInvoiceDraft` con título, autor, contenido, estado y revisión optimista; el filtro de empresa y la auditoría se aplican también a esta entidad. La migración `SalesInvoiceDrafts` crea su tabla sin alterar ventas existentes. La API permite crear, consultar, paginar y actualizar borradores mediante `/api/v1/sales/invoices/drafts`, con el permiso de facturación comprobado nuevamente en el repositorio. Guardar no calcula cobros ni consume existencias, NCF o numeración.
 
 La pantalla permite nombrar, guardar, abrir y editar borradores con paginación. Antes de emitir hay que guardar los cambios y revisar los importes vigentes. La emisión bloquea la fila del borrador, comprueba contenido y revisión y guarda el vínculo a la factura en la misma transacción que inventario, numeración, cartera y asiento. El reintento con la misma clave recupera la factura; otra clave no puede emitir otra venta para el mismo borrador. Al emitir, el borrador deja de aparecer entre los pendientes.
+
+## Cancelación e historial de borradores
+
+El listado permite consultar pendientes, emitidos y cancelados con paginación por estado. Los emitidos enlazan a su factura. Los pendientes pueden cancelarse después de una confirmación explícita; **Volver** cierra la confirmación sin cambiar datos. La cancelación conserva el registro y su auditoría, comprueba la revisión y el permiso actual de facturación y bloquea posteriores cambios o emisión. No modifica existencias, cuentas por cobrar, asientos, numeración ni NCF.
+
+`POST /api/v1/sales/invoices/drafts/{id}/cancel` recibe `ExpectedRevision`. Una revisión desactualizada devuelve HTTP 409. `GET /api/v1/sales/invoices/drafts?status=Cancelled` consulta el historial cancelado; los estados admitidos son `Draft`, `Issued` y `Cancelled`. El estado predeterminado sigue siendo `Draft`.
