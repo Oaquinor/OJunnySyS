@@ -1,6 +1,9 @@
-param([switch]$NoLaunchProfile, [switch]$Published, [ValidateSet('Debug','Release','Review')][string]$Configuration = 'Debug', [ValidateRange(1,65535)][int]$Port = 5144)
+param([switch]$NoLaunchProfile, [switch]$Published, [switch]$PrepareOnly, [string]$PublishedPath,
+    [ValidateSet('Debug','Release','Review')][string]$Configuration = 'Debug', [ValidateRange(1,65535)][int]$Port = 5144)
 
 $ErrorActionPreference = 'Stop'
+if ($PrepareOnly -and -not $Published) { throw 'PrepareOnly requiere Published.' }
+if ($PublishedPath -and ($Published -or $PrepareOnly)) { throw 'Usa PublishedPath para iniciar una publicación existente, o Published para generar una nueva.' }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $environmentFile = Join-Path $repoRoot '.env'
 if (-not (Test-Path -LiteralPath $environmentFile)) {
@@ -30,13 +33,24 @@ if ([string]::IsNullOrWhiteSpace($env:DataProtection__ApplicationName)) {
 
 Push-Location $repoRoot
 try {
-    if ($Published) {
+    if ($PublishedPath) {
+        $existingPublication = (Resolve-Path -LiteralPath $PublishedPath).Path
+        $assemblyPath = Join-Path $existingPublication 'OJunnySyS.Web.dll'
+        if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf)) { throw 'La carpeta no contiene una publicación de OJunnySyS.' }
+        dotnet $assemblyPath --contentRoot $existingPublication --urls "http://localhost:$Port"
+    }
+    elseif ($Published) {
         npm run css:build
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar Tailwind.' }
         $publishDirectory = Join-Path $repoRoot ('artifacts/local-preview/' + [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'))
         $buildDirectory = Join-Path $publishDirectory 'build'
         dotnet publish src/OJunnySyS.Web/OJunnySyS.Web.csproj --configuration Release --artifacts-path $buildDirectory --output $publishDirectory -p:UseAppHost=false
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo publicar la aplicación local.' }
+        if ($PrepareOnly) {
+            Write-Host 'Publicación preparada. Iníciala con PublishedPath cuando termines de verificarla:'
+            Write-Output $publishDirectory
+            return
+        }
         Write-Host "OJunnySyS publicado localmente en http://localhost:$Port"
         dotnet (Join-Path $publishDirectory 'OJunnySyS.Web.dll') --contentRoot $publishDirectory --urls "http://localhost:$Port"
     }

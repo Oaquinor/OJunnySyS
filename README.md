@@ -30,6 +30,8 @@ Para generar Tailwind, publicar servidor y recursos WebAssembly juntos y ejecuta
 
 Cada ejecución publica en una carpeta nueva dentro de `artifacts/local-preview`, sin reemplazar archivos de una instancia en ejecución. `-Port` permite elegir otro puerto. Esta publicación usa la base y credenciales de `.env`; no prepara ni reinicia una base de pruebas.
 
+Para preparar una actualización sin detener la instancia activa, usa `-Published -PrepareOnly`. El script muestra la carpeta generada. Inicia esa carpeta con `-PublishedPath <carpeta> -Port 5174` para comprobarla; después puedes iniciar la misma carpeta en el puerto habitual tras cerrar la instancia anterior. `PublishedPath` conserva los archivos ya comprobados y evita recompilarlos al cambiar de puerto.
+
 Para iniciar manualmente la aplicación desde la raíz del repositorio:
 
 ```powershell
