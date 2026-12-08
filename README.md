@@ -22,6 +22,14 @@ En este equipo:
 
 La aplicación Blazor se sirve en `http://localhost:5144`. El script lee las credenciales locales de `.env` y las pasa al proceso .NET sin versionarlas. La base de datos de Laragon se configura con `MYSQL_PORT`.
 
+Para generar Tailwind, publicar servidor y recursos WebAssembly juntos y ejecutar esa publicación local:
+
+```powershell
+.\tools\Start-OjunnyLocal.ps1 -Published
+```
+
+Cada ejecución publica en una carpeta nueva dentro de `artifacts/local-preview`, sin reemplazar archivos de una instancia en ejecución. `-Port` permite elegir otro puerto. Esta publicación usa la base y credenciales de `.env`; no prepara ni reinicia una base de pruebas.
+
 Para iniciar manualmente la aplicación desde la raíz del repositorio:
 
 ```powershell
