@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<ISalesRepository, EfSalesRepository>();
         services.AddSingleton<IPaymentQrCodeRenderer, PaymentQrCodeRenderer>();
         services.AddSingleton<IQrCodeRenderer>(provider => provider.GetRequiredService<IPaymentQrCodeRenderer>());
+        services.AddSingleton<IBarcodeRenderer, Code128BarcodeRenderer>();
         services.AddScoped<ICashSessionRepository, EfCashSessionRepository>();
         services.AddScoped<IPurchaseOrderRepository, EfPurchaseOrderRepository>();
         services.AddScoped<IProductCatalogRepository, EfProductCatalogRepository>();

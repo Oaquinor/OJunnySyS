@@ -1,0 +1,25 @@
+@inject OJunnySyS.Application.Abstractions.IBarcodeRenderer Renderer
+
+@if (_dataUri is not null)
+{
+    <figure class="m-0 grid min-w-0 gap-1">
+        <img class="h-auto w-full object-contain" src="@_dataUri" alt="Código de barras Code 128 del documento" />
+        <figcaption class="break-all text-center font-mono text-xs">@Value</figcaption>
+    </figure>
+}
+else { <span class="text-xs text-slate-600">@_message</span> }
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    private string? _previous, _dataUri;
+    private string _message = "Escribe el contenido del código de barras.";
+    protected override void OnParametersSet()
+    {
+        if (_previous == Value) return;
+        _previous = Value; _dataUri = null;
+        if (string.IsNullOrWhiteSpace(Value)) { _message = "Escribe el contenido del código de barras."; return; }
+        if (Value.Contains("{{", StringComparison.Ordinal)) { _message = "Completa los campos del código de barras."; return; }
+        try { _dataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Renderer.RenderSvg(Value))); }
+        catch (ArgumentException) { _message = "Utiliza hasta 80 caracteres ASCII imprimibles para Code 128."; }
+    }
+}

@@ -29,7 +29,7 @@
                 else if (element.Type == "image" && IsSafeImage(element.Text)) { <img class="max-w-full" src="@element.Text" alt="Imagen de recibo" /> }
                 else if (element.Type == "signature") { <div class="receipt-design-signature"><span></span><small>@Resolve(element.Text)</small></div> }
                 else if (element.Type == "qr") { <ReportQrCode Payload="@Resolve(element.Text)" /> }
-                else if (element.Type == "barcode") { <span class="font-mono text-xs">@Resolve(element.Text)</span> }
+                else if (element.Type == "barcode") { <ReportBarcode Value="@Resolve(element.Text)" /> }
                 else { <span>@Resolve(element.Text)</span> }
             </div>
         }
