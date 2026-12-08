@@ -10,6 +10,7 @@ namespace OJunnySyS.Domain.Sales;
 
 public enum PaymentMethod { Cash, Card, Transfer, Credit, Other }
 public enum SaleStatus { Completed, Voided }
+public enum SaleOrigin { PointOfSale, AdministrativeInvoice }
 
 public sealed class Sale : TenantEntity
 {
@@ -19,7 +20,7 @@ public sealed class Sale : TenantEntity
     private readonly List<CustomerReceipt> _receipts = [];
     private readonly List<SaleReturn> _returns = [];
 
-    public Sale(Guid tenantId, string number, Customer? customer, PaymentMethod paymentMethod, IEnumerable<SaleLine> lines, Guid? cashSessionId, Guid cashierUserId, decimal taxRate = 0.18m, Guid? idempotencyKey = null, string registerCode = "MAIN", Guid warehouseId = default, DateOnly? dueDate = null, Guid? salesQuoteId = null, Guid? parkedSaleId = null, Guid? priceListId = null, string? priceListName = null) : base(tenantId)
+    public Sale(Guid tenantId, string number, Customer? customer, PaymentMethod paymentMethod, IEnumerable<SaleLine> lines, Guid? cashSessionId, Guid cashierUserId, decimal taxRate = 0.18m, Guid? idempotencyKey = null, string registerCode = "MAIN", Guid warehouseId = default, DateOnly? dueDate = null, Guid? salesQuoteId = null, Guid? parkedSaleId = null, Guid? priceListId = null, string? priceListName = null, SaleOrigin origin = SaleOrigin.PointOfSale) : base(tenantId)
     {
         if (string.IsNullOrWhiteSpace(number)) throw new DomainException("El número de venta es obligatorio.");
         if (number.Length > 64) throw new DomainException("El número de venta no puede superar 64 caracteres.");
@@ -31,6 +32,9 @@ public sealed class Sale : TenantEntity
             throw new DomainException("Las ventas a crédito requieren un cliente y una fecha de vencimiento.");
         if (!Enum.IsDefined(paymentMethod)) throw new DomainException("El método de pago no es válido.");
         if (taxRate is < 0 or > 1) throw new DomainException("La tasa de impuesto debe estar entre 0 y 1.");
+        if (!Enum.IsDefined(origin) || (origin == SaleOrigin.AdministrativeInvoice && paymentMethod != PaymentMethod.Credit))
+            throw new DomainException("La factura administrativa se emite a crédito; registra sus cobros desde cuentas por cobrar.");
+        Origin = origin;
         RegisterCode = PosRegister.NormalizeCode(registerCode);
         if (warehouseId == Guid.Empty) throw new DomainException("El almacén de la venta es obligatorio.");
         WarehouseId = warehouseId;
@@ -52,6 +56,7 @@ public sealed class Sale : TenantEntity
         Status = SaleStatus.Completed;
     }
 
+    public SaleOrigin Origin { get; private set; }
     public string Number { get; private set; } = "";
     public string? FiscalNcfType { get; private set; }
     public string? FiscalNcf { get; private set; }

@@ -80,6 +80,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/cash", "Caja y arqueo", "cash", [TenantPermissions.PosUse]),
                 Item("/app/pos/registers", "Terminales POS", "pos", [TenantPermissions.PosConfigure]),
                 Item("/app/settings/payments", "Medios de pago", "money", [TenantPermissions.PaymentMethodsManage]),
+                Item("/app/sales/invoices/new", "Facturación", "document", [TenantPermissions.SalesInvoicesManage]),
                 Item("/app/sales/quotes", "Cotizaciones", "quote", [TenantPermissions.SalesQuotesManage]),
                 Item("/app/sales", "Historial de ventas", "document", [TenantPermissions.SalesRead]),
                 Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage]),

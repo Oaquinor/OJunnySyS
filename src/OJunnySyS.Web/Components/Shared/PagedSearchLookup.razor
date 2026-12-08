@@ -4,7 +4,7 @@
 
 <div class="grid min-w-0 gap-2">
     <label for="@InputId" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar @EntityName</label>
-    <SearchField InputId="@InputId" Value="@_search" ValueChanged="SearchChangedAsync" Placeholder="@Placeholder" />
+    <SearchField InputId="@InputId" Value="@_search" ValueChanged="SearchChangedAsync" InputStarted="BeginSearchAsync" Placeholder="@Placeholder" />
     @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Reintentar</button></div> }
     <label class="grid gap-1.5 text-sm font-semibold text-slate-700">
         @SelectionLabel
@@ -14,7 +14,7 @@
             @foreach (var item in _items) { <option value="@GetId(item)">@GetLabel(item)</option> }
         </select>
     </label>
-    <div class="flex items-center justify-between gap-2 text-xs text-muted">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span role="status">@(_loading ? "Buscando…" : $"{_totalItems} {EntityName} · página {_page} de {TotalPages}")</span>
         <div class="flex gap-1">
             <button type="button" class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading || Disabled)"><AppIcon Name="arrow-left" />Anterior</button>
@@ -50,11 +50,18 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    private async Task BeginSearchAsync(string value)
+    {
+        _search = value;
+        _loading = true;
+        CancelSafely(Interlocked.Exchange(ref _loadCancellation, null));
+        await ClearSelectionAsync();
+    }
+
     private async Task SearchChangedAsync(string value)
     {
         _search = value;
         _page = 1;
-        await ClearSelectionAsync();
         await LoadAsync();
     }
 
@@ -82,6 +89,7 @@
         try
         {
             var result = await LoadPageAsync(_search, _page, Math.Clamp(PageSize, 1, 100), currentLoad.Token);
+            if (currentLoad.IsCancellationRequested) return;
             _items = result.Items;
             _page = result.Page;
             _totalItems = result.TotalCount;
@@ -101,6 +109,7 @@
 
     private async Task SelectionChangedAsync(ChangeEventArgs args)
     {
+        if (_loading || Disabled) return;
         var id = Guid.TryParse(args.Value?.ToString(), out var parsed) ? parsed : Guid.Empty;
         var selectedItem = _items.FirstOrDefault(item => GetId(item) == id);
         _selectedLabel = selectedItem is null ? null : GetLabel(selectedItem);

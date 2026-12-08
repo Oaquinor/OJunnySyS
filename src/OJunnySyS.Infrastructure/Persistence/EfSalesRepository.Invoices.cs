@@ -1,0 +1,97 @@
+using Microsoft.EntityFrameworkCore;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Catalog;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Fiscal;
+using OJunnySyS.Domain.Pos;
+using OJunnySyS.Domain.Sales;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Domain.Tenancy;
+
+namespace OJunnySyS.Infrastructure.Persistence;
+
+public sealed partial class EfSalesRepository
+{
+    public async Task<Sale> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        await using (var db = await CreateDbContextAsync(ct)) await RequireInvoiceAccessAsync(db, actorId, ct);
+        var invoice = request.Invoice;
+        var checkout = new CheckoutRequest(invoice.CustomerId, PaymentMethod.Credit, invoice.Lines,
+            request.IdempotencyKey, invoice.RegisterCode, [], invoice.SellerUserId, invoice.DueDate,
+            PriceListId: invoice.PriceListId, FiscalNcfType: invoice.FiscalNcfType);
+        return await CheckoutCoreAsync(checkout, actorId, SaleOrigin.AdministrativeInvoice, request.ExpectedPricingVersion, ct);
+    }
+
+    public async Task<SalesInvoicePreview> PrepareAsync(PrepareSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        await using var db = await CreateDbContextAsync(ct);
+        await RequireInvoiceAccessAsync(db, actorId, ct);
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
+        var register = await db.PosRegisters.AsNoTracking().SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, ct)
+            ?? throw new DomainException("El punto de facturación no existe o está inactivo.");
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, actorId, ct);
+        var warehouse = await db.Warehouses.AsNoTracking().SingleOrDefaultAsync(x => x.Id == register.WarehouseId && x.IsActive, ct)
+            ?? throw new DomainException("El almacén del punto de facturación está inactivo.");
+        var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CustomerId && x.IsActive, ct)
+            ?? throw new DomainException("El cliente no existe o está inactivo.");
+        await ResolveSellerNameAsync(db, tenantId, request.SellerUserId, ct);
+        var fiscalType = string.IsNullOrWhiteSpace(request.FiscalNcfType) ? null : request.FiscalNcfType.Trim().ToUpperInvariant();
+        if (fiscalType is not null and not ("B01" or "B02")) throw new DomainException("Selecciona un tipo NCF B01 o B02 válido.");
+        var list = request.PriceListId is { } listId
+            ? await db.PriceLists.AsNoTracking().SingleOrDefaultAsync(x => x.Id == listId && x.IsActive, ct)
+                ?? throw new DomainException("La lista de precios no existe o está inactiva.")
+            : null;
+        var tenant = await db.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId, ct);
+        var taxProfiles = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, ct);
+        var lines = new List<SaleLine>();
+        foreach (var group in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
+        {
+            var quantity = SumQuantities(group.Select(x => x.Quantity));
+            var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == group.Key && x.IsActive, ct)
+                ?? throw new DomainException("Uno de los artículos no está disponible.");
+            var available = await db.WarehouseStocks.AsNoTracking().Where(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)
+                .Select(x => (int?)x.Quantity).SingleOrDefaultAsync(ct) ?? 0;
+            if (available < quantity) throw new DomainException($"Existencia insuficiente de {product.DisplayName} en {warehouse.Name}.");
+            var pricing = await ResolveLinePricingAsync(db, product, null, list?.Id, tenant.DefaultTaxRate, taxProfiles, ct);
+            lines.Add(new SaleLine(product.Id, product.Sku, product.DisplayName, pricing.UnitPrice, quantity,
+                pricing.TaxRate, dgiiTaxIndicator: pricing.DgiiTaxIndicator));
+        }
+        var subtotal = lines.Sum(x => x.LineTotal); var tax = lines.Sum(x => x.TaxAmount);
+        return new(customer.FullName, register.Name, warehouse.Name,
+            lines.Select(x => new SalesInvoicePreviewLine(x.ProductId, x.Sku, x.ProductName, x.Quantity,
+                x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount)).ToArray(),
+            subtotal, tax, subtotal + tax, SalesInvoicePricing.Version(lines));
+    }
+
+    private async Task RequireInvoiceAccessAsync(StoreDbContext db, Guid actorId, CancellationToken ct)
+    {
+        if (tenantContext.CurrentUserId != actorId || !await TenantPermissionQueries.UsersWithPermission(db,
+                tenantContext.GetRequiredTenantId(), TenantPermissions.SalesInvoicesManage, businessClock.UtcNow)
+                .AnyAsync(user => user.Id == actorId, ct))
+            throw new TenantAccessException("Tu usuario no tiene un rol activo con permiso de facturación administrativa.");
+    }
+
+    private static void EnsureInvoiceReview(Sale sale, SaleOrigin origin, string? version)
+    {
+        if (sale.Origin != origin) throw new DomainException("La clave de operación pertenece a otro flujo de venta.");
+        if (origin == SaleOrigin.AdministrativeInvoice && (string.IsNullOrWhiteSpace(version) || SalesInvoicePricing.Version(sale.Lines) != version))
+            throw new ConcurrencyConflictException("Los precios o impuestos cambiaron. Revisa los importes antes de emitir la factura.");
+    }
+
+    private static async Task<LinePricing> ResolveLinePricingAsync(StoreDbContext db, Product product, SalesQuoteLine? quoteLine,
+        Guid? priceListId, decimal defaultTaxRate, IReadOnlyDictionary<Guid, TaxProfile> taxProfiles, CancellationToken ct)
+    {
+        var profile = quoteLine is null && product.TaxProfileId is { } taxProfileId
+            ? taxProfiles.GetValueOrDefault(taxProfileId) ?? throw new DomainException("El perfil de impuesto del producto no está disponible.")
+            : null;
+        var rate = quoteLine?.TaxRate ?? profile?.Rate ?? product.TaxRateOverride ?? defaultTaxRate;
+        var indicator = profile?.Rate == rate ? profile.DgiiTaxIndicator : null;
+        var price = priceListId is null ? null : await db.ProductPrices.AsNoTracking()
+            .Where(x => x.PriceListId == priceListId && x.ProductId == product.Id)
+            .Select(x => (decimal?)x.UnitPrice).SingleOrDefaultAsync(ct);
+        return new(quoteLine?.UnitPrice ?? price ?? product.UnitPrice, rate, indicator);
+    }
+
+    private sealed record LinePricing(decimal UnitPrice, decimal TaxRate, DgiiTaxIndicator? DgiiTaxIndicator);
+}

@@ -1,0 +1,79 @@
+@page "/app/sales/invoices/{SaleId:guid}/print"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "InvoiceDocumentRead")]
+@inject StoreService Store
+@inject TenantSettingsService Settings
+@inject ReportTemplateService Templates
+@inject AuthenticationStateProvider Authentication
+@inject AuditLogService Audit
+@inject IBusinessClock Clock
+@inject IJSRuntime JS
+@inject ILogger<SalesInvoicePrint> Logger
+
+<PageTitle>Factura de venta · OJunnySyS</PageTitle>
+@if (_loading) { <p role="status">Cargando factura…</p> }
+else if (_receipt is null || _settings is null) { <EmptyState Title="No encontramos la factura" Description="El documento no está disponible para tu usuario en esta empresa." /> }
+else
+{
+    <div class="mx-auto mb-4 flex max-w-5xl flex-wrap items-end justify-between gap-3 print:hidden">
+        <AuthorizeView Policy="SalesInvoiceManage"><a class="button button-secondary" href="/app/sales/invoices/new"><AppIcon Name="add" />Nueva factura</a></AuthorizeView>
+        @if (_templates.Count > 0) { <label class="grid gap-1.5 text-sm font-semibold">Plantilla de impresión<select class="min-h-11 rounded-xl border border-slate-200 px-3" @bind="_templateId"><option value="">Formato estándar A4</option>@foreach (var template in _templates) { <option value="@template.Id">@template.Name</option> }</select></label> }
+        <button type="button" class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir / guardar PDF</button>
+        <AuthorizeView Policy="SalesRead"><a class="button button-secondary" href="/app/receipts/@SaleId"><AppIcon Name="document" />Comprobantes y devoluciones</a></AuthorizeView>
+    </div>
+    <article id="invoice-print-document" class="quote-printable mx-auto grid w-[var(--document-width)] max-w-full gap-5 rounded-2xl border border-slate-200 bg-white p-[var(--document-margin)] print:rounded-none print:border-0 print:p-0" style="--document-width:@Paper.WidthCss;--document-margin:@Paper.MarginCss">
+        <header class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4"><div class="flex min-w-0 items-start gap-3"><BrandMark CssClass="size-12 shrink-0 object-contain" /><div class="grid min-w-0 gap-1"><strong class="text-lg">@BusinessName</strong>@if (_settings.TaxIdentifier.Length > 0) { <span class="text-sm">RNC: @_settings.TaxIdentifier</span> }<span class="text-sm">@_settings.BusinessAddress</span><span class="text-sm">@_settings.BusinessPhone</span></div></div><div class="grid gap-1 text-right"><h1 class="m-0 text-xl font-bold">Factura de venta</h1><strong>@_receipt.Number</strong><span>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy")</span>@if (_receipt.FiscalNcf is not null) { <strong class="text-sm">NCF @_receipt.FiscalNcf</strong> }</div></header>
+        <section class="grid gap-3 sm:grid-cols-2"><div><strong>Cliente:</strong> @_receipt.CustomerName</div><div><strong>Vencimiento:</strong> @(_receipt.DueDate?.ToString("dd/MM/yyyy") ?? "—")</div><div><strong>Vendedor:</strong> @(_receipt.SellerName ?? "Sin asignar")</div><div><strong>Condición:</strong> @DisplayFormat.PaymentLabel(_receipt.PaymentMethod)</div></section>
+        @if (_receipt.Status == SaleStatus.Voided) { <strong class="text-lg text-rose-800">DOCUMENTO ANULADO</strong> }
+        @if (Definition is { } definition) { <ReportTemplateLayout Definition="definition" Fields="DocumentFields" Detail="InvoiceLines" /> }
+        else { @InvoiceLines }
+        <section class="grid gap-2 border-t border-slate-200 pt-4 text-right"><div>Subtotal neto: <strong>@Money(_receipt.Subtotal)</strong></div><div>Impuestos: <strong>@Money(_receipt.TaxAmount)</strong></div><div class="text-lg">Total: <strong>@Money(_receipt.Total)</strong></div><div>Saldo pendiente: <strong>@Money(_receipt.BalanceDue)</strong></div></section>
+        <footer class="border-t border-slate-200 pt-3 text-xs text-muted">Documento generado por OJunnySyS · @_receipt.Number</footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid SaleId { get; set; }
+    private SaleReceiptDto? _receipt;
+    private TenantBusinessSettingsDto? _settings;
+    private IReadOnlyList<ReportTemplateDto> _templates = [];
+    private Guid? _templateId;
+    private bool _loading = true;
+    private string BusinessName => _settings!.LegalName.Length > 0 ? _settings.LegalName : _settings.Name;
+    private ReportDesignDocument? Definition
+    {
+        get { try { return _templates.FirstOrDefault(x => x.Id == _templateId) is { } template ? System.Text.Json.JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) : null; } catch (System.Text.Json.JsonException) { return null; } }
+    }
+    private ReportPaperSettings Paper => ReportPaperSettings.From(Definition);
+    private RenderFragment InvoiceLines => @<SalesInvoiceLines Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount)).ToArray())" />;
+    private IReadOnlyDictionary<string, string> DocumentFields => new Dictionary<string, string>
+    {
+        ["empresa.nombre"] = BusinessName, ["empresa.rnc"] = _settings!.TaxIdentifier, ["empresa.direccion"] = _settings.BusinessAddress,
+        ["venta.numero"] = _receipt!.Number, ["venta.cliente"] = _receipt.CustomerName,
+        ["venta.fecha"] = Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy"), ["venta.vendedor"] = _receipt.SellerName ?? "Sin asignar",
+        ["venta.caja"] = _receipt.RegisterCode ?? "", ["venta.subtotal"] = Money(_receipt.Subtotal),
+        ["venta.impuestos"] = Money(_receipt.TaxAmount), ["venta.total"] = Money(_receipt.Total),
+        ["venta.pago"] = DisplayFormat.PaymentLabel(_receipt.PaymentMethod), ["reporte.titulo"] = "Factura de venta",
+        ["reporte.fecha"] = Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy"),
+        ["reporte.subtotal"] = Money(_receipt.Subtotal), ["reporte.impuestos"] = Money(_receipt.TaxAmount), ["reporte.total"] = Money(_receipt.Total)
+    };
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true; _receipt = null;
+        try
+        {
+            var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            var receipt = await Store.GetSaleReceiptAsync(SaleId);
+            if (receipt is null || (receipt.Origin != SaleOrigin.AdministrativeInvoice && !user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead))) return;
+            await Audit.RecordSaleReceiptReadAsync(new(SaleId));
+            _settings = await Settings.GetAsync();
+            if (user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead))
+                _templates = (await Templates.GetAsync()).Where(x => x.IsActive && x.ReportType == "Factura de venta").ToArray();
+            _receipt = receipt;
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la factura imprimible {SaleId}.", SaleId); _receipt = null; }
+        finally { _loading = false; }
+    }
+    private Task PrintAsync() => JS.InvokeVoidAsync("printReportDocument", "#invoice-print-document", Paper.WidthMm, Paper.HeightMm, Paper.MarginMm, Paper.Continuous).AsTask();
+    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+}

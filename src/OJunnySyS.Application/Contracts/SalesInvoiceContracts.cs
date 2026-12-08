@@ -1,0 +1,25 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using OJunnySyS.Domain.Sales;
+
+namespace OJunnySyS.Application.Contracts;
+
+public sealed record PrepareSalesInvoiceRequest(Guid CustomerId, string RegisterCode, DateOnly DueDate,
+    IReadOnlyCollection<CheckoutLine> Lines, Guid? SellerUserId = null, Guid? PriceListId = null, string? FiscalNcfType = null);
+public sealed record IssueSalesInvoiceRequest(Guid IdempotencyKey, PrepareSalesInvoiceRequest Invoice, string ExpectedPricingVersion);
+public sealed record SalesInvoicePreviewLine(Guid ProductId, string Sku, string Name, int Quantity, decimal UnitPrice,
+    decimal TaxRate, decimal Subtotal, decimal TaxAmount, decimal Total);
+public sealed record SalesInvoicePreview(string CustomerName, string RegisterName, string WarehouseName,
+    IReadOnlyList<SalesInvoicePreviewLine> Lines, decimal Subtotal, decimal TaxAmount, decimal Total, string PricingVersion);
+
+public static class SalesInvoicePricing
+{
+    public static string Version(IEnumerable<SaleLine> lines) => Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(lines.OrderBy(line => line.ProductId).Select(line => new {
+            line.ProductId, line.Sku, line.ProductName, line.Quantity, line.DgiiTaxIndicator,
+            Price = line.UnitPrice.ToString("G29", CultureInfo.InvariantCulture),
+            Tax = line.TaxRate.ToString("G29", CultureInfo.InvariantCulture),
+            Discount = line.DiscountPercent.ToString("G29", CultureInfo.InvariantCulture)
+        }))));
+}

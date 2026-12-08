@@ -22,7 +22,11 @@ namespace OJunnySyS.Infrastructure.Persistence;
 public sealed partial class EfSalesRepository
 {
 
-    public async Task<Sale> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken cancellationToken = default)
+    public Task<Sale> CheckoutAsync(CheckoutRequest request, Guid cashierUserId, CancellationToken cancellationToken = default) =>
+        CheckoutCoreAsync(request, cashierUserId, SaleOrigin.PointOfSale, null, cancellationToken);
+
+    private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
+        string? expectedPricingVersion, CancellationToken cancellationToken)
     {
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
@@ -77,9 +81,12 @@ public sealed partial class EfSalesRepository
         if (priorSale is not null)
         {
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
+            EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
             await transaction.CommitAsync(cancellationToken);
             return priorSale;
         }
+        if (origin == SaleOrigin.AdministrativeInvoice && request.DueDate < DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime))
+            throw new DomainException("El vencimiento no puede ser anterior a hoy.");
         ParkedSale? parkedSale = null;
         if (request.ParkedSaleId is { } parkedSaleId)
         {
@@ -119,6 +126,7 @@ public sealed partial class EfSalesRepository
         if (priorSale is not null)
         {
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
+            EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
             await transaction.CommitAsync(cancellationToken);
             return priorSale;
         }
@@ -153,21 +161,15 @@ public sealed partial class EfSalesRepository
             var costSnapshot = product.ConsumeInventory(quantity);
             stockMovements.Add((product, quantity, warehouseStock.Quantity));
             var quoteLine = salesQuote?.Lines.SingleOrDefault(x => x.ProductId == product.Id);
-            var taxProfile = quoteLine is null && product.TaxProfileId is { } taxProfileId
-                ? taxProfilesById.GetValueOrDefault(taxProfileId) ?? throw new DomainException("El perfil de impuesto del producto no está disponible.")
-                : null;
-            var taxRate = quoteLine?.TaxRate ?? taxProfile?.Rate ?? product.TaxRateOverride ?? tenant.DefaultTaxRate;
-            var dgiiTaxIndicator = taxProfile?.Rate == taxRate ? taxProfile.DgiiTaxIndicator : null;
-            var listPrice = selectedPriceList is null ? null : await db.ProductPrices.AsNoTracking()
-                .Where(x => x.PriceListId == selectedPriceList.Id && x.ProductId == product.Id)
-                .Select(x => (decimal?)x.UnitPrice).SingleOrDefaultAsync(cancellationToken);
-            var unitPrice = quoteLine?.UnitPrice ?? listPrice ?? product.UnitPrice;
-            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, unitPrice, quantity,
-                taxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], dgiiTaxIndicator));
+            var pricing = await ResolveLinePricingAsync(db, product, quoteLine, selectedPriceList?.Id,
+                tenant.DefaultTaxRate, taxProfilesById, cancellationToken);
+            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, pricing.UnitPrice, quantity,
+                pricing.TaxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], pricing.DgiiTaxIndicator));
         }
 
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
-        var sale = new Sale(tenantId, register.NextSaleNumber(), customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name);
+        var sale = new Sale(tenantId, register.NextSaleNumber(), customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name, origin);
+        EnsureInvoiceReview(sale, origin, expectedPricingVersion);
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
@@ -233,7 +235,7 @@ public sealed partial class EfSalesRepository
         var entryDate = DateOnly.FromDateTime(sale.CreatedAtUtc.UtcDateTime);
         var number = $"AUTO-{entryDate:yyyyMMdd}-{sale.Id:N}"[..36];
         var entry = new JournalEntry(tenantId, number, entryDate,
-            $"Venta POS {sale.Number}", actorId, lines, "SALE", sale.Id);
+            $"{(sale.Origin == SaleOrigin.AdministrativeInvoice ? "Factura administrativa" : "Venta POS")} {sale.Number}", actorId, lines, "SALE", sale.Id);
         db.JournalEntries.Add(entry);
     }
 
@@ -352,7 +354,7 @@ public sealed partial class EfSalesRepository
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
                     line.DiscountPercent, line.DiscountAmount)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
-            sale.FiscalNcfType, sale.FiscalNcf);
+            sale.FiscalNcfType, sale.FiscalNcf, sale.Origin, sale.DueDate);
     }
 
 }

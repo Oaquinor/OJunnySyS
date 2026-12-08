@@ -14,6 +14,7 @@ public static class TenantPermissions
     public const string InventoryManage = "inventory.manage";
     public const string PosUse = "pos.use";
     public const string PosConfigure = "pos.configure";
+    public const string SalesInvoicesManage = "sales-invoices.manage";
     public const string SalesRead = "sales.read";
     public const string SalesReturn = "sales.return";
     public const string SalesQuotesManage = "sales-quotes.manage";
@@ -43,6 +44,7 @@ public static class TenantPermissions
         new(PosConfigure, "Terminales POS", "Crear terminales y asignarles almacenes.", "Ventas"),
         new(SalesRead, "Historial de ventas", "Consultar ventas, comprobantes y reportes comerciales.", "Ventas"),
         new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),
+        new(SalesInvoicesManage, "Facturación administrativa", "Revisar y emitir facturas a crédito sin operar el POS.", "Ventas"),
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
         new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
         new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),

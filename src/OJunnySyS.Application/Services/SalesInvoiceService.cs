@@ -1,0 +1,33 @@
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Common;
+
+namespace OJunnySyS.Application.Services;
+
+public sealed class SalesInvoiceService(ISalesInvoiceRepository repository, IBusinessClock clock)
+{
+    public Task<SalesInvoicePreview> PrepareAsync(PrepareSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        Validate(request, actorId, true);
+        return repository.PrepareAsync(request, actorId, ct);
+    }
+
+    public async Task<SaleDto> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        Validate(request.Invoice, actorId, false);
+        if (request.IdempotencyKey == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedPricingVersion))
+            throw new DomainException("Revisa los importes antes de emitir la factura.");
+        return SaleDtoMapper.ToDto(await repository.IssueAsync(request, actorId, ct));
+    }
+
+    private void Validate(PrepareSalesInvoiceRequest request, Guid actorId, bool checkDueDate)
+    {
+        if (request is null) throw new DomainException("Faltan los datos de la factura.");
+        if (actorId == Guid.Empty || request.CustomerId == Guid.Empty) throw new DomainException("Selecciona un cliente para facturar.");
+        if (checkDueDate && request.DueDate < DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime))
+            throw new DomainException("El vencimiento no puede ser anterior a hoy.");
+        if (request.Lines is null || request.Lines.Count is < 1 or > 200 ||
+            request.Lines.Any(line => line.ProductId == Guid.Empty || line.Quantity <= 0 || line.DiscountPercent != 0m))
+            throw new DomainException("La factura debe tener entre 1 y 200 líneas válidas, sin descuentos manuales.");
+    }
+}

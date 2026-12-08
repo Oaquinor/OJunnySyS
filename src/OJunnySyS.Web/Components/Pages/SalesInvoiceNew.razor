@@ -1,0 +1,211 @@
+@page "/app/sales/invoices/new"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "SalesInvoiceManage")]
+@implements IAsyncDisposable
+@inject SalesInvoiceService Invoices
+@inject PosRegisterService Registers
+@inject CustomerService Customers
+@inject ProductCatalogService Products
+@inject PriceListService Prices
+@inject TenantUserService Team
+@inject NcfSequenceService NcfSequences
+@inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
+@inject OJunnySyS.Application.Abstractions.ITenantContext Tenant
+@inject IJSRuntime JS
+@inject ILogger<SalesInvoiceNew> Logger
+
+<PageTitle>Facturación administrativa · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="VENTAS / FACTURACIÓN" Title="Nueva factura" Description="Emite una factura a crédito, revisa sus importes y registra el cobro cuando recibas el pago.">
+    <Actions><AuthorizeView Policy="SalesRead"><a class="button button-secondary" href="/app/sales"><AppIcon Name="document" />Historial de ventas</a></AuthorizeView><AuthorizeView Policy="ReceivablesRead"><a class="button button-secondary" href="/app/receivables"><AppIcon Name="money" />Cuentas por cobrar</a></AuthorizeView></Actions>
+</PageHeader>
+@if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (!_storageReady && !_recovering) { <button type="button" class="button button-secondary mb-4" @onclick="RecoverAsync"><AppIcon Name="refresh" />Reintentar recuperación</button> }
+@if (_recovering) { <p class="mb-4 text-sm text-muted" role="status">Comprobando operaciones pendientes…</p> }
+@if (_pending is not null && _issued is null) { <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">Hay una emisión pendiente de confirmar. Reintenta la misma operación para recuperar su resultado sin duplicar la factura.</div> }
+@if (_issued is not null)
+{
+    <section class="panel mb-4 grid gap-3 p-5" aria-label="Factura emitida">
+        <div class="flex flex-wrap items-center gap-3"><AppIcon Name="check" /><h2 class="m-0 text-xl font-bold text-ink">Factura @_issued.Number emitida</h2></div>
+        <p class="m-0 text-sm text-muted">@_issued.CustomerName · Vence @_issued.DueDate?.ToString("dd/MM/yyyy") · Saldo @Money(_issued.BalanceDue)</p>
+        <p class="m-0 text-sm text-muted">Se actualizaron el inventario, la cuenta por cobrar y el asiento contable. Esta emisión no registró un cobro ni afectó el efectivo de caja.</p>
+        @if (_issued.FiscalNcf is not null) { <p class="m-0 text-sm font-semibold">NCF @_issued.FiscalNcf</p> }
+        <div class="flex flex-wrap gap-2"><a class="button button-primary" href="/app/sales/invoices/@_issued.Id/print"><AppIcon Name="print" />Ver e imprimir factura</a><AuthorizeView Policy="SalesRead"><a class="button button-secondary" href="/app/receipts/@_issued.Id"><AppIcon Name="document" />Comprobantes y devoluciones</a></AuthorizeView><button type="button" class="button button-secondary" @onclick="NewInvoice"><AppIcon Name="add" />Nueva factura</button></div>
+    </section>
+}
+<div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,.7fr)]">
+    <section class="panel min-w-0 p-4 sm:p-5">
+        <h2 class="mb-4 mt-0 text-lg font-bold text-ink">Datos de la factura</h2>
+        <fieldset disabled="@Locked" class="m-0 grid min-w-0 gap-4 border-0 p-0">
+            <div class="grid min-w-0 gap-4 md:grid-cols-2">
+                <PagedSearchLookup TItem="CustomerDto" InputId="invoice-customer-search" EntityName="clientes" SelectionLabel="Cliente" LoadPageAsync="LoadCustomersAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" @bind-SelectedId="_customerId" SelectedItemChanged="CustomerSelected" SelectedLabel="_customerLabel" />
+                <div class="grid content-start gap-3">
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Punto de facturación<InputSelect @bind-Value="_registerCode" @bind-Value:after="RegisterChanged"><option value="">Selecciona un punto</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</InputSelect></label>
+                    <p class="m-0 text-xs leading-5 text-muted">Comparte numeración, almacén y centro de costo con el terminal configurado. No necesitas abrir un turno para emitir a crédito.</p>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento<InputDate @bind-Value="_dueDate" /></label>
+                </div>
+                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Lista de precios<InputSelect @bind-Value="_priceListId"><option value="">General</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</InputSelect></label>
+                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Vendedor<InputSelect @bind-Value="_sellerId"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</InputSelect></label>
+                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Comprobante<InputSelect @bind-Value="_fiscalType"><option value="">Sin NCF · documento interno</option>@foreach (var type in _ncfTypes) { <option value="@type">@(type == "B01" ? "B01 · Crédito fiscal" : "B02 · Consumidor final")</option> }</InputSelect></label>
+            </div>
+            <div class="grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,.3fr)]">
+                <PagedSearchLookup TItem="ProductDto" InputId="invoice-product-search" EntityName="productos" SelectionLabel="Artículo" LoadPageAsync="LoadProductsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" @bind-SelectedId="_productId" SelectedItemChanged="ProductSelected" />
+                <div class="grid content-start gap-3"><label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cantidad<NumericInput @bind-Value="_quantity" min="1" step="1" /></label><button type="button" class="button button-secondary" @onclick="AddLine"><AppIcon Name="add" />Agregar artículo</button></div>
+            </div>
+            <div class="grid gap-2" aria-label="Artículos de la factura">
+                @foreach (var line in _lines)
+                {
+                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div class="grid min-w-0 gap-1"><strong class="break-words text-sm">@line.Name</strong><small class="text-xs text-muted">@line.Sku · Cantidad @line.Quantity</small></div><button type="button" class="button button-secondary button-small" aria-label="Quitar @line.Name" @onclick="() => _lines.Remove(line)"><AppIcon Name="clear" />Quitar</button></div>
+                }
+            </div>
+        </fieldset>
+        @if (_preview is null) { <button type="button" class="button button-primary mt-4" disabled="@(Locked || _lines.Count == 0 || _customerId == Guid.Empty || string.IsNullOrEmpty(_registerCode))" @onclick="PrepareAsync"><AppIcon Name="document" />@(_saving ? "Revisando…" : "Revisar factura")</button> }
+    </section>
+    <aside class="panel grid min-w-0 gap-3 p-4 sm:p-5" aria-label="Resumen de facturación">
+        <h2 class="m-0 text-lg font-bold text-ink">Revisión y emisión</h2>
+        @if (_preview is null) { <p class="m-0 text-sm leading-6 text-muted">Selecciona cliente y artículos. Al revisar, el servidor consulta las existencias del almacén y calcula los precios e impuestos vigentes.</p> }
+        else
+        {
+            <p class="m-0 text-sm text-muted">@_preview.CustomerName</p><p class="m-0 text-xs text-muted">@_preview.RegisterName · @_preview.WarehouseName</p>
+            <dl class="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-sm"><dt>Subtotal</dt><dd class="m-0 text-right tabular-nums">@Money(_preview.Subtotal)</dd><dt>Impuestos</dt><dd class="m-0 text-right tabular-nums">@Money(_preview.TaxAmount)</dd><dt class="border-t border-slate-200 pt-3 font-bold">Total a crédito</dt><dd class="m-0 border-t border-slate-200 pt-3 text-right text-lg font-bold tabular-nums">@Money(_preview.Total)</dd></dl>
+            @if (_issued is null)
+            {
+                <p class="m-0 text-xs leading-5 text-muted">Emitir descuenta inventario y crea el saldo del cliente y el asiento contable. Los precios e impuestos deben coincidir con esta revisión.</p>
+                <button type="button" class="button button-primary w-full" disabled="@(_saving || !_storageReady)" @onclick="ConfirmAsync"><AppIcon Name="check" />@(_saving ? "Confirmando…" : _pending is null ? "Emitir factura" : "Reintentar emisión")</button>
+                @if (_pending is null) { <button type="button" class="button button-secondary w-full" @onclick="EditAgain" disabled="@_saving"><AppIcon Name="edit" />Modificar factura</button> }
+            }
+        }
+    </aside>
+</div>
+@if (_preview is not null) { <section class="panel mt-4 min-w-0 p-4 sm:p-5" aria-label="Detalle revisado"><h2 class="mb-4 mt-0 text-lg font-bold text-ink">Detalle revisado</h2><SalesInvoiceLines Lines="_preview.Lines" /></section> }
+
+@code {
+    private IReadOnlyList<PosRegisterDto> _registers = [];
+    private IReadOnlyList<PriceListDto> _priceLists = [];
+    private IReadOnlyList<TenantMemberDto> _sellers = [];
+    private IReadOnlyList<string> _ncfTypes = [];
+    private List<InvoiceLine> _lines = [];
+    private Guid _customerId, _productId;
+    private Guid? _priceListId, _sellerId;
+    private string? _customerLabel, _fiscalType, _error;
+    private string _registerCode = "";
+    private DateOnly _dueDate;
+    private ProductDto? _product;
+    private int _quantity = 1;
+    private bool _saving, _recovering = true, _storageReady;
+    private SalesInvoicePreview? _preview;
+    private PrepareSalesInvoiceRequest? _reviewed;
+    private PendingInvoiceSubmission? _pending;
+    private SaleDto? _issued;
+    private IJSObjectReference? _storage;
+    private bool Locked => _saving || _recovering || !_storageReady || _preview is not null || _pending is not null || _issued is not null;
+    private string StorageKey => $"ojunny:invoice-submission:v1:{Tenant.GetRequiredTenantId():N}:{Tenant.CurrentUserId:N}";
+    private Guid Actor => Tenant.CurrentUserId ?? throw new DomainException("No se pudo identificar al usuario.");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _dueDate = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime).AddDays(30);
+        try
+        {
+            _registers = await Registers.GetAccessibleRegistersAsync();
+            _priceLists = await Prices.GetAsync(); _sellers = await Team.GetActiveSalespeopleAsync();
+            var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+            _ncfTypes = (await NcfSequences.GetAsync()).Where(x => x.IsActive && x.ValidThrough >= today && x.NextNumber <= x.LastNumber && x.Type is "B01" or "B02").Select(x => x.Type).Distinct().Order().ToArray();
+            _registerCode = _registers.FirstOrDefault()?.Code ?? ""; RegisterChanged();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar el formulario de facturación."); _error = "No se pudo cargar la configuración de facturación."; }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender) { if (firstRender) { await RecoverAsync(); StateHasChanged(); } }
+    private async Task RecoverAsync()
+    {
+        _recovering = true;
+        try
+        {
+            _storage ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/sales-invoice-submission.js");
+            var pending = await _storage.InvokeAsync<PendingInvoiceSubmission?>("load", StorageKey);
+            _storageReady = true;
+            if (pending is not null)
+            {
+                _pending = pending; _preview = pending.Preview; _reviewed = pending.Request.Invoice;
+                _customerId = _reviewed.CustomerId; _customerLabel = _preview.CustomerName;
+                _registerCode = _reviewed.RegisterCode; _priceListId = _reviewed.PriceListId; _sellerId = _reviewed.SellerUserId;
+                _fiscalType = _reviewed.FiscalNcfType; _dueDate = _reviewed.DueDate;
+                _lines = _preview.Lines.Select(x => new InvoiceLine(x.ProductId, x.Sku, x.Name, x.Quantity)).ToList();
+            }
+        }
+        catch (Exception ex) { _storageReady = false; Logger.LogWarning(ex, "No se pudo recuperar la emisión administrativa pendiente."); _error = "No se pudo leer la operación pendiente del navegador. Habilita el almacenamiento local y reintenta la recuperación."; }
+        finally { _recovering = false; }
+    }
+    private Task<PagedResult<CustomerDto>> LoadCustomersAsync(string? search, int page, int size, CancellationToken ct) => Customers.GetPageAsync(search, page, size, ct);
+    private Task<PagedResult<ProductDto>> LoadProductsAsync(string? search, int page, int size, CancellationToken ct) => Products.GetPageAsync(search, false, page, size, ct);
+    private void CustomerSelected(CustomerDto? customer) { _customerLabel = customer?.Name; }
+    private void ProductSelected(ProductDto? product) { _product = product; }
+    private void RegisterChanged() { var register = _registers.FirstOrDefault(x => x.Code == _registerCode); _priceListId = register?.DefaultPriceListId; _sellerId = register?.DefaultSellerUserId; }
+    private void AddLine()
+    {
+        if (_product is null || _quantity <= 0) { _error = "Selecciona un artículo y una cantidad válida."; return; }
+        var existing = _lines.FindIndex(x => x.ProductId == _product.Id);
+        try
+        {
+            if (existing >= 0) _lines[existing] = _lines[existing] with { Quantity = checked(_lines[existing].Quantity + _quantity) };
+            else if (_lines.Count < 200) _lines.Add(new(_product.Id, _product.Sku, _product.Name, _quantity));
+            else throw new DomainException("Una factura admite hasta 200 artículos diferentes.");
+            _productId = Guid.Empty; _product = null; _quantity = 1; _error = null;
+        }
+        catch (Exception ex) when (ex is OverflowException or DomainException) { _error = "Revisa la cantidad y el límite de 200 artículos."; }
+    }
+    private async Task PrepareAsync()
+    {
+        if (_saving) return;
+        _saving = true; _error = null;
+        try
+        {
+            var request = new PrepareSalesInvoiceRequest(_customerId, _registerCode, _dueDate,
+                _lines.Select(x => new CheckoutLine(x.ProductId, x.Quantity)).ToArray(), _sellerId, _priceListId, _fiscalType);
+            _preview = await Invoices.PrepareAsync(request, Actor); _reviewed = request;
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo revisar la factura administrativa."); _error = "No se pudo revisar la factura. Intenta de nuevo."; }
+        finally { _saving = false; }
+    }
+    private async Task ConfirmAsync()
+    {
+        if (_saving || _issued is not null || !_storageReady || _preview is null || _reviewed is null) return;
+        _saving = true; _error = null;
+        try
+        {
+            if (_pending is null)
+            {
+                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion), _preview);
+                await _storage!.InvokeVoidAsync("save", StorageKey, pending);
+                _pending = pending;
+            }
+            _issued = await Invoices.IssueAsync(_pending.Request, Actor);
+            try { await _storage!.InvokeVoidAsync("clear", StorageKey, _pending.Request.IdempotencyKey); _pending = null; }
+            catch (JSException ex) { Logger.LogWarning(ex, "La factura se emitió pero no se limpió su recuperación local."); _error = "La factura ya fue emitida. Al volver, confirma la recuperación para consultar el mismo documento."; }
+        }
+        catch (ConcurrencyConflictException ex) { await ReleaseRejectedAsync(ex.Message); }
+        catch (DomainException ex) { await ReleaseRejectedAsync(ex.Message); }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo confirmar la factura administrativa."); _error = _pending is null ? "No se pudo conservar la operación. Reabre Facturación para recuperar cualquier emisión pendiente." : "No se pudo confirmar el resultado. Reintenta la misma emisión para recuperar la factura sin duplicarla."; }
+        finally { _saving = false; }
+    }
+    private async Task ReleaseRejectedAsync(string message)
+    {
+        _error = message;
+        if (_pending is not null)
+        {
+            try { await _storage!.InvokeVoidAsync("clear", StorageKey, _pending.Request.IdempotencyKey); _pending = null; }
+            catch (JSException ex) { Logger.LogWarning(ex, "No se pudo liberar la revisión rechazada."); return; }
+        }
+        _preview = null; _reviewed = null;
+    }
+    private void EditAgain() { if (_saving || _pending is not null) return; _preview = null; _reviewed = null; _error = null; }
+    private void NewInvoice()
+    {
+        if (_pending is not null) { _error = "Confirma la recuperación del documento emitido antes de iniciar otra factura."; return; }
+        _issued = null; _preview = null; _reviewed = null; _lines = []; _customerId = Guid.Empty; _customerLabel = null; _fiscalType = null; _error = null;
+    }
+    public async ValueTask DisposeAsync() { if (_storage is not null) { try { await _storage.DisposeAsync(); } catch (JSDisconnectedException) { } } }
+    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+    public sealed record InvoiceLine(Guid ProductId, string Sku, string Name, int Quantity);
+    public sealed record PendingInvoiceSubmission(IssueSalesInvoiceRequest Request, SalesInvoicePreview Preview);
+}

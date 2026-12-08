@@ -253,6 +253,91 @@ test('CRM permite actualizar una oportunidad y reasignar a la persona responsabl
   await expect(updated).toContainText('Sin asignar');
 });
 
+test('facturación administrativa emite sin caja y recupera la misma factura tras una interrupción', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const suffix = randomUUID().slice(0, 8);
+  const customers = await page.request.post('/api/v1/customers', { data: {
+    firstName: `Factura ${suffix}`, lastName: 'Administrativa', email: `invoice-${suffix}@example.test`, phone: '8095553344',
+  } });
+  expect(customers.status()).toBe(201);
+  const customer = await customers.json();
+  const registers = await (await page.request.get('/api/v1/pos/registers')).json();
+  const registerResponse = await page.request.post('/api/v1/pos/registers', { data: {
+    code: `FA${suffix}`, name: `Facturación ${suffix}`, warehouseId: registers[0].warehouseId,
+  } });
+  expect(registerResponse.status()).toBe(201);
+  const register = await registerResponse.json();
+  const productResponse = await page.request.post('/api/v1/products', { data: {
+    sku: `FA-${suffix}`, name: `Artículo factura ${suffix}`, category: 'Pruebas', unitPrice: 100,
+    stockOnHand: 10, initialUnitCost: 25, taxRateOverride: 0.18, initialWarehouseId: register.warehouseId,
+  } });
+  expect(productResponse.status()).toBe(201);
+  const product = await productResponse.json();
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith('ojunny:invoice-submission:v1:')) window.__invoiceSubmission = { key, value };
+      return set.call(this, key, value);
+    };
+  });
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/sales/invoices/new'); await interactive;
+  await page.getByLabel('Punto de facturación').selectOption(register.code);
+  await page.locator('#invoice-customer-search').fill(customer.email);
+  await expect(page.locator('#invoice-customer-search').locator('..').locator('..').getByRole('status')).toContainText('1 clientes');
+  await page.getByRole('combobox', { name: 'Cliente', exact: true }).selectOption(customer.id);
+  await page.locator('#invoice-product-search').fill(product.sku);
+  await expect(page.locator('#invoice-product-search').locator('..').locator('..').getByRole('status')).toContainText('1 productos');
+  await page.getByRole('combobox', { name: 'Artículo', exact: true }).selectOption(product.id);
+  await page.getByLabel('Cantidad', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Agregar artículo' }).click();
+  await page.getByRole('button', { name: 'Revisar factura' }).click();
+  const review = page.getByRole('complementary', { name: 'Resumen de facturación' });
+  await expect(review).toContainText('RD$236.00');
+  await expect(page.getByRole('region', { name: 'Detalle revisado' })).toContainText(product.name);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'artifacts/invoice-mobile-review.png', fullPage: true });
+  await page.getByRole('button', { name: 'Emitir factura', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Factura emitida' });
+  await expect(result).toBeVisible();
+  const heading = await result.getByRole('heading').innerText();
+  const saved = await page.evaluate(() => window.__invoiceSubmission);
+  expect(saved?.key).toBeTruthy();
+  const command = JSON.parse(saved.value).request;
+  const issued = await (await page.request.get('/api/v1/sales?limit=100')).json();
+  const invoice = issued.find(item => item.number === heading.replace('Factura ', '').replace(' emitida', ''));
+  expect(invoice.origin).toBe(1);
+  expect(invoice.balanceDue).toBe(236);
+  const cash = await page.request.get(`/api/v1/cash/session?registerCode=${register.code}`);
+  expect(await cash.text()).toMatch(/^(null)?$/);
+  // Simulate a response lost after the server committed: the exact saved command is still pending.
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), saved);
+  const recovery = waitForInteractiveRender(page);
+  await page.reload(); await recovery;
+  await expect(page.getByText('Hay una emisión pendiente de confirmar.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Reintentar emisión' }).click();
+  await expect(page.getByRole('region', { name: 'Factura emitida' }).getByRole('heading')).toHaveText(heading);
+  const replay = await page.request.post('/api/v1/sales/invoices/', { data: command });
+  expect(replay.status()).toBe(200);
+  expect((await replay.json()).id).toBe(invoice.id);
+  const catalog = await (await page.request.get(`/api/v1/products?search=${product.sku}`)).json();
+  expect(catalog[0].stockOnHand).toBe(8);
+  expect(await page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
+  await page.getByRole('link', { name: 'Ver e imprimir factura' }).click();
+  await expect(page.locator('#invoice-print-document')).toContainText(product.name);
+  await expect(page.locator('#invoice-print-document')).toContainText('RD$236.00');
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  const box = pdf.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+  expect(Number(box[1])).toBeCloseTo(595.28, 0);
+  expect(Number(box[2])).toBeCloseTo(841.89, 0);
+
+});
+
 test('CRM reprograma tareas, conserva cambios y protege el historial completado', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);

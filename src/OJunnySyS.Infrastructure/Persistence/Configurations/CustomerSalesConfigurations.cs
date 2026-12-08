@@ -160,6 +160,7 @@ public sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         entity.HasOne<PriceList>().WithMany().HasForeignKey(x => new { x.TenantId, x.PriceListId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
 
         entity.Property(x => x.Number).HasMaxLength(64).IsRequired();
+        entity.Property(x => x.Origin).HasConversion<int>();
         entity.Property(x => x.FiscalNcfType).HasMaxLength(3);
         entity.Property(x => x.FiscalNcf).HasMaxLength(11);
         entity.Property(x => x.RegisterCode).HasMaxLength(40).IsRequired();

@@ -1,0 +1,12 @@
+<div class="min-w-0 overflow-x-auto print:overflow-visible rounded-xl border border-slate-200">
+    <table class="w-full min-w-[38rem] print:min-w-0 print:text-[9pt]"><thead><tr><th>ARTÍCULO</th><th class="text-right">CANT.</th><th class="text-right">PRECIO</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
+        @foreach (var line in Lines)
+        {
+            <tr><td><strong>@line.Name</strong><small class="mt-1 block text-xs text-muted">@line.Sku</small></td><td class="text-right tabular-nums">@line.Quantity</td><td class="text-right tabular-nums">@Money(line.UnitPrice)</td><td class="text-right tabular-nums">@Money(line.TaxAmount)</td><td class="text-right font-semibold tabular-nums">@Money(line.Total)</td></tr>
+        }
+    </tbody></table>
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SalesInvoicePreviewLine> Lines { get; set; } = [];
+    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+}

@@ -7,6 +7,7 @@
 
 @code {
     [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> InputStarted { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
     [Parameter] public string Placeholder { get; set; } = "Buscar…";
     [Parameter] public string? InputId { get; set; }
@@ -24,6 +25,7 @@
 
         try
         {
+            await InputStarted.InvokeAsync(args.Value?.ToString() ?? "");
             await Task.Delay(Math.Clamp(DebounceMilliseconds, 0, 2000), currentInput.Token);
             await ValueChanged.InvokeAsync(args.Value?.ToString() ?? "");
         }

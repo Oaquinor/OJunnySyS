@@ -1,0 +1,160 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Services;
+using OJunnySyS.Domain.Accounting;
+using OJunnySyS.Domain.Catalog;
+using OJunnySyS.Domain.Common;
+using OJunnySyS.Domain.Customers;
+using OJunnySyS.Domain.Fiscal;
+using OJunnySyS.Domain.Inventory;
+using OJunnySyS.Domain.Pos;
+using OJunnySyS.Domain.Sales;
+using OJunnySyS.Domain.Tenancy;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Persistence;
+
+namespace OJunnySyS.Infrastructure.IntegrationTests;
+
+[TestClass]
+public sealed class AdministrativeInvoiceIntegrationTests
+{
+    [TestMethod]
+    public async Task Invoice_ReviewsBeforeIssuingRollsBackStalePricesAndPostsExactlyOnceWithoutOpeningCash()
+    {
+        var connection = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connection)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection!).Options;
+        var tenant = new Tenant("Empresa facturación", "invoice-it", "invoice-it@example.test", "America/Santo_Domingo");
+        var otherTenant = new Tenant("Empresa privada facturación", "invoice-private-it", "invoice-private-it@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Facturador",
+            EmailConfirmed = true, UserName = "invoice-it@example.test", NormalizedUserName = "INVOICE-IT@EXAMPLE.TEST", Email = "invoice-it@example.test",
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var roleId = Guid.NewGuid();
+        var customer = new Customer(tenant.Id, "Cliente", "Factura", "customer-invoice@example.test", "8095550104");
+        var privateCustomer = new Customer(otherTenant.Id, "Cliente", "Privado", "private-invoice@example.test", "8095550105");
+        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
+        var register = new PosRegister(tenant.Id, "MAIN", "Facturación central", warehouse.Id);
+        var product = new Product(tenant.Id, "INVOICE-ITEM", "Artículo de factura", "Pruebas", 100m, 10, initialUnitCost: 25m);
+        var list = new PriceList(tenant.Id, "Mayorista");
+        var price = new ProductPrice(tenant.Id, list.Id, product.Id, 80m);
+        var clock = new TestClock();
+        var sequence = new NcfSequence(tenant.Id, "B02", 1, 100, clock.Today.AddYears(1));
+        var bank = new ChartAccount(tenant.Id, "1010", "Banco", AccountType.Asset);
+        var payment = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync(); db.CurrentTenantId = tenant.Id;
+            db.Tenants.AddRange(tenant, otherTenant); db.Users.Add(user);
+            db.Roles.Add(new IdentityRole<Guid> { Id = roleId, Name = TenantRoleIdentity.CustomRoleName(tenant.Id, roleId) });
+            db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = roleId });
+            db.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesInvoicesManage }); db.Customers.Add(customer);
+            db.Warehouses.Add(warehouse); db.PosRegisters.Add(register); db.Products.Add(product);
+            db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
+            db.PriceLists.Add(list); db.ProductPrices.Add(price); db.NcfSequences.Add(sequence);
+            db.TenantPaymentMethods.Add(payment);
+            db.ChartAccounts.AddRange(bank,
+                new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
+                new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
+                new ChartAccount(tenant.Id, "2100", "Impuesto por pagar", AccountType.Liability),
+                new ChartAccount(tenant.Id, "4000", "Ventas", AccountType.Revenue),
+                new ChartAccount(tenant.Id, "5000", "Costo de ventas", AccountType.Expense));
+            await db.SaveChangesAsync();
+        }
+        await using (var otherDb = new StoreDbContext(options) { CurrentTenantId = otherTenant.Id })
+        { otherDb.Customers.Add(privateCustomer); await otherDb.SaveChangesAsync(); }
+        var context = new TestTenant(tenant.Id, user.Id); var factory = new TestFactory(options);
+        var access = new TenantAccessGuard(factory, clock);
+        var repository = new EfSalesRepository(factory, context, access, clock);
+        var service = new SalesInvoiceService(repository, clock);
+        var input = new PrepareSalesInvoiceRequest(customer.Id, register.Code, clock.Today.AddDays(30),
+            [new CheckoutLine(product.Id, 2)], PriceListId: list.Id, FiscalNcfType: "B02");
+        var preview = await service.PrepareAsync(input, user.Id);
+        Assert.AreEqual(188.80m, preview.Total);
+        await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            Assert.AreEqual(0, await db.Sales.CountAsync());
+            Assert.AreEqual(0, await db.InventoryMovements.CountAsync());
+            Assert.AreEqual(0, await db.JournalEntries.CountAsync());
+            Assert.AreEqual(1L, (await db.NcfSequences.SingleAsync()).NextNumber);
+            (await db.ProductPrices.SingleAsync()).SetUnitPrice(81m); await db.SaveChangesAsync();
+        }
+        var key = Guid.NewGuid();
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.IssueAsync(new(key, input, preview.PricingVersion), user.Id));
+        await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            Assert.AreEqual(10, (await db.WarehouseStocks.SingleAsync()).Quantity);
+            Assert.AreEqual(10, (await db.Products.SingleAsync()).StockOnHand);
+            Assert.AreEqual(1L, (await db.PosRegisters.SingleAsync()).SaleNextNumber);
+            Assert.AreEqual(1L, (await db.NcfSequences.SingleAsync()).NextNumber);
+            Assert.AreEqual(0, await db.Sales.CountAsync());
+            Assert.AreEqual(0, await db.JournalEntries.CountAsync());
+        }
+        preview = await service.PrepareAsync(input, user.Id);
+        Assert.AreEqual(191.16m, preview.Total);
+        var command = new IssueSalesInvoiceRequest(key, input, preview.PricingVersion);
+        var issued = await service.IssueAsync(command, user.Id);
+        Assert.AreEqual(SaleOrigin.AdministrativeInvoice, issued.Origin);
+        Assert.AreEqual(191.16m, issued.BalanceDue);
+        Assert.AreEqual("B0200000001", issued.FiscalNcf);
+        await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        { (await db.ProductPrices.SingleAsync()).SetUnitPrice(82m); await db.SaveChangesAsync(); }
+        Assert.AreEqual(issued.Id, (await service.IssueAsync(command, user.Id)).Id, "El reintento conserva el documento aunque cambie el catálogo.");
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with {
+            Invoice = input with { Lines = [new CheckoutLine(product.Id, 3)] } }, user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
+            input.Lines, key, register.Code, [], DueDate: input.DueDate, PriceListId: list.Id, FiscalNcfType: "B02"), user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { CustomerId = privateCustomer.Id }, user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { Lines = [new CheckoutLine(Guid.NewGuid(), 1)] }, user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { DueDate = clock.Today.AddDays(-1) }, user.Id));
+        var receivables = new EfReceivablesRepository(factory, context, access, clock);
+        var open = await receivables.GetOpenReceivablesPageAsync(clock.Today, 1, 25);
+        Assert.AreEqual(issued.Id, open.Items.Single().SaleId);
+        var paid = await receivables.RecordCustomerReceiptAsync(issued.Id, user.Id, new(Guid.NewGuid(), 50m, payment.Id, "TR-INVOICE"));
+        Assert.AreEqual(141.16m, paid.BalanceDue);
+        var receipt = await repository.GetSaleReceiptAsync(issued.Id);
+        Assert.AreEqual(SaleOrigin.AdministrativeInvoice, receipt!.Origin);
+        await using var verify = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(1, await verify.Sales.CountAsync());
+        Assert.AreEqual(0, await verify.CashSessions.CountAsync());
+        Assert.AreEqual(0, await verify.SalePayments.CountAsync());
+        Assert.AreEqual(8, (await verify.WarehouseStocks.SingleAsync()).Quantity);
+        Assert.AreEqual(1, await verify.InventoryMovements.CountAsync());
+        Assert.AreEqual(2L, (await verify.NcfSequences.SingleAsync()).NextNumber);
+        Assert.AreEqual(2L, (await verify.PosRegisters.SingleAsync()).SaleNextNumber);
+        var journal = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == issued.Id);
+        Assert.AreEqual(journal.TotalDebit, journal.TotalCredit);
+        Assert.AreEqual(191.16m, journal.Lines.Single(x => x.AccountCode == "1100").Debit);
+        Assert.AreEqual(50m, journal.Lines.Single(x => x.AccountCode == "5000").Debit);
+        Assert.IsTrue(journal.Description.Contains("Factura administrativa"));
+        await using (var revoke = new StoreDbContext(options))
+        {
+            revoke.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "false" });
+            await revoke.SaveChangesAsync();
+        }
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => service.PrepareAsync(input, user.Id));
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => service.IssueAsync(command, user.Id));
+    }
+    private sealed class TestFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>
+    {
+        public StoreDbContext CreateDbContext() => new(options);
+        public Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
+    }
+    private sealed class TestTenant(Guid tenantId, Guid userId) : ITenantContext
+    {
+        public Guid? CurrentTenantId { get; private set; } = tenantId;
+        public Guid? CurrentUserId => userId;
+        public Guid GetRequiredTenantId() => CurrentTenantId ?? throw new TenantAccessException("Falta empresa.");
+        public void SetTenantId(Guid? id) => CurrentTenantId = id;
+    }
+    private sealed class TestClock : IBusinessClock
+    {
+        public DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+        public DateTimeOffset ToBusinessTime(DateTimeOffset instant) => instant;
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) CurrentBusinessDayUtc => GetUtcRange(Today, Today);
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRange(DateOnly from, DateOnly to) =>
+            (from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+    }
+}

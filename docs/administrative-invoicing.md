@@ -1,0 +1,28 @@
+# Facturación administrativa
+
+## Flujo implementado
+
+La pantalla `/app/sales/invoices/new` pertenece al módulo Ventas y caja y requiere `sales-invoices.manage`, un permiso independiente de `pos.use`. Los roles Administrador y Gerente lo reciben; los roles personalizados deben seleccionarlo explícitamente. El formulario consulta clientes y artículos con paginación y permite elegir punto de facturación, vencimiento, vendedor, lista de precios y NCF B01/B02 con secuencia disponible.
+
+El punto comparte la numeración, el almacén y el centro de costo configurados en terminales. La emisión administrativa es a crédito y no requiere un turno abierto. El cobro se registra posteriormente desde cuentas por cobrar mediante sus medios y controles existentes.
+
+1. **Revisar factura** consulta en servidor el stock del almacén, los precios de la lista seleccionada y los impuestos actuales. No mueve inventario, numeración ni contabilidad.
+2. **Emitir factura** vuelve a calcular y compara la huella del detalle revisado. Si cambian precio, impuesto, cantidad o identidad del artículo, exige una nueva revisión. La transacción revierte inventario y numeración ante un rechazo.
+3. La emisión utiliza el mismo motor transaccional que POS: numeración, secuencia NCF cuando corresponde, costo histórico, stock del almacén, movimientos, cuenta por cobrar y asiento de doble partida. `Sale.Origin` distingue las facturas administrativas de ventas POS y conserva las ventas históricas como POS mediante una migración aditiva.
+4. El navegador conserva el comando exacto antes de enviarlo, separado por empresa y usuario. Web Locks evita sobrescribir una emisión pendiente desde otra pestaña. Una recarga o interrupción permite reintentar la misma clave; no se libera un resultado incierto para emitir otro documento.
+5. La impresión `/app/sales/invoices/{id}/print` ofrece A4 y plantillas activas de **Factura de venta** del diseñador, con las mismas reglas de papel/márgenes que compras. Conserva encabezado, detalle y totales; registra la lectura auditada. El permiso de facturación permite imprimir facturas administrativas, mientras `sales.read` permite consultar documentos de ventas en general. La vista de comprobantes/devoluciones mantiene sus permisos existentes.
+
+## API y arquitectura
+
+- `POST /api/v1/sales/invoices/preview` recibe `PrepareSalesInvoiceRequest` y devuelve el desglose y `PricingVersion`.
+- `POST /api/v1/sales/invoices/` recibe `IssueSalesInvoiceRequest` con clave idempotente y versión revisada. Un cambio de precios devuelve HTTP 409.
+- `SalesInvoiceService` y `ISalesInvoiceRepository` separan el caso de uso; `EfSalesRepository` coordina el motor común. El cálculo compartido de líneas también conserva los precios históricos al convertir cotizaciones aceptadas.
+- La impresión utiliza `SalesInvoiceLines`, `ReportTemplateLayout` y `ReportPaperSettings`. No agrega CSS por pantalla ni lógica de negocio a JavaScript.
+
+## Límites vigentes
+
+Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. No incluye todavía borradores administrativos guardados en MySQL, edición posterior del documento emitido, precios manuales, cobro simultáneo ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
+
+## Evidencia
+
+Las pruebas MySQL verifican revisión sin efectos, reversión por cambio de precios sin consumir NCF/numeración, emisión sin caja, un solo movimiento y asiento, reintento después de cambiar el catálogo, saldo/cobro posterior y aislamiento del cliente. Se verifica también la conversión histórica de cotizaciones tras extraer el cálculo común. Las pruebas de permisos separan facturación de POS; el recorrido Chromium cubre revisión móvil, emisión, recuperación de una respuesta perdida, stock y PDF A4.

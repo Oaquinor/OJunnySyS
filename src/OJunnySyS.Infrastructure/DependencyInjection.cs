@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
         services.AddScoped<ICardNetHostedCheckoutGateway, CardNetHostedCheckoutGateway>();
         services.AddScoped<ISalesRepository, EfSalesRepository>();
+        services.AddScoped<ISalesInvoiceRepository, EfSalesRepository>();
         services.AddSingleton<IPaymentQrCodeRenderer, PaymentQrCodeRenderer>();
         services.AddSingleton<IQrCodeRenderer>(provider => provider.GetRequiredService<IPaymentQrCodeRenderer>());
         services.AddSingleton<IBarcodeRenderer, Code128BarcodeRenderer>();

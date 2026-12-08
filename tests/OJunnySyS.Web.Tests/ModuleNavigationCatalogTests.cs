@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Web.Navigation;
@@ -43,6 +44,23 @@ public sealed class ModuleNavigationCatalogTests
 
         CollectionAssert.AreEqual(new[] { "platform" }, modules.Select(x => x.Module.Key).ToArray());
         Assert.AreEqual("/platform/tenants", modules[0].EntryPath);
+    }
+
+    [TestMethod]
+    public async Task Invoice_permission_opens_only_invoicing_and_does_not_grant_pos_checkout()
+    {
+        var user = Principal(TenantPermissions.SalesInvoicesManage);
+        var module = ModuleNavigationCatalog.GetVisibleModules(user).Single();
+        Assert.AreEqual("/app/sales/invoices/new", module.EntryPath);
+        CollectionAssert.AreEqual(new[] { "/app/sales/invoices/new" }, module.Module.GetVisibleItems(user).Select(x => x.Href).ToArray());
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(services);
+        OJunnySyS.Web.DependencyInjection.WebServiceCollectionExtensions.AddOJunnySySAuthorization(services);
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var authorization = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationService>(provider);
+        Assert.IsTrue((await authorization.AuthorizeAsync(user, null, "SalesInvoiceManage")).Succeeded);
+        Assert.IsFalse((await authorization.AuthorizeAsync(user, null, "Checkout")).Succeeded);
+        Assert.IsFalse((await authorization.AuthorizeAsync(Principal(TenantPermissions.PosUse), null, "SalesInvoiceManage")).Succeeded);
     }
 
     private static ClaimsPrincipal Principal(params string[] permissions) => Principal(permissions, []);

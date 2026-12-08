@@ -135,6 +135,8 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("ReportsRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead));
             options.AddPolicy("DashboardRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead, TenantPermissions.SalesRead));
             options.AddPolicy("PayablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead, TenantPermissions.PurchasesManage));
+            options.AddPolicy("InvoiceDocumentRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead, TenantPermissions.SalesInvoicesManage));
+            options.AddPolicy("SalesInvoiceManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesInvoicesManage));
             options.AddPolicy("SalesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead));
             options.AddPolicy("SalesQuoteManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
             options.AddPolicy("ReceivablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage));
@@ -171,6 +173,7 @@ public static class WebServiceCollectionExtensions
     public static IServiceCollection AddOJunnySySApplicationServices(this IServiceCollection services)
     {
         services.AddScoped<StoreService>();
+        services.AddScoped<SalesInvoiceService>();
         services.AddScoped<ProductCatalogService>();
         services.AddScoped<PriceListService>();
         services.AddScoped<InventoryOperationsService>();
