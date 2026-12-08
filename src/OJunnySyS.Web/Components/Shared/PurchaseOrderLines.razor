@@ -1,0 +1,5 @@
+<div class="overflow-x-auto print:overflow-visible"><table class="w-full min-w-0 table-fixed"><thead><tr><th>Artículo</th><th class="text-right">Cantidad</th><th class="text-right">Costo</th><th class="text-right">Importe</th></tr></thead><tbody>@foreach (var line in Order.Lines) { <tr><td class="whitespace-normal break-words">@line.ProductName<br /><small>@line.Sku</small></td><td class="text-right">@line.Quantity</td><td class="text-right whitespace-normal">@DisplayFormat.Money(line.UnitCost, showCents: true)</td><td class="text-right whitespace-normal">@DisplayFormat.Money(line.LineTotal, showCents: true)</td></tr> }</tbody></table></div>
+
+@code {
+    [Parameter, EditorRequired] public PurchaseOrderDto Order { get; set; } = default!;
+}

@@ -1,0 +1,33 @@
+@using OJunnySyS.Web.Components.Pages
+
+<section class="grid grid-cols-12 items-start gap-3" aria-label="Contenido de la plantilla">
+    @foreach (var element in Elements.OrderBy(x => x.GridRow).ThenBy(x => x.GridColumn))
+    {
+        <div class="min-w-0 break-words text-[length:var(--report-size)] text-[color:var(--report-color)]" style="grid-column:@Column(element) / span @Span(element);grid-row:@Math.Clamp(element.GridRow, 1, 100) / span @Math.Clamp(element.HeightRows, 1, 12);--report-size:@((Math.Clamp(element.FontSize, 8, 40) / 16d).ToString(System.Globalization.CultureInfo.InvariantCulture))rem;--report-color:@Color(element.Color)">
+            @if (element.Type == "table") { @Detail }
+            else if (element.Type == "qr") { <ReportQrCode Payload="@Resolve(element.Text)" /> }
+            else if (element.Type == "barcode") { <ReportBarcode Value="@Resolve(element.Text)" /> }
+            else if (element.Type == "line") { <hr class="border-slate-300" /> }
+            else if (element.Type == "signature") { <div class="grid gap-2 pt-8"><hr class="border-slate-400" /><span>@Resolve(element.Text)</span></div> }
+            else if (element.Type == "image" && Uri.TryCreate(element.Text, UriKind.Absolute, out var uri) && uri.Scheme == "https") { <img class="h-auto max-w-full" src="@element.Text" alt="Imagen del documento" /> }
+            else if (element.Type == "chart") { <span class="text-xs text-slate-500">Este documento no dispone de una fuente de datos para gráficas.</span> }
+            else { <span class="whitespace-pre-wrap">@Resolve(element.Text)</span> }
+        </div>
+    }
+</section>
+@if (!Elements.Any(x => x.Type == "table")) { @Detail }
+
+@code {
+    [Parameter, EditorRequired] public ReportDesignDocument Definition { get; set; } = new();
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, string> Fields { get; set; } = new Dictionary<string, string>();
+    [Parameter, EditorRequired] public RenderFragment? Detail { get; set; }
+    private IEnumerable<ReportDesignElement> Elements => Definition.Elements?.Where(x => x is not null) ?? [];
+    private string Resolve(string value)
+    {
+        foreach (var field in Fields) value = value.Replace("{{" + field.Key + "}}", field.Value, StringComparison.OrdinalIgnoreCase);
+        return value;
+    }
+    private static int Column(ReportDesignElement element) => Math.Clamp(element.GridColumn, 1, 12);
+    private static int Span(ReportDesignElement element) => Math.Min(13 - Column(element), Math.Clamp((int)Math.Ceiling(element.WidthPercent * 12d / 100), 1, 12));
+    private static string Color(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^#[0-9a-fA-F]{6}$") ? value! : "#22342b";
+}

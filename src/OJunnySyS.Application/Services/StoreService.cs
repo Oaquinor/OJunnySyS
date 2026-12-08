@@ -71,6 +71,9 @@ public sealed class StoreService(ISalesRepository salesRepository, ICashSessionR
             result.OpenOrders, result.PendingUnits, result.OutstandingBalance);
     }
 
+    public async Task<PurchaseOrderDto?> GetPurchaseOrderAsync(Guid id, CancellationToken ct = default) =>
+        await purchaseOrderRepository.GetByIdAsync(id, ct) is { } order ? Map(order) : null;
+
     public async Task<PurchaseOrderDto> CreatePurchaseOrderAsync(CreatePurchaseOrderRequest request, CancellationToken ct = default) =>
         Map(await purchaseOrderRepository.CreatePurchaseOrderAsync(request, ct));
 

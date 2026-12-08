@@ -624,6 +624,13 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   await navigateMenu(page, 'Órdenes de compra', /\/app\/purchases$/);
   const order = page.locator('table tbody tr').filter({ hasText: supplierName });
   await expect(order).toContainText('Café de origen');
+  const printedPage = page.waitForEvent('popup');
+  await order.getByRole('link', { name: 'Imprimir orden' }).click();
+  const document = await printedPage;
+  await expect(document.getByRole('heading', { name: 'Orden de compra', exact: true })).toBeVisible();
+  await expect(document.locator('article')).toContainText(supplierName);
+  await expect(document.locator('article')).toContainText('Café de origen');
+  await document.close();
   await order.getByRole('button', { name: 'Recibir' }).click();
   await expect(page.getByText(/Recepción guardada y existencias actualizadas/)).toBeVisible();
   await expect(order).toContainText('2/2');
@@ -666,6 +673,31 @@ async function signIn(page) {
   await blazorConnected;
   await interactive;
 }
+
+test('una plantilla del diseñador resuelve datos reales en la orden de compra imprimible', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const orders = await (await page.request.get('/api/v1/purchases')).json();
+  const order = orders.items[0];
+  expect(order).toBeTruthy();
+  const designerInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/reports/designer');
+  await designerInteractive;
+  const name = `Compra personalizada ${randomUUID().slice(0, 8)}`;
+  await page.getByRole('combobox', { name: /Tipo de documento/ }).selectOption('Orden de compra');
+  await page.getByLabel('Nombre del diseño').fill(name);
+  await page.locator('[data-report-component]').filter({ hasText: 'Texto' }).click();
+  await page.getByLabel('Contenido', { exact: true }).fill('ORDEN PERSONALIZADA {{compra.numero}} · {{compra.proveedor}}');
+  await page.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
+  await expect(page.getByText('Diseño guardado para esta empresa.', { exact: false })).toBeVisible();
+  const printInteractive = waitForInteractiveRender(page);
+  await page.goto(`/app/purchases/${order.id}/print`);
+  await printInteractive;
+  await page.getByLabel('Plantilla de impresión').selectOption({ label: name });
+  await expect(page.getByRole('region', { name: 'Contenido de la plantilla' })).toContainText(`ORDEN PERSONALIZADA ${order.number}`);
+  await expect(page.locator('article')).toContainText(order.supplierName);
+  await expect(page.locator('article')).toContainText(order.lines[0].productName);
+});
 
 test('embudo CRM pagina oportunidades sin cambiar sus indicadores globales', async ({ page }) => {
   test.setTimeout(90_000);

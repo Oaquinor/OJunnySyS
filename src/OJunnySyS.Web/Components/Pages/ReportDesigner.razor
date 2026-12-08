@@ -11,6 +11,7 @@
 @inject IBusinessClock BusinessClock
 @inject ILogger<ReportDesigner> Logger
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider Authentication
 
 <PageTitle>Diseñador de reportes · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="REPORTES / DISEÑADOR" Title="Diseñador de documentos" Description="Crea formatos reutilizables con los datos de tu empresa y tu catálogo.">
@@ -81,7 +82,7 @@ else
                     <div class="grid min-w-0 gap-2"><span class="eyebrow">IDENTIDAD DE MARCA</span><p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Colores guardados junto al diseño de esta empresa.</p><label class="grid gap-2 text-sm font-semibold text-slate-700">Color principal<input type="color" @onfocus="RecordHistory" @bind="_document.Accent" @bind:after="MarkChanged" /></label>@foreach (var color in ThemeColors) { <button type="button" class="flex min-h-10 items-center gap-3 rounded-lg px-2 text-left text-sm text-slate-600 hover:bg-slate-50" @onclick="() => SetAccent(color.Color)"><span class="size-6 rounded-lg border border-black/10" style="background:@color.Color"></span>@color.Label</button> }</div>
                 }
                 <div class="border-t border-slate-200"></div>
-                <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Tipo de documento<select value="@_reportType" @onchange="ChangeType"><option value="Factura de venta">Factura de venta</option><option value="Factura de servicios">Factura de servicios</option><option value="Cotización comercial">Cotización comercial</option><option value="Reporte de ventas">Reporte de ventas</option><option value="Estado de resultados">Estado de resultados</option><option value="Inventario general">Inventario general</option><option value="Recibo de pago">Recibo de pago</option></select></label>
+                <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Tipo de documento<select value="@_reportType" @onchange="ChangeType"><option value="Factura de venta">Factura de venta</option><option value="Factura de servicios">Factura de servicios</option><option value="Cotización comercial">Cotización comercial</option><option value="Reporte de ventas">Reporte de ventas</option><option value="Estado de resultados">Estado de resultados</option><option value="Inventario general">Inventario general</option><option value="Recibo de pago">Recibo de pago</option><option value="Orden de compra">Orden de compra</option></select></label>
                 <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Nombre del diseño<input @bind="_name" @bind:after="MarkChanged" maxlength="120" /></label>
                 <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Plantilla guardada<select value="@(_selectedTemplateId?.ToString() ?? "")" @onchange="SelectTemplate"><option value="">Diseño nuevo</option>@foreach (var item in _templates) { <option value="@item.Id">@item.Name · @item.ReportType</option> }</select></label>
                 <div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="NewDesign"><AppIcon Name="add" />Nuevo diseño</button><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a></div>
@@ -102,7 +103,8 @@ else
                         {
                             <div @key="element.Id" data-designer-id="@element.Id" class="report-designer-element grid min-w-0 content-start justify-self-stretch gap-2 rounded-lg border p-2 text-sm leading-6 @(element.Id == _selectedElementId && !_previewMode ? "selected border-brand-500 bg-brand-50/40 outline-2 outline-brand-100" : "border-transparent")" @onclick="() => _selectedElementId = element.Id" style="grid-column:@GridColumn(element) / span @GridColumnSpan(element);grid-row:@GridRow(element) / span @GridRowSpan(element);color:@SafeColor(element.Color);font-size:@Math.Clamp(element.FontSize, 8, 40)px;">
                                 @if (!_previewMode && !element.Locked) { <button type="button" class="grid size-7 cursor-grab touch-none place-items-center justify-self-start rounded-md border border-slate-200 bg-white font-bold leading-none text-slate-500 hover:border-brand-500 hover:text-brand-700 active:cursor-grabbing" data-designer-drag-handle="true" aria-label="Arrastrar @ElementLabel(element)" title="Arrastra este control con mouse, tacto o lápiz" @onclick:stopPropagation="true">⠿</button> }
-                                @if (element.Type == "table")
+                                @if (element.Type == "table" && IsPurchasePreview) { <PurchaseOrderLines Order="_previewPurchase!" /> }
+                                else if (element.Type == "table")
                                 {
                                     <div class="grid min-w-0"><div class="grid grid-cols-[minmax(0,1fr)_7rem_5rem] gap-3 border-b border-slate-200 px-2 py-2 text-xs font-bold text-slate-600" style="background:color-mix(in srgb,var(--report-accent) 10%,white)"><strong>PRODUCTO / CONCEPTO</strong><strong class="text-right">PRECIO</strong><strong class="text-right">UNIDADES</strong></div>@if (IsSalePreview && _previewReceipt is { Lines.Count: > 0 } receipt) { @foreach (var line in receipt.Lines) { <div class="grid grid-cols-[minmax(0,1fr)_7rem_5rem] gap-3 border-b border-slate-200 px-2 py-2 text-xs"><span>@line.Sku · @line.ProductName</span><span class="text-right">@Money(line.UnitPrice)</span><span class="text-right">@line.Quantity</span></div> } } else { <p class="px-2 py-4 text-xs text-slate-500">Sin ventas para previsualizar artículos. El detalle aparecerá al registrar la primera venta.</p> }</div>
                                 }
@@ -185,7 +187,7 @@ else
 @code {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly (string Type, string Label, string Icon)[] Palette = [("text", "Texto", "T"), ("image", "Imagen", "▧"), ("shape", "Logotipo / figura", "◈"), ("table", "Tabla", "▦"), ("line", "Línea", "—"), ("chart", "Gráfico", "▥"), ("signature", "Firma", "✍"), ("qr", "Código QR", "▦"), ("barcode", "Código de barras", "▥"), ("number", "Numeración", "№"), ("watermark", "Marca de agua", "◇")];
-    private static readonly (string Key, string Label)[] Fields = [("empresa.nombre", "Empresa"), ("empresa.rnc", "RNC"), ("empresa.direccion", "Dirección"), ("reporte.titulo", "Título"), ("reporte.fecha", "Fecha"), ("reporte.total", "Total del reporte"), ("reporte.subtotal", "Subtotal"), ("reporte.impuestos", "Impuestos"), ("catalogo.cantidad", "Productos activos"), ("ventas.cantidad", "Ventas últimos 30 días"), ("venta.numero", "Número de venta POS"), ("venta.fecha", "Fecha de venta POS"), ("venta.cliente", "Cliente de la venta"), ("venta.vendedor", "Vendedor de la venta"), ("venta.caja", "Terminal POS"), ("venta.detalle", "Detalle de artículos POS"), ("venta.subtotal", "Subtotal de venta POS"), ("venta.impuestos", "Impuestos de venta POS"), ("venta.total", "Total de venta POS"), ("venta.pago", "Forma de pago POS")];
+    private static readonly (string Key, string Label)[] Fields = [("compra.numero", "Número de compra"), ("compra.proveedor", "Proveedor"), ("compra.fecha", "Fecha de compra"), ("compra.referencia", "Referencia de compra"), ("compra.subtotal", "Subtotal de compra"), ("compra.impuestos", "Impuestos de compra"), ("compra.total", "Total de compra"), ("compra.detalle", "Artículos de compra"), ("empresa.nombre", "Empresa"), ("empresa.rnc", "RNC"), ("empresa.direccion", "Dirección"), ("reporte.titulo", "Título"), ("reporte.fecha", "Fecha"), ("reporte.total", "Total del reporte"), ("reporte.subtotal", "Subtotal"), ("reporte.impuestos", "Impuestos"), ("catalogo.cantidad", "Productos activos"), ("ventas.cantidad", "Ventas últimos 30 días"), ("venta.numero", "Número de venta POS"), ("venta.fecha", "Fecha de venta POS"), ("venta.cliente", "Cliente de la venta"), ("venta.vendedor", "Vendedor de la venta"), ("venta.caja", "Terminal POS"), ("venta.detalle", "Detalle de artículos POS"), ("venta.subtotal", "Subtotal de venta POS"), ("venta.impuestos", "Impuestos de venta POS"), ("venta.total", "Total de venta POS"), ("venta.pago", "Forma de pago POS")];
     private static readonly string[] LeftTabs = ["Componentes", "Campos", "Capas", "Estilos"];
     private static string LeftTabIcon(string tab) => tab switch { "Componentes" => "add", "Campos" => "catalog", "Capas" => "report", "Estilos" => "edit", _ => "document" };
     private static readonly (string Color, string Label)[] ThemeColors = [("#12695f", "Esmeralda"), ("#224b80", "Azul corporativo"), ("#a34b24", "Terracota"), ("#7054d8", "Violeta")];
@@ -193,6 +195,7 @@ else
     private ProductCatalogSummaryDto _productSummary = new(0, 0, 0);
     private List<DailySalesSummary> _dailySales = [];
     private SaleReceiptDto? _previewReceipt;
+    private PurchaseOrderDto? _previewPurchase;
     private TenantBusinessSettingsDto? _settings;
     private ReportDesignDocument _document = ReportDesignDocument.CreateDefault();
     private string _name = "Factura de venta", _reportType = "Factura de venta";
@@ -236,11 +239,12 @@ else
         _designerReference.Dispose();
     }
     private string BusinessName => _settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "Mi empresa";
-    private string PreviewNumber => IsSalePreview ? _previewReceipt!.Number : (_reportType == "Inventario" ? "INVENTARIO" : _reportType == "Reporte de ventas" ? "RESUMEN" : "PREVISUALIZACIÓN");
-    private string PreviewDate => IsSalePreview ? BusinessClock.ToBusinessTime(_previewReceipt!.CreatedAtUtc).ToString("dd MMM yyyy") : DateTime.Today.ToString("dd MMM yyyy");
-    private decimal PreviewSubtotal => IsSalePreview ? _previewReceipt!.Subtotal : _salesSubtotal;
-    private decimal PreviewTax => IsSalePreview ? _previewReceipt!.TaxAmount : _salesTax;
-    private decimal PreviewTotal => IsSalePreview ? _previewReceipt!.Total : _salesTotal;
+    private string PreviewNumber => IsPurchasePreview ? _previewPurchase!.Number : IsSalePreview ? _previewReceipt!.Number : (_reportType == "Inventario" ? "INVENTARIO" : _reportType == "Reporte de ventas" ? "RESUMEN" : "PREVISUALIZACIÓN");
+    private string PreviewDate => IsPurchasePreview ? BusinessClock.ToBusinessTime(_previewPurchase!.CreatedAtUtc).ToString("dd MMM yyyy") : IsSalePreview ? BusinessClock.ToBusinessTime(_previewReceipt!.CreatedAtUtc).ToString("dd MMM yyyy") : DateTime.Today.ToString("dd MMM yyyy");
+    private decimal PreviewSubtotal => _reportType == "Orden de compra" ? (_previewPurchase?.Subtotal ?? 0m) : IsSalePreview ? _previewReceipt!.Subtotal : _salesSubtotal;
+    private decimal PreviewTax => _reportType == "Orden de compra" ? (_previewPurchase?.TaxAmount ?? 0m) : IsSalePreview ? _previewReceipt!.TaxAmount : _salesTax;
+    private decimal PreviewTotal => _reportType == "Orden de compra" ? (_previewPurchase?.Total ?? 0m) : IsSalePreview ? _previewReceipt!.Total : _salesTotal;
+    private bool IsPurchasePreview => _reportType == "Orden de compra" && _previewPurchase is not null;
     private bool IsSalePreview => _previewReceipt is not null && _reportType.Contains("venta", StringComparison.OrdinalIgnoreCase);
     private string PaperWidth => _document.Paper switch
     {
@@ -274,6 +278,9 @@ else
             _salesCount = report.SalesCount; _salesSubtotal = report.Subtotal; _salesTax = report.TaxAmount; _salesTotal = report.Total; _dailySales = report.DailySales.ToList();
             var recentSale = (await Store.GetRecentSalesAsync(1)).FirstOrDefault();
             if (recentSale is not null) _previewReceipt = await Store.GetSaleReceiptAsync(recentSale.Id);
+            var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            if (user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage))
+                _previewPurchase = (await Store.GetPurchaseOrdersPageAsync(pageSize: 1)).Items.FirstOrDefault();
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo iniciar el diseñador de reportes."); _error = "No se pudieron cargar los datos del diseñador."; }
         finally { _loading = false; }
@@ -289,7 +296,7 @@ else
 
     private void AddField(string key)
     {
-        if (key == "venta.detalle") AddElement("table", "{{venta.detalle}}");
+        if (key is "venta.detalle" or "compra.detalle") AddElement("table", "{{" + key + "}}");
         else AddElement("text", "{{" + key + "}}");
     }
 
@@ -495,6 +502,13 @@ else
         var payment = _previewReceipt?.Payments is { Count: > 0 } payments
             ? string.Join(", ", payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}"))
             : _previewReceipt?.PaymentMethod.ToString() ?? "Sin datos de venta";
+        value = value.Replace("{{compra.numero}}", _previewPurchase?.Number ?? "Sin datos de compra")
+            .Replace("{{compra.proveedor}}", _previewPurchase?.SupplierName ?? "Sin datos de compra")
+            .Replace("{{compra.referencia}}", _previewPurchase?.Reference ?? "")
+            .Replace("{{compra.fecha}}", _previewPurchase is null ? "Sin datos de compra" : BusinessClock.ToBusinessTime(_previewPurchase.CreatedAtUtc).ToString("dd/MM/yyyy"))
+            .Replace("{{compra.subtotal}}", Money(_previewPurchase?.Subtotal ?? 0m))
+            .Replace("{{compra.impuestos}}", Money(_previewPurchase?.TaxAmount ?? 0m))
+            .Replace("{{compra.total}}", Money(_previewPurchase?.Total ?? 0m));
         return value.Replace("{{empresa.nombre}}", BusinessName, StringComparison.OrdinalIgnoreCase).Replace("{{empresa.rnc}}", _settings?.TaxIdentifier ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{empresa.direccion}}", _settings?.BusinessAddress ?? "", StringComparison.OrdinalIgnoreCase).Replace("{{reporte.titulo}}", _reportType, StringComparison.OrdinalIgnoreCase).Replace("{{reporte.fecha}}", DateTime.Today.ToString("dd/MM/yyyy"), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.total}}", Money(_salesTotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.subtotal}}", Money(_salesSubtotal), StringComparison.OrdinalIgnoreCase).Replace("{{reporte.impuestos}}", Money(_salesTax), StringComparison.OrdinalIgnoreCase).Replace("{{catalogo.cantidad}}", _productSummary.ActiveProducts.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{ventas.cantidad}}", _salesCount.ToString(), StringComparison.OrdinalIgnoreCase).Replace("{{venta.numero}}", _previewReceipt?.Number ?? "Sin datos de venta", StringComparison.OrdinalIgnoreCase).Replace("{{venta.fecha}}", businessSaleTime.Length > 0 ? businessSaleTime : "Sin datos de venta", StringComparison.OrdinalIgnoreCase).Replace("{{venta.cliente}}", _previewReceipt?.CustomerName ?? "Sin datos de venta", StringComparison.OrdinalIgnoreCase).Replace("{{venta.vendedor}}", _previewReceipt?.SellerName ?? "Sin datos de venta", StringComparison.OrdinalIgnoreCase).Replace("{{venta.caja}}", _previewReceipt?.RegisterCode ?? "Sin datos de venta", StringComparison.OrdinalIgnoreCase).Replace("{{venta.subtotal}}", Money(_previewReceipt?.Subtotal ?? 0), StringComparison.OrdinalIgnoreCase).Replace("{{venta.impuestos}}", Money(_previewReceipt?.TaxAmount ?? 0), StringComparison.OrdinalIgnoreCase).Replace("{{venta.total}}", Money(_previewReceipt?.Total ?? 0), StringComparison.OrdinalIgnoreCase).Replace("{{venta.pago}}", payment, StringComparison.OrdinalIgnoreCase);
     }
     private decimal ChartHeight(decimal total) => _dailySales.Count == 0 || _dailySales.Max(x => x.Total) == 0 ? 6 : Math.Clamp(decimal.Round(total / _dailySales.Max(x => x.Total) * 100), 6, 100);

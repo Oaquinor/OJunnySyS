@@ -14,3 +14,11 @@ El diseñador del archivo `Diseñador de Reportes.zip` se adapta como experienci
 - Datos de empresa, catálogo y ventas cargados desde servicios del tenant autenticado. La página requiere rol de Administrador o Encargado.
 
 La publicación del prototipo React de origen era únicamente local y no compartía permisos ni estado. En OJunnySyS, guardar persiste una plantilla versionada en la empresa autenticada; los campos de empresa, catálogo y totales de venta se resuelven desde servicios del sistema. La impresión y exportación operan sobre los datos disponibles del sistema.
+
+## Órdenes de compra
+
+Desde Compras, **Imprimir orden** abre `/app/purchases/{id}/print`. La consulta por ID conserva el aislamiento por empresa y los costos, cantidades e impuestos históricos de la orden. El formato estándar A4 incluye proveedor, referencia, estado, detalle y totales. No registra recepción, pagos ni movimientos de inventario.
+
+Los usuarios con permisos de compras y reportes pueden seleccionar una plantilla activa de tipo **Orden de compra**. Los campos `compra.numero`, `compra.proveedor`, `compra.fecha`, `compra.referencia`, `compra.subtotal`, `compra.impuestos`, `compra.total` y la tabla `compra.detalle` se resuelven con ese documento. El editor usa la última orden accesible como vista previa solo si el usuario tiene permiso de compras. El componente compartido `ReportTemplateLayout` recibe campos y un detalle renderizable; no consulta repositorios. Conserva el detalle aunque el diseño omita una tabla, y la vista de compra conserva identidad y totales fuera del contenido editable.
+
+Esta primera integración de compras admite texto, imagen HTTPS, líneas, firmas, QR, Code 128 y tabla. La impresión de compras sigue usando A4; otros tamaños y fuentes para gráficas de compras quedan pendientes. El exportador CSV del diseñador todavía corresponde al resumen de ventas.

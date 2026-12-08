@@ -37,6 +37,13 @@ public sealed partial class EfPurchaseOrderRepository(IDbContextFactory<StoreDbC
         catch (OverflowException) { throw new DomainException("La cantidad total supera el límite permitido."); }
     }
 
+    public async Task<PurchaseOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        return await db.PurchaseOrders.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments)
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+    }
+
     public async Task<PurchaseOrderPageData> GetPurchaseOrdersPageAsync(string? search, PurchaseStatus? status, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
