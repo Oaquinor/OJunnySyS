@@ -226,6 +226,10 @@ public sealed record UpdateOpportunityRequest(string Title, decimal ExpectedValu
 public sealed record MoveOpportunityRequest(OpportunityStage Stage);
 public sealed record CrmActivityDto(Guid Id, Guid CustomerId, string CustomerName, Guid? OpportunityId, Guid CreatedByUserId, CrmActivityKind Kind, string Subject, string? Details, DateTimeOffset OccurredAtUtc, DateTimeOffset? DueAtUtc, DateTimeOffset? CompletedAtUtc, Guid? AssignedToUserId = null, string? AssignedToName = null)
 {
+    public string EditVersion => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { Subject, Details, DueAtUtc, AssignedToUserId, CompletedAtUtc })));
     public bool IsCompleted => CompletedAtUtc is not null;
 }
 public sealed record CreateCrmActivityRequest(Guid CustomerId, Guid? OpportunityId, CrmActivityKind Kind, string Subject, string? Details, DateTimeOffset? DueAtUtc, Guid? AssignedToUserId = null);
+
+public sealed record UpdateCrmTaskRequest(string Subject, string? Details, DateTimeOffset? DueAtUtc, Guid? AssignedToUserId, string ExpectedVersion);

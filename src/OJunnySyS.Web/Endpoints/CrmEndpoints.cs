@@ -73,6 +73,12 @@ api.MapPost("/crm/activities", async (CreateCrmActivityRequest request, ClaimsPr
     try { var activity = await crm.CreateActivityAsync(request, CurrentActorId(user), ct); return Results.Created($"/api/v1/crm/activities/{activity.Id}", activity); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["activity"] = [ex.Message] }); }
 }).RequireAuthorization("CrmWrite");
+api.MapPut("/crm/activities/{id:guid}/task", async (Guid id, UpdateCrmTaskRequest request, CrmService crm, CancellationToken ct) =>
+{
+    try { return Results.Ok(await crm.UpdateTaskAsync(id, request, ct)); }
+    catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["task"] = [ex.Message] }); }
+}).RequireAuthorization("CrmWrite");
 api.MapPost("/crm/activities/{id:guid}/complete", async (Guid id, CrmService crm, CancellationToken ct) =>
 {
     try { return Results.Ok(await crm.CompleteTaskAsync(id, ct)); }

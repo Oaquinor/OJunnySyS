@@ -53,4 +53,13 @@ public sealed class CrmActivity : TenantEntity
         CompletedAtUtc = now;
         MarkUpdated();
     }
+
+    public void RescheduleTask(string subject, string? details, DateTimeOffset? dueAtUtc, Guid? assignedToUserId)
+    {
+        if (Kind != CrmActivityKind.Task) throw new DomainException("Solo las tareas pueden reprogramarse.");
+        if (IsCompleted) throw new DomainException("Una tarea completada conserva su historial y no puede modificarse.");
+        if (assignedToUserId == Guid.Empty) throw new DomainException("Selecciona un responsable válido.");
+        Update(subject, details, OccurredAtUtc, dueAtUtc);
+        AssignedToUserId = assignedToUserId;
+    }
 }

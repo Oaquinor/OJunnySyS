@@ -253,6 +253,51 @@ test('CRM permite actualizar una oportunidad y reasignar a la persona responsabl
   await expect(updated).toContainText('Sin asignar');
 });
 
+test('CRM reprograma tareas, conserva cambios y protege el historial completado', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const suffix = randomUUID().slice(0, 8);
+  const customerResponse = await page.request.post('/api/v1/customers', { data: {
+    firstName: `Agenda ${suffix}`, lastName: 'Prueba', email: `agenda-${suffix}@example.test`, phone: '8095551234',
+  } });
+  expect(customerResponse.status()).toBe(201);
+  const customerId = (await customerResponse.json()).id;
+  const subject = `Reprogramar ${suffix}`;
+  const response = await page.request.post('/api/v1/crm/activities', { data: {
+    customerId, kind: 4, subject, details: 'Primera llamada', dueAtUtc: null,
+  } });
+  expect(response.status()).toBe(201);
+  const original = await response.json();
+  const interactive = waitForInteractiveRender(page);
+  await page.goto(`/app/crm?customerId=${customerId}`);
+  await interactive;
+  const card = page.locator('article').filter({ has: page.getByText(subject, { exact: true }) });
+  await card.getByRole('button', { name: 'Editar tarea' }).click();
+  const form = page.locator('.modal-card');
+  await expect(form.getByRole('heading', { name: 'Editar tarea' })).toBeVisible();
+  await form.getByLabel('Asunto', { exact: true }).fill(`${subject} actualizada`);
+  await form.getByLabel('Detalles').fill('Visitar al cliente');
+  await form.getByLabel('Fecha de vencimiento').fill('2026-12-20');
+  await form.getByLabel('Asignar a').selectOption({ index: 1 });
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Tarea actualizada')).toBeVisible();
+  const updatedCard = page.locator('article').filter({ has: page.getByText(`${subject} actualizada`, { exact: true }) });
+  await expect(updatedCard).toContainText('Visitar al cliente');
+  await expect(updatedCard).toContainText('20/12/2026');
+  const stale = await page.request.put(`/api/v1/crm/activities/${original.id}/task`, { data: {
+    subject: 'Cambio obsoleto', details: null, dueAtUtc: null, assignedToUserId: null,
+    expectedVersion: original.editVersion,
+  } });
+  expect(stale.status()).toBe(409);
+  await updatedCard.getByRole('button', { name: 'Completar' }).click();
+  await expect(page.getByText('Tarea completada')).toBeVisible();
+  await expect(updatedCard.getByRole('button', { name: 'Editar tarea' })).toHaveCount(0);
+  const reloadInteractive = waitForInteractiveRender(page);
+  await page.reload(); await reloadInteractive;
+  await expect(updatedCard).toContainText('Visitar al cliente');
+  await expect(updatedCard.getByRole('button', { name: 'Editar tarea' })).toHaveCount(0);
+});
+
 test('segmentos CRM pagina todos sus clientes y la API respeta el desplazamiento', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);

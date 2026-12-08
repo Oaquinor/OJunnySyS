@@ -107,6 +107,24 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
             request.Subject, request.Details, clock.UtcNow, request.DueAtUtc, request.AssignedToUserId);
         db.CrmActivities.Add(activity);
         await db.SaveChangesAsync(cancellationToken);
+        await db.Entry(activity).ReloadAsync(cancellationToken);
+        return Map(activity, customer.FullName, assigneeName);
+    }
+
+    public async Task<CrmActivityDto> UpdateTaskAsync(Guid id, UpdateCrmTaskRequest request, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        var activity = await db.CrmActivities.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new DomainException("La tarea no existe.");
+        if (Map(activity, "").EditVersion != request.ExpectedVersion)
+            throw new ConcurrencyConflictException("La tarea cambió mientras la editabas. Actualiza el seguimiento y vuelve a intentarlo.");
+        var customer = await db.Customers.SingleAsync(x => x.Id == activity.CustomerId, cancellationToken);
+        var assigneeName = await ValidateAssigneeAsync(db, tenantContext.GetRequiredTenantId(), request.AssignedToUserId, cancellationToken);
+        activity.RescheduleTask(request.Subject, request.Details, request.DueAtUtc, request.AssignedToUserId);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        await db.Entry(activity).ReloadAsync(cancellationToken);
         return Map(activity, customer.FullName, assigneeName);
     }
 

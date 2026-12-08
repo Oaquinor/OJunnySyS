@@ -112,6 +112,23 @@ public sealed class CustomerCatalogIntegrationTests
         var assignedTask = await crm.CreateActivityAsync(new(firstPage[0].Id, null,
             OJunnySyS.Domain.Crm.CrmActivityKind.Task, "Responsable con rol personalizado", null, null, user.Id), user.Id);
         Assert.AreEqual(user.Id, assignedTask.AssignedToUserId);
+        var reprogrammed = await crm.UpdateTaskAsync(assignedTask.Id,
+            new("Visita reprogramada", "Confirmar disponibilidad", clock.UtcNow.AddDays(3), null, assignedTask.EditVersion));
+        Assert.AreEqual("Visita reprogramada", reprogrammed.Subject);
+        Assert.AreEqual(assignedTask.CustomerId, reprogrammed.CustomerId);
+        Assert.AreEqual(assignedTask.OccurredAtUtc, reprogrammed.OccurredAtUtc);
+        Assert.IsNull(reprogrammed.AssignedToUserId);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => crm.UpdateTaskAsync(assignedTask.Id,
+            new("Cambios obsoletos", null, null, null, assignedTask.EditVersion)));
+        await Assert.ThrowsAsync<DomainException>(() => otherCrm.UpdateTaskAsync(assignedTask.Id,
+            new("Otra empresa", null, null, null, reprogrammed.EditVersion)));
+        await Assert.ThrowsAsync<DomainException>(() => crm.UpdateTaskAsync(assignedTask.Id,
+            new("Usuario ajeno", null, null, otherUserId, reprogrammed.EditVersion)));
+        await crm.CompleteTaskAsync(assignedTask.Id);
+        var completed = (await crm.GetActivitiesAsync()).Single(x => x.Id == assignedTask.Id);
+        await Assert.ThrowsAsync<DomainException>(() => crm.UpdateTaskAsync(completed.Id,
+            new("Modificar cerrada", null, null, null, completed.EditVersion)));
+
         await using (var roleDb = new StoreDbContext(options))
         {
             roleDb.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = customRoleId,

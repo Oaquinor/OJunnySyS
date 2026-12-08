@@ -17,5 +17,6 @@ public sealed class CrmService(ICrmRepository repository)
     public Task<OpportunityDto> MoveOpportunityAsync(Guid id, OpportunityStage stage, CancellationToken ct = default) => repository.MoveOpportunityAsync(id, stage, ct);
     public Task<IReadOnlyList<CrmActivityDto>> GetActivitiesAsync(Guid? customerId = null, bool openTasksOnly = false, CancellationToken ct = default) => repository.GetActivitiesAsync(customerId, openTasksOnly, ct);
     public Task<CrmActivityDto> CreateActivityAsync(CreateCrmActivityRequest request, Guid actorId, CancellationToken ct = default) => repository.CreateActivityAsync(request, actorId, ct);
+    public Task<CrmActivityDto> UpdateTaskAsync(Guid id, UpdateCrmTaskRequest request, CancellationToken ct = default) => repository.UpdateTaskAsync(id, request, ct);
     public Task<CrmActivityDto> CompleteTaskAsync(Guid id, CancellationToken ct = default) => repository.CompleteTaskAsync(id, ct);
 }
