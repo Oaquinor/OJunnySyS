@@ -35,7 +35,9 @@
 <div class="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,.7fr)]">
     <section class="panel min-w-0 p-4 sm:p-5">
         <h2 class="mb-4 mt-0 text-lg font-bold text-ink">Datos de la factura</h2>
+        @if (_draftNotice is not null) { <p class="mb-3 text-sm text-emerald-800" role="status">@_draftNotice</p> }
         <fieldset disabled="@Locked" class="m-0 grid min-w-0 gap-4 border-0 p-0">
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nombre del borrador<InputText @bind-Value="_draftTitle" maxlength="160" /></label>
             <div class="grid min-w-0 gap-4 md:grid-cols-2">
                 <PagedSearchLookup TItem="CustomerDto" InputId="invoice-customer-search" EntityName="clientes" SelectionLabel="Cliente" LoadPageAsync="LoadCustomersAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" @bind-SelectedId="_customerId" SelectedItemChanged="CustomerSelected" SelectedLabel="_customerLabel" />
                 <div class="grid content-start gap-3">
@@ -58,6 +60,7 @@
                 }
             </div>
         </fieldset>
+        @if (_preview is null) { <button type="button" class="button button-secondary mt-4 mr-2" disabled="@(Locked || _lines.Count == 0 || _customerId == Guid.Empty)" @onclick="SaveDraftAsync"><AppIcon Name="save" />Guardar borrador</button> }
         @if (_preview is null) { <button type="button" class="button button-primary mt-4" disabled="@(Locked || _lines.Count == 0 || _customerId == Guid.Empty || string.IsNullOrEmpty(_registerCode))" @onclick="PrepareAsync"><AppIcon Name="document" />@(_saving ? "Revisando…" : "Revisar factura")</button> }
     </section>
     <aside class="panel grid min-w-0 gap-3 p-4 sm:p-5" aria-label="Resumen de facturación">
@@ -78,7 +81,23 @@
 </div>
 @if (_preview is not null) { <section class="panel mt-4 min-w-0 p-4 sm:p-5" aria-label="Detalle revisado"><h2 class="mb-4 mt-0 text-lg font-bold text-ink">Detalle revisado</h2><SalesInvoiceLines Lines="_preview.Lines" /></section> }
 
+<section class="panel mt-4 grid min-w-0 gap-3 p-4 sm:p-5" aria-label="Borradores de facturación">
+    <h2 class="m-0 text-lg font-bold">Borradores guardados</h2>
+    <p class="m-0 text-sm text-muted">Estos documentos no afectan inventario ni contabilidad hasta su emisión.</p>
+    @foreach (var draft in _drafts)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Title</strong><small class="text-xs text-muted">@Clock.ToBusinessTime(draft.CreatedAtUtc).ToString("dd/MM/yyyy") · Versión @draft.Revision</small></div><button type="button" class="button button-secondary button-small" disabled="@(_saving || _pending is not null)" @onclick="() => OpenDraftAsync(draft.Id)"><AppIcon Name="edit" />Abrir borrador</button></div>
+    }
+    <nav class="flex flex-wrap items-center justify-between gap-2" aria-label="Paginación de borradores"><span class="text-xs text-muted">@_draftTotal borradores · página @_draftPage</span><div class="flex gap-2"><button type="button" class="button button-secondary button-small" disabled="@(_draftPage <= 1 || _saving)" @onclick="PreviousDraftsAsync">Anterior</button><button type="button" class="button button-secondary button-small" disabled="@(_draftPage * 25 >= _draftTotal || _saving)" @onclick="NextDraftsAsync">Siguiente</button></div></nav>
+</section>
+
 @code {
+    private IReadOnlyList<SalesInvoiceDraftDto> _drafts = [];
+    private Guid? _draftId;
+    private long? _draftRevision;
+    private string _draftTitle = "Factura en preparación";
+    private string? _draftNotice;
+    private int _draftPage = 1, _draftTotal;
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private IReadOnlyList<PriceListDto> _priceLists = [];
     private IReadOnlyList<TenantMemberDto> _sellers = [];
@@ -111,6 +130,7 @@
             var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
             _ncfTypes = (await NcfSequences.GetAsync()).Where(x => x.IsActive && x.ValidThrough >= today && x.NextNumber <= x.LastNumber && x.Type is "B01" or "B02").Select(x => x.Type).Distinct().Order().ToArray();
             _registerCode = _registers.FirstOrDefault()?.Code ?? ""; RegisterChanged();
+            await LoadDraftsAsync();
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar el formulario de facturación."); _error = "No se pudo cargar la configuración de facturación."; }
     }
@@ -125,6 +145,7 @@
             _storageReady = true;
             if (pending is not null)
             {
+                _draftId = pending.Request.DraftId; _draftRevision = pending.Request.ExpectedDraftRevision;
                 _pending = pending; _preview = pending.Preview; _reviewed = pending.Request.Invoice;
                 _customerId = _reviewed.CustomerId; _customerLabel = _preview.CustomerName;
                 _registerCode = _reviewed.RegisterCode; _priceListId = _reviewed.PriceListId; _sellerId = _reviewed.SellerUserId;
@@ -175,11 +196,12 @@
         {
             if (_pending is null)
             {
-                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion), _preview);
+                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion, _draftId, _draftRevision), _preview);
                 await _storage!.InvokeVoidAsync("save", StorageKey, pending);
                 _pending = pending;
             }
             _issued = await Invoices.IssueAsync(_pending.Request, Actor);
+            await LoadDraftsAsync();
             try { await _storage!.InvokeVoidAsync("clear", StorageKey, _pending.Request.IdempotencyKey); _pending = null; }
             catch (JSException ex) { Logger.LogWarning(ex, "La factura se emitió pero no se limpió su recuperación local."); _error = "La factura ya fue emitida. Al volver, confirma la recuperación para consultar el mismo documento."; }
         }
@@ -202,7 +224,52 @@
     private void NewInvoice()
     {
         if (_pending is not null) { _error = "Confirma la recuperación del documento emitido antes de iniciar otra factura."; return; }
+        _draftId = null; _draftRevision = null; _draftTitle = "Factura en preparación"; _draftNotice = null;
         _issued = null; _preview = null; _reviewed = null; _lines = []; _customerId = Guid.Empty; _customerLabel = null; _fiscalType = null; _error = null;
+    }
+    private PrepareSalesInvoiceRequest CurrentInvoice() => new(_customerId, _registerCode, _dueDate,
+        _lines.Select(x => new CheckoutLine(x.ProductId, x.Quantity)).ToArray(), _sellerId, _priceListId, _fiscalType);
+    private async Task LoadDraftsAsync()
+    {
+        var result = await Invoices.GetDraftsAsync(_draftPage, Actor);
+        _drafts = result.Items; _draftPage = result.Page; _draftTotal = result.TotalCount;
+    }
+    private async Task PreviousDraftsAsync() { _draftPage = Math.Max(1, _draftPage - 1); await LoadDraftsAsync(); }
+    private async Task NextDraftsAsync() { _draftPage++; await LoadDraftsAsync(); }
+    private async Task SaveDraftAsync()
+    {
+        if (_saving || Locked) return;
+        _saving = true; _error = null;
+        try
+        {
+            var draft = await Invoices.SaveDraftAsync(_draftId, new(_draftTitle, CurrentInvoice(), _draftRevision), Actor);
+            _draftId = draft.Id; _draftRevision = draft.Revision; _draftNotice = "Borrador guardado en la empresa.";
+            await LoadDraftsAsync();
+        }
+        catch (ConcurrencyConflictException ex) { _error = ex.Message; }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar el borrador de factura."); _error = "No se pudo confirmar el guardado del borrador. Revisa el listado antes de crear otro."; }
+        finally { _saving = false; }
+    }
+    private async Task OpenDraftAsync(Guid id)
+    {
+        if (_saving || _pending is not null) return;
+        _saving = true; _error = null;
+        try
+        {
+            var draft = await Invoices.GetDraftAsync(id, Actor) ?? throw new DomainException("El borrador no está disponible.");
+            if (draft.Status != SalesInvoiceDraftStatus.Draft) throw new DomainException("Este borrador ya no está pendiente.");
+            _issued = null; _preview = null; _reviewed = null;
+            _productId = Guid.Empty; _product = null; _quantity = 1;
+            _draftId = draft.Id; _draftRevision = draft.Revision; _draftTitle = draft.Title;
+            _customerId = draft.Invoice.CustomerId; _customerLabel = draft.CustomerName;
+            _registerCode = draft.Invoice.RegisterCode; _dueDate = draft.Invoice.DueDate;
+            _sellerId = draft.Invoice.SellerUserId; _priceListId = draft.Invoice.PriceListId; _fiscalType = draft.Invoice.FiscalNcfType;
+            _lines = (draft.Items ?? []).Select(x => new InvoiceLine(x.ProductId, x.Sku, x.Name, x.Quantity)).ToList();
+            _draftNotice = "Borrador recuperado. Guarda cualquier cambio antes de emitir.";
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "No se pudo recuperar el borrador."); _error = ex is DomainException ? ex.Message : "No se pudo recuperar el borrador."; }
+        finally { _saving = false; }
     }
     public async ValueTask DisposeAsync() { if (_storage is not null) { try { await _storage.DisposeAsync(); } catch (JSDisconnectedException) { } } }
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);

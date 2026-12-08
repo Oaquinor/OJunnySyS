@@ -88,7 +88,7 @@ public sealed class AdministrativeInvoiceIntegrationTests
             (await db.ProductPrices.SingleAsync()).SetUnitPrice(81m); await db.SaveChangesAsync();
         }
         var key = Guid.NewGuid();
-        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.IssueAsync(new(key, input, preview.PricingVersion), user.Id));
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.IssueAsync(new(key, input, preview.PricingVersion, draft.Id, changedDraft.Revision), user.Id));
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
             Assert.AreEqual(10, (await db.WarehouseStocks.SingleAsync()).Quantity);
@@ -100,15 +100,20 @@ public sealed class AdministrativeInvoiceIntegrationTests
         }
         preview = await service.PrepareAsync(input, user.Id);
         Assert.AreEqual(191.16m, preview.Total);
-        var command = new IssueSalesInvoiceRequest(key, input, preview.PricingVersion);
+        var command = new IssueSalesInvoiceRequest(key, input, preview.PricingVersion, draft.Id, changedDraft.Revision);
         var issued = await service.IssueAsync(command, user.Id);
+        var emittedDraft = await service.GetDraftAsync(draft.Id, user.Id);
+        Assert.AreEqual(SalesInvoiceDraftStatus.Issued, emittedDraft!.Status);
+        Assert.AreEqual(issued.Id, emittedDraft.IssuedSaleId);
+        Assert.AreEqual(0, (await service.GetDraftsAsync(1, user.Id)).TotalCount);
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { IdempotencyKey = Guid.NewGuid() }, user.Id));
         Assert.AreEqual(SaleOrigin.AdministrativeInvoice, issued.Origin);
         Assert.AreEqual(191.16m, issued.BalanceDue);
         Assert.AreEqual("B0200000001", issued.FiscalNcf);
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         { (await db.ProductPrices.SingleAsync()).SetUnitPrice(82m); await db.SaveChangesAsync(); }
         Assert.AreEqual(issued.Id, (await service.IssueAsync(command, user.Id)).Id, "El reintento conserva el documento aunque cambie el catálogo.");
-        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with {
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => service.IssueAsync(command with {
             Invoice = input with { Lines = [new CheckoutLine(product.Id, 3)] } }, user.Id));
         await Assert.ThrowsAsync<DomainException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
             input.Lines, key, register.Code, [], DueDate: input.DueDate, PriceListId: list.Id, FiscalNcfType: "B02"), user.Id));

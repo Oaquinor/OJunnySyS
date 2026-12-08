@@ -21,14 +21,14 @@ El punto comparte la numeración, el almacén y el centro de costo configurados 
 
 ## Límites vigentes
 
-Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. No incluye todavía borradores administrativos guardados en MySQL, edición posterior del documento emitido, precios manuales, cobro simultáneo ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
+Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye todavía edición posterior del documento emitido, precios manuales, cobro simultáneo ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
 
 ## Evidencia
 
 Las pruebas MySQL verifican revisión sin efectos, reversión por cambio de precios sin consumir NCF/numeración, emisión sin caja, un solo movimiento y asiento, reintento después de cambiar el catálogo, saldo/cobro posterior y aislamiento del cliente. Se verifica también la conversión histórica de cotizaciones tras extraer el cálculo común. Las pruebas de permisos separan facturación de POS; el recorrido Chromium cubre revisión móvil, emisión, recuperación de una respuesta perdida, stock y PDF A4.
 
-## Borradores: persistencia en desarrollo
+## Borradores: guardado, recuperación y emisión
 
 Se agregó `SalesInvoiceDraft` con título, autor, contenido, estado y revisión optimista; el filtro de empresa y la auditoría se aplican también a esta entidad. La migración `SalesInvoiceDrafts` crea su tabla sin alterar ventas existentes. La API permite crear, consultar, paginar y actualizar borradores mediante `/api/v1/sales/invoices/drafts`, con el permiso de facturación comprobado nuevamente en el repositorio. Guardar no calcula cobros ni consume existencias, NCF o numeración.
 
-La persistencia está separada del flujo de emisión actual. Sigue pendiente integrar la selección/edición en la pantalla y vincular la emisión del borrador atómicamente con su factura; esta base no debe anunciarse todavía como un flujo completo de borradores.
+La pantalla permite nombrar, guardar, abrir y editar borradores con paginación. Antes de emitir hay que guardar los cambios y revisar los importes vigentes. La emisión bloquea la fila del borrador, comprueba contenido y revisión y guarda el vínculo a la factura en la misma transacción que inventario, numeración, cartera y asiento. El reintento con la misma clave recupera la factura; otra clave no puede emitir otra venta para el mismo borrador. Al emitir, el borrador deja de aparecer entre los pendientes.

@@ -40,7 +40,13 @@ public sealed partial class EfSalesRepository
         await using var db = await CreateDbContextAsync(ct);
         await RequireInvoiceAccessAsync(db, actorId, ct);
         var draft = await db.SalesInvoiceDrafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
-        return draft is null ? null : MapDraft(draft);
+        if (draft is null) return null;
+        var result = MapDraft(draft);
+        var productIds = result.Invoice.Lines.Select(x => x.ProductId).Distinct().ToArray();
+        var products = await db.Products.AsNoTracking().Where(x => productIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == result.Invoice.CustomerId, ct);
+        return result with { CustomerName = customer?.FullName ?? "Cliente no disponible", Items = result.Invoice.Lines.Select(x =>
+            new SalesInvoiceDraftItem(x.ProductId, products.GetValueOrDefault(x.ProductId)?.Sku ?? "", products.GetValueOrDefault(x.ProductId)?.DisplayName ?? "Artículo no disponible", x.Quantity)).ToArray() };
     }
     public async Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, int pageSize, Guid actorId, CancellationToken ct = default)
     {

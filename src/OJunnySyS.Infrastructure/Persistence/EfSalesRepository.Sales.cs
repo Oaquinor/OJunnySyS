@@ -26,7 +26,8 @@ public sealed partial class EfSalesRepository
         CheckoutCoreAsync(request, cashierUserId, SaleOrigin.PointOfSale, null, cancellationToken);
 
     private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
-        string? expectedPricingVersion, CancellationToken cancellationToken)
+        string? expectedPricingVersion, CancellationToken cancellationToken, Guid? invoiceDraftId = null,
+        long? expectedDraftRevision = null, string? invoiceDraftJson = null)
     {
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
@@ -47,6 +48,18 @@ public sealed partial class EfSalesRepository
         var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
         await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, cashierUserId, cancellationToken);
+        SalesInvoiceDraft? invoiceDraft = null;
+        if (invoiceDraftId is { } draftId)
+        {
+            invoiceDraft = await db.SalesInvoiceDrafts.FromSqlInterpolated($"SELECT * FROM SalesInvoiceDrafts WHERE TenantId = {tenantId} AND Id = {draftId} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El borrador no existe en esta empresa.");
+            if (origin != SaleOrigin.AdministrativeInvoice || invoiceDraft.DocumentJson != invoiceDraftJson)
+                throw new ConcurrencyConflictException("Los datos no coinciden con el borrador guardado. Guarda y revisa los cambios antes de emitir.");
+            if (invoiceDraft.Status == SalesInvoiceDraftStatus.Cancelled)
+                throw new DomainException("El borrador está cancelado.");
+            if (invoiceDraft.Status == SalesInvoiceDraftStatus.Draft && invoiceDraft.Revision != expectedDraftRevision)
+                throw new ConcurrencyConflictException("El borrador cambió en otra sesión. Recarga antes de emitir.");
+        }
         if (request.OfflineDeviceId is { } offlineDeviceId)
         {
             var offlineDevice = await db.PosOfflineDevices.FromSqlInterpolated($"SELECT * FROM PosOfflineDevices WHERE TenantId = {tenantId} AND UserId = {cashierUserId} AND DeviceId = {offlineDeviceId} FOR UPDATE")
@@ -82,9 +95,13 @@ public sealed partial class EfSalesRepository
         {
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
             EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
+            if (invoiceDraft is not null && invoiceDraft.IssuedSaleId != priorSale.Id)
+                throw new DomainException("La clave de emisión ya pertenece a otra factura.");
             await transaction.CommitAsync(cancellationToken);
             return priorSale;
         }
+        if (invoiceDraft?.Status == SalesInvoiceDraftStatus.Issued)
+            throw new DomainException("Este borrador ya tiene una factura emitida. Consulta el documento original.");
         if (origin == SaleOrigin.AdministrativeInvoice && request.DueDate < DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime))
             throw new DomainException("El vencimiento no puede ser anterior a hoy.");
         ParkedSale? parkedSale = null;
@@ -127,6 +144,8 @@ public sealed partial class EfSalesRepository
         {
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
             EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
+            if (invoiceDraft is not null && invoiceDraft.IssuedSaleId != priorSale.Id)
+                throw new DomainException("La clave de emisión ya pertenece a otra factura.");
             await transaction.CommitAsync(cancellationToken);
             return priorSale;
         }
@@ -173,6 +192,7 @@ public sealed partial class EfSalesRepository
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
+        if (invoiceDraft is not null) invoiceDraft.MarkIssued(sale.Id, expectedDraftRevision!.Value);
         salesQuote?.MarkConverted(sale.Id);
         parkedSale?.Complete(sale.Id);
         foreach (var movement in stockMovements)

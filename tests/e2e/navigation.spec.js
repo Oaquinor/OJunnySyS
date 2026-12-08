@@ -292,6 +292,26 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   await page.getByRole('combobox', { name: 'Artículo', exact: true }).selectOption(product.id);
   await page.getByLabel('Cantidad', { exact: true }).fill('2');
   await page.getByRole('button', { name: 'Agregar artículo' }).click();
+  const draftTitle = `Borrador factura ${suffix}`;
+  await page.getByLabel('Nombre del borrador').fill(draftTitle);
+  await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+  await expect(page.getByText('Borrador guardado en la empresa.')).toBeVisible();
+  const draftResponse = await page.request.get('/api/v1/sales/invoices/drafts');
+  const draft = (await draftResponse.json()).items.find(item => item.title === draftTitle);
+  expect(draft).toBeTruthy();
+  const draftReload = waitForInteractiveRender(page);
+  await page.reload(); await draftReload;
+  const drafts = page.getByRole('region', { name: 'Borradores de facturación' });
+  await drafts.locator('div.rounded-xl').filter({ hasText: draftTitle }).getByRole('button', { name: 'Abrir borrador' }).click();
+  await expect(page.getByText('Borrador recuperado. Guarda cualquier cambio antes de emitir.')).toBeVisible();
+  await page.getByLabel('Nombre del borrador').fill(`${draftTitle} revisado`);
+  await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+  await expect(page.getByText('Borrador guardado en la empresa.')).toBeVisible();
+  const revisedDraft = await (await page.request.get(`/api/v1/sales/invoices/drafts/${draft.id}`)).json();
+  expect(revisedDraft.revision).toBe(1);
+  expect(revisedDraft.title).toBe(`${draftTitle} revisado`);
+
+  await expect(page.getByRole('combobox', { name: 'Cliente', exact: true })).toHaveValue(customer.id);
   await page.getByRole('button', { name: 'Revisar factura' }).click();
   const review = page.getByRole('complementary', { name: 'Resumen de facturación' });
   await expect(review).toContainText('RD$236.00');
@@ -309,6 +329,9 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   const issued = await (await page.request.get('/api/v1/sales?limit=100')).json();
   const invoice = issued.find(item => item.number === heading.replace('Factura ', '').replace(' emitida', ''));
   expect(invoice.origin).toBe(1);
+  const emittedDraft = await (await page.request.get(`/api/v1/sales/invoices/drafts/${draft.id}`)).json();
+  expect(emittedDraft.status).toBe(1);
+  expect(emittedDraft.issuedSaleId).toBe(invoice.id);
   expect(invoice.balanceDue).toBe(236);
   const cash = await page.request.get(`/api/v1/cash/session?registerCode=${register.code}`);
   expect(await cash.text()).toMatch(/^(null)?$/);

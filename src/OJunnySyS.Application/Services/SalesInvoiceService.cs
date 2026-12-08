@@ -24,6 +24,8 @@ public sealed class SalesInvoiceService(ISalesInvoiceRepository repository, IBus
     public async Task<SaleDto> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
         Validate(request.Invoice, actorId, false);
+        if ((request.DraftId is null) != (request.ExpectedDraftRevision is null) || request.DraftId == Guid.Empty)
+            throw new DomainException("Selecciona un borrador y su versión para emitirlo.");
         if (request.IdempotencyKey == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedPricingVersion))
             throw new DomainException("Revisa los importes antes de emitir la factura.");
         return SaleDtoMapper.ToDto(await repository.IssueAsync(request, actorId, ct));
