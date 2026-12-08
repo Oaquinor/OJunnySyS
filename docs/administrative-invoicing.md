@@ -4,7 +4,7 @@
 
 La pantalla `/app/sales/invoices/new` pertenece al módulo Ventas y caja y requiere `sales-invoices.manage`, un permiso independiente de `pos.use`. Los roles Administrador y Gerente lo reciben; los roles personalizados deben seleccionarlo explícitamente. El formulario consulta clientes y artículos con paginación y permite elegir punto de facturación, vencimiento, vendedor, lista de precios y NCF B01/B02 con secuencia disponible.
 
-El punto comparte la numeración, el almacén y el centro de costo configurados en terminales. La emisión administrativa es a crédito y no requiere un turno abierto. El cobro se registra posteriormente desde cuentas por cobrar mediante sus medios y controles existentes.
+El punto comparte la numeración, el almacén y el centro de costo configurados en terminales. La emisión administrativa es a crédito y no requiere un turno abierto. Se puede registrar un cobro inicial junto con la emisión, o cobrar posteriormente desde cuentas por cobrar mediante sus medios y controles existentes.
 
 1. **Revisar factura** consulta en servidor el stock del almacén, los precios de la lista seleccionada y los impuestos actuales. No mueve inventario, numeración ni contabilidad.
 2. **Emitir factura** vuelve a calcular y compara la huella del detalle revisado. Si cambian precio, impuesto, cantidad o identidad del artículo, exige una nueva revisión. La transacción revierte inventario y numeración ante un rechazo.
@@ -21,7 +21,7 @@ El punto comparte la numeración, el almacén y el centro de costo configurados 
 
 ## Límites vigentes
 
-Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye todavía edición posterior del documento emitido, precios manuales, cobro simultáneo ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
+Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye todavía edición posterior del documento emitido, precios manuales, varios medios de cobro inicial simultáneos ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
 
 ## Evidencia
 
@@ -38,3 +38,13 @@ La pantalla permite nombrar, guardar, abrir y editar borradores con paginación.
 El listado permite consultar pendientes, emitidos y cancelados con paginación por estado. Los emitidos enlazan a su factura. Los pendientes pueden cancelarse después de una confirmación explícita; **Volver** cierra la confirmación sin cambiar datos. La cancelación conserva el registro y su auditoría, comprueba la revisión y el permiso actual de facturación y bloquea posteriores cambios o emisión. No modifica existencias, cuentas por cobrar, asientos, numeración ni NCF.
 
 `POST /api/v1/sales/invoices/drafts/{id}/cancel` recibe `ExpectedRevision`. Una revisión desactualizada devuelve HTTP 409. `GET /api/v1/sales/invoices/drafts?status=Cancelled` consulta el historial cancelado; los estados admitidos son `Draft`, `Issued` y `Cancelled`. El estado predeterminado sigue siendo `Draft`.
+
+## Cobro inicial atómico
+
+En la revisión se puede activar **Registrar cobro inicial**, elegir un medio activo, un importe parcial o total y una referencia. Esta operación requiere además `receivables.manage`; el servidor consulta el rol activo aunque la pantalla ya estuviera abierta. El cobro usa el mismo punto de facturación. El efectivo requiere un turno abierto.
+
+`IssueSalesInvoiceRequest.InitialReceipt` usa el contrato de cobros de clientes con su propia clave idempotente. Factura, inventario, numeración/NCF, borrador, recibo y ambos asientos se guardan dentro de una sola transacción. Un cobro rechazado revierte todo. La migración aditiva conserva la clave del recibo inicial en la venta para que un reintento no pueda quitarlo, sustituirlo ni cambiar su importe. La recuperación del navegador conserva también el medio, importe y referencia.
+
+`CustomerReceiptRecorder` concentra la contabilización reutilizada por emisión y cuentas por cobrar. `PaymentDestinationResolver` comparte entre POS y cobros la selección del banco del punto; si no hay asignación específica, valida la cuenta general del medio. Una asignación bancaria inválida no se sustituye silenciosamente. Los abonos registrados se muestran en la impresión de la factura.
+
+Verificación MySQL: permiso separado, rechazo por sobrepago y efectivo sin turno sin consumir documentos ni stock, banco del punto distinto al general, emisión y abonos posteriores sin duplicados, y conversión de cotización conservada. El recorrido de navegador comprueba cobro parcial, recuperación de una respuesta perdida, rechazo de cambios al cobro original e impresión de los abonos.

@@ -386,6 +386,83 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
 
 });
 
+test('facturación registra y recupera un cobro inicial sin duplicar recibos', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const suffix = randomUUID().slice(0, 8);
+  const customerResponse = await page.request.post('/api/v1/customers', { data: {
+    firstName: `Cobro ${suffix}`, lastName: 'Inicial', email: `initial-${suffix}@example.test`, phone: '8095553344',
+  } });
+  expect(customerResponse.status()).toBe(201);
+  const customer = await customerResponse.json();
+  const registers = await (await page.request.get('/api/v1/pos/registers')).json();
+  const registerResponse = await page.request.post('/api/v1/pos/registers', { data: {
+    code: `CI${suffix}`, name: `Cobro inicial ${suffix}`, warehouseId: registers[0].warehouseId,
+  } });
+  expect(registerResponse.status()).toBe(201);
+  const register = await registerResponse.json();
+  const productResponse = await page.request.post('/api/v1/products', { data: {
+    sku: `CI-${suffix}`, name: `Artículo cobro ${suffix}`, category: 'Pruebas', unitPrice: 100,
+    stockOnHand: 10, initialUnitCost: 25, taxRateOverride: 0.18, initialWarehouseId: register.warehouseId,
+  } });
+  expect(productResponse.status()).toBe(201);
+  const product = await productResponse.json();
+  const method = (await (await page.request.get('/api/v1/pos/client/payment-options')).json()).find(item => item.code === 'transfer');
+  expect(method).toBeTruthy();
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith('ojunny:invoice-submission:v1:')) window.__invoiceSubmission = { key, value };
+      return set.call(this, key, value);
+    };
+  });
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/sales/invoices/new'); await interactive;
+  await page.getByLabel('Punto de facturación').selectOption(register.code);
+  await page.locator('#invoice-customer-search').fill(customer.email);
+  await expect(page.locator('#invoice-customer-search').locator('..').locator('..').getByRole('status')).toContainText('1 clientes');
+  await page.getByRole('combobox', { name: 'Cliente', exact: true }).selectOption(customer.id);
+  await page.locator('#invoice-product-search').fill(product.sku);
+  await expect(page.locator('#invoice-product-search').locator('..').locator('..').getByRole('status')).toContainText('1 productos');
+  await page.getByRole('combobox', { name: 'Artículo', exact: true }).selectOption(product.id);
+  await page.getByLabel('Cantidad', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Agregar artículo' }).click();
+  await page.getByRole('button', { name: 'Revisar factura' }).click();
+  await page.getByLabel('Registrar cobro inicial').check();
+  await page.getByLabel('Importe del cobro').fill('80');
+  await page.getByLabel('Medio del cobro').selectOption(method.id);
+  await page.getByLabel('Referencia del cobro').fill(`TR-${suffix}`);
+  await page.getByRole('button', { name: 'Emitir factura', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Factura emitida' });
+  await expect(result).toContainText('RD$156.00');
+  await expect(result).toContainText('Abonos registrados: RD$80.00');
+  const saved = await page.evaluate(() => window.__invoiceSubmission);
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
+  const command = JSON.parse(saved.value).request;
+  const first = await page.request.post('/api/v1/sales/invoices/', { data: command });
+  expect(first.status()).toBe(200);
+  const invoice = await first.json();
+  expect(invoice.receiptHistory).toHaveLength(1);
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), saved);
+  const recovery = waitForInteractiveRender(page);
+  await page.reload(); await recovery;
+  await expect(page.getByLabel('Registrar cobro inicial')).toBeChecked();
+  await expect(page.getByLabel('Importe del cobro')).toHaveValue('80');
+  await page.getByRole('button', { name: 'Reintentar emisión' }).click();
+  await expect(page.getByRole('region', { name: 'Factura emitida' })).toContainText(invoice.number);
+  const replay = await (await page.request.post('/api/v1/sales/invoices/', { data: command })).json();
+  expect(replay.id).toBe(invoice.id);
+  expect(replay.receiptHistory).toHaveLength(1);
+  expect(replay.balanceDue).toBe(156);
+  const changed = await page.request.post('/api/v1/sales/invoices/', { data: { ...command,
+    initialReceipt: { ...command.initialReceipt, amount: 81 },
+  } });
+  expect(changed.status()).toBe(400);
+  await page.getByRole('link', { name: 'Ver e imprimir factura' }).click();
+  await expect(page.getByRole('region', { name: 'Abonos registrados' })).toContainText('RD$80.00');
+  expect((await (await page.request.get(`/api/v1/products?search=${product.sku}`)).json())[0].stockOnHand).toBe(8);
+});
+
 test('CRM reprograma tareas, conserva cambios y protege el historial completado', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);

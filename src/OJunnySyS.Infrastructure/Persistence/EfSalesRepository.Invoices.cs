@@ -14,13 +14,19 @@ public sealed partial class EfSalesRepository
 {
     public async Task<Sale> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
-        await using (var db = await CreateDbContextAsync(ct)) await RequireInvoiceAccessAsync(db, actorId, ct);
+        await using (var db = await CreateDbContextAsync(ct))
+        {
+            await RequireInvoiceAccessAsync(db, actorId, ct);
+            if (request.InitialReceipt is not null && !await TenantPermissionQueries.UsersWithPermission(db,
+                    tenantContext.GetRequiredTenantId(), TenantPermissions.ReceivablesManage, businessClock.UtcNow).AnyAsync(x => x.Id == actorId, ct))
+                throw new TenantAccessException("El cobro inicial requiere permiso de cuentas por cobrar.");
+        }
         var invoice = request.Invoice;
         var checkout = new CheckoutRequest(invoice.CustomerId, PaymentMethod.Credit, invoice.Lines,
             request.IdempotencyKey, invoice.RegisterCode, [], invoice.SellerUserId, invoice.DueDate,
             PriceListId: invoice.PriceListId, FiscalNcfType: invoice.FiscalNcfType);
         return await CheckoutCoreAsync(checkout, actorId, SaleOrigin.AdministrativeInvoice, request.ExpectedPricingVersion, ct, request.DraftId, request.ExpectedDraftRevision,
-            System.Text.Json.JsonSerializer.Serialize(invoice));
+            System.Text.Json.JsonSerializer.Serialize(invoice), request.InitialReceipt);
     }
 
     public async Task<SalesInvoicePreview> PrepareAsync(PrepareSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
@@ -71,6 +77,17 @@ public sealed partial class EfSalesRepository
                 tenantContext.GetRequiredTenantId(), TenantPermissions.SalesInvoicesManage, businessClock.UtcNow)
                 .AnyAsync(user => user.Id == actorId, ct))
             throw new TenantAccessException("Tu usuario no tiene un rol activo con permiso de facturación administrativa.");
+    }
+
+    private static void EnsureInitialReceiptReplay(Sale sale, CustomerReceiptRequest? request)
+    {
+        if (sale.InitialReceiptIdempotencyKey != request?.IdempotencyKey)
+            throw new DomainException("La clave de emisión ya pertenece a otra configuración de cobro inicial.");
+        if (request is null) return;
+        var receipt = sale.Receipts.SingleOrDefault(x => x.IdempotencyKey == request.IdempotencyKey);
+        if (receipt is null || receipt.ReceivedByUserId != sale.CashierUserId || receipt.Amount != request.Amount ||
+            receipt.PaymentMethodId != request.PaymentMethodId || receipt.Reference != (string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim()))
+            throw new DomainException("El cobro inicial no coincide con la emisión original.");
     }
 
     private static void EnsureInvoiceReview(Sale sale, SaleOrigin origin, string? version)

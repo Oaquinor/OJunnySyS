@@ -4691,6 +4691,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("IdempotencyKey")
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid?>("InitialReceiptIdempotencyKey")
+                        .HasColumnType("char(36)");
+
                     b.Property<string>("Number")
                         .IsRequired()
                         .HasMaxLength(64)

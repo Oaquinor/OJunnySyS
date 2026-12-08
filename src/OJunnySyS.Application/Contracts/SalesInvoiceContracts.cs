@@ -7,7 +7,7 @@ namespace OJunnySyS.Application.Contracts;
 
 public sealed record PrepareSalesInvoiceRequest(Guid CustomerId, string RegisterCode, DateOnly DueDate,
     IReadOnlyCollection<CheckoutLine> Lines, Guid? SellerUserId = null, Guid? PriceListId = null, string? FiscalNcfType = null);
-public sealed record IssueSalesInvoiceRequest(Guid IdempotencyKey, PrepareSalesInvoiceRequest Invoice, string ExpectedPricingVersion, Guid? DraftId = null, long? ExpectedDraftRevision = null);
+public sealed record IssueSalesInvoiceRequest(Guid IdempotencyKey, PrepareSalesInvoiceRequest Invoice, string ExpectedPricingVersion, Guid? DraftId = null, long? ExpectedDraftRevision = null, CustomerReceiptRequest? InitialReceipt = null);
 public sealed record SalesInvoicePreviewLine(Guid ProductId, string Sku, string Name, int Quantity, decimal UnitPrice,
     decimal TaxRate, decimal Subtotal, decimal TaxAmount, decimal Total);
 public sealed record SalesInvoicePreview(string CustomerName, string RegisterName, string WarehouseName,

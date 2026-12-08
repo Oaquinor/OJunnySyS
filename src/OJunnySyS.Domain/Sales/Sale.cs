@@ -56,6 +56,7 @@ public sealed class Sale : TenantEntity
         Status = SaleStatus.Completed;
     }
 
+    public Guid? InitialReceiptIdempotencyKey { get; private set; }
     public SaleOrigin Origin { get; private set; }
     public string Number { get; private set; } = "";
     public string? FiscalNcfType { get; private set; }
@@ -89,6 +90,13 @@ public sealed class Sale : TenantEntity
     public decimal AmountPaid => decimal.Round(_payments.Sum(x => x.Amount) + _receipts.Sum(x => x.Amount), 2);
     public decimal ReturnedTotal => decimal.Round(_returns.Sum(x => x.Total), 2);
     public decimal BalanceDue => Status == SaleStatus.Voided ? 0m : Math.Max(0m, decimal.Round(Total - AmountPaid - ReturnedTotal, 2));
+
+    public void AssignInitialReceiptKey(Guid key)
+    {
+        if (Origin != SaleOrigin.AdministrativeInvoice || key == Guid.Empty || InitialReceiptIdempotencyKey is not null)
+            throw new DomainException("La clave del cobro inicial no es válida o ya fue asignada.");
+        InitialReceiptIdempotencyKey = key;
+    }
 
     public void AssignFiscalNcf(string type, string number)
     {

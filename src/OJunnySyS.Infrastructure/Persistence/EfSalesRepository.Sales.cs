@@ -27,7 +27,7 @@ public sealed partial class EfSalesRepository
 
     private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
         string? expectedPricingVersion, CancellationToken cancellationToken, Guid? invoiceDraftId = null,
-        long? expectedDraftRevision = null, string? invoiceDraftJson = null)
+        long? expectedDraftRevision = null, string? invoiceDraftJson = null, CustomerReceiptRequest? initialReceipt = null)
     {
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
@@ -36,6 +36,9 @@ public sealed partial class EfSalesRepository
         var fiscalNcfType = string.IsNullOrWhiteSpace(request.FiscalNcfType) ? null : request.FiscalNcfType.Trim().ToUpperInvariant();
         if (fiscalNcfType is not null and not ("B01" or "B02")) throw new DomainException("En una venta POS solo se puede emitir NCF B01 o B02.");
         var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
+        if (initialReceipt is not null && (origin != SaleOrigin.AdministrativeInvoice ||
+            PosRegister.NormalizeCode(initialReceipt.RegisterCode) != registerCode || initialReceipt.IdempotencyKey == Guid.Empty))
+            throw new DomainException("El cobro inicial debe usar el mismo punto de facturación y una clave válida.");
         if (request.Payments is null && request.PaymentMethod == PaymentMethod.Credit) throw new DomainException("Las ventas a crédito aún no están habilitadas.");
         if (cashierUserId == Guid.Empty) throw new DomainException("No se pudo identificar al cajero.");
         if (request.SalesQuoteId is not null && request.ParkedSaleId is not null)
@@ -95,6 +98,7 @@ public sealed partial class EfSalesRepository
         {
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
             EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
+            EnsureInitialReceiptReplay(priorSale, initialReceipt);
             if (invoiceDraft is not null && invoiceDraft.IssuedSaleId != priorSale.Id)
                 throw new DomainException("La clave de emisión ya pertenece a otra factura.");
             await transaction.CommitAsync(cancellationToken);
@@ -144,6 +148,7 @@ public sealed partial class EfSalesRepository
         {
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
             EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
+            EnsureInitialReceiptReplay(priorSale, initialReceipt);
             if (invoiceDraft is not null && invoiceDraft.IssuedSaleId != priorSale.Id)
                 throw new DomainException("La clave de emisión ya pertenece a otra factura.");
             await transaction.CommitAsync(cancellationToken);
@@ -189,6 +194,7 @@ public sealed partial class EfSalesRepository
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
         var sale = new Sale(tenantId, register.NextSaleNumber(), customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name, origin);
         EnsureInvoiceReview(sale, origin, expectedPricingVersion);
+        if (initialReceipt is not null) sale.AssignInitialReceiptKey(initialReceipt.IdempotencyKey);
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
@@ -201,6 +207,11 @@ public sealed partial class EfSalesRepository
         db.Sales.Add(sale);
         await PostSaleJournalEntryAsync(db, tenantId, sale, cashierUserId, register.DefaultCostCenterId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (initialReceipt is not null)
+        {
+            sale = await CustomerReceiptRecorder.RecordAsync(db, tenantId, sale.Id, cashierUserId, initialReceipt, businessClock, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return sale;
     }
@@ -266,23 +277,8 @@ public sealed partial class EfSalesRepository
     private static async Task<IReadOnlyList<PaymentAllocation>> ResolvePaymentAllocationsAsync(StoreDbContext db, Guid tenantId, Guid registerId,
         CheckoutRequest request, decimal total, CancellationToken ct)
     {
-        async Task<(Guid LedgerId, Guid? BankId, string? BankName)> DestinationAsync(TenantPaymentMethod method)
-        {
-            var tenantCurrency = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CurrencyCode).SingleAsync(ct);
-            var isConfigured = await db.PosRegisterPaymentDestinations.AnyAsync(x => x.RegisterId == registerId && x.PaymentMethodId == method.Id, ct);
-            var destination = await (from mapping in db.PosRegisterPaymentDestinations.AsNoTracking()
-                                     join bank in db.BankAccounts.AsNoTracking() on new { mapping.TenantId, mapping.BankAccountId } equals new { bank.TenantId, BankAccountId = bank.Id }
-                                     join ledger in db.ChartAccounts.AsNoTracking() on new { bank.TenantId, Id = bank.LedgerAccountId } equals new { ledger.TenantId, ledger.Id }
-                                     where mapping.RegisterId == registerId && mapping.PaymentMethodId == method.Id && bank.IsActive &&
-                                           bank.CurrencyCode == tenantCurrency &&
-                                           ledger.IsActive && ledger.Type == AccountType.Asset && ledger.Code.StartsWith("10")
-                                     select new { bank.Id, bank.Name, bank.LedgerAccountId }).SingleOrDefaultAsync(ct);
-            if (destination is not null) return (destination.LedgerAccountId, destination.Id, destination.Name);
-            if (isConfigured) throw new DomainException("La cuenta bancaria asignada al terminal está inactiva o ya no es válida. Revisa la configuración del POS.");
-            if (method.LedgerAccountId is not { } ledgerId || !await db.ChartAccounts.AnyAsync(x => x.Id == ledgerId && x.IsActive && x.Type == AccountType.Asset && x.Code.StartsWith("10"), ct))
-                throw new DomainException("Configura una cuenta contable activa para este medio de pago o asígnale una cuenta bancaria en el terminal.");
-            return (ledgerId, null, null);
-        }
+        Task<(Guid LedgerId, Guid? BankId, string? BankName)> DestinationAsync(TenantPaymentMethod method) =>
+            PaymentDestinationResolver.ResolveAsync(db, tenantId, registerId, method, ct);
 
         if (request.Payments is null)
         {
@@ -374,7 +370,8 @@ public sealed partial class EfSalesRepository
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
                     line.DiscountPercent, line.DiscountAmount)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
-            sale.FiscalNcfType, sale.FiscalNcf, sale.Origin, sale.DueDate);
+            sale.FiscalNcfType, sale.FiscalNcf, sale.Origin, sale.DueDate,
+            sale.Receipts.OrderBy(x => x.CreatedAtUtc).Select(x => new CustomerReceiptHistoryDto(x.Number, x.MethodName, x.Amount, x.Reference, x.CreatedAtUtc)).ToArray());
     }
 
 }

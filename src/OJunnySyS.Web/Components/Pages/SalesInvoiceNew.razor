@@ -9,6 +9,8 @@
 @inject PriceListService Prices
 @inject TenantUserService Team
 @inject NcfSequenceService NcfSequences
+@inject PosPaymentMethodService PaymentMethods
+@inject AuthenticationStateProvider Authentication
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject OJunnySyS.Application.Abstractions.ITenantContext Tenant
 @inject IJSRuntime JS
@@ -27,7 +29,7 @@
     <section class="panel mb-4 grid gap-3 p-5" aria-label="Factura emitida">
         <div class="flex flex-wrap items-center gap-3"><AppIcon Name="check" /><h2 class="m-0 text-xl font-bold text-ink">Factura @_issued.Number emitida</h2></div>
         <p class="m-0 text-sm text-muted">@_issued.CustomerName · Vence @_issued.DueDate?.ToString("dd/MM/yyyy") · Saldo @Money(_issued.BalanceDue)</p>
-        <p class="m-0 text-sm text-muted">Se actualizaron el inventario, la cuenta por cobrar y el asiento contable. Esta emisión no registró un cobro ni afectó el efectivo de caja.</p>
+        <p class="m-0 text-sm text-muted">Se actualizaron el inventario, la cuenta por cobrar y el asiento contable. @(_issued.AmountPaid > 0 ? $"Abonos registrados: {Money(_issued.AmountPaid)}." : "Esta emisión no registró un cobro ni afectó el efectivo de caja.")</p>
         @if (_issued.FiscalNcf is not null) { <p class="m-0 text-sm font-semibold">NCF @_issued.FiscalNcf</p> }
         <div class="flex flex-wrap gap-2"><a class="button button-primary" href="/app/sales/invoices/@_issued.Id/print"><AppIcon Name="print" />Ver e imprimir factura</a><AuthorizeView Policy="SalesRead"><a class="button button-secondary" href="/app/receipts/@_issued.Id"><AppIcon Name="document" />Comprobantes y devoluciones</a></AuthorizeView><button type="button" class="button button-secondary" @onclick="NewInvoice"><AppIcon Name="add" />Nueva factura</button></div>
     </section>
@@ -69,10 +71,22 @@
         else
         {
             <p class="m-0 text-sm text-muted">@_preview.CustomerName</p><p class="m-0 text-xs text-muted">@_preview.RegisterName · @_preview.WarehouseName</p>
-            <dl class="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-sm"><dt>Subtotal</dt><dd class="m-0 text-right tabular-nums">@Money(_preview.Subtotal)</dd><dt>Impuestos</dt><dd class="m-0 text-right tabular-nums">@Money(_preview.TaxAmount)</dd><dt class="border-t border-slate-200 pt-3 font-bold">Total a crédito</dt><dd class="m-0 border-t border-slate-200 pt-3 text-right text-lg font-bold tabular-nums">@Money(_preview.Total)</dd></dl>
+            <dl class="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-sm"><dt>Subtotal</dt><dd class="m-0 text-right tabular-nums">@Money(_preview.Subtotal)</dd><dt>Impuestos</dt><dd class="m-0 text-right tabular-nums">@Money(_preview.TaxAmount)</dd><dt class="border-t border-slate-200 pt-3 font-bold">Total de factura</dt><dd class="m-0 border-t border-slate-200 pt-3 text-right text-lg font-bold tabular-nums">@Money(_preview.Total)</dd></dl>
             @if (_issued is null)
             {
                 <p class="m-0 text-xs leading-5 text-muted">Emitir descuenta inventario y crea el saldo del cliente y el asiento contable. Los precios e impuestos deben coincidir con esta revisión.</p>
+                <AuthorizeView Policy="ReceivablesRead">
+                    <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" @bind="_collectInitial" @bind:after="InitialCollectionChanged" disabled="@(_saving || _pending is not null)" />Registrar cobro inicial</label>
+                    @if (_collectInitial)
+                    {
+                        <fieldset disabled="@(_saving || _pending is not null)" class="m-0 grid gap-3 rounded-xl border border-slate-200 p-3">
+                            <label class="grid gap-1.5 text-sm font-semibold">Importe del cobro<NumericInput @bind-Value="_initialAmount" min="0.01" max="@_preview.Total" step="0.01" /></label>
+                            <label class="grid gap-1.5 text-sm font-semibold">Medio del cobro<InputSelect @bind-Value="_initialMethodId"><option value="">Selecciona un medio</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</InputSelect></label>
+                            <label class="grid gap-1.5 text-sm font-semibold">Referencia del cobro<InputText @bind-Value="_initialReference" maxlength="120" /></label>
+                            <p class="m-0 text-xs text-muted">El efectivo requiere un turno abierto en este punto. La factura y el cobro se registran juntos o se revierten juntos.</p>
+                        </fieldset>
+                    }
+                </AuthorizeView>
                 <button type="button" class="button button-primary w-full" disabled="@(_saving || !_storageReady)" @onclick="ConfirmAsync"><AppIcon Name="check" />@(_saving ? "Confirmando…" : _pending is null ? "Emitir factura" : "Reintentar emisión")</button>
                 @if (_pending is null) { <button type="button" class="button button-secondary w-full" @onclick="EditAgain" disabled="@_saving"><AppIcon Name="edit" />Modificar factura</button> }
             }
@@ -112,6 +126,12 @@
     private SalesInvoiceDraftStatus _draftStatus = SalesInvoiceDraftStatus.Draft;
     private bool _draftLoading;
     private long _draftLoadVersion;
+    private bool _collectInitial;
+    private decimal _initialAmount;
+    private Guid? _initialMethodId;
+    private string? _initialReference;
+    private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
+    private void InitialCollectionChanged() { if (_collectInitial && _preview is not null) _initialAmount = _preview.Total; }
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private IReadOnlyList<PriceListDto> _priceLists = [];
     private IReadOnlyList<TenantMemberDto> _sellers = [];
@@ -141,6 +161,8 @@
         {
             _registers = await Registers.GetAccessibleRegistersAsync();
             _priceLists = await Prices.GetAsync(); _sellers = await Team.GetActiveSalespeopleAsync();
+            if ((await Authentication.GetAuthenticationStateAsync()).User.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage))
+                _paymentMethods = await PaymentMethods.GetAsync(false);
             var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
             _ncfTypes = (await NcfSequences.GetAsync()).Where(x => x.IsActive && x.ValidThrough >= today && x.NextNumber <= x.LastNumber && x.Type is "B01" or "B02").Select(x => x.Type).Distinct().Order().ToArray();
             _registerCode = _registers.FirstOrDefault()?.Code ?? ""; RegisterChanged();
@@ -159,6 +181,10 @@
             _storageReady = true;
             if (pending is not null)
             {
+                _collectInitial = pending.Request.InitialReceipt is not null;
+                _initialAmount = pending.Request.InitialReceipt?.Amount ?? 0m;
+                _initialMethodId = pending.Request.InitialReceipt?.PaymentMethodId;
+                _initialReference = pending.Request.InitialReceipt?.Reference;
                 _draftId = pending.Request.DraftId; _draftRevision = pending.Request.ExpectedDraftRevision;
                 _pending = pending; _preview = pending.Preview; _reviewed = pending.Request.Invoice;
                 _customerId = _reviewed.CustomerId; _customerLabel = _preview.CustomerName;
@@ -210,7 +236,14 @@
         {
             if (_pending is null)
             {
-                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion, _draftId, _draftRevision), _preview);
+                CustomerReceiptRequest? initial = null;
+                if (_collectInitial)
+                {
+                    if (_initialMethodId is null || _initialAmount <= 0 || _initialAmount > _preview.Total)
+                        throw new DomainException("Selecciona el medio e importe válido del cobro inicial.");
+                    initial = new(Guid.NewGuid(), _initialAmount, _initialMethodId.Value, _initialReference, _reviewed.RegisterCode);
+                }
+                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion, _draftId, _draftRevision, initial), _preview);
                 await _storage!.InvokeVoidAsync("save", StorageKey, pending);
                 _pending = pending;
             }
@@ -238,6 +271,7 @@
     private void NewInvoice()
     {
         if (_pending is not null) { _error = "Confirma la recuperación del documento emitido antes de iniciar otra factura."; return; }
+        _collectInitial = false; _initialAmount = 0m; _initialMethodId = null; _initialReference = null;
         _draftId = null; _draftRevision = null; _draftTitle = "Factura en preparación"; _draftNotice = null;
         _issued = null; _preview = null; _reviewed = null; _lines = []; _customerId = Guid.Empty; _customerLabel = null; _fiscalType = null; _error = null;
     }
@@ -300,6 +334,7 @@
         {
             var draft = await Invoices.GetDraftAsync(id, Actor) ?? throw new DomainException("El borrador no está disponible.");
             if (draft.Status != SalesInvoiceDraftStatus.Draft) throw new DomainException("Este borrador ya no está pendiente.");
+            _collectInitial = false; _initialAmount = 0m; _initialMethodId = null; _initialReference = null;
             _issued = null; _preview = null; _reviewed = null;
             _productId = Guid.Empty; _product = null; _quantity = 1;
             _draftId = draft.Id; _draftRevision = draft.Revision; _draftTitle = draft.Title;

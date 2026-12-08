@@ -28,6 +28,10 @@ else
         @if (Definition is { } definition) { <ReportTemplateLayout Definition="definition" Fields="DocumentFields" Detail="InvoiceLines" /> }
         else { @InvoiceLines }
         <section class="grid gap-2 border-t border-slate-200 pt-4 text-right"><div>Subtotal neto: <strong>@Money(_receipt.Subtotal)</strong></div><div>Impuestos: <strong>@Money(_receipt.TaxAmount)</strong></div><div class="text-lg">Total: <strong>@Money(_receipt.Total)</strong></div><div>Saldo pendiente: <strong>@Money(_receipt.BalanceDue)</strong></div></section>
+        @if (_receipt.Collections is { Count: > 0 })
+        {
+            <section class="grid gap-2 border-t border-slate-200 pt-4" aria-label="Abonos registrados"><h2 class="m-0 text-base font-bold">Abonos registrados</h2>@foreach (var receipt in _receipt.Collections) { <div class="flex flex-wrap justify-between gap-2 text-sm"><span>@receipt.Number · @receipt.MethodName · @Clock.ToBusinessTime(receipt.CreatedAtUtc).ToString("dd/MM/yyyy")</span><strong>@Money(receipt.Amount)</strong></div> }</section>
+        }
         <footer class="border-t border-slate-200 pt-3 text-xs text-muted">Documento generado por OJunnySyS · @_receipt.Number</footer>
     </article>
 }

@@ -43,6 +43,11 @@ public sealed class AdministrativeInvoiceIntegrationTests
         var sequence = new NcfSequence(tenant.Id, "B02", 1, 100, clock.Today.AddYears(1));
         var bank = new ChartAccount(tenant.Id, "1010", "Banco", AccountType.Asset);
         var payment = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
+        var cashLedger = new ChartAccount(tenant.Id, "1000", "Caja", AccountType.Asset);
+        var cashMethod = new TenantPaymentMethod(tenant.Id, "cash", "Efectivo", PaymentMethodType.Cash, ledgerAccountId: cashLedger.Id);
+        var destinationLedger = new ChartAccount(tenant.Id, "1020", "Banco del punto", AccountType.Asset);
+        var destinationBank = new OJunnySyS.Domain.Banking.BankAccount(tenant.Id, "Cuenta del punto", "Banco de prueba", "1234", tenant.CurrencyCode, destinationLedger.Id);
+        register.SetPaymentDestinations([(payment.Id, destinationBank.Id)], register.Revision);
         await using (var db = new StoreDbContext(options))
         {
             await db.Database.MigrateAsync(); db.CurrentTenantId = tenant.Id;
@@ -53,8 +58,9 @@ public sealed class AdministrativeInvoiceIntegrationTests
             db.Warehouses.Add(warehouse); db.PosRegisters.Add(register); db.Products.Add(product);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.PriceLists.Add(list); db.ProductPrices.Add(price); db.NcfSequences.Add(sequence);
-            db.TenantPaymentMethods.Add(payment);
-            db.ChartAccounts.AddRange(bank,
+            db.TenantPaymentMethods.AddRange(payment, cashMethod);
+            db.BankAccounts.Add(destinationBank);
+            db.ChartAccounts.AddRange(bank, destinationLedger, cashLedger,
                 new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
                 new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
                 new ChartAccount(tenant.Id, "2100", "Impuesto por pagar", AccountType.Liability),
@@ -108,6 +114,26 @@ public sealed class AdministrativeInvoiceIntegrationTests
         preview = await service.PrepareAsync(input, user.Id);
         Assert.AreEqual(191.16m, preview.Total);
         var command = new IssueSalesInvoiceRequest(key, input, preview.PricingVersion, draft.Id, changedDraft.Revision);
+        command = command with { InitialReceipt = new(Guid.NewGuid(), 50m, payment.Id, "INICIAL", register.Code) };
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => service.IssueAsync(command, user.Id));
+        await using (var grant = new StoreDbContext(options))
+        {
+            grant.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.ReceivablesManage });
+            await grant.SaveChangesAsync();
+        }
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { InitialReceipt = command.InitialReceipt! with { Amount = 999m } }, user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with {
+            InitialReceipt = new(Guid.NewGuid(), 50m, cashMethod.Id, "EFECTIVO-SIN-TURNO", register.Code) }, user.Id));
+        await using (var rolledBack = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            Assert.AreEqual(0, await rolledBack.Sales.CountAsync());
+            Assert.AreEqual(0, await rolledBack.CustomerReceipts.CountAsync());
+            Assert.AreEqual(10, (await rolledBack.WarehouseStocks.SingleAsync()).Quantity);
+            Assert.AreEqual(1L, (await rolledBack.PosRegisters.SingleAsync()).SaleNextNumber);
+            Assert.AreEqual(1L, (await rolledBack.NcfSequences.SingleAsync()).NextNumber);
+            Assert.AreEqual(SalesInvoiceDraftStatus.Draft, (await rolledBack.SalesInvoiceDrafts.SingleAsync(x => x.Id == draft.Id)).Status);
+        }
+
         var issued = await service.IssueAsync(command, user.Id);
         var emittedDraft = await service.GetDraftAsync(draft.Id, user.Id);
         Assert.AreEqual(SalesInvoiceDraftStatus.Issued, emittedDraft!.Status);
@@ -115,11 +141,14 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(0, (await service.GetDraftsAsync(1, user.Id)).TotalCount);
         await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { IdempotencyKey = Guid.NewGuid() }, user.Id));
         Assert.AreEqual(SaleOrigin.AdministrativeInvoice, issued.Origin);
-        Assert.AreEqual(191.16m, issued.BalanceDue);
+        Assert.AreEqual(141.16m, issued.BalanceDue);
+        Assert.AreEqual(50m, issued.AmountPaid);
         Assert.AreEqual("B0200000001", issued.FiscalNcf);
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         { (await db.ProductPrices.SingleAsync()).SetUnitPrice(82m); await db.SaveChangesAsync(); }
         Assert.AreEqual(issued.Id, (await service.IssueAsync(command, user.Id)).Id, "El reintento conserva el documento aunque cambie el catálogo.");
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { InitialReceipt = null }, user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { InitialReceipt = command.InitialReceipt! with { Amount = 60m } }, user.Id));
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() => service.IssueAsync(command with {
             Invoice = input with { Lines = [new CheckoutLine(product.Id, 3)] } }, user.Id));
         await Assert.ThrowsAsync<DomainException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
@@ -131,13 +160,17 @@ public sealed class AdministrativeInvoiceIntegrationTests
         var open = await receivables.GetOpenReceivablesPageAsync(clock.Today, 1, 25);
         Assert.AreEqual(issued.Id, open.Items.Single().SaleId);
         var paid = await receivables.RecordCustomerReceiptAsync(issued.Id, user.Id, new(Guid.NewGuid(), 50m, payment.Id, "TR-INVOICE"));
-        Assert.AreEqual(141.16m, paid.BalanceDue);
+        Assert.AreEqual(91.16m, paid.BalanceDue);
         var receipt = await repository.GetSaleReceiptAsync(issued.Id);
         Assert.AreEqual(SaleOrigin.AdministrativeInvoice, receipt!.Origin);
+        Assert.AreEqual(2, receipt.Collections!.Count);
         await using var verify = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
         Assert.AreEqual(1, await verify.Sales.CountAsync());
         Assert.AreEqual(0, await verify.CashSessions.CountAsync());
         Assert.AreEqual(0, await verify.SalePayments.CountAsync());
+        Assert.IsTrue(await verify.CustomerReceipts.AllAsync(x => x.LedgerAccountId == destinationLedger.Id));
+        var receiptEntries = await verify.JournalEntries.Where(x => x.SourceType == "CUSTOMERRECEIPT").Select(x => x.Id).ToArrayAsync();
+        Assert.AreEqual(100m, await verify.JournalEntryLines.Where(x => receiptEntries.Contains(x.JournalEntryId) && x.AccountCode == "1020").SumAsync(x => x.Debit));
         Assert.AreEqual(8, (await verify.WarehouseStocks.SingleAsync()).Quantity);
         Assert.AreEqual(1, await verify.InventoryMovements.CountAsync());
         Assert.AreEqual(2L, (await verify.NcfSequences.SingleAsync()).NextNumber);
