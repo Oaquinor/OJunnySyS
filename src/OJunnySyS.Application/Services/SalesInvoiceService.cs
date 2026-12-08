@@ -6,6 +6,15 @@ namespace OJunnySyS.Application.Services;
 
 public sealed class SalesInvoiceService(ISalesInvoiceRepository repository, IBusinessClock clock)
 {
+    public Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, Guid actorId, CancellationToken ct = default) =>
+        repository.GetDraftsAsync(Math.Max(1, page), 25, actorId, ct);
+    public Task<SalesInvoiceDraftDto?> GetDraftAsync(Guid id, Guid actorId, CancellationToken ct = default) => repository.GetDraftAsync(id, actorId, ct);
+    public Task<SalesInvoiceDraftDto> SaveDraftAsync(Guid? id, SaveSalesInvoiceDraftRequest request, Guid actorId, CancellationToken ct = default)
+    {
+        Validate(request.Invoice, actorId, false);
+        return repository.SaveDraftAsync(id, request, actorId, ct);
+    }
+
     public Task<SalesInvoicePreview> PrepareAsync(PrepareSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
         Validate(request, actorId, true);

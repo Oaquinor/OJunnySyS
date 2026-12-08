@@ -70,6 +70,13 @@ public sealed class AdministrativeInvoiceIntegrationTests
         var service = new SalesInvoiceService(repository, clock);
         var input = new PrepareSalesInvoiceRequest(customer.Id, register.Code, clock.Today.AddDays(30),
             [new CheckoutLine(product.Id, 2)], PriceListId: list.Id, FiscalNcfType: "B02");
+        var draft = await service.SaveDraftAsync(null, new("Factura en preparación", input), user.Id);
+        Assert.AreEqual(draft.Id, (await service.GetDraftAsync(draft.Id, user.Id))!.Id);
+        Assert.AreEqual(1, (await service.GetDraftsAsync(1, user.Id)).TotalCount);
+        var changedDraft = await service.SaveDraftAsync(draft.Id, new("Factura revisada", input, draft.Revision), user.Id);
+        Assert.AreEqual(1L, changedDraft.Revision);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.SaveDraftAsync(draft.Id,
+            new("Edición obsoleta", input, draft.Revision), user.Id));
         var preview = await service.PrepareAsync(input, user.Id);
         Assert.AreEqual(188.80m, preview.Total);
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })

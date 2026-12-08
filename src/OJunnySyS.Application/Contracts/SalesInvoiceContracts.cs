@@ -23,3 +23,7 @@ public static class SalesInvoicePricing
             Discount = line.DiscountPercent.ToString("G29", CultureInfo.InvariantCulture)
         }))));
 }
+
+public sealed record SaveSalesInvoiceDraftRequest(string Title, PrepareSalesInvoiceRequest Invoice, long? ExpectedRevision = null);
+public sealed record SalesInvoiceDraftDto(Guid Id, string Title, PrepareSalesInvoiceRequest Invoice, long Revision,
+    SalesInvoiceDraftStatus Status, Guid? IssuedSaleId, DateTimeOffset CreatedAtUtc);

@@ -39,6 +39,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<CustomerTag> CustomerTags => Set<CustomerTag>();
     public DbSet<CustomerTagAssignment> CustomerTagAssignments => Set<CustomerTagAssignment>();
     public DbSet<CustomerSegment> CustomerSegments => Set<CustomerSegment>();
+    public DbSet<SalesInvoiceDraft> SalesInvoiceDrafts => Set<SalesInvoiceDraft>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
@@ -406,6 +407,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<CustomerTagAssignment>(modelBuilder);
         ApplyTenantQueryFilter<CustomerSegment>(modelBuilder);
         ApplyTenantQueryFilter<Sale>(modelBuilder);
+        ApplyTenantQueryFilter<SalesInvoiceDraft>(modelBuilder);
         ApplyTenantQueryFilter<ParkedSale>(modelBuilder);
         ApplyTenantQueryFilter<SalesQuote>(modelBuilder);
         ApplyTenantQueryFilter<SaleReturn>(modelBuilder);

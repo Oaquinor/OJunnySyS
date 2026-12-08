@@ -26,3 +26,9 @@ Este flujo emite documentos actuales a crédito con artículos existentes y prec
 ## Evidencia
 
 Las pruebas MySQL verifican revisión sin efectos, reversión por cambio de precios sin consumir NCF/numeración, emisión sin caja, un solo movimiento y asiento, reintento después de cambiar el catálogo, saldo/cobro posterior y aislamiento del cliente. Se verifica también la conversión histórica de cotizaciones tras extraer el cálculo común. Las pruebas de permisos separan facturación de POS; el recorrido Chromium cubre revisión móvil, emisión, recuperación de una respuesta perdida, stock y PDF A4.
+
+## Borradores: persistencia en desarrollo
+
+Se agregó `SalesInvoiceDraft` con título, autor, contenido, estado y revisión optimista; el filtro de empresa y la auditoría se aplican también a esta entidad. La migración `SalesInvoiceDrafts` crea su tabla sin alterar ventas existentes. La API permite crear, consultar, paginar y actualizar borradores mediante `/api/v1/sales/invoices/drafts`, con el permiso de facturación comprobado nuevamente en el repositorio. Guardar no calcula cobros ni consume existencias, NCF o numeración.
+
+La persistencia está separada del flujo de emisión actual. Sigue pendiente integrar la selección/edición en la pantalla y vincular la emisión del borrador atómicamente con su factura; esta base no debe anunciarse todavía como un flujo completo de borradores.
