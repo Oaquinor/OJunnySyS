@@ -91,7 +91,7 @@ else
 
         <main class="grid min-w-0 content-start gap-4">
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="grid min-w-0 gap-1"><strong>@_name</strong><span class="text-xs text-muted">@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="flex flex-wrap items-center gap-2"><label class="grid gap-1 text-xs font-medium text-slate-600">Tamaño<select aria-label="Tamaño de papel" @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option value="Térmico 58 mm">POS · rollo 58 mm</option><option value="Térmico 80 mm">POS · rollo 80 mm</option></select></label><label class="grid gap-1 text-xs font-medium text-slate-600">Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label><label class="grid gap-1 text-xs font-medium text-slate-600">Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label><label class="flex items-center gap-2 text-xs font-medium text-slate-600">Zoom <input class="w-24 accent-brand-600" type="range" min="50" max="110" step="5" @bind="_zoom" /><span class="min-w-10 text-right tabular-nums">@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir</button></div></div>
-            @if (!_previewMode) { <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="shield" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync"><AppIcon Name="arrow-right" />Exportar CSV</button></div><span class="text-xs text-muted">Edición segura por empresa · guardado versionado</span></div> }
+            @if (!_previewMode) { <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="shield" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync" disabled="@_exporting"><AppIcon Name="arrow-right" />@(_reportType == "Orden de compra" ? "Exportar compra CSV" : "Exportar ventas CSV")</button></div><span class="text-xs text-muted">Edición segura por empresa · guardado versionado</span></div> }
             <div class="grid min-w-0 justify-items-center overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-5 @( _showRulers ? "gap-3" : "gap-5")">
                 <p class="w-full rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">Arrastra el asa ⠿ de un control para ubicarlo en la página. Selecciónalo para cambiar ancho, letra y color.</p>
                 @if (_showRulers) { <div class="flex w-full justify-between border-b border-slate-300 pb-2 text-[0.65rem] text-slate-400" aria-hidden="true">@for (var mark = 0; mark <= 10; mark++) { <span>@(mark * 2)</span> }</div> }
@@ -209,6 +209,7 @@ else
     private int _zoom = 85;
     private decimal _salesSubtotal, _salesTax, _salesTotal;
     private int _salesCount;
+    private bool _exporting;
     private bool _loading = true, _saving, _saved, _showCenter, _previewMode, _showRulers = true;
     private string _search = "", _centerFilter = "Todos los reportes";
     private string? _error, _notice;
@@ -408,13 +409,31 @@ else
     }
     private async Task ExportCsvAsync()
     {
-        var today = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
-        var from = today.AddDays(-29);
-        var rows = new List<string> { "Fecha,Total" };
-        rows.AddRange(_dailySales.Select(x => $"{x.Date:yyyy-MM-dd},{x.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
-        var csv = "\uFEFF" + string.Join("\r\n", rows);
-        await Audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.DesignerPreview, from, today));
-        await JS.InvokeVoidAsync("ojunny.downloadText", $"{MakeCode(_name)}.csv", csv, "text/csv;charset=utf-8");
+        if (_exporting) return;
+        _exporting = true; _error = null;
+        try
+        {
+            if (_reportType == "Orden de compra")
+            {
+                if (_previewPurchase is null) throw new DomainException("No hay una orden de compra para exportar.");
+                var order = await Store.GetPurchaseOrderAsync(_previewPurchase.Id)
+                    ?? throw new DomainException("La orden de compra ya no está disponible.");
+                var date = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(order.CreatedAtUtc).DateTime);
+                await Audit.RecordReportExportAsync(new(ReportExportType.PurchaseOrder, date, date, HasDocumentFilter: true));
+                await JS.InvokeVoidAsync("ojunny.downloadText", $"{order.Number}.csv", PurchaseOrderCsvWriter.Write(order), "text/csv;charset=utf-8");
+                return;
+            }
+            var today = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
+            var from = today.AddDays(-29);
+            var rows = new List<string> { "Fecha,Total" };
+            rows.AddRange(_dailySales.Select(x => $"{x.Date:yyyy-MM-dd},{x.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+            var csv = "\uFEFF" + string.Join("\r\n", rows);
+            await Audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.DesignerPreview, from, today));
+            await JS.InvokeVoidAsync("ojunny.downloadText", $"{MakeCode(_name)}.csv", csv, "text/csv;charset=utf-8");
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo exportar la fuente del diseñador."); _error = "No se pudo preparar la descarga. Intenta nuevamente."; }
+        finally { _exporting = false; }
     }
     private static (string Accent, bool IsFavorite) ReadMetadata(string json)
     {

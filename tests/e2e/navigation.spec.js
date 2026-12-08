@@ -699,6 +699,13 @@ test('una plantilla del diseñador resuelve datos reales en la orden de compra i
   await expect(page.getByRole('region', { name: 'Contenido de la plantilla' })).toContainText(`ORDEN PERSONALIZADA ${order.number}`);
   await expect(page.locator('article')).toContainText(order.supplierName);
   await expect(page.locator('article')).toContainText(order.lines[0].productName);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar compra CSV', exact: true }).click();
+  const download = await downloading;
+  const csv = await require('node:fs/promises').readFile(await download.path(), 'utf8');
+  expect(csv).toContain(order.number);
+  expect(csv).toContain('Costo unitario,Subtotal,Tasa impuesto,Impuesto,Total línea');
+  expect(csv).toContain(order.lines[0].sku);
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
   await expect(page.locator('#ojunnysy-receipt-page-size')).toBeAttached();
