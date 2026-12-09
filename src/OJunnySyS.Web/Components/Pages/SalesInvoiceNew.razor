@@ -91,6 +91,17 @@
                             <label class="grid gap-1.5 text-sm font-semibold">Importe del cobro<NumericInput @bind-Value="_initialAmount" min="0.01" max="@_preview.Total" step="0.01" /></label>
                             <label class="grid gap-1.5 text-sm font-semibold">Medio del cobro<InputSelect @bind-Value="_initialMethodId"><option value="">Selecciona un medio</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</InputSelect></label>
                             <label class="grid gap-1.5 text-sm font-semibold">Referencia del cobro<InputText @bind-Value="_initialReference" maxlength="120" /></label>
+                            @foreach (var extra in _extraCollections)
+                            {
+                                <div @key="extra" class="grid gap-3 rounded-xl border border-slate-200 p-3">
+                                    <label class="grid gap-1.5 text-sm font-semibold">Importe adicional<NumericInput @bind-Value="extra.Amount" min="0.01" max="@_preview.Total" step="0.01" /></label>
+                                    <label class="grid gap-1.5 text-sm font-semibold">Medio adicional<InputSelect @bind-Value="extra.MethodId"><option value="">Selecciona un medio</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</InputSelect></label>
+                                    <label class="grid gap-1.5 text-sm font-semibold">Referencia adicional<InputText @bind-Value="extra.Reference" maxlength="120" /></label>
+                                    <button type="button" class="button button-secondary button-small" @onclick="() => _extraCollections.Remove(extra)"><AppIcon Name="clear" />Quitar medio</button>
+                                </div>
+                            }
+                            <button type="button" class="button button-secondary" disabled="@(_extraCollections.Count >= 9)" @onclick="() => _extraCollections.Add(new())"><AppIcon Name="add" />Agregar otro medio</button>
+                            <p class="m-0 text-sm font-semibold">Total del cobro: @Money(_initialAmount + _extraCollections.Sum(x => x.Amount))</p>
                             <p class="m-0 text-xs text-muted">El efectivo requiere un turno abierto en este punto. La factura y el cobro se registran juntos o se revierten juntos.</p>
                         </fieldset>
                     }
@@ -138,6 +149,13 @@
     private decimal _initialAmount;
     private Guid? _initialMethodId;
     private string? _initialReference;
+    private readonly List<AdditionalCollection> _extraCollections = [];
+    private sealed class AdditionalCollection
+    {
+        public decimal Amount { get; set; }
+        public Guid? MethodId { get; set; }
+        public string? Reference { get; set; }
+    }
     private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
     private void InitialCollectionChanged() { if (_collectInitial && _preview is not null) _initialAmount = _preview.Total; }
     private IReadOnlyList<PosRegisterDto> _registers = [];
@@ -190,10 +208,14 @@
             _storageReady = true;
             if (pending is not null)
             {
-                _collectInitial = pending.Request.InitialReceipt is not null;
-                _initialAmount = pending.Request.InitialReceipt?.Amount ?? 0m;
-                _initialMethodId = pending.Request.InitialReceipt?.PaymentMethodId;
-                _initialReference = pending.Request.InitialReceipt?.Reference;
+                var initial = pending.Request.InitialReceipt ?? pending.Request.InitialReceipts?.FirstOrDefault();
+                _collectInitial = initial is not null;
+                _initialAmount = initial?.Amount ?? 0m;
+                _initialMethodId = initial?.PaymentMethodId;
+                _initialReference = initial?.Reference;
+                _extraCollections.Clear();
+                foreach (var extra in pending.Request.InitialReceipts?.Skip(1) ?? [])
+                    _extraCollections.Add(new() { Amount = extra.Amount, MethodId = extra.PaymentMethodId, Reference = extra.Reference });
                 _draftId = pending.Request.DraftId; _draftRevision = pending.Request.ExpectedDraftRevision;
                 _pending = pending; _preview = pending.Preview; _reviewed = pending.Request.Invoice;
                 _customerId = _reviewed.CustomerId; _customerLabel = _preview.CustomerName;
@@ -246,13 +268,22 @@
             if (_pending is null)
             {
                 CustomerReceiptRequest? initial = null;
+                IReadOnlyList<CustomerReceiptRequest>? batch = null;
                 if (_collectInitial)
                 {
                     if (_initialMethodId is null || _initialAmount <= 0 || _initialAmount > _preview.Total)
                         throw new DomainException("Selecciona el medio e importe válido del cobro inicial.");
                     initial = new(Guid.NewGuid(), _initialAmount, _initialMethodId.Value, _initialReference, _reviewed.RegisterCode);
+                    if (_extraCollections.Count > 0)
+                    {
+                        if (_extraCollections.Any(x => x.MethodId is null || x.Amount <= 0m) ||
+                            _initialAmount + _extraCollections.Sum(x => x.Amount) > _preview.Total)
+                            throw new DomainException("Revisa los medios e importes: el cobro total no puede superar la factura.");
+                        batch = new[] { initial }.Concat(_extraCollections.Select(x => new CustomerReceiptRequest(Guid.NewGuid(), x.Amount, x.MethodId!.Value, x.Reference, _reviewed.RegisterCode))).ToArray();
+                        initial = null;
+                    }
                 }
-                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion, _draftId, _draftRevision, initial), _preview);
+                var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion, _draftId, _draftRevision, initial, batch), _preview);
                 await _storage!.InvokeVoidAsync("save", StorageKey, pending);
                 _pending = pending;
             }
@@ -281,6 +312,7 @@
     {
         if (_pending is not null) { _error = "Confirma la recuperación del documento emitido antes de iniciar otra factura."; return; }
         _collectInitial = false; _initialAmount = 0m; _initialMethodId = null; _initialReference = null;
+        _extraCollections.Clear();
         _draftId = null; _draftRevision = null; _draftTitle = "Factura en preparación"; _draftNotice = null;
         _issued = null; _preview = null; _reviewed = null; _lines = []; _customerId = Guid.Empty; _customerLabel = null; _fiscalType = null; _error = null;
     }

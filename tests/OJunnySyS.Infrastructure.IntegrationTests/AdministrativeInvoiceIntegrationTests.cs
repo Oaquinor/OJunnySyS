@@ -43,6 +43,7 @@ public sealed class AdministrativeInvoiceIntegrationTests
         var sequence = new NcfSequence(tenant.Id, "B02", 1, 100, clock.Today.AddYears(1));
         var bank = new ChartAccount(tenant.Id, "1010", "Banco", AccountType.Asset);
         var payment = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
+        var cardMethod = new TenantPaymentMethod(tenant.Id, "card", "Tarjeta", PaymentMethodType.Card, ledgerAccountId: bank.Id);
         var cashLedger = new ChartAccount(tenant.Id, "1000", "Caja", AccountType.Asset);
         var cashMethod = new TenantPaymentMethod(tenant.Id, "cash", "Efectivo", PaymentMethodType.Cash, ledgerAccountId: cashLedger.Id);
         var destinationLedger = new ChartAccount(tenant.Id, "1020", "Banco del punto", AccountType.Asset);
@@ -58,7 +59,7 @@ public sealed class AdministrativeInvoiceIntegrationTests
             db.Warehouses.Add(warehouse); db.PosRegisters.Add(register); db.Products.Add(product);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.PriceLists.Add(list); db.ProductPrices.Add(price); db.NcfSequences.Add(sequence);
-            db.TenantPaymentMethods.AddRange(payment, cashMethod);
+            db.TenantPaymentMethods.AddRange(payment, cashMethod, cardMethod);
             db.BankAccounts.Add(destinationBank);
             db.ChartAccounts.AddRange(bank, destinationLedger, cashLedger,
                 new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
@@ -229,6 +230,28 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(10m, (await repository.GetSaleReceiptAsync(discountedSale.Id))!.Lines.Single().DiscountPercent);
         await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(discountedInput with {
             Lines = [new CheckoutLine(product.Id, 1, 10m), new CheckoutLine(product.Id, 1, 20m)] }, user.Id));
+        var splitCommand = new IssueSalesInvoiceRequest(Guid.NewGuid(), discountedInput, discountPreview.PricingVersion,
+            InitialReceipts: [new(Guid.Parse("00000001-0000-0000-0000-000000000001"), 20m, payment.Id, "DIVIDIDO", register.Code),
+                new(Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"), 30m, cardMethod.Id, "TARJETA", register.Code)]);
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(splitCommand with {
+            InitialReceipts = [splitCommand.InitialReceipts![0], splitCommand.InitialReceipts[1] with { PaymentMethodId = cashMethod.Id }] }, user.Id));
+        await using (var splitRollback = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            Assert.AreEqual(3, await splitRollback.Sales.CountAsync());
+            Assert.AreEqual(2, await splitRollback.CustomerReceipts.CountAsync());
+            Assert.AreEqual(6, (await splitRollback.WarehouseStocks.SingleAsync()).Quantity);
+        }
+        var splitSale = await service.IssueAsync(splitCommand, user.Id);
+        Assert.AreEqual(56.20m, splitSale.BalanceDue);
+        Assert.AreEqual(50m, splitSale.AmountPaid);
+        Assert.AreEqual(splitSale.Id, (await service.IssueAsync(splitCommand with { InitialReceipts = splitCommand.InitialReceipts!.Reverse().ToArray() }, user.Id)).Id);
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(splitCommand with {
+            InitialReceipts = [splitCommand.InitialReceipts![0]] }, user.Id));
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(splitCommand with {
+            InitialReceipts = [splitCommand.InitialReceipts![0], splitCommand.InitialReceipts[1] with { Amount = 31m }] }, user.Id));
+        var splitReceipt = await repository.GetSaleReceiptAsync(splitSale.Id);
+        Assert.AreEqual(2, splitReceipt!.Collections!.Count);
+        Assert.AreEqual(50m, splitReceipt.Collections.Sum(x => x.Amount));
         await using (var close = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
             close.AccountingPeriodControls.Add(new AccountingPeriodControl(tenant.Id,
@@ -240,9 +263,9 @@ public sealed class AdministrativeInvoiceIntegrationTests
         await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(new(Guid.NewGuid(), freeInput, closedPreview.PricingVersion), user.Id));
         await using (var closedCheck = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
-            Assert.AreEqual(3, await closedCheck.Sales.CountAsync());
-            Assert.AreEqual(6, (await closedCheck.WarehouseStocks.SingleAsync()).Quantity);
-            Assert.AreEqual(4L, (await closedCheck.PosRegisters.SingleAsync()).SaleNextNumber);
+            Assert.AreEqual(4, await closedCheck.Sales.CountAsync());
+            Assert.AreEqual(5, (await closedCheck.WarehouseStocks.SingleAsync()).Quantity);
+            Assert.AreEqual(5L, (await closedCheck.PosRegisters.SingleAsync()).SaleNextNumber);
         }
         await using (var revoke = new StoreDbContext(options))
         {

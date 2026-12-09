@@ -14,10 +14,11 @@ public sealed partial class EfSalesRepository
 {
     public async Task<Sale> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
+        var receipts = GetInitialReceipts(request);
         await using (var db = await CreateDbContextAsync(ct))
         {
             await RequireInvoiceAccessAsync(db, actorId, ct);
-            if (request.InitialReceipt is not null && !await TenantPermissionQueries.UsersWithPermission(db,
+            if (receipts.Count > 0 && !await TenantPermissionQueries.UsersWithPermission(db,
                     tenantContext.GetRequiredTenantId(), TenantPermissions.ReceivablesManage, businessClock.UtcNow).AnyAsync(x => x.Id == actorId, ct))
                 throw new TenantAccessException("El cobro inicial requiere permiso de cuentas por cobrar.");
         }
@@ -26,7 +27,7 @@ public sealed partial class EfSalesRepository
             request.IdempotencyKey, invoice.RegisterCode, [], invoice.SellerUserId, invoice.DueDate,
             PriceListId: invoice.PriceListId, FiscalNcfType: invoice.FiscalNcfType);
         return await CheckoutCoreAsync(checkout, actorId, SaleOrigin.AdministrativeInvoice, request.ExpectedPricingVersion, ct, request.DraftId, request.ExpectedDraftRevision,
-            System.Text.Json.JsonSerializer.Serialize(invoice), request.InitialReceipt);
+            System.Text.Json.JsonSerializer.Serialize(invoice), request.InitialReceipt, request.InitialReceipts);
     }
 
     public async Task<SalesInvoicePreview> PrepareAsync(PrepareSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
@@ -98,15 +99,43 @@ public sealed partial class EfSalesRepository
             throw new DomainException("Tu usuario no tiene permiso para aplicar descuentos.");
     }
 
-    private static void EnsureInitialReceiptReplay(Sale sale, CustomerReceiptRequest? request)
+    private static IReadOnlyList<CustomerReceiptRequest> GetInitialReceipts(IssueSalesInvoiceRequest request)
     {
-        if (sale.InitialReceiptIdempotencyKey != request?.IdempotencyKey)
+        if (request.InitialReceipt is not null && request.InitialReceipts is not null)
+            throw new DomainException("Usa un cobro inicial o un conjunto de cobros, no ambos.");
+        var receipts = request.InitialReceipts ?? (request.InitialReceipt is { } receipt ? [receipt] : []);
+        if (request.InitialReceipts is not null && receipts.Count is < 1 or > 10)
+            throw new DomainException("Selecciona entre uno y diez medios para el cobro inicial.");
+        if (receipts.Any(x => x is null || x.IdempotencyKey == Guid.Empty || x.PaymentMethodId == Guid.Empty || x.Amount <= 0m || x.Amount != decimal.Round(x.Amount, 2)) ||
+            receipts.Select(x => x.IdempotencyKey).Distinct().Count() != receipts.Count ||
+            receipts.Select(x => x.PaymentMethodId).Distinct().Count() != receipts.Count)
+            throw new DomainException("Cada cobro requiere clave y medio únicos e importe positivo con hasta dos decimales.");
+        return receipts;
+    }
+
+    private static Guid? InitialCollectionKey(CustomerReceiptRequest? single, IReadOnlyList<CustomerReceiptRequest>? batch)
+    {
+        if (batch is null) return single?.IdempotencyKey;
+        var canonical = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(batch.OrderBy(x => x.IdempotencyKey).Select(x => new {
+            x.IdempotencyKey, x.PaymentMethodId,
+            Amount = x.Amount.ToString("G29", System.Globalization.CultureInfo.InvariantCulture),
+            Reference = string.IsNullOrWhiteSpace(x.Reference) ? null : x.Reference.Trim(),
+            Register = PosRegister.NormalizeCode(x.RegisterCode)
+        }));
+        return new Guid(System.Security.Cryptography.SHA256.HashData(canonical).AsSpan(0, 16));
+    }
+
+    private static void EnsureInitialReceiptReplay(Sale sale, CustomerReceiptRequest? single, IReadOnlyList<CustomerReceiptRequest>? batch)
+    {
+        if (sale.InitialReceiptIdempotencyKey != InitialCollectionKey(single, batch))
             throw new DomainException("La clave de emisión ya pertenece a otra configuración de cobro inicial.");
-        if (request is null) return;
-        var receipt = sale.Receipts.SingleOrDefault(x => x.IdempotencyKey == request.IdempotencyKey);
-        if (receipt is null || receipt.ReceivedByUserId != sale.CashierUserId || receipt.Amount != request.Amount ||
-            receipt.PaymentMethodId != request.PaymentMethodId || receipt.Reference != (string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim()))
-            throw new DomainException("El cobro inicial no coincide con la emisión original.");
+        foreach (var request in batch ?? (single is not null ? [single] : []))
+        {
+            var receipt = sale.Receipts.SingleOrDefault(x => x.IdempotencyKey == request.IdempotencyKey);
+            if (receipt is null || receipt.ReceivedByUserId != sale.CashierUserId || receipt.Amount != request.Amount ||
+                receipt.PaymentMethodId != request.PaymentMethodId || receipt.Reference != (string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim()))
+                throw new DomainException("El cobro inicial no coincide con la emisión original.");
+        }
     }
 
     private static void EnsureInvoiceReview(Sale sale, SaleOrigin origin, string? version)

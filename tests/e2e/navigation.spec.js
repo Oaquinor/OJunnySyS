@@ -389,7 +389,8 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
 
 });
 
-test('facturación registra y recupera un cobro inicial sin duplicar recibos', async ({ page }) => {
+for (const split of [false, true]) {
+test(`facturación registra y recupera un cobro inicial ${split ? 'dividido' : 'único'} sin duplicar recibos`, async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
   const suffix = randomUUID().slice(0, 8);
@@ -412,6 +413,8 @@ test('facturación registra y recupera un cobro inicial sin duplicar recibos', a
   const product = await productResponse.json();
   const method = (await (await page.request.get('/api/v1/pos/client/payment-options')).json()).find(item => item.code === 'transfer');
   expect(method).toBeTruthy();
+  const card = split ? (await (await page.request.get('/api/v1/pos/client/payment-options')).json()).find(item => item.code === 'card') : null;
+  if (split) expect(card).toBeTruthy();
   await page.addInitScript(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function(key, value) {
@@ -435,36 +438,49 @@ test('facturación registra y recupera un cobro inicial sin duplicar recibos', a
   await page.getByLabel('Importe del cobro').fill('80');
   await page.getByLabel('Medio del cobro').selectOption(method.id);
   await page.getByLabel('Referencia del cobro').fill(`TR-${suffix}`);
+  if (split) {
+    await page.getByRole('button', { name: 'Agregar otro medio', exact: true }).click();
+    await page.getByLabel('Importe adicional', { exact: true }).fill('20');
+    await page.getByRole('combobox', { name: 'Medio adicional', exact: true }).selectOption(card.id);
+    await page.getByLabel('Referencia adicional', { exact: true }).fill(`CARD-${suffix}`);
+  }
   await page.getByRole('button', { name: 'Emitir factura', exact: true }).click();
   const result = page.getByRole('region', { name: 'Factura emitida' });
-  await expect(result).toContainText('RD$156.00');
-  await expect(result).toContainText('Abonos registrados: RD$80.00');
+  await expect(result).toContainText(split ? 'RD$136.00' : 'RD$156.00');
+  await expect(result).toContainText(split ? 'Abonos registrados: RD$100.00' : 'Abonos registrados: RD$80.00');
   const saved = await page.evaluate(() => window.__invoiceSubmission);
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
   const command = JSON.parse(saved.value).request;
   const first = await page.request.post('/api/v1/sales/invoices/', { data: command });
   expect(first.status()).toBe(200);
   const invoice = await first.json();
-  expect(invoice.receiptHistory).toHaveLength(1);
+  expect(invoice.receiptHistory).toHaveLength(split ? 2 : 1);
   await page.evaluate(({ key, value }) => localStorage.setItem(key, value), saved);
   const recovery = waitForInteractiveRender(page);
   await page.reload(); await recovery;
   await expect(page.getByLabel('Registrar cobro inicial')).toBeChecked();
   await expect(page.getByLabel('Importe del cobro')).toHaveValue('80');
+  if (split) {
+    await expect(page.getByLabel('Importe adicional', { exact: true })).toHaveValue('20');
+    await expect(page.getByRole('combobox', { name: 'Medio adicional', exact: true })).toHaveValue(card.id);
+  }
   await page.getByRole('button', { name: 'Reintentar emisión' }).click();
   await expect(page.getByRole('region', { name: 'Factura emitida' })).toContainText(invoice.number);
   const replay = await (await page.request.post('/api/v1/sales/invoices/', { data: command })).json();
   expect(replay.id).toBe(invoice.id);
-  expect(replay.receiptHistory).toHaveLength(1);
-  expect(replay.balanceDue).toBe(156);
+  expect(replay.receiptHistory).toHaveLength(split ? 2 : 1);
+  expect(replay.balanceDue).toBe(split ? 136 : 156);
   const changed = await page.request.post('/api/v1/sales/invoices/', { data: { ...command,
-    initialReceipt: { ...command.initialReceipt, amount: 81 },
+    ...(split ? { initialReceipts: command.initialReceipts.map((item, index) => index === 0 ? { ...item, amount: 81 } : item) }
+      : { initialReceipt: { ...command.initialReceipt, amount: 81 } }),
   } });
   expect(changed.status()).toBe(400);
   await page.getByRole('link', { name: 'Ver e imprimir factura' }).click();
   await expect(page.getByRole('region', { name: 'Abonos registrados' })).toContainText('RD$80.00');
+  if (split) await expect(page.getByRole('region', { name: 'Abonos registrados' })).toContainText('RD$20.00');
   expect((await (await page.request.get(`/api/v1/products?search=${product.sku}`)).json())[0].stockOnHand).toBe(8);
 });
+}
 
 test('CRM reprograma tareas, conserva cambios y protege el historial completado', async ({ page }) => {
   test.setTimeout(90_000);

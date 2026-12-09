@@ -21,7 +21,7 @@ El punto comparte la numeración, el almacén y el centro de costo configurados 
 
 ## Límites vigentes
 
-Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye todavía edición posterior del documento emitido, precios manuales, varios medios de cobro inicial simultáneos ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
+Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye todavía edición posterior del documento emitido, precios manuales ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
 
 ## Evidencia
 
@@ -60,3 +60,9 @@ El asiento de venta convierte el instante de creación mediante `IBusinessClock.
 ## Descuentos por artículo
 
 La factura admite descuentos porcentuales entre 0 y 100 con el permiso `sales.discounts.apply`, compartiendo la autorización del POS. El servidor verifica el permiso al revisar y al emitir; un mismo producto no admite porcentajes distintos en una factura. Los borradores conservan el porcentaje, la revisión incluye su importe y calcula el impuesto sobre el neto. La huella de revisión incorpora el descuento y la impresión lo identifica por artículo.
+
+## Cobro inicial dividido
+
+`IssueSalesInvoiceRequest.InitialReceipts` permite entre uno y diez recibos con medios y claves únicos e importes positivos de hasta dos decimales. Es alternativo a `InitialReceipt`, que sigue admitiendo los comandos anteriores. Cada recibo usa el punto de facturación y el destino contable del medio; el efectivo necesita un turno abierto. El total cobrado puede ser parcial o igual al total de la factura.
+
+Todos los recibos se registran dentro de la transacción de emisión. El fallo de cualquier medio revierte factura, recibos, numeración, inventario y asientos. El marcador existente de cobro inicial guarda, para conjuntos, una huella determinista de claves, importes, medios, referencias y punto. Así el reintento acepta cambiar el orden del conjunto, pero rechaza agregar, quitar o modificar cobros. Para comandos individuales conserva la clave histórica. La recuperación del navegador restaura todos los medios y la impresión muestra cada recibo por separado.
