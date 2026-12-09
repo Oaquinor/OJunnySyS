@@ -88,4 +88,5 @@ No anunciar OJunnySyS como listo para producción hasta cerrar y verificar los p
 
 ## Casos contables pendientes de consolidación
 
-- [ ] Unificar y verificar la fecha de contabilización de ventas alrededor de medianoche: `PostSaleJournalEntryAsync` deriva actualmente la fecha UTC de la venta, mientras los cobros usan `IBusinessClock`. Cubrir límites de día y de período antes de considerar terminada esta revisión.
+- [x] Ventas y cobros contabilizan con `IBusinessClock.ToBusinessTime`. La prueba MySQL fuerza una fecha comercial distinta a la UTC, compara el asiento de factura y sus cobros y verifica que cerrar el mes comercial bloquea una nueva emisión sin consumir stock ni numeración.
+- [ ] Ampliar los casos de fecha comercial a cruces explícitos de mes/año y cambios de horario en zonas que los admitan.

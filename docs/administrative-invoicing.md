@@ -52,3 +52,7 @@ Verificación MySQL: permiso separado, rechazo por sobrepago y efectivo sin turn
 ## Artículos de importe cero con costo
 
 La contabilización distingue el importe comercial del costo de inventario. Si una factura tiene total cero pero sus artículos tienen costo conocido, registra únicamente el débito al costo de ventas y el crédito al inventario. No crea líneas de cartera o ingresos por cero ni incrementa el valor acumulado de compras del cliente. El reintento conserva una sola salida y un solo asiento.
+
+## Fecha comercial de contabilización
+
+El asiento de venta convierte el instante de creación mediante `IBusinessClock.ToBusinessTime`, el mismo criterio usado por los cobros. El control de períodos cerrados recibe esta fecha comercial; una emisión rechazada revierte inventario, numeración y factura. Los instantes originales continúan almacenándose en UTC.

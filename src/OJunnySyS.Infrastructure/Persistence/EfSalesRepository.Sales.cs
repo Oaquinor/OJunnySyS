@@ -216,7 +216,7 @@ public sealed partial class EfSalesRepository
         return sale;
     }
 
-    private static async Task PostSaleJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, Guid actorId, Guid? costCenterId, CancellationToken ct)
+    private async Task PostSaleJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, Guid actorId, Guid? costCenterId, CancellationToken ct)
     {
         var costOfGoods = sale.Lines.Sum(x => x.CostTotal);
         if (sale.Total <= 0 && costOfGoods <= 0) return;
@@ -263,7 +263,7 @@ public sealed partial class EfSalesRepository
                 accountsByCode["1200"].Name, 0, costOfGoods, $"Salida de inventario {sale.Number}", costCenter?.Id, costCenter?.Code, costCenter?.Name));
         }
 
-        var entryDate = DateOnly.FromDateTime(sale.CreatedAtUtc.UtcDateTime);
+        var entryDate = DateOnly.FromDateTime(businessClock.ToBusinessTime(sale.CreatedAtUtc).DateTime);
         var number = $"AUTO-{entryDate:yyyyMMdd}-{sale.Id:N}"[..36];
         var entry = new JournalEntry(tenantId, number, entryDate,
             $"{(sale.Origin == SaleOrigin.AdministrativeInvoice ? "Factura administrativa" : "Venta POS")} {sale.Number}", actorId, lines, "SALE", sale.Id);

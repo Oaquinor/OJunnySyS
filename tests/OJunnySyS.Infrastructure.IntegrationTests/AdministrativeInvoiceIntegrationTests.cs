@@ -176,6 +176,13 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(2L, (await verify.NcfSequences.SingleAsync()).NextNumber);
         Assert.AreEqual(2L, (await verify.PosRegisters.SingleAsync()).SaleNextNumber);
         var journal = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == issued.Id);
+        var storedSale = await verify.Sales.SingleAsync(x => x.Id == issued.Id);
+        var businessDate = DateOnly.FromDateTime(clock.ToBusinessTime(storedSale.CreatedAtUtc).DateTime);
+        Assert.AreNotEqual(DateOnly.FromDateTime(storedSale.CreatedAtUtc.UtcDateTime), businessDate,
+            "El reloj de la prueba debe cruzar el límite de día UTC.");
+        Assert.AreEqual(businessDate, journal.EntryDate);
+        Assert.IsTrue(await verify.JournalEntries.Where(x => receiptEntries.Contains(x.Id)).AllAsync(x => x.EntryDate == businessDate),
+            "La factura y sus cobros deben compartir la fecha comercial.");
         Assert.AreEqual(journal.TotalDebit, journal.TotalCredit);
         Assert.AreEqual(191.16m, journal.Lines.Single(x => x.AccountCode == "1100").Debit);
         Assert.AreEqual(50m, journal.Lines.Single(x => x.AccountCode == "5000").Debit);
@@ -199,6 +206,20 @@ public sealed class AdministrativeInvoiceIntegrationTests
             Assert.AreEqual(7, (await costCheck.WarehouseStocks.SingleAsync()).Quantity);
             Assert.AreEqual(1, await costCheck.InventoryMovements.CountAsync(x => x.Reference == freeSale.Number));
         }
+        await using (var close = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            close.AccountingPeriodControls.Add(new AccountingPeriodControl(tenant.Id,
+                new DateOnly(clock.Today.Year, clock.Today.Month, 1), user.Id,
+                "Cierre de prueba de fecha comercial", clock.UtcNow));
+            await close.SaveChangesAsync();
+        }
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(freeCommand with { IdempotencyKey = Guid.NewGuid() }, user.Id));
+        await using (var closedCheck = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            Assert.AreEqual(2, await closedCheck.Sales.CountAsync());
+            Assert.AreEqual(7, (await closedCheck.WarehouseStocks.SingleAsync()).Quantity);
+            Assert.AreEqual(3L, (await closedCheck.PosRegisters.SingleAsync()).SaleNextNumber);
+        }
         await using (var revoke = new StoreDbContext(options))
         {
             revoke.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "false" });
@@ -221,11 +242,13 @@ public sealed class AdministrativeInvoiceIntegrationTests
     }
     private sealed class TestClock : IBusinessClock
     {
-        public DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+        private readonly TimeSpan offset = TimeSpan.FromHours(DateTimeOffset.UtcNow.Hour < 12 ? -12 : 14);
+        public DateOnly Today => DateOnly.FromDateTime(ToBusinessTime(UtcNow).DateTime);
         public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset ToBusinessTime(DateTimeOffset instant) => instant;
+        public DateTimeOffset ToBusinessTime(DateTimeOffset instant) => instant.ToOffset(offset);
         public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) CurrentBusinessDayUtc => GetUtcRange(Today, Today);
         public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRange(DateOnly from, DateOnly to) =>
-            (from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+            (new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime(),
+             new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime());
     }
 }
