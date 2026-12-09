@@ -48,3 +48,5 @@ npm run test:e2e
 ```
 
 La suite comprueba la presentación pública y los metadatos SEO principales, el inicio de sesión, la navegación POS/Productos en móvil y escritorio, y el flujo de cobro en efectivo: apertura de turno, venta con impuesto, recibo, conteo y cierre cuadrado de caja. En CI se ejecuta después de las pruebas .NET y utiliza la instancia MySQL efímera del workflow. Playwright guarda trazas, capturas de fallos e informe HTML para diagnóstico.
+
+Para usar un servidor de pruebas iniciado manualmente, configura `OJUNNYSYS_E2E_BASE_URL` y `OJUNNYSYS_E2E_REUSE_SERVER=1`. En este modo Playwright no inicia otro servidor ni reinicia la base; el responsable de la ejecución debe preparar su base aislada y esperar HTTP 200 en `/health/ready` antes de lanzar los casos. Si el servidor no responde, la prueba falla sin intentar sustituirlo.

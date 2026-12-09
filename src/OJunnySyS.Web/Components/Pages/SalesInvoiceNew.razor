@@ -283,6 +283,7 @@
                         initial = null;
                     }
                 }
+                SalesInvoiceCollectionRules.Validate(initial, batch, _reviewed.RegisterCode, _preview.Total);
                 var pending = new PendingInvoiceSubmission(new(Guid.NewGuid(), _reviewed, _preview.PricingVersion, _draftId, _draftRevision, initial, batch), _preview);
                 await _storage!.InvokeVoidAsync("save", StorageKey, pending);
                 _pending = pending;
@@ -293,7 +294,7 @@
             catch (JSException ex) { Logger.LogWarning(ex, "La factura se emitió pero no se limpió su recuperación local."); _error = "La factura ya fue emitida. Al volver, confirma la recuperación para consultar el mismo documento."; }
         }
         catch (ConcurrencyConflictException ex) { await ReleaseRejectedAsync(ex.Message); }
-        catch (DomainException ex) { await ReleaseRejectedAsync(ex.Message); }
+        catch (DomainException ex) { if (_pending is null) _error = ex.Message; else await ReleaseRejectedAsync(ex.Message); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo confirmar la factura administrativa."); _error = _pending is null ? "No se pudo conservar la operación. Reabre Facturación para recuperar cualquier emisión pendiente." : "No se pudo confirmar el resultado. Reintenta la misma emisión para recuperar la factura sin duplicarla."; }
         finally { _saving = false; }
     }

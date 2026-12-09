@@ -19,10 +19,11 @@ module.exports = defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  webServer: {
+  // Attaching to a manually started server must never reset its database during startup.
+  webServer: process.env.OJUNNYSYS_E2E_REUSE_SERVER === '1' ? undefined : {
     command: 'node tests/e2e/start-server.js',
     url: `${baseURL}/account/login`,
-    reuseExistingServer: process.env.OJUNNYSYS_E2E_REUSE_SERVER === '1',
+    reuseExistingServer: false,
     timeout: 180_000,
     env: {
       ASPNETCORE_ENVIRONMENT: 'Development',

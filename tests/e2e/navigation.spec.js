@@ -441,6 +441,11 @@ test(`facturación registra y recupera un cobro inicial ${split ? 'dividido' : '
   if (split) {
     await page.getByRole('button', { name: 'Agregar otro medio', exact: true }).click();
     await page.getByLabel('Importe adicional', { exact: true }).fill('20');
+    await page.getByRole('combobox', { name: 'Medio adicional', exact: true }).selectOption(method.id);
+    await page.getByRole('button', { name: 'Emitir factura', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Cada medio de cobro y su clave deben aparecer una sola vez.');
+    await expect(page.getByRole('complementary', { name: 'Resumen de facturación' })).toContainText('RD$236.00');
+    expect(await page.evaluate(() => window.__invoiceSubmission ?? null)).toBeNull();
     await page.getByRole('combobox', { name: 'Medio adicional', exact: true }).selectOption(card.id);
     await page.getByLabel('Referencia adicional', { exact: true }).fill(`CARD-${suffix}`);
   }

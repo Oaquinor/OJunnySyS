@@ -29,6 +29,7 @@ public sealed class SalesInvoiceService(ISalesInvoiceRepository repository, IBus
     public async Task<SaleDto> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
         Validate(request.Invoice, actorId, false);
+        SalesInvoiceCollectionRules.Validate(request.InitialReceipt, request.InitialReceipts, request.Invoice.RegisterCode);
         if ((request.DraftId is null) != (request.ExpectedDraftRevision is null) || request.DraftId == Guid.Empty)
             throw new DomainException("Selecciona un borrador y su versión para emitirlo.");
         if (request.IdempotencyKey == Guid.Empty || string.IsNullOrWhiteSpace(request.ExpectedPricingVersion))

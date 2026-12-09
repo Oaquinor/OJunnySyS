@@ -7,6 +7,7 @@ using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Sales;
 using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Domain.Tenancy;
+using OJunnySyS.Application.Services;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
@@ -14,7 +15,7 @@ public sealed partial class EfSalesRepository
 {
     public async Task<Sale> IssueAsync(IssueSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
-        var receipts = GetInitialReceipts(request);
+        var receipts = SalesInvoiceCollectionRules.Validate(request.InitialReceipt, request.InitialReceipts, request.Invoice.RegisterCode);
         await using (var db = await CreateDbContextAsync(ct))
         {
             await RequireInvoiceAccessAsync(db, actorId, ct);
@@ -97,20 +98,6 @@ public sealed partial class EfSalesRepository
             select role.Id).AnyAsync(ct);
         if (!allowed)
             throw new DomainException("Tu usuario no tiene permiso para aplicar descuentos.");
-    }
-
-    private static IReadOnlyList<CustomerReceiptRequest> GetInitialReceipts(IssueSalesInvoiceRequest request)
-    {
-        if (request.InitialReceipt is not null && request.InitialReceipts is not null)
-            throw new DomainException("Usa un cobro inicial o un conjunto de cobros, no ambos.");
-        var receipts = request.InitialReceipts ?? (request.InitialReceipt is { } receipt ? [receipt] : []);
-        if (request.InitialReceipts is not null && receipts.Count is < 1 or > 10)
-            throw new DomainException("Selecciona entre uno y diez medios para el cobro inicial.");
-        if (receipts.Any(x => x is null || x.IdempotencyKey == Guid.Empty || x.PaymentMethodId == Guid.Empty || x.Amount <= 0m || x.Amount != decimal.Round(x.Amount, 2)) ||
-            receipts.Select(x => x.IdempotencyKey).Distinct().Count() != receipts.Count ||
-            receipts.Select(x => x.PaymentMethodId).Distinct().Count() != receipts.Count)
-            throw new DomainException("Cada cobro requiere clave y medio únicos e importe positivo con hasta dos decimales.");
-        return receipts;
     }
 
     private static Guid? InitialCollectionKey(CustomerReceiptRequest? single, IReadOnlyList<CustomerReceiptRequest>? batch)
