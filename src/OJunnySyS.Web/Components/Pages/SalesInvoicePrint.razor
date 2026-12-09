@@ -49,7 +49,7 @@ else
         get { try { return _templates.FirstOrDefault(x => x.Id == _templateId) is { } template ? System.Text.Json.JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) : null; } catch (System.Text.Json.JsonException) { return null; } }
     }
     private ReportPaperSettings Paper => ReportPaperSettings.From(Definition);
-    private RenderFragment InvoiceLines => @<SalesInvoiceLines Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount)).ToArray())" />;
+    private RenderFragment InvoiceLines => @<SalesInvoiceLines Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray())" />;
     private IReadOnlyDictionary<string, string> DocumentFields => new Dictionary<string, string>
     {
         ["empresa.nombre"] = BusinessName, ["empresa.rnc"] = _settings!.TaxIdentifier, ["empresa.direccion"] = _settings.BusinessAddress,

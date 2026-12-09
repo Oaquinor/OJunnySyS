@@ -293,6 +293,7 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   await page.getByLabel('Cantidad', { exact: true }).fill('2');
   await page.getByRole('button', { name: 'Agregar artículo' }).click();
   const draftTitle = `Borrador factura ${suffix}`;
+  await page.getByLabel(`Descuento de ${product.name}`, { exact: true }).fill('10');
   await page.getByLabel('Nombre del borrador').fill(draftTitle);
   await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
   await expect(page.getByText('Borrador guardado en la empresa.')).toBeVisible();
@@ -304,6 +305,7 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   const drafts = page.getByRole('region', { name: 'Borradores de facturación' });
   await drafts.locator('div.rounded-xl').filter({ hasText: draftTitle }).getByRole('button', { name: 'Abrir borrador' }).click();
   await expect(page.getByText('Borrador recuperado. Guarda cualquier cambio antes de emitir.')).toBeVisible();
+  await expect(page.getByLabel(`Descuento de ${product.name}`, { exact: true })).toHaveValue('10');
   await page.getByLabel('Nombre del borrador').fill(`${draftTitle} revisado`);
   await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
   await expect(page.getByText('Borrador guardado en la empresa.')).toBeVisible();
@@ -314,7 +316,7 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   await expect(page.getByRole('combobox', { name: 'Cliente', exact: true })).toHaveValue(customer.id);
   await page.getByRole('button', { name: 'Revisar factura' }).click();
   const review = page.getByRole('complementary', { name: 'Resumen de facturación' });
-  await expect(review).toContainText('RD$236.00');
+  await expect(review).toContainText('RD$212.40');
   await expect(page.getByRole('region', { name: 'Detalle revisado' })).toContainText(product.name);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -332,7 +334,7 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   const emittedDraft = await (await page.request.get(`/api/v1/sales/invoices/drafts/${draft.id}`)).json();
   expect(emittedDraft.status).toBe(1);
   expect(emittedDraft.issuedSaleId).toBe(invoice.id);
-  expect(invoice.balanceDue).toBe(236);
+  expect(invoice.balanceDue).toBe(212.4);
   const cash = await page.request.get(`/api/v1/cash/session?registerCode=${register.code}`);
   expect(await cash.text()).toMatch(/^(null)?$/);
   // Simulate a response lost after the server committed: the exact saved command is still pending.
@@ -351,7 +353,8 @@ test('facturación administrativa emite sin caja y recupera la misma factura tra
   expect(await page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
   await page.getByRole('link', { name: 'Ver e imprimir factura' }).click();
   await expect(page.locator('#invoice-print-document')).toContainText(product.name);
-  await expect(page.locator('#invoice-print-document')).toContainText('RD$236.00');
+  await expect(page.locator('#invoice-print-document')).toContainText('RD$212.40');
+  await expect(page.locator('#invoice-print-document')).toContainText('Descuento 10%');
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');

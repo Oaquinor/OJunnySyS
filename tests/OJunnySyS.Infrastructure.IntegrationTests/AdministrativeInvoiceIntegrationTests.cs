@@ -206,6 +206,29 @@ public sealed class AdministrativeInvoiceIntegrationTests
             Assert.AreEqual(7, (await costCheck.WarehouseStocks.SingleAsync()).Quantity);
             Assert.AreEqual(1, await costCheck.InventoryMovements.CountAsync(x => x.Reference == freeSale.Number));
         }
+        await using (var priced = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        { (await priced.ProductPrices.SingleAsync()).SetUnitPrice(100m); await priced.SaveChangesAsync(); }
+        var discountedInput = freeInput with { Lines = [new CheckoutLine(product.Id, 1, 10m)] };
+        await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(discountedInput, user.Id));
+        await using (var grantDiscount = new StoreDbContext(options))
+        {
+            grantDiscount.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.DiscountsApply });
+            await grantDiscount.SaveChangesAsync();
+        }
+        var discountPreview = await service.PrepareAsync(discountedInput, user.Id);
+        Assert.AreEqual(90m, discountPreview.Subtotal);
+        Assert.AreEqual(16.20m, discountPreview.TaxAmount);
+        Assert.AreEqual(106.20m, discountPreview.Total);
+        Assert.AreEqual(10m, discountPreview.Lines.Single().DiscountAmount);
+        var discountDraft = await service.SaveDraftAsync(null, new("Factura con descuento", discountedInput), user.Id);
+        Assert.AreEqual(10m, (await service.GetDraftAsync(discountDraft.Id, user.Id))!.Items!.Single().DiscountPercent);
+        var discountCommand = new IssueSalesInvoiceRequest(Guid.NewGuid(), discountedInput, discountPreview.PricingVersion, discountDraft.Id, discountDraft.Revision);
+        var discountedSale = await service.IssueAsync(discountCommand, user.Id);
+        Assert.AreEqual(106.20m, discountedSale.Total);
+        Assert.AreEqual(discountedSale.Id, (await service.IssueAsync(discountCommand, user.Id)).Id);
+        Assert.AreEqual(10m, (await repository.GetSaleReceiptAsync(discountedSale.Id))!.Lines.Single().DiscountPercent);
+        await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(discountedInput with {
+            Lines = [new CheckoutLine(product.Id, 1, 10m), new CheckoutLine(product.Id, 1, 20m)] }, user.Id));
         await using (var close = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
             close.AccountingPeriodControls.Add(new AccountingPeriodControl(tenant.Id,
@@ -213,12 +236,13 @@ public sealed class AdministrativeInvoiceIntegrationTests
                 "Cierre de prueba de fecha comercial", clock.UtcNow));
             await close.SaveChangesAsync();
         }
-        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(freeCommand with { IdempotencyKey = Guid.NewGuid() }, user.Id));
+        var closedPreview = await service.PrepareAsync(freeInput, user.Id);
+        await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(new(Guid.NewGuid(), freeInput, closedPreview.PricingVersion), user.Id));
         await using (var closedCheck = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
-            Assert.AreEqual(2, await closedCheck.Sales.CountAsync());
-            Assert.AreEqual(7, (await closedCheck.WarehouseStocks.SingleAsync()).Quantity);
-            Assert.AreEqual(3L, (await closedCheck.PosRegisters.SingleAsync()).SaleNextNumber);
+            Assert.AreEqual(3, await closedCheck.Sales.CountAsync());
+            Assert.AreEqual(6, (await closedCheck.WarehouseStocks.SingleAsync()).Quantity);
+            Assert.AreEqual(4L, (await closedCheck.PosRegisters.SingleAsync()).SaleNextNumber);
         }
         await using (var revoke = new StoreDbContext(options))
         {

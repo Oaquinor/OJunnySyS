@@ -9,7 +9,7 @@ public sealed record PrepareSalesInvoiceRequest(Guid CustomerId, string Register
     IReadOnlyCollection<CheckoutLine> Lines, Guid? SellerUserId = null, Guid? PriceListId = null, string? FiscalNcfType = null);
 public sealed record IssueSalesInvoiceRequest(Guid IdempotencyKey, PrepareSalesInvoiceRequest Invoice, string ExpectedPricingVersion, Guid? DraftId = null, long? ExpectedDraftRevision = null, CustomerReceiptRequest? InitialReceipt = null);
 public sealed record SalesInvoicePreviewLine(Guid ProductId, string Sku, string Name, int Quantity, decimal UnitPrice,
-    decimal TaxRate, decimal Subtotal, decimal TaxAmount, decimal Total);
+    decimal TaxRate, decimal Subtotal, decimal TaxAmount, decimal Total, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m);
 public sealed record SalesInvoicePreview(string CustomerName, string RegisterName, string WarehouseName,
     IReadOnlyList<SalesInvoicePreviewLine> Lines, decimal Subtotal, decimal TaxAmount, decimal Total, string PricingVersion);
 
@@ -27,6 +27,6 @@ public static class SalesInvoicePricing
 public sealed record SaveSalesInvoiceDraftRequest(string Title, PrepareSalesInvoiceRequest Invoice, long? ExpectedRevision = null);
 public sealed record SalesInvoiceDraftDto(Guid Id, string Title, PrepareSalesInvoiceRequest Invoice, long Revision,
     SalesInvoiceDraftStatus Status, Guid? IssuedSaleId, DateTimeOffset CreatedAtUtc, string? CustomerName = null, IReadOnlyList<SalesInvoiceDraftItem>? Items = null);
-public sealed record SalesInvoiceDraftItem(Guid ProductId, string Sku, string Name, int Quantity);
+public sealed record SalesInvoiceDraftItem(Guid ProductId, string Sku, string Name, int Quantity, decimal DiscountPercent = 0m);
 
 public sealed record CancelSalesInvoiceDraftRequest(long ExpectedRevision);

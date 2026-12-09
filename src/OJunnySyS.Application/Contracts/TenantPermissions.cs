@@ -57,7 +57,7 @@ public static class TenantPermissions
         new(BankingManage, "Bancos y conciliaciones", "Administrar cuentas y conciliar extractos.", "Finanzas"),
         new(CompanyManage, "Empresa e impuestos", "Cambiar datos, impuestos y configuración del negocio.", "Empresa"),
         new(PaymentMethodsManage, "Medios de pago", "Configurar medios de pago y sus cuentas contables.", "Empresa"),
-        new(DiscountsApply, "Descuentos", "Autorizar descuentos en ventas POS.", "Ventas"),
+        new(DiscountsApply, "Descuentos", "Autorizar descuentos en POS y facturación administrativa.", "Ventas"),
         new(AuditRead, "Auditoría", "Consultar el historial de cambios y sus responsables.", "Administración"),
         new(DocumentRetentionManage, "Conservación documental", "Consultar soportes privados y gestionar bloqueos legales de conservación.", "Administración")
     ];

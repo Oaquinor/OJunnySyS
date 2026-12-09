@@ -34,6 +34,8 @@ public sealed partial class EfSalesRepository
         await using var db = await CreateDbContextAsync(ct);
         await RequireInvoiceAccessAsync(db, actorId, ct);
         var tenantId = tenantContext.GetRequiredTenantId();
+        if (request.Lines.Any(x => x.DiscountPercent > 0m))
+            await RequireDiscountAccessAsync(db, actorId, ct);
         var registerCode = PosRegister.NormalizeCode(request.RegisterCode);
         var register = await db.PosRegisters.AsNoTracking().SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, ct)
             ?? throw new DomainException("El punto de facturación no existe o está inactivo.");
@@ -54,6 +56,8 @@ public sealed partial class EfSalesRepository
         var lines = new List<SaleLine>();
         foreach (var group in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
         {
+            var discounts = group.Select(x => x.DiscountPercent).Distinct().ToArray();
+            if (discounts.Length != 1) throw new DomainException("Un mismo artículo debe tener un único descuento.");
             var quantity = SumQuantities(group.Select(x => x.Quantity));
             var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == group.Key && x.IsActive, ct)
                 ?? throw new DomainException("Uno de los artículos no está disponible.");
@@ -62,12 +66,12 @@ public sealed partial class EfSalesRepository
             if (available < quantity) throw new DomainException($"Existencia insuficiente de {product.DisplayName} en {warehouse.Name}.");
             var pricing = await ResolveLinePricingAsync(db, product, null, list?.Id, tenant.DefaultTaxRate, taxProfiles, ct);
             lines.Add(new SaleLine(product.Id, product.Sku, product.DisplayName, pricing.UnitPrice, quantity,
-                pricing.TaxRate, dgiiTaxIndicator: pricing.DgiiTaxIndicator));
+                pricing.TaxRate, discountPercent: discounts[0], dgiiTaxIndicator: pricing.DgiiTaxIndicator));
         }
         var subtotal = lines.Sum(x => x.LineTotal); var tax = lines.Sum(x => x.TaxAmount);
         return new(customer.FullName, register.Name, warehouse.Name,
             lines.Select(x => new SalesInvoicePreviewLine(x.ProductId, x.Sku, x.ProductName, x.Quantity,
-                x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount)).ToArray(),
+                x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray(),
             subtotal, tax, subtotal + tax, SalesInvoicePricing.Version(lines));
     }
 
@@ -77,6 +81,21 @@ public sealed partial class EfSalesRepository
                 tenantContext.GetRequiredTenantId(), TenantPermissions.SalesInvoicesManage, businessClock.UtcNow)
                 .AnyAsync(user => user.Id == actorId, ct))
             throw new TenantAccessException("Tu usuario no tiene un rol activo con permiso de facturación administrativa.");
+    }
+
+    private async Task RequireDiscountAccessAsync(StoreDbContext db, Guid actorId, CancellationToken ct)
+    {
+        var prefix = TenantRoleIdentity.CustomRolePrefix(tenantContext.GetRequiredTenantId());
+        var allowed = await (from membership in db.UserRoles
+            join role in db.Roles on membership.RoleId equals role.Id
+            where membership.UserId == actorId && role.Name != null &&
+                (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager ||
+                 (role.Name.StartsWith(prefix) &&
+                  db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
+                  !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false")))
+            select role.Id).AnyAsync(ct);
+        if (!allowed)
+            throw new DomainException("Tu usuario no tiene permiso para aplicar descuentos.");
     }
 
     private static void EnsureInitialReceiptReplay(Sale sale, CustomerReceiptRequest? request)

@@ -57,7 +57,7 @@ public sealed partial class EfSalesRepository
         var products = await db.Products.AsNoTracking().Where(x => productIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == result.Invoice.CustomerId, ct);
         return result with { CustomerName = customer?.FullName ?? "Cliente no disponible", Items = result.Invoice.Lines.Select(x =>
-            new SalesInvoiceDraftItem(x.ProductId, products.GetValueOrDefault(x.ProductId)?.Sku ?? "", products.GetValueOrDefault(x.ProductId)?.DisplayName ?? "Artículo no disponible", x.Quantity)).ToArray() };
+            new SalesInvoiceDraftItem(x.ProductId, products.GetValueOrDefault(x.ProductId)?.Sku ?? "", products.GetValueOrDefault(x.ProductId)?.DisplayName ?? "Artículo no disponible", x.Quantity, x.DiscountPercent)).ToArray() };
     }
     public async Task<PagedResult<SalesInvoiceDraftDto>> GetDraftsAsync(int page, int pageSize, Guid actorId, CancellationToken ct = default, SalesInvoiceDraftStatus status = SalesInvoiceDraftStatus.Draft)
     {

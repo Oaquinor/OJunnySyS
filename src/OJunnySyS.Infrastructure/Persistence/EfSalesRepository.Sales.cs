@@ -125,16 +125,7 @@ public sealed partial class EfSalesRepository
         }
         if (request.Lines.Any(x => x.DiscountPercent > 0m))
         {
-            var customRolePrefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
-            var canDiscount = await (from userRole in db.UserRoles
-                                     join role in db.Roles on userRole.RoleId equals role.Id
-                                     where userRole.UserId == cashierUserId && role.Name != null &&
-                                           ((role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager) ||
-                                            (role.Name.StartsWith(customRolePrefix) &&
-                                             db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
-                                             !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false")))
-                                     select role.Id).AnyAsync(cancellationToken);
-            if (!canDiscount) throw new DomainException("Solo un administrador o gerente puede autorizar descuentos.");
+            await RequireDiscountAccessAsync(db, cashierUserId, cancellationToken);
         }
         var warehouseId = register.WarehouseId;
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))

@@ -56,3 +56,7 @@ La contabilización distingue el importe comercial del costo de inventario. Si u
 ## Fecha comercial de contabilización
 
 El asiento de venta convierte el instante de creación mediante `IBusinessClock.ToBusinessTime`, el mismo criterio usado por los cobros. El control de períodos cerrados recibe esta fecha comercial; una emisión rechazada revierte inventario, numeración y factura. Los instantes originales continúan almacenándose en UTC.
+
+## Descuentos por artículo
+
+La factura admite descuentos porcentuales entre 0 y 100 con el permiso `sales.discounts.apply`, compartiendo la autorización del POS. El servidor verifica el permiso al revisar y al emitir; un mismo producto no admite porcentajes distintos en una factura. Los borradores conservan el porcentaje, la revisión incluye su importe y calcula el impuesto sobre el neto. La huella de revisión incorpora el descuento y la impresión lo identifica por artículo.
