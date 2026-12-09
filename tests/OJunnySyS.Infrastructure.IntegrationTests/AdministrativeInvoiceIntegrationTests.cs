@@ -180,6 +180,25 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(191.16m, journal.Lines.Single(x => x.AccountCode == "1100").Debit);
         Assert.AreEqual(50m, journal.Lines.Single(x => x.AccountCode == "5000").Debit);
         Assert.IsTrue(journal.Description.Contains("Factura administrativa"));
+        await using (var freePrice = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        { (await freePrice.ProductPrices.SingleAsync()).SetUnitPrice(0m); await freePrice.SaveChangesAsync(); }
+        var freeInput = input with { Lines = [new CheckoutLine(product.Id, 1)], FiscalNcfType = null };
+        var freePreview = await service.PrepareAsync(freeInput, user.Id);
+        Assert.AreEqual(0m, freePreview.Total);
+        var freeCommand = new IssueSalesInvoiceRequest(Guid.NewGuid(), freeInput, freePreview.PricingVersion);
+        var freeSale = await service.IssueAsync(freeCommand, user.Id);
+        Assert.AreEqual(freeSale.Id, (await service.IssueAsync(freeCommand, user.Id)).Id);
+        await using (var costCheck = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            var costEntry = await costCheck.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == freeSale.Id);
+            Assert.AreEqual(25m, costEntry.TotalDebit);
+            Assert.AreEqual(25m, costEntry.TotalCredit);
+            Assert.AreEqual(2, costEntry.Lines.Count);
+            Assert.AreEqual(25m, costEntry.Lines.Single(x => x.AccountCode == "5000").Debit);
+            Assert.AreEqual(25m, costEntry.Lines.Single(x => x.AccountCode == "1200").Credit);
+            Assert.AreEqual(7, (await costCheck.WarehouseStocks.SingleAsync()).Quantity);
+            Assert.AreEqual(1, await costCheck.InventoryMovements.CountAsync(x => x.Reference == freeSale.Number));
+        }
         await using (var revoke = new StoreDbContext(options))
         {
             revoke.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "false" });

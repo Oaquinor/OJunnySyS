@@ -85,3 +85,7 @@ OJunnySyS se desarrolla en C#, ASP.NET Core .NET 10, Blazor Server interactivo, 
 - [ ] Términos, privacidad, retención y borrado selectivo de datos por tenant.
 
 No anunciar OJunnySyS como listo para producción hasta cerrar y verificar los pendientes fiscales, operativos, de seguridad y protección de datos para el mercado de despliegue.
+
+## Casos contables pendientes de consolidación
+
+- [ ] Unificar y verificar la fecha de contabilización de ventas alrededor de medianoche: `PostSaleJournalEntryAsync` deriva actualmente la fecha UTC de la venta, mientras los cobros usan `IBusinessClock`. Cubrir límites de día y de período antes de considerar terminada esta revisión.

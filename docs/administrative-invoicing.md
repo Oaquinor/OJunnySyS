@@ -48,3 +48,7 @@ En la revisión se puede activar **Registrar cobro inicial**, elegir un medio ac
 `CustomerReceiptRecorder` concentra la contabilización reutilizada por emisión y cuentas por cobrar. `PaymentDestinationResolver` comparte entre POS y cobros la selección del banco del punto; si no hay asignación específica, valida la cuenta general del medio. Una asignación bancaria inválida no se sustituye silenciosamente. Los abonos registrados se muestran en la impresión de la factura.
 
 Verificación MySQL: permiso separado, rechazo por sobrepago y efectivo sin turno sin consumir documentos ni stock, banco del punto distinto al general, emisión y abonos posteriores sin duplicados, y conversión de cotización conservada. El recorrido de navegador comprueba cobro parcial, recuperación de una respuesta perdida, rechazo de cambios al cobro original e impresión de los abonos.
+
+## Artículos de importe cero con costo
+
+La contabilización distingue el importe comercial del costo de inventario. Si una factura tiene total cero pero sus artículos tienen costo conocido, registra únicamente el débito al costo de ventas y el crédito al inventario. No crea líneas de cartera o ingresos por cero ni incrementa el valor acumulado de compras del cliente. El reintento conserva una sola salida y un solo asiento.

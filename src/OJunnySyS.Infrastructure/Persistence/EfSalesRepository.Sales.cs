@@ -203,7 +203,7 @@ public sealed partial class EfSalesRepository
         parkedSale?.Complete(sale.Id);
         foreach (var movement in stockMovements)
             db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
-        customer?.RecordPurchase(sale.Total);
+        if (sale.Total > 0m) customer?.RecordPurchase(sale.Total);
         db.Sales.Add(sale);
         await PostSaleJournalEntryAsync(db, tenantId, sale, cashierUserId, register.DefaultCostCenterId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -218,7 +218,8 @@ public sealed partial class EfSalesRepository
 
     private static async Task PostSaleJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, Guid actorId, Guid? costCenterId, CancellationToken ct)
     {
-        if (sale.Total <= 0) return;
+        var costOfGoods = sale.Lines.Sum(x => x.CostTotal);
+        if (sale.Total <= 0 && costOfGoods <= 0) return;
 
         var costCenter = costCenterId is { } id
             ? await db.CostCenters.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.IsActive, ct)
@@ -226,7 +227,7 @@ public sealed partial class EfSalesRepository
             : null;
 
         var paymentAccountIds = sale.Payments.Select(x => x.LedgerAccountId).Distinct().ToArray();
-        var codes = sale.PaymentMethod == PaymentMethod.Credit
+        var codes = sale.Total <= 0 ? new[] { "1200", "5000" } : sale.PaymentMethod == PaymentMethod.Credit
             ? sale.TaxAmount > 0 ? new[] { "1200", "1100", "2100", "4000", "5000" } : new[] { "1200", "1100", "4000", "5000" }
             : sale.TaxAmount > 0 ? new[] { "1200", "2100", "4000", "5000" } : new[] { "1200", "4000", "5000" };
         var accounts = await db.ChartAccounts.Where(x => (codes.Contains(x.Code) || paymentAccountIds.Contains(x.Id)) && x.IsActive)
@@ -238,7 +239,7 @@ public sealed partial class EfSalesRepository
         if (paymentAccountIds.Any(id => !accountsById[id].CanReceivePayments))
             throw new DomainException("Los medios de pago deben usar cuentas de caja, banco o saldo de pago.");
 
-        var lines = sale.PaymentMethod == PaymentMethod.Credit
+        var lines = sale.Total <= 0 ? new List<JournalEntryLine>() : sale.PaymentMethod == PaymentMethod.Credit
             ? new List<JournalEntryLine> { new(tenantId, accountsByCode["1100"].Id, accountsByCode["1100"].Code,
                 accountsByCode["1100"].Name, sale.Total, 0, $"Cuenta por cobrar · {sale.CustomerName}", costCenter?.Id, costCenter?.Code, costCenter?.Name) }
             : sale.Payments.GroupBy(x => x.LedgerAccountId).Select(group =>
@@ -254,7 +255,6 @@ public sealed partial class EfSalesRepository
         if (sale.TaxAmount > 0)
             lines.Add(new JournalEntryLine(tenantId, accountsByCode["2100"].Id, accountsByCode["2100"].Code,
                 accountsByCode["2100"].Name, 0, sale.TaxAmount, $"Impuesto de venta {sale.Number}", costCenter?.Id, costCenter?.Code, costCenter?.Name));
-        var costOfGoods = sale.Lines.Sum(x => x.CostTotal);
         if (costOfGoods > 0)
         {
             lines.Add(new JournalEntryLine(tenantId, accountsByCode["5000"].Id, accountsByCode["5000"].Code,
