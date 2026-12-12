@@ -17,11 +17,12 @@ public static class CustomerStatementCsvWriter
         foreach (var entry in report.Entries)
             csv.Append(CsvText.Escape(clock.ToBusinessTime(entry.OccurredAtUtc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))).Append(',')
                 .Append(CsvText.Escape(entry.Reference)).Append(',')
-                .Append(CsvText.Escape(entry.Type switch { CustomerStatementEntryType.Sale => "Venta", CustomerStatementEntryType.CreditNote => "Nota de crédito", _ => "Pago" })).Append(',')
+                .Append(CsvText.Escape(entry.Type switch { CustomerStatementEntryType.Sale => "Venta", CustomerStatementEntryType.CreditNote => "Nota de crédito", CustomerStatementEntryType.Refund => "Reembolso", _ => "Pago" })).Append(',')
                 .Append(CsvText.Escape(entry.Description)).Append(',')
                 .Append(CsvText.Escape(entry.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Append(',')
                 .Append(Amount(entry.Debit)).Append(',').Append(Amount(entry.Credit)).Append(',').Append(Amount(entry.Balance)).AppendLine();
-        csv.AppendLine(string.Join(',', CsvText.Escape("Totales del período"), CsvText.Escape("Débitos"), Amount(report.Invoiced), CsvText.Escape("Créditos"), Amount(report.Collected)));
+        csv.AppendLine(string.Join(',', CsvText.Escape("Totales del período"), CsvText.Escape("Débitos"), Amount(report.TotalDebits), CsvText.Escape("Créditos"), Amount(report.TotalCredits)));
+        csv.AppendLine(string.Join(',', CsvText.Escape("Ventas"), Amount(report.Invoiced), CsvText.Escape("Cobros"), Amount(report.Collected), CsvText.Escape("Notas de crédito"), Amount(report.Credited), CsvText.Escape("Reembolsos"), Amount(report.Refunded)));
         csv.AppendLine(string.Join(',', CsvText.Escape("Saldo al corte"), Amount(report.ClosingBalance)));
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv.ToString())];
     }

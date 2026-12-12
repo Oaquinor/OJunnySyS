@@ -23,10 +23,12 @@
 @if (_statement is not null)
 {
     <div class="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end"><div><span class="eyebrow">CLIENTE</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_statement.CustomerName</h2><p class="m-0 text-sm text-muted">Estado desde @_statement.From.ToString("dd MMM yyyy") hasta @_statement.To.ToString("dd MMM yyyy") · DOP</p></div><a class="font-semibold text-brand-700 underline-offset-4 hover:underline print:hidden" href="/app/customers/@_statement.CustomerId">Ver ficha ↗</a></div>
-    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.OpeningBalance)</strong></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">VENTAS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Invoiced)</strong><small class="text-xs text-muted">Débitos</small></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">COBROS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Collected)</strong><small class="text-xs text-muted">Créditos</small></article>
+        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">VENTAS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Invoiced)</strong></article>
+        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">COBROS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Collected)</strong></article>
+        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">NOTAS DE CRÉDITO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Credited)</strong></article>
+        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">REEMBOLSOS PAGADOS</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Refunded)</strong></article>
         <article class="grid min-w-0 gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-xs font-bold tracking-wider text-emerald-800">SALDO AL CORTE</span><strong class="break-words font-display text-lg font-bold text-emerald-950">@Money(_statement.ClosingBalance)</strong></article>
     </section>
     <section class="panel min-w-0 overflow-hidden rounded-2xl">
@@ -37,7 +39,7 @@
             {
                 <tr><td>@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@if (entry.SaleId == Guid.Empty) { <span class="font-mono text-xs text-slate-400">@entry.Reference</span> } else { <a class="font-mono text-xs text-slate-400" href="/app/receipts/@entry.SaleId">@entry.Reference</a> }</td><td>@entry.Description</td><td>@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td><td class="text-right">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td><td class="text-right">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td><td class="text-right amount">@Money(entry.Balance)</td></tr>
             }
-            <tr class="border-t border-slate-200 bg-slate-50 font-bold text-ink"><td colspan="4">Totales del período</td><td class="text-right">@Money(_statement.Invoiced)</td><td class="text-right">@Money(_statement.Collected)</td><td class="text-right amount">@Money(_statement.ClosingBalance)</td></tr>
+            <tr class="border-t border-slate-200 bg-slate-50 font-bold text-ink"><td colspan="4">Totales del período</td><td class="text-right">@Money(_statement.TotalDebits)</td><td class="text-right">@Money(_statement.TotalCredits)</td><td class="text-right amount">@Money(_statement.ClosingBalance)</td></tr>
         </tbody></table></div>
     </section>
 }

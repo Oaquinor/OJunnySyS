@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Accounting;
 using OJunnySyS.Domain.Audit;
 using OJunnySyS.Domain.Catalog;
@@ -281,6 +282,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var costCenter = new CostCenter(tenant.Id, "SUCURSAL-01", "Sucursal principal");
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
+        var statementCustomer = new OJunnySyS.Domain.Customers.Customer(tenant.Id, "Cliente", "Reembolso", "refund-flow@example.test", "8095550199");
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id, defaultCostCenterId: costCenter.Id);
         register.SetReceiptDetails("Sucursal Norte", "132456789", "809-555-0101", "Av. Norte 123", "Gracias por visitarnos", "Vuelve pronto", register.Revision);
         register.SetReceiptLayout(new PosReceiptLayout(58, "minimal", true, "compact", 11, 1, 1, false, true, true, false, true), register.Revision);
@@ -309,7 +311,7 @@ public sealed class PurchaseAccountingIntegrationTests
             db.UserRoles.AddRange(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = managerRole.Id },
                 new IdentityUserRole<Guid> { UserId = cashier.Id, RoleId = cashierRole.Id });
             db.TaxProfiles.Add(profile); db.NcfSequences.AddRange(salesNcfSequence, creditNcfSequence); db.CostCenters.Add(costCenter); db.Warehouses.Add(warehouse);
-            db.Products.Add(product); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
+            db.Products.Add(product); db.Customers.Add(statementCustomer); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.ChartAccounts.AddRange(accounts); db.TenantPaymentMethods.AddRange(cash, card); db.BankAccounts.Add(bank);
             await db.SaveChangesAsync();
@@ -320,7 +322,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var factory = new PurchaseTestContextFactory(options);
         var repository = new EfSalesRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         var checkoutKey = Guid.NewGuid();
-        var discountedRequest = new CheckoutRequest(null, PaymentMethod.Cash,
+        var discountedRequest = new CheckoutRequest(statementCustomer.Id, PaymentMethod.Cash,
             [new CheckoutLine(product.Id, 1, 10m)], checkoutKey, register.Code, FiscalNcfType: "B02");
         var first = await repository.CheckoutAsync(discountedRequest, user.Id);
         Assert.AreEqual("V-MAIN-000001", first.Number, "La venta consume la secuencia configurada en el terminal.");
@@ -383,6 +385,14 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(first.FiscalNcf, returned.Returns.Single().ModifiedFiscalNcf, "La nota de crédito referencia el comprobante original.");
         var replayedReturn = await repository.ReturnSaleAsync(first.Id, user.Id, returnRequest);
         Assert.AreEqual(1, replayedReturn.Returns.Count, "Repetir la devolución no duplica la nota ni el reembolso.");
+        var customerRepository = new EfCustomerRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        var statementData = await customerRepository.GetCustomerStatementDataAsync(statementCustomer.Id,
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var statementToday = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
+        var statement = CustomerStatementBuilder.Build(statementCustomer.Id, statementCustomer.FullName, statementToday.AddDays(-1), statementToday.AddDays(1), statementData);
+        Assert.AreEqual(0m, statement.ClosingBalance, "El cobro y reembolso de la venta real concilian sin crédito ficticio.");
+        Assert.AreEqual(99m, statement.Invoiced); Assert.AreEqual(99m, statement.Collected);
+        Assert.AreEqual(99m, statement.Credited); Assert.AreEqual(99m, statement.Refunded);
 
         var parkedRepository = new EfParkedSaleRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
         var parkRequest = new ParkSaleRequest(Guid.NewGuid(), register.Code, null, null, [new ParkedSaleLineRequest(product.Id, 1)]);

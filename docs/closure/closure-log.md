@@ -1,0 +1,36 @@
+# Cierre verificable de OJunnySyS
+
+Fecha de inicio: 2026-12-11. Rama local: `codex/tenant-role-permissions`.
+Base: `60ce9a37b2789af1274230a96dc6a48e3cb487d5`.
+Mandato recibido: SHA-256 `788E4E48BA54505C394E525F0B14B65CC7550EAD4637E2874AD925FB9B3DFB6C`.
+
+## Reglas de ejecución
+
+- Se preservan los cambios locales de precios manuales, su snapshot y migración. No representan una función terminada ni una versión publicada.
+- No hacer push, merge, despliegue, DML de producción, pagos ni envíos reales sin autorización separada.
+- Las verificaciones MySQL usan `IntegrationTestDatabase`, que crea un esquema temporal con identificador aleatorio y limpieza propia. No se registran credenciales ni datos personales.
+- `closure-matrix.csv` contiene 62 rutas extraídas del código actual a partir de los 64 componentes del inventario entregado. Las rutas siguen sin aceptación visual; identificarlas no las aprueba.
+
+## Decisiones
+
+**C-01: estado comercial bruto.** Se conservan venta, cobro y nota de crédito completos y se agrega el desembolso del reembolso como un movimiento separado. Así una nota de 70 con aplicación de 40 a deuda y reembolso de 30 reduce la posición comercial en 40. El saldo inicial usa exactamente el mismo criterio. Los indicadores distinguen ventas, cobros, notas y reembolsos; el pie de tabla/CSV mantiene totales brutos de débitos y créditos. Los anticipos existentes continúan formando parte de la posición comercial: este estado no sustituye la conciliación CxC/anticipos/mayor de C-02/C-12.
+
+## Evidencias
+
+| ID | Estado | Evidencia | Falta para cerrar |
+|---|---|---|---|
+| F0 | En curso | Base preservada; matriz de 62 rutas creada | Baseline de suites, reproducción de fallos CI, cobertura visual y permisos por ruta |
+| C-01 | Confirmado con evidencia | Regresión MySQL falla antes de corregir: esperado 0, obtenido -100.00; pasa después para total/mixto, períodos y dos empresas. Flujo real de venta, impuesto, descuento, devolución y asientos aprobado. Aplicación: 38/38. Playwright C-01 aprobado con API, CSV y capturas 1366×768/390 px | Mantener regresiones; los cortes de cartera y semántica de registro siguen en C-02/C-06. Ver `c01-evidence.md` |
+| C-02 | Por implementar | Mandato identifica corte histórico de cartera | Reconstrucción a fecha efectiva y pruebas de origen/eventos futuros |
+| C-03 | Por implementar | Traslado carece de identidad de solicitud | Persistencia idempotente, conflicto de payload y concurrencia |
+| C-04 | Por implementar | Exportación del diseñador tiene fallback a ventas | Fuentes tipadas o salida deshabilitada con explicación; coherencia visual/CSV/impresión |
+| C-05 | Por verificar | Se recibieron resultados del CI del SHA auditado | Reproducción local y nueva evidencia de cartera, POS, planes y resumen |
+| C-06 | Por implementar | Fechas de emisión y contabilización requieren semántica explícita | Datos, UI y corte consistentes sin modificar períodos cerrados |
+| C-07 | Por implementar | Devolución reingresa al almacén original | Política de disposición y recorrido seguro de mercancía dañada |
+| C-08 | Por implementar | Política de CXC actual agrupa consulta/escritura | Permisos por acción y regresiones UI/servicio/API |
+| C-09 | Incompleto local | Cambios de precios manuales previos preservados | UI, motivo, borradores, impresión, revisión, autorización, migración y pruebas |
+| C-10 | Por implementar | Selector de traslado limitado a 100 | Búsqueda paginada y prueba del artículo 101 |
+| C-11 | Limitación actual | Cantidades enteras | Definir/migrar unidades y precisión en la cadena completa; no prometer fracciones |
+| C-12 | Por implementar/verificar | Controles existentes no constituyen cierre global | Auditoría, claves tenant, conciliación, restauración y matriz fiscal/operativa |
+
+No se ha declarado aprobada ninguna fase ni autorizado un piloto comercial.

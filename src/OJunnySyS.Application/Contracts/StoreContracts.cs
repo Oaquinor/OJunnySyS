@@ -74,11 +74,17 @@ public sealed record ReceivablesAgingReport(DateOnly AsOfDate, int OpenInvoices,
 {
     public int TotalPages => Math.Max(1, (int)Math.Ceiling(OpenInvoices / (double)PageSize));
 }
-public enum CustomerStatementEntryType { Sale, Payment, CreditNote }
+public enum CustomerStatementEntryType { Sale, Payment, CreditNote, Refund }
 public sealed record CustomerStatementMovement(Guid SaleId, DateTimeOffset OccurredAtUtc, string Reference, CustomerStatementEntryType Type, string Description, DateOnly? DueDate, decimal Debit, decimal Credit);
 public sealed record CustomerStatementData(decimal OpeningBalance, IReadOnlyList<CustomerStatementMovement> Movements);
 public sealed record CustomerStatementLine(Guid SaleId, DateTimeOffset OccurredAtUtc, string Reference, CustomerStatementEntryType Type, string Description, DateOnly? DueDate, decimal Debit, decimal Credit, decimal Balance);
-public sealed record CustomerStatementReport(Guid CustomerId, string CustomerName, DateOnly From, DateOnly To, decimal OpeningBalance, decimal Invoiced, decimal Collected, decimal ClosingBalance, IReadOnlyList<CustomerStatementLine> Entries);
+public sealed record CustomerStatementReport(Guid CustomerId, string CustomerName, DateOnly From, DateOnly To, decimal OpeningBalance, decimal Invoiced, decimal Collected, decimal ClosingBalance, IReadOnlyList<CustomerStatementLine> Entries)
+{
+    public decimal TotalDebits => Entries.Sum(x => x.Debit);
+    public decimal TotalCredits => Entries.Sum(x => x.Credit);
+    public decimal Credited => Entries.Where(x => x.Type == CustomerStatementEntryType.CreditNote).Sum(x => x.Credit);
+    public decimal Refunded => Entries.Where(x => x.Type == CustomerStatementEntryType.Refund).Sum(x => x.Debit);
+}
 public sealed record DashboardSummary(decimal SalesToday, int OrdersToday, int ActiveCustomers, int LowStockProducts, IReadOnlyList<SaleDto> RecentSales);
 public sealed record DashboardWidgetPreferenceDto(string WidgetKey, string Label, int SortOrder, bool IsVisible);
 public sealed record PaymentBreakdown(string Method, int Sales, decimal Total);

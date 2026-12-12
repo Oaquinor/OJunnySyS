@@ -63,9 +63,13 @@ public sealed class EfCustomerRepository(
                                     join sale in sales on new { creditNote.TenantId, SaleId = creditNote.SaleId } equals new { sale.TenantId, SaleId = sale.Id }
                                     where creditNote.CreatedAtUtc < startUtc
                                     select (decimal?)creditNote.Total).SumAsync(cancellationToken) ?? 0m;
+        var openingRefunds = await (from creditNote in db.SaleReturns.AsNoTracking()
+                                    join sale in sales on new { creditNote.TenantId, SaleId = creditNote.SaleId } equals new { sale.TenantId, SaleId = sale.Id }
+                                    where creditNote.CreatedAtUtc < startUtc
+                                    select (decimal?)creditNote.RefundAmount).SumAsync(cancellationToken) ?? 0m;
         var openingAdvances = await db.CustomerAdvances.AsNoTracking().Where(x => x.CustomerId == customerId && x.CreatedAtUtc < startUtc)
             .Select(x => (decimal?)x.Amount).SumAsync(cancellationToken) ?? 0m;
-        var opening = decimal.Round(openingDebits - openingSalePayments - openingReceipts - openingReturns - openingAdvances, 2, MidpointRounding.AwayFromZero);
+        var opening = decimal.Round(openingDebits - openingSalePayments - openingReceipts - openingReturns + openingRefunds - openingAdvances, 2, MidpointRounding.AwayFromZero);
 
         var invoiceRows = await sales.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc)
             .Select(x => new { x.Id, x.Number, x.CreatedAtUtc, x.DueDate, x.Total, x.PaymentMethod }).ToListAsync(cancellationToken);
@@ -80,7 +84,7 @@ public sealed class EfCustomerRepository(
         var creditNoteRows = await (from creditNote in db.SaleReturns.AsNoTracking()
                                     join sale in sales on new { creditNote.TenantId, SaleId = creditNote.SaleId } equals new { sale.TenantId, SaleId = sale.Id }
                                     where creditNote.CreatedAtUtc >= startUtc && creditNote.CreatedAtUtc < endUtc
-                                    select new { SaleId = sale.Id, creditNote.Number, creditNote.CreatedAtUtc, creditNote.Total }).ToListAsync(cancellationToken);
+                                    select new { SaleId = sale.Id, creditNote.Number, creditNote.CreatedAtUtc, creditNote.Total, creditNote.RefundAmount }).ToListAsync(cancellationToken);
         var advanceRows = await db.CustomerAdvances.AsNoTracking().Where(x => x.CustomerId == customerId && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc)
             .Select(x => new { x.Number, x.CreatedAtUtc, x.Amount, x.MethodName, x.Reference }).ToListAsync(cancellationToken);
         var movements = new List<CustomerStatementMovement>(invoiceRows.Count + salePaymentRows.Count + receiptRows.Count + creditNoteRows.Count + advanceRows.Count);
@@ -92,6 +96,8 @@ public sealed class EfCustomerRepository(
             CustomerStatementEntryType.Payment, $"Abono {x.ReceiptNumber} · {x.MethodName}{(string.IsNullOrWhiteSpace(x.Reference) ? "" : $" · {x.Reference}")}", null, 0m, x.Amount)));
         movements.AddRange(creditNoteRows.Select(x => new CustomerStatementMovement(x.SaleId, x.CreatedAtUtc, x.Number,
             CustomerStatementEntryType.CreditNote, "Nota de crédito por devolución", null, 0m, x.Total)));
+        movements.AddRange(creditNoteRows.Where(x => x.RefundAmount > 0).Select(x => new CustomerStatementMovement(x.SaleId, x.CreatedAtUtc, x.Number,
+            CustomerStatementEntryType.Refund, "Reembolso pagado al cliente", null, x.RefundAmount, 0m)));
         movements.AddRange(advanceRows.Select(x => new CustomerStatementMovement(Guid.Empty, x.CreatedAtUtc, x.Number,
             CustomerStatementEntryType.Payment, $"Anticipo recibido · {x.MethodName}{(string.IsNullOrWhiteSpace(x.Reference) ? "" : $" · {x.Reference}")}", null, 0m, x.Amount)));
         return new CustomerStatementData(opening, movements);
