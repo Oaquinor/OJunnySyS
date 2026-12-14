@@ -30,18 +30,23 @@ public sealed partial class EfReceivablesRepository(
         var thirtyDaysAgo = asOfDate.AddDays(-30);
         var sixtyDaysAgo = asOfDate.AddDays(-60);
         var ninetyDaysAgo = asOfDate.AddDays(-90);
+        var endUtc = businessClock.GetUtcRange(asOfDate, asOfDate).EndUtc;
+        var receipts = db.CustomerReceipts.AsNoTracking().ThroughAccountingCutoff(db, "CUSTOMERRECEIPT", asOfDate, endUtc);
+        var advances = db.CustomerAdvanceApplications.AsNoTracking().ThroughAccountingCutoff(db, "CUSTOMERADVANCEAPPLICATION", asOfDate, endUtc);
+        var returns = db.SaleReturns.AsNoTracking().ThroughAccountingCutoff(db, "SALERETURN", asOfDate, endUtc);
         var receivables = db.Sales.AsNoTracking()
+            .ThroughAccountingCutoff(db, "SALE", asOfDate, endUtc)
             .Where(sale => sale.PaymentMethod == PaymentMethod.Credit && sale.Status == SaleStatus.Completed && sale.CustomerId != null)
             .Select(sale => new
             {
                 Sale = sale,
-                AmountPaid = (db.SalePayments.AsNoTracking().Where(payment => payment.SaleId == sale.Id)
+                AmountPaid = (db.SalePayments.AsNoTracking().Where(payment => payment.SaleId == sale.Id && payment.CreatedAtUtc < endUtc)
                     .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m)
-                    + (db.CustomerReceipts.AsNoTracking().Where(receipt => receipt.SaleId == sale.Id)
+                    + (receipts.Where(receipt => receipt.SaleId == sale.Id)
                         .Select(receipt => (decimal?)receipt.Amount).Sum() ?? 0m),
-                AdvanceApplied = db.CustomerAdvanceApplications.AsNoTracking().Where(application => application.SaleId == sale.Id)
+                AdvanceApplied = advances.Where(application => application.SaleId == sale.Id)
                     .Select(application => (decimal?)application.Amount).Sum() ?? 0m,
-                ReturnedTotal = db.SaleReturns.AsNoTracking().Where(returned => returned.SaleId == sale.Id)
+                ReturnedTotal = returns.Where(returned => returned.SaleId == sale.Id)
                     .Select(returned => (decimal?)returned.Total).Sum() ?? 0m
             })
             .Where(item => item.Sale.Total - item.AmountPaid - item.AdvanceApplied - item.ReturnedTotal > 0m)

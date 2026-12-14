@@ -1463,34 +1463,7 @@ test('C-01 estado de cuenta y CSV compensan una devolución reembolsada', async 
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1366, height: 768 });
   await signIn(page);
-  const suffix = randomUUID().slice(0, 8);
-  const customerResponse = await page.request.post('/api/v1/customers', { data: {
-    firstName: `Reembolso ${suffix}`, lastName: 'Cierre', email: `refund-${suffix}@example.test`, phone: '8095550109',
-  } });
-  expect(customerResponse.status()).toBe(201);
-  const customer = await customerResponse.json();
-  const registers = await (await page.request.get('/api/v1/pos/registers')).json();
-  const registerResponse = await page.request.post('/api/v1/pos/registers', { data: {
-    code: `RF${suffix}`, name: `Reembolsos ${suffix}`, warehouseId: registers[0].warehouseId,
-  } });
-  expect(registerResponse.status()).toBe(201);
-  const register = await registerResponse.json();
-  const productResponse = await page.request.post('/api/v1/products', { data: {
-    sku: `RF-${suffix}`, name: `Artículo devolución ${suffix}`, category: 'Pruebas', unitPrice: 100,
-    stockOnHand: 10, initialUnitCost: 25, taxRateOverride: 0, initialWarehouseId: register.warehouseId,
-  } });
-  expect(productResponse.status()).toBe(201);
-  const product = await productResponse.json();
-  const invoice = { customerId: customer.id, registerCode: register.code, dueDate: '2099-12-31', lines: [{ productId: product.id, quantity: 1 }] };
-  const review = await page.request.post('/api/v1/sales/invoices/preview', { data: invoice });
-  expect(review.status()).toBe(200);
-  const preview = await review.json();
-  expect(preview.total).toBe(100);
-  const issuance = await page.request.post('/api/v1/sales/invoices/', { data: { idempotencyKey: randomUUID(), invoice, expectedPricingVersion: preview.pricingVersion } });
-  expect(issuance.status()).toBe(200);
-  const sale = await issuance.json();
-  const method = (await (await page.request.get('/api/v1/pos/client/payment-options')).json()).find(item => item.code === 'transfer');
-  expect(method).toBeTruthy();
+  const { customer, register, sale, method } = await createClosureCreditInvoice(page);
   const payment = await page.request.post(`/api/v1/sales/${sale.id}/receipts`, { data: { idempotencyKey: randomUUID(), amount: 100, paymentMethodId: method.id, registerCode: register.code } });
   expect(payment.status()).toBe(200);
   const receipt = await (await page.request.get(`/api/v1/sales/${sale.id}/receipt`)).json();
@@ -1519,6 +1492,71 @@ test('C-01 estado de cuenta y CSV compensan una devolución reembolsada', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'artifacts/closure/c01/statement-mobile.png', fullPage: true });
 });
+
+test('C-02 cartera respeta el corte y muestra el saldo de la factura concreta', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await signIn(page);
+  const { customer, register, sale, method } = await createClosureCreditInvoice(page);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const yesterday = new Date(new Date(`${today}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
+  const before = await page.request.get(`/api/v1/reports/receivables-aging?asOf=${yesterday}&pageSize=100`);
+  expect(before.status()).toBe(200);
+  expect((await before.json()).items.some(item => item.saleId === sale.id)).toBe(false);
+  const current = await page.request.get(`/api/v1/reports/receivables-aging?asOf=${today}&pageSize=100`);
+  expect(current.status()).toBe(200);
+  expect((await current.json()).items.find(item => item.saleId === sale.id).balanceDue).toBe(100);
+  const payment = await page.request.post(`/api/v1/sales/${sale.id}/receipts`, { data: {
+    idempotencyKey: randomUUID(), amount: 60, paymentMethodId: method.id, registerCode: register.code,
+  } });
+  expect(payment.status()).toBe(200);
+  const after = await page.request.get(`/api/v1/reports/receivables-aging?asOf=${today}&pageSize=100`);
+  expect(after.status()).toBe(200);
+  const balance = (await after.json()).items.find(item => item.saleId === sale.id);
+  expect(balance.amountPaid).toBe(60); expect(balance.balanceDue).toBe(40);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/receivables'); await interactive;
+  const row = page.getByRole('row').filter({ hasText: sale.number });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(customer.name);
+  await expect(row).toContainText('RD$60.00'); await expect(row).toContainText('RD$40.00');
+  await page.screenshot({ path: 'artifacts/closure/c02/receivables-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'artifacts/closure/c02/receivables-mobile.png', fullPage: true });
+});
+
+async function createClosureCreditInvoice(page) {
+  const suffix = randomUUID().slice(0, 8);
+  const customerResponse = await page.request.post('/api/v1/customers', { data: {
+    firstName: `Reembolso ${suffix}`, lastName: 'Cierre', email: `refund-${suffix}@example.test`, phone: '8095550109',
+  } });
+  expect(customerResponse.status()).toBe(201);
+  const customer = await customerResponse.json();
+  const registers = await (await page.request.get('/api/v1/pos/registers')).json();
+  const registerResponse = await page.request.post('/api/v1/pos/registers', { data: {
+    code: `RF${suffix}`, name: `Reembolsos ${suffix}`, warehouseId: registers[0].warehouseId,
+  } });
+  expect(registerResponse.status()).toBe(201);
+  const register = await registerResponse.json();
+  const productResponse = await page.request.post('/api/v1/products', { data: {
+    sku: `RF-${suffix}`, name: `Artículo devolución ${suffix}`, category: 'Pruebas', unitPrice: 100,
+    stockOnHand: 10, initialUnitCost: 25, taxRateOverride: 0, initialWarehouseId: register.warehouseId,
+  } });
+  expect(productResponse.status()).toBe(201);
+  const product = await productResponse.json();
+  const invoice = { customerId: customer.id, registerCode: register.code, dueDate: '2099-12-31', lines: [{ productId: product.id, quantity: 1 }] };
+  const review = await page.request.post('/api/v1/sales/invoices/preview', { data: invoice });
+  expect(review.status()).toBe(200);
+  const preview = await review.json();
+  expect(preview.total).toBe(100);
+  const issuance = await page.request.post('/api/v1/sales/invoices/', { data: { idempotencyKey: randomUUID(), invoice, expectedPricingVersion: preview.pricingVersion } });
+  expect(issuance.status()).toBe(200);
+  const sale = await issuance.json();
+  const method = (await (await page.request.get('/api/v1/pos/client/payment-options')).json()).find(item => item.code === 'transfer');
+  expect(method).toBeTruthy();
+  return { customer, register, product, sale, method };
+}
 
 async function ensureCashClosed(page) {
   const cashPageInteractive = waitForInteractiveRender(page);

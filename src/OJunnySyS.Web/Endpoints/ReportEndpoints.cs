@@ -104,16 +104,24 @@ api.MapGet("/reports/product-profitability.csv", async (DateOnly from, DateOnly 
 }).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, PayablesService payables, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
+    try
+    {
     var report = await payables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct);
     await audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.PayablesAging, report.AsOfDate, report.AsOfDate, CorrelationId: context.TraceIdentifier), ct);
     return Results.Ok(report);
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cutoff"] = [ex.Message] }); }
 })
     .RequireAuthorization("PayablesRead");
 api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, ReceivablesService receivables, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
+    try
+    {
     var report = await receivables.GetAgingPageAsync(asOf, page ?? 1, pageSize ?? 50, ct);
     await audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.ReceivablesAging, report.AsOfDate, report.AsOfDate, CorrelationId: context.TraceIdentifier), ct);
     return Results.Ok(report);
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cutoff"] = [ex.Message] }); }
 })
     .RequireAuthorization("ReceivablesRead");
 api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, AuditLogService audit, HttpContext context, CancellationToken ct) =>

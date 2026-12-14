@@ -11,7 +11,8 @@ namespace OJunnySyS.Infrastructure.Persistence;
 public sealed class EfPayablesRepository(
     IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext,
-    ITenantAccessGuard tenantAccess) : IPayablesRepository
+    ITenantAccessGuard tenantAccess,
+    IBusinessClock businessClock) : IPayablesRepository
 {
     private async Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken)
     {
@@ -29,19 +30,8 @@ public sealed class EfPayablesRepository(
         var thirtyDaysAgo = asOfDate.AddDays(-30);
         var sixtyDaysAgo = asOfDate.AddDays(-60);
         var ninetyDaysAgo = asOfDate.AddDays(-90);
-        var invoiceBalances = db.SupplierInvoices.AsNoTracking().Select(invoice => new
-        {
-            Invoice = invoice,
-            AmountPaid = db.SupplierPayments.AsNoTracking()
-                .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m,
-            CreditAmount = (db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
-                .Select(note => (decimal?)note.AppliedToInvoiceAmount).Sum() ?? 0m)
-                + (db.SupplierCreditApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
-                    .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
-                + (db.SupplierAdvanceApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
-                    .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
-        });
+        var endUtc = businessClock.GetUtcRange(asOfDate, asOfDate).EndUtc;
+        var invoiceBalances = QueryInvoiceBalances(db, asOfDate, endUtc);
         var groupedBands = await invoiceBalances
             .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
             .Select(item => new { item.Invoice.DueDate, BalanceDue = item.Invoice.Total - item.AmountPaid - item.CreditAmount })
@@ -53,20 +43,12 @@ public sealed class EfPayablesRepository(
                 : PayableAgingBucket.Over90Days)
             .Select(group => new { Bucket = group.Key, Count = group.Count(), Balance = group.Sum(item => item.BalanceDue) })
             .ToListAsync(cancellationToken);
-        var grniAmounts = db.PurchaseOrders.AsNoTracking()
-            .Where(order => order.Status != PurchaseStatus.Cancelled)
-            .Select(order => new
-            {
-                ReceivedAmount = db.PurchaseOrderLines.AsNoTracking()
-                    .Where(line => line.PurchaseOrderId == order.Id)
-                    .Select(line => (decimal?)(Math.Round(line.UnitCost * line.ReceivedQuantity, 2)
-                        + Math.Round(Math.Round(line.UnitCost * line.ReceivedQuantity, 2) * line.TaxRate, 2)))
-                    .Sum() ?? 0m,
-                Invoiced = db.SupplierInvoices.AsNoTracking()
-                    .Where(invoice => invoice.PurchaseOrderId == order.Id)
-                    .Select(invoice => (decimal?)invoice.Total).Sum() ?? 0m
-            })
-            .Select(item => item.ReceivedAmount - item.Invoiced)
+        var grniSnapshots = QueryGrniSnapshots(db, asOfDate, endUtc);
+        var today = DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime);
+        if (asOfDate < today && await grniSnapshots.AnyAsync(x => x.CurrentReceivedAmount != x.PostedReceivedAmount, cancellationToken))
+            throw new DomainException("No se puede reconstruir este corte: hay recepciones sin historial contable completo. Revisa y concilia esas recepciones antes de consultar fechas anteriores.");
+        var grniAmounts = grniSnapshots
+            .Select(item => (item.CurrentReceivedAmount != item.PostedReceivedAmount ? item.CurrentReceivedAmount : item.ReceivedAmount) - item.Invoiced)
             .Where(balance => balance > 0);
         var grniCount = await grniAmounts.CountAsync(cancellationToken);
         var grniBalance = await grniAmounts.Select(balance => (decimal?)balance).SumAsync(cancellationToken) ?? 0m;
@@ -79,20 +61,7 @@ public sealed class EfPayablesRepository(
         var size = Math.Clamp(pageSize, 1, 100);
         var totalPages = Math.Max(1, (int)Math.Ceiling(summary.OpenItems / (double)size));
         var resolvedPage = Math.Clamp(page, 1, totalPages);
-        var items = await db.SupplierInvoices.AsNoTracking()
-            .Select(invoice => new
-            {
-                Invoice = invoice,
-                AmountPaid = db.SupplierPayments.AsNoTracking()
-                    .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m,
-                CreditAmount = (db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
-                    .Select(note => (decimal?)note.AppliedToInvoiceAmount).Sum() ?? 0m)
-                    + (db.SupplierCreditApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
-                        .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
-                    + (db.SupplierAdvanceApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
-                        .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
-            })
+        var items = await invoiceBalances
             .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
             .OrderBy(item => item.Invoice.DueDate)
             .ThenBy(item => item.Invoice.PurchaseOrderId)
@@ -108,58 +77,55 @@ public sealed class EfPayablesRepository(
         return new PayablesAgingPageData(summary, items, resolvedPage, size);
     }
 
-    internal static IQueryable<PayableBalanceDto> QueryOpenPayables(StoreDbContext db)
+    internal static IQueryable<InvoiceBalanceSnapshot> QueryInvoiceBalances(StoreDbContext db, DateOnly date, DateTimeOffset endUtc)
     {
-        var invoices = db.SupplierInvoices.AsNoTracking()
-            .Select(invoice => new
-            {
-                Invoice = invoice,
-                AmountPaid = db.SupplierPayments.AsNoTracking()
-                    .Where(payment => payment.SupplierInvoiceId == invoice.Id)
-                    .Select(payment => (decimal?)payment.Amount).Sum() ?? 0m,
-                CreditAmount = (db.SupplierCreditNotes.AsNoTracking().Where(note => note.SupplierInvoiceId == invoice.Id)
-                    .Select(note => (decimal?)note.AppliedToInvoiceAmount).Sum() ?? 0m)
-                    + (db.SupplierCreditApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
-                        .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
-                    + (db.SupplierAdvanceApplications.AsNoTracking().Where(application => application.SupplierInvoiceId == invoice.Id)
-                        .Select(application => (decimal?)application.Amount).Sum() ?? 0m)
-            })
-            .Where(item => item.Invoice.Total - item.AmountPaid - item.CreditAmount > 0)
-            .Select(item => new
-            {
-                item.Invoice.PurchaseOrderId,
-                Number = item.Invoice.PurchaseOrderNumber,
-                item.Invoice.SupplierName, item.Invoice.Reference, item.Invoice.DueDate, item.Invoice.Total,
-                item.AmountPaid,
-                BalanceDue = item.Invoice.Total - item.AmountPaid - item.CreditAmount,
-                item.CreditAmount,
-                SupplierInvoiceId = (Guid?)item.Invoice.Id,
-                InvoiceNumber = (string?)item.Invoice.InvoiceNumber
-            });
-
-        return invoices.Select(item => new PayableBalanceDto(item.PurchaseOrderId, item.Number,
-            item.SupplierName, item.Reference, item.DueDate, item.Total, item.AmountPaid, item.BalanceDue,
-            item.SupplierInvoiceId, item.InvoiceNumber, item.CreditAmount));
+        var invoices = db.SupplierInvoices.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERINVOICE", date, endUtc);
+        var payments = db.SupplierPayments.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERPAYMENT", date, endUtc);
+        var notes = db.SupplierCreditNotes.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERCREDITNOTE", date, endUtc);
+        var credits = db.SupplierCreditApplications.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERCREDITAPPLICATION", date, endUtc);
+        var advances = db.SupplierAdvanceApplications.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERADVANCEAPPLICATION", date, endUtc);
+        return invoices.Select(invoice => new InvoiceBalanceSnapshot
+        {
+            Invoice = invoice,
+            AmountPaid = payments.Where(x => x.SupplierInvoiceId == invoice.Id).Select(x => (decimal?)x.Amount).Sum() ?? 0m,
+            CreditAmount = (notes.Where(x => x.SupplierInvoiceId == invoice.Id).Select(x => (decimal?)x.AppliedToInvoiceAmount).Sum() ?? 0m)
+                + (credits.Where(x => x.SupplierInvoiceId == invoice.Id).Select(x => (decimal?)x.Amount).Sum() ?? 0m)
+                + (advances.Where(x => x.SupplierInvoiceId == invoice.Id).Select(x => (decimal?)x.Amount).Sum() ?? 0m)
+        });
     }
 
-    internal static IQueryable<GoodsReceivedNotInvoicedDto> QueryOpenGrni(StoreDbContext db)
+    internal static IQueryable<GrniSnapshot> QueryGrniSnapshots(StoreDbContext db, DateOnly date, DateTimeOffset endUtc)
     {
-        return db.PurchaseOrders.AsNoTracking()
-            .Where(order => order.Status != PurchaseStatus.Cancelled)
-            .Select(order => new
+        var invoices = db.SupplierInvoices.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERINVOICE", date, endUtc);
+        return db.PurchaseOrders.AsNoTracking().Where(order => order.Status != PurchaseStatus.Cancelled)
+            .Select(order => new GrniSnapshot
             {
-                Order = order,
-                ReceivedAmount = db.PurchaseOrderLines.AsNoTracking()
-                    .Where(line => line.PurchaseOrderId == order.Id)
+                CurrentReceivedAmount = db.PurchaseOrderLines.Where(line => line.PurchaseOrderId == order.Id)
                     .Select(line => (decimal?)(Math.Round(line.UnitCost * line.ReceivedQuantity, 2)
-                        + Math.Round(Math.Round(line.UnitCost * line.ReceivedQuantity, 2) * line.TaxRate, 2)))
-                    .Sum() ?? 0m,
-                Invoiced = db.SupplierInvoices.AsNoTracking()
-                    .Where(invoice => invoice.PurchaseOrderId == order.Id)
-                    .Select(invoice => (decimal?)invoice.Total).Sum() ?? 0m,
-            })
-            .Where(item => item.ReceivedAmount - item.Invoiced > 0)
-            .Select(item => new GoodsReceivedNotInvoicedDto(item.Order.Id, item.Order.Number, item.Order.SupplierName,
-                item.ReceivedAmount - item.Invoiced));
+                        + Math.Round(Math.Round(line.UnitCost * line.ReceivedQuantity, 2) * line.TaxRate, 2))).Sum() ?? 0m,
+                PostedReceivedAmount = (from batch in db.PurchaseReceiptBatches
+                    join entry in db.JournalEntries on new { batch.TenantId, SourceId = (Guid?)batch.Id } equals new { entry.TenantId, entry.SourceId }
+                    where batch.PurchaseOrderId == order.Id && entry.SourceType == "PURCHASERECEIPT"
+                    select (decimal?)entry.TotalCredit).Sum() ?? 0m,
+                ReceivedAmount = (from batch in db.PurchaseReceiptBatches
+                    join entry in db.JournalEntries on new { batch.TenantId, SourceId = (Guid?)batch.Id } equals new { entry.TenantId, entry.SourceId }
+                    where batch.PurchaseOrderId == order.Id && entry.SourceType == "PURCHASERECEIPT" && entry.EntryDate <= date
+                    select (decimal?)entry.TotalCredit).Sum() ?? 0m,
+                Invoiced = invoices.Where(invoice => invoice.PurchaseOrderId == order.Id).Select(invoice => (decimal?)invoice.Total).Sum() ?? 0m
+            });
+    }
+
+    internal sealed class InvoiceBalanceSnapshot
+    {
+        public SupplierInvoice Invoice { get; init; } = null!;
+        public decimal AmountPaid { get; init; }
+        public decimal CreditAmount { get; init; }
+    }
+    internal sealed class GrniSnapshot
+    {
+        public decimal CurrentReceivedAmount { get; init; }
+        public decimal PostedReceivedAmount { get; init; }
+        public decimal ReceivedAmount { get; init; }
+        public decimal Invoiced { get; init; }
     }
 }

@@ -529,7 +529,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var factory = new PurchaseTestContextFactory(options);
         var repository = new EfSalesRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
         var purchaseRepository = new EfPurchaseOrderRepository(factory, context, new TenantAccessGuard(factory, clock), clock, NullLogger<EfPurchaseOrderRepository>.Instance);
-        var payablesRepository = new EfPayablesRepository(factory, context, new TenantAccessGuard(factory, clock));
+        var payablesRepository = new EfPayablesRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
         var order = await purchaseRepository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "PO-IT-001",
             [new CreatePurchaseLineRequest(product.Id, 10, 50m, 0.18m)], date.AddDays(30), warehouse.Id));
         Assert.AreEqual(590m, order.Total);
@@ -588,6 +588,9 @@ public sealed class PurchaseAccountingIntegrationTests
         var invoiceReplay = await invoiceRepository.RegisterAsync(firstInvoiceRequest, user.Id, date);
         Assert.AreEqual(firstInvoice.Id, invoiceReplay.Id, "Repetir el mismo número y documento no duplica la factura.");
         Assert.AreEqual(236m, firstInvoice.Total);
+        var beforePosting = await payablesRepository.GetOpenPayablesPageAsync(date.AddDays(-1), 1, 25);
+        Assert.AreEqual(0m, beforePosting.Summary.TotalBalance, "C-02: una factura registrada después del corte no integra CxP histórica.");
+        Assert.AreEqual(0m, beforePosting.Summary.GoodsReceivedNotInvoicedBalance, "C-02: las recepciones posteriores no integran GRNI histórico.");
         var duplicateInvoiceRejected = false;
         try
         {
@@ -809,6 +812,34 @@ public sealed class PurchaseAccountingIntegrationTests
         await using var otherTenantAuditContext = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };
         Assert.AreEqual(0, await otherTenantAuditContext.TenantAuditEvents.AsNoTracking().CountAsync(),
             "El historial no expone eventos de otra empresa aunque se consulte la tabla directamente.");
+
+        var historicalOrder = await purchaseRepository.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(supplier.Id, "C02-CUTOFF",
+            [new CreatePurchaseLineRequest(product.Id, 1, 100m, 0m)], date.AddDays(30), warehouse.Id));
+        historicalOrder = await purchaseRepository.ReceivePurchaseOrderAsync(historicalOrder.Id, user.Id,
+            new ReceivePurchaseOrderRequest(Guid.NewGuid(), [new ReceivePurchaseLineRequest(historicalOrder.Lines.Single().Id, 1)]));
+        var historicalInvoice = await invoiceRepository.RegisterAsync(new CreateSupplierInvoiceRequest(historicalOrder.Id, "C02-OLD-ISSUE",
+            date.AddDays(-30), date.AddDays(30), null, [new SupplierInvoiceLineRequest(historicalOrder.Lines.Single().Id, 1)]), user.Id, date);
+        Assert.AreEqual(0m, (await payablesRepository.GetOpenPayablesPageAsync(date.AddDays(-1), 1, 25)).Summary.TotalBalance,
+            "La emisión antigua no adelanta el reconocimiento de una factura registrada hoy.");
+        var tomorrowClock = new FixedClock(date.AddDays(1));
+        var tomorrowRepository = new EfPurchaseOrderRepository(factory, context, new TenantAccessGuard(factory, tomorrowClock), tomorrowClock,
+            NullLogger<EfPurchaseOrderRepository>.Instance);
+        await tomorrowRepository.RecordSupplierPaymentAsync(historicalOrder.Id, user.Id,
+            new CreateSupplierPaymentRequest(Guid.NewGuid(), 60m, SupplierPaymentMethod.BankTransfer, "C02-TOMORROW", SupplierInvoiceId: historicalInvoice.Id));
+        Assert.AreEqual(100m, (await payablesRepository.GetOpenPayablesPageAsync(date, 1, 25)).Summary.TotalBalance,
+            "El pago contabilizado mañana no reduce el saldo de hoy.");
+        Assert.AreEqual(40m, (await payablesRepository.GetOpenPayablesPageAsync(date.AddDays(1), 1, 25)).Summary.TotalBalance);
+        await using (var legacyDb = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            var legacyLine = new PurchaseOrderLine(product.Id, product.Sku, product.Name, 1, 100m, 0m);
+            var legacyOrder = new PurchaseOrder(tenant.Id, "C02-LEGACY", supplier, [legacyLine], warehouseId: warehouse.Id);
+            legacyOrder.Receive(legacyLine.Id, 1);
+            legacyDb.PurchaseOrders.Add(legacyOrder);
+            await legacyDb.SaveChangesAsync();
+        }
+        Assert.AreEqual(100m, (await payablesRepository.GetOpenPayablesPageAsync(date, 1, 25)).Summary.GoodsReceivedNotInvoicedBalance,
+            "El saldo actual de una recepción anterior sin asiento no desaparece del informe.");
+        await Assert.ThrowsAsync<DomainException>(() => payablesRepository.GetOpenPayablesPageAsync(date.AddDays(-1), 1, 25));
     }
 
     private sealed class PurchaseTestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>

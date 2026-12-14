@@ -14,8 +14,10 @@ public sealed class PayablesQueryTranslationTests
             .Options;
         using var db = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };
 
-        var payableSql = EfPayablesRepository.QueryOpenPayables(db).ToQueryString();
-        var grniSql = EfPayablesRepository.QueryOpenGrni(db).ToQueryString();
+        var date = new DateOnly(2026, 12, 11);
+        var endUtc = new DateTimeOffset(2026, 12, 12, 4, 0, 0, TimeSpan.Zero);
+        var payableSql = EfPayablesRepository.QueryInvoiceBalances(db, date, endUtc).ToQueryString();
+        var grniSql = EfPayablesRepository.QueryGrniSnapshots(db, date, endUtc).ToQueryString();
 
         StringAssert.Contains(payableSql, "SupplierInvoiceId");
         StringAssert.Contains(payableSql, "SupplierCreditNotes");
@@ -25,5 +27,8 @@ public sealed class PayablesQueryTranslationTests
         StringAssert.Contains(grniSql, "PurchaseOrderLines");
         StringAssert.Contains(grniSql, "SupplierInvoices");
         StringAssert.Contains(grniSql, "TenantId");
+        StringAssert.Contains(payableSql, "JournalEntries");
+        StringAssert.Contains(grniSql, "PurchaseReceiptBatches");
+        StringAssert.Contains(grniSql, "EntryDate");
     }
 }

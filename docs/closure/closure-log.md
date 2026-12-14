@@ -21,7 +21,7 @@ Mandato recibido: SHA-256 `788E4E48BA54505C394E525F0B14B65CC7550EAD4637E2874AD92
 |---|---|---|---|
 | F0 | En curso | Base preservada; matriz de 62 rutas creada | Baseline de suites, reproducción de fallos CI, cobertura visual y permisos por ruta |
 | C-01 | Confirmado con evidencia | Regresión MySQL falla antes de corregir: esperado 0, obtenido -100.00; pasa después para total/mixto, períodos y dos empresas. Flujo real de venta, impuesto, descuento, devolución y asientos aprobado. Aplicación: 38/38. Playwright C-01 aprobado con API, CSV y capturas 1366×768/390 px | Mantener regresiones; los cortes de cartera y semántica de registro siguen en C-02/C-06. Ver `c01-evidence.md` |
-| C-02 | Por implementar | Mandato identifica corte histórico de cartera | Reconstrucción a fecha efectiva y pruebas de origen/eventos futuros |
+| C-02 | Confirmado con evidencia y límite histórico explícito | Regresiones CxC/CxP antes/después; corte por fecha contable; cobros futuros excluidos; GRNI por recepción; historial incompleto rechazado. MySQL 70 aprobadas + 1 opcional omitida; ampliación legacy 1 aprobada; Playwright C-01/C-02 2 aprobados. Ver `c02-evidence.md` | Mantener regresiones; semántica integral de fechas C-06 y conciliación C-12 siguen pendientes |
 | C-03 | Por implementar | Traslado carece de identidad de solicitud | Persistencia idempotente, conflicto de payload y concurrencia |
 | C-04 | Por implementar | Exportación del diseñador tiene fallback a ventas | Fuentes tipadas o salida deshabilitada con explicación; coherencia visual/CSV/impresión |
 | C-05 | Por verificar | Se recibieron resultados del CI del SHA auditado | Reproducción local y nueva evidencia de cartera, POS, planes y resumen |

@@ -27,6 +27,8 @@ public sealed class CustomerStatementRefundIntegrationTests
             EmailConfirmed = true, SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Principal");
         var bank = new ChartAccount(tenant.Id, "1010", "Banco", AccountType.Asset);
+        var receivableAccount = new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset);
+        var revenueAccount = new ChartAccount(tenant.Id, "4000", "Ventas", AccountType.Revenue);
         var method = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
         var product = new Product(tenant.Id, "REFUND", "Artículo", "Pruebas", 1m, 100);
         var cases = new List<(Customer Customer, decimal Paid, int Returned, decimal Refund, decimal Credit)>();
@@ -34,7 +36,7 @@ public sealed class CustomerStatementRefundIntegrationTests
         {
             await db.Database.MigrateAsync();
             db.Tenants.AddRange(tenant, other); db.Users.Add(actor);
-            db.Warehouses.Add(warehouse); db.ChartAccounts.Add(bank); db.TenantPaymentMethods.Add(method); db.Products.Add(product);
+            db.Warehouses.Add(warehouse); db.ChartAccounts.AddRange(bank, receivableAccount, revenueAccount); db.TenantPaymentMethods.Add(method); db.Products.Add(product);
             foreach (var paid in new[] { 100m, 60m })
             {
                 var returned = paid == 100m ? 100 : 70;
@@ -62,6 +64,16 @@ public sealed class CustomerStatementRefundIntegrationTests
                 cases.Add((customer, paid, returned, refund, credit));
             }
             await db.SaveChangesAsync();
+            var futureCustomer = new Customer(tenant.Id, "Cliente", "Registro posterior", "future-cutoff@example.test", "8095550103");
+            var futureSale = new Sale(tenant.Id, "POSTED-DEC-06", futureCustomer, PaymentMethod.Credit,
+                [new SaleLine(product.Id, product.Sku, product.Name, 300m, 1)], null, actor.Id,
+                taxRate: 0m, warehouseId: warehouse.Id, dueDate: new DateOnly(2026, 12, 31));
+            db.Customers.Add(futureCustomer); db.Sales.Add(futureSale);
+            db.Entry(futureSale).Property(x => x.CreatedAtUtc).CurrentValue = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+            db.JournalEntries.Add(new JournalEntry(tenant.Id, "POST-DEC-06", new DateOnly(2026, 12, 6), "Registro posterior al documento", actor.Id,
+                [new JournalEntryLine(tenant.Id, receivableAccount.Id, receivableAccount.Code, receivableAccount.Name, 300m, 0m),
+                 new JournalEntryLine(tenant.Id, revenueAccount.Id, revenueAccount.Code, revenueAccount.Name, 0m, 300m)], "SALE", futureSale.Id));
+            await db.SaveChangesAsync();
         }
         var privateCustomer = new Customer(other.Id, "Cliente", "Privado", "private-statement@example.test", "8095550102");
         await using (var db = new StoreDbContext(options) { CurrentTenantId = other.Id })
@@ -78,6 +90,15 @@ public sealed class CustomerStatementRefundIntegrationTests
         }
         var factory = new TestFactory(options); var context = new TestTenant(tenant.Id, actor.Id); var clock = new TestClock();
         var repository = new EfCustomerRepository(factory, context, new TenantAccessGuard(factory, clock));
+        var receivables = new EfReceivablesRepository(factory, context, new TenantAccessGuard(factory, clock), clock);
+        var beforeCollections = await receivables.GetOpenReceivablesPageAsync(new DateOnly(2026, 11, 29), 1, 25);
+        Assert.AreEqual(200m, beforeCollections.Summary.TotalBalance, "C-02: los cobros y notas posteriores no alteran la cartera histórica.");
+        var afterCollections = await receivables.GetOpenReceivablesPageAsync(new DateOnly(2026, 11, 30), 1, 25);
+        Assert.AreEqual(40m, afterCollections.Summary.TotalBalance);
+        Assert.AreEqual(0m, (await receivables.GetOpenReceivablesPageAsync(new DateOnly(2026, 12, 1), 1, 25)).Summary.TotalBalance);
+        Assert.AreEqual(0m, (await receivables.GetOpenReceivablesPageAsync(new DateOnly(2026, 12, 5), 1, 25)).Summary.TotalBalance,
+            "La existencia del documento no adelanta su contabilización.");
+        Assert.AreEqual(300m, (await receivables.GetOpenReceivablesPageAsync(new DateOnly(2026, 12, 6), 1, 25)).Summary.TotalBalance);
         foreach (var item in cases)
         {
             var november = await repository.GetCustomerStatementDataAsync(item.Customer.Id,
