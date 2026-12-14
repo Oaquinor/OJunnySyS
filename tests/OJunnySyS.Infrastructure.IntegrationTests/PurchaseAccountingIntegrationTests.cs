@@ -842,6 +842,89 @@ public sealed class PurchaseAccountingIntegrationTests
         await Assert.ThrowsAsync<DomainException>(() => payablesRepository.GetOpenPayablesPageAsync(date.AddDays(-1), 1, 25));
     }
 
+    [TestMethod]
+    public async Task InventoryTransfers_ReplayOriginalBalancesAndRejectChangedPayloadAcrossActors()
+    {
+        var connection = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connection)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection!).Options;
+        var tenant = new Tenant("Traslados C03", "c03-transfer", "c03@example.test", "America/Santo_Domingo");
+        var source = new Warehouse(tenant.Id, "SOURCE", "Origen");
+        var target = new Warehouse(tenant.Id, "TARGET", "Destino");
+        var product = new Product(tenant.Id, "C03", "Producto traslado", "Prueba", 100m, 20, initialUnitCost: 25m);
+        ApplicationUser Actor(string name) => new() { Id = Guid.NewGuid(), TenantId = tenant.Id,
+            DisplayName = name, UserName = name + "@example.test", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var actor = Actor("c03-first"); var second = Actor("c03-second");
+        await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            await db.Database.MigrateAsync();
+            db.Tenants.Add(tenant); db.Users.AddRange(actor, second); db.Warehouses.AddRange(source, target); db.Products.Add(product);
+            db.WarehouseStocks.AddRange(new WarehouseStock(tenant.Id, source.Id, product.Id, 20), new WarehouseStock(tenant.Id, target.Id, product.Id, 0));
+            await db.SaveChangesAsync();
+        }
+        var factory = new PurchaseTestContextFactory(options); var clock = new FixedClock(new DateOnly(2026, 12, 14));
+        EfInventoryOperationsRepository Repository(Guid user) => new(factory, new PurchaseTestTenantContext(tenant.Id, user), new TenantAccessGuard(factory, clock), clock);
+        var firstRepository = Repository(actor.Id); var secondRepository = Repository(second.Id);
+        var request = new InventoryTransferRequest(product.Id, source.Id, target.Id, 3, "C03 mismo documento", Guid.NewGuid());
+        var results = await Task.WhenAll(firstRepository.TransferInventoryAsync(request), secondRepository.TransferInventoryAsync(request));
+        Assert.AreEqual(results[0], results[1], "Dos actores concurrentes recuperan una única operación.");
+        Assert.AreEqual(17, results[0].SourceBalance); Assert.AreEqual(3, results[0].DestinationBalance);
+        await firstRepository.TransferInventoryAsync(request with { IdempotencyKey = Guid.NewGuid(), Quantity = 2 });
+        Assert.AreEqual(results[0], await secondRepository.TransferInventoryAsync(request), "Reintentar después devuelve los saldos originales, no los actuales.");
+        await Assert.ThrowsAsync<DomainException>(() => firstRepository.TransferInventoryAsync(request with { Quantity = 4 }));
+        await Assert.ThrowsAsync<DomainException>(() => firstRepository.TransferInventoryAsync(request with { Reference = "Otra referencia" }));
+        await Assert.ThrowsAsync<DomainException>(() => firstRepository.TransferInventoryAsync(request with { IdempotencyKey = Guid.Empty }));
+        await Assert.ThrowsAsync<DomainException>(() => firstRepository.TransferInventoryAsync(request with { IdempotencyKey = Guid.NewGuid(), Quantity = 99 }));
+        await using var verify = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(2, await verify.InventoryTransfers.CountAsync());
+        Assert.AreEqual(4, await verify.InventoryMovements.CountAsync(x => x.ProductId == product.Id));
+        Assert.AreEqual(15, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == source.Id)).Quantity);
+        Assert.AreEqual(5, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == target.Id)).Quantity);
+        Assert.AreEqual(20, (await verify.Products.SingleAsync(x => x.Id == product.Id)).StockOnHand);
+        Assert.AreEqual(25m, (await verify.Products.SingleAsync(x => x.Id == product.Id)).UnitCost);
+        var operation = await verify.InventoryTransfers.SingleAsync(x => x.IdempotencyKey == request.IdempotencyKey);
+        Assert.IsTrue(operation.ActorUserId == actor.Id || operation.ActorUserId == second.Id);
+        Assert.AreEqual(tenant.Id, operation.TenantId);
+        await using var foreign = new StoreDbContext(options) { CurrentTenantId = Guid.NewGuid() };
+        Assert.AreEqual(0, await foreign.InventoryTransfers.CountAsync());
+        Assert.AreEqual(2, await verify.TenantAuditEvents.CountAsync(x => x.EntityType == nameof(InventoryTransfer)), "Cada traslado genera una sola evidencia de auditoría.");
+        var otherTenant = new Tenant("Otra empresa C03", "c03-private", "c03-private@example.test", "America/Santo_Domingo");
+        var otherActor = new ApplicationUser { Id = Guid.NewGuid(), TenantId = otherTenant.Id, DisplayName = "Privado", UserName = "c03-private@example.test", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var otherSource = new Warehouse(otherTenant.Id, "SOURCE", "Origen privado");
+        var otherTarget = new Warehouse(otherTenant.Id, "TARGET", "Destino privado");
+        var otherProduct = new Product(otherTenant.Id, "C03", "Producto privado", "Prueba", 100m, 10);
+        await using (var otherDb = new StoreDbContext(options) { CurrentTenantId = otherTenant.Id })
+        {
+            otherDb.Tenants.Add(otherTenant); otherDb.Users.Add(otherActor); otherDb.Warehouses.AddRange(otherSource, otherTarget); otherDb.Products.Add(otherProduct);
+            otherDb.WarehouseStocks.AddRange(new WarehouseStock(otherTenant.Id, otherSource.Id, otherProduct.Id, 10), new WarehouseStock(otherTenant.Id, otherTarget.Id, otherProduct.Id, 0));
+            await otherDb.SaveChangesAsync();
+        }
+        var otherRepository = new EfInventoryOperationsRepository(factory, new PurchaseTestTenantContext(otherTenant.Id, otherActor.Id), new TenantAccessGuard(factory, clock), clock);
+        await Assert.ThrowsAsync<DomainException>(() => otherRepository.TransferInventoryAsync(request));
+        var otherResult = await otherRepository.TransferInventoryAsync(request with { ProductId = otherProduct.Id, SourceWarehouseId = otherSource.Id, DestinationWarehouseId = otherTarget.Id });
+        Assert.AreEqual(7, otherResult.SourceBalance, "La misma clave en otra empresa pertenece a otra operación aislada.");
+        Assert.AreEqual(results[0], await firstRepository.TransferInventoryAsync(request));
+        var uncertainOptions = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection!).AddInterceptors(new ThrowOnceAfterCommit()).Options;
+        var uncertainFactory = new PurchaseTestContextFactory(uncertainOptions);
+        var uncertainRepository = new EfInventoryOperationsRepository(uncertainFactory, new PurchaseTestTenantContext(tenant.Id, actor.Id), new TenantAccessGuard(uncertainFactory, clock), clock);
+        var uncertainRequest = request with { IdempotencyKey = Guid.NewGuid(), Quantity = 1 };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => uncertainRepository.TransferInventoryAsync(uncertainRequest));
+        var recovered = await firstRepository.TransferInventoryAsync(uncertainRequest);
+        Assert.AreEqual(14, recovered.SourceBalance); Assert.AreEqual(6, recovered.DestinationBalance);
+        await using var recoveredDb = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(3, await recoveredDb.InventoryTransfers.CountAsync());
+        Assert.AreEqual(6, await recoveredDb.InventoryMovements.CountAsync(x => x.ProductId == product.Id), "La respuesta perdida después del commit no duplica movimientos al reintentar.");
+    }
+    private sealed class ThrowOnceAfterCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        private int _pending = 1;
+        public override Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction,
+            Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _pending, 0) == 1) throw new InvalidOperationException("Simulación de respuesta perdida después del commit.");
+            return Task.CompletedTask;
+        }
+    }
     private sealed class PurchaseTestContextFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>
     {
         public StoreDbContext CreateDbContext() => new(options);

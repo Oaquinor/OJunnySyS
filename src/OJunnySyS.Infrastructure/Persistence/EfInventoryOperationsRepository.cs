@@ -30,15 +30,33 @@ public sealed class EfInventoryOperationsRepository(
 
     public async Task<InventoryTransferResult> TransferInventoryAsync(InventoryTransferRequest request, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.IdempotencyKey == Guid.Empty) throw new DomainException("Indica una clave de operación válida para el traslado.");
         if (request.ProductId == Guid.Empty || request.SourceWarehouseId == Guid.Empty || request.DestinationWarehouseId == Guid.Empty || request.SourceWarehouseId == request.DestinationWarehouseId)
             throw new DomainException("Selecciona un producto y dos almacenes distintos.");
         if (request.Quantity <= 0) throw new DomainException("La cantidad a trasladar debe ser mayor que cero.");
         if (request.Reference?.Trim().Length > 100) throw new DomainException("La referencia del traslado no puede superar 100 caracteres.");
         var tenantId = tenantContext.GetRequiredTenantId();
+        var actorId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para registrar el traslado.");
+        var requestedReference = request.Reference?.Trim() ?? string.Empty;
+        var payload = string.Join('|', request.ProductId.ToString("N"), request.SourceWarehouseId.ToString("N"),
+            request.DestinationWarehouseId.ToString("N"), request.Quantity.ToString(CultureInfo.InvariantCulture), requestedReference);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         _ = await db.Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");
+        var prior = await db.InventoryTransfers.AsNoTracking().SingleOrDefaultAsync(x => x.IdempotencyKey == request.IdempotencyKey, cancellationToken);
+        if (prior is not null)
+        {
+            if (!string.Equals(prior.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+                throw new DomainException("La clave de operación ya se usó con otros datos de traslado.");
+            await transaction.CommitAsync(cancellationToken);
+            return new InventoryTransferResult(prior.Reference, prior.Quantity, prior.ProductId, prior.SourceWarehouseId,
+                prior.SourceBalance, prior.DestinationWarehouseId, prior.DestinationBalance);
+        }
+        if (!await db.Users.AnyAsync(x => x.Id == actorId && x.TenantId == tenantId && (x.LockoutEnd == null || x.LockoutEnd <= businessClock.UtcNow), cancellationToken))
+            throw new DomainException("El usuario del traslado no está activo en esta empresa.");
         var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {request.ProductId} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("El producto no existe o está inactivo.");
         var warehouseIds = new[] { request.SourceWarehouseId, request.DestinationWarehouseId }.Order().ToArray();
@@ -56,6 +74,9 @@ public sealed class EfInventoryOperationsRepository(
         var reference = string.IsNullOrWhiteSpace(request.Reference) ? $"TR-{Guid.NewGuid():N}" : request.Reference.Trim();
         db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.TransferOut, -request.Quantity, source.Quantity, reference, request.SourceWarehouseId));
         db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.TransferIn, request.Quantity, destination.Quantity, reference, request.DestinationWarehouseId));
+        db.InventoryTransfers.Add(new InventoryTransfer(tenantId, request.IdempotencyKey, fingerprint, actorId,
+            product.Id, request.SourceWarehouseId, request.DestinationWarehouseId, request.Quantity,
+            reference, source.Quantity, destination.Quantity));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new InventoryTransferResult(reference, request.Quantity, product.Id, request.SourceWarehouseId, source.Quantity, request.DestinationWarehouseId, destination.Quantity);

@@ -1579,3 +1579,35 @@ async function ensureCashOpen(page) {
   }
 }
 
+
+test('C-03 traslado conserva operación original y formulario confirma saldos', async ({ page }) => {
+  await signIn(page);
+  const { register, product } = await createClosureCreditInvoice(page);
+  const suffix = randomUUID().slice(0, 8);
+  const targetResponse = await page.request.post('/api/v1/inventory/warehouses', { data: { code: `TR${suffix}`, name: `Destino ${suffix}` } });
+  expect(targetResponse.status()).toBe(201);
+  const target = await targetResponse.json();
+  const payload = { productId: product.id, sourceWarehouseId: register.warehouseId, destinationWarehouseId: target.id, quantity: 3, reference: `C03 ${suffix}`, idempotencyKey: randomUUID() };
+  const responses = await Promise.all([page.request.post('/api/v1/inventory/transfers', { data: payload }), page.request.post('/api/v1/inventory/transfers', { data: payload })]);
+  for (const response of responses) expect(response.status()).toBe(200);
+  const original = await responses[0].json();
+  expect(await responses[1].json()).toEqual(original);
+  expect(original.sourceBalance).toBe(6); expect(original.destinationBalance).toBe(3);
+  const conflict = await page.request.post('/api/v1/inventory/transfers', { data: { ...payload, quantity: 4 } });
+  expect(conflict.status()).toBe(400);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/inventory/warehouses'); await interactive;
+  await page.getByLabel('Almacén de origen').selectOption(register.warehouseId);
+  await page.getByLabel('Almacén de destino').selectOption(target.id);
+  await page.getByRole('combobox', { name: 'Producto', exact: true }).selectOption(product.id);
+  await page.getByLabel('Cantidad', { exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Confirmar traslado' }).click();
+  await expect(page.getByText(/origen 5, destino 4 unidades/)).toBeVisible();
+  const replay = await page.request.post('/api/v1/inventory/transfers', { data: payload });
+  expect(replay.status()).toBe(200); expect(await replay.json()).toEqual(original);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.screenshot({ path: 'artifacts/closure/c03/transfer-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'artifacts/closure/c03/transfer-mobile.png', fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});

@@ -180,7 +180,7 @@ public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, s
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);
 public sealed record CreatePurchaseLineRequest(Guid ProductId, int Quantity, decimal UnitCost, decimal TaxRate = 0m);
 public sealed record CreatePurchaseOrderRequest(Guid SupplierId, string? Reference, IReadOnlyCollection<CreatePurchaseLineRequest> Lines, DateOnly? DueDate = null, Guid WarehouseId = default);
-public sealed record InventoryTransferRequest(Guid ProductId, Guid SourceWarehouseId, Guid DestinationWarehouseId, int Quantity, string? Reference = null);
+public sealed record InventoryTransferRequest(Guid ProductId, Guid SourceWarehouseId, Guid DestinationWarehouseId, int Quantity, string? Reference = null, Guid IdempotencyKey = default);
 public sealed record InventoryTransferResult(string Reference, int Quantity, Guid ProductId, Guid SourceWarehouseId, int SourceBalance, Guid DestinationWarehouseId, int DestinationBalance);
 public sealed record InventoryAdjustmentRequest(Guid IdempotencyKey, Guid ProductId, Guid WarehouseId, int QuantityDelta, decimal? UnitCost, Guid CounterAccountId, string Reason, int? CountedQuantity = null);
 public sealed record InventoryAdjustmentDto(Guid Id, string Number, DateTimeOffset CreatedAtUtc, Guid ProductId, string ProductSku, string ProductName,

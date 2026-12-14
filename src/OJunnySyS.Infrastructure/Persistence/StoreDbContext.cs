@@ -85,6 +85,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<WarehouseStock> WarehouseStocks => Set<WarehouseStock>();
     public DbSet<InventoryAdjustment> InventoryAdjustments => Set<InventoryAdjustment>();
+    public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
     public DbSet<ChartAccount> ChartAccounts => Set<ChartAccount>();
     public DbSet<BudgetAllocation> BudgetAllocations => Set<BudgetAllocation>();
     public DbSet<AccountingPeriodControl> AccountingPeriodControls => Set<AccountingPeriodControl>();
@@ -434,6 +435,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<ChartAccount>(modelBuilder);
         ApplyTenantQueryFilter<AccountingPeriodControl>(modelBuilder);
         ApplyTenantQueryFilter<InventoryAdjustment>(modelBuilder);
+        ApplyTenantQueryFilter<InventoryTransfer>(modelBuilder);
         ApplyTenantQueryFilter<WarehouseStock>(modelBuilder);
         ApplyTenantQueryFilter<Warehouse>(modelBuilder);
         ApplyTenantQueryFilter<PosOfflineDevice>(modelBuilder);

@@ -1,0 +1,11 @@
+# C-03 — Traslados idempotentes
+
+Se agrega una operación persistida por empresa y clave de solicitud. La referencia visible no sustituye esa clave. El fingerprint incluye producto, almacenes, cantidad y referencia normalizada; cambiar datos con la misma clave se rechaza.
+
+El bloqueo de empresa serializa los reintentos concurrentes. Los dos movimientos, ambos saldos y la operación con actor se guardan en la misma transacción. Un reintento devuelve los saldos originales almacenados, incluso después de otros traslados. Los fallos de existencias no dejan una operación parcial.
+
+La pantalla conserva la solicitud y su clave ante un resultado incierto, bloquea la edición y permite recuperar la misma operación. Una operación confirmada libera el formulario. La migración es aditiva y se ordena después de las migraciones existentes: `20270110000000_InventoryTransferIdempotency`.
+
+Verificación inicial MySQL: 1 aprobada, 0 fallidas, 0 omitidas (`c03-transfer.trx`): concurrencia entre actores, replay original, conflicto de cantidad/referencia, clave vacía, stock insuficiente, stock total y costo conservados, filtro tenant. La ampliación de auditoría y uso de la misma clave entre dos empresas pasó: 1 aprobada, 0 fallidas, 0 omitidas (`c03-transfer-final.trx`). Compilación completa de Web/Blazor: 0 errores, 0 advertencias.
+
+Playwright C-03: aprobado. Comprueba dos solicitudes simultáneas por API, rechazo de payload alterado, traslado adicional por formulario y recuperación de los saldos originales. La primera ejecución se detuvo por un selector de prueba que buscaba asociación de etiqueta; se cambió a la semántica de combobox ya presente, conservando todas las comprobaciones de existencias. Capturas iniciales inspeccionadas detectaron falta de padding: corregida con utilidades Tailwind y reinicio explícito del selector Guid. Nueva compilación y Playwright tras el ajuste: aprobados; captura móvil inspeccionada con espaciado y placeholder correctos. Simulación MySQL de respuesta perdida después del commit: aprobada (1/1, `c03-uncertain.trx`), reintento recupera saldos 14/6 con exactamente 3 operaciones y 6 movimientos. Pendiente: automatización específica de desconexión del circuito Blazor; C-10 (selector paginado) sigue separado. No se ha desplegado ni aplicado la migración a datos del usuario. No se declara cerrado el mandato completo.
