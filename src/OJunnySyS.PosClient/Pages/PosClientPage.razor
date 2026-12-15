@@ -547,10 +547,15 @@
             }
             catch (PosApiException) { _error = "El cliente de esta venta ya no está disponible."; return; }
         }
-        if (parked.SellerUserId is { } sellerId && _sellers.All(x => x.Id != sellerId)) { _error = "El vendedor asignado ya no está disponible."; return; }
         _busy = true; _error = null;
         try
         {
+            _sellers = await PosApi.GetSellersAsync();
+            if (parked.SellerUserId is { } sellerId && _sellers.All(x => x.Id != sellerId))
+            {
+                _error = "El vendedor asignado ya no tiene acceso para vender en esta empresa. Actualiza la venta antes de continuar.";
+                return;
+            }
             var found = new List<(ParkedSaleLineDto Line, ProductDto Product)>();
             var warehouseId = _registers.First(x => x.Code == _registerCode).WarehouseId;
             foreach (var line in parked.Lines)

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 using OJunnySyS.Application.Abstractions;
@@ -146,8 +147,11 @@ public sealed class PurchaseAccountingIntegrationTests
             Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Vendedor de prueba",
             UserName = "quote-it@example.test", NormalizedUserName = "QUOTE-IT@EXAMPLE.TEST",
             Email = "quote-it@example.test", NormalizedEmail = "QUOTE-IT@EXAMPLE.TEST",
+            EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
         };
+        var quoteRoleId = Guid.NewGuid();
+        var quoteRoleName = TenantRoleIdentity.CustomRoleName(tenant.Id, quoteRoleId);
         var customer = new Customer(tenant.Id, "Cliente", "Cotización", "customer-quote@example.test", "8095550104");
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id);
@@ -168,7 +172,12 @@ public sealed class PurchaseAccountingIntegrationTests
         {
             await db.Database.MigrateAsync();
             db.CurrentTenantId = tenant.Id;
-            db.Tenants.Add(tenant); db.Users.Add(user); db.Customers.Add(customer); db.Warehouses.Add(warehouse);
+            db.Tenants.Add(tenant); db.Users.Add(user); db.Roles.Add(new IdentityRole<Guid> { Id = quoteRoleId, Name = quoteRoleName, NormalizedName = quoteRoleName.ToUpperInvariant() });
+            db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = quoteRoleId });
+            db.RoleClaims.AddRange(
+                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" },
+                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesQuotesManage });
+            db.Customers.Add(customer); db.Warehouses.Add(warehouse);
             db.PosRegisters.Add(register); db.Products.Add(product); db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.TenantPaymentMethods.Add(transferMethod);
             db.ChartAccounts.AddRange(accounts);
@@ -257,25 +266,57 @@ public sealed class PurchaseAccountingIntegrationTests
         {
             Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Cajero de prueba",
             UserName = "tax-pos-it@example.test", NormalizedUserName = "TAX-POS-IT@EXAMPLE.TEST",
-            Email = "tax-pos-it@example.test", NormalizedEmail = "TAX-POS-IT@EXAMPLE.TEST",
+            Email = "tax-pos-it@example.test", NormalizedEmail = "TAX-POS-IT@EXAMPLE.TEST", EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
         };
         var cashier = new ApplicationUser
         {
             Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Cajero sin permiso de descuento",
             UserName = "tax-pos-cashier-it@example.test", NormalizedUserName = "TAX-POS-CASHIER-IT@EXAMPLE.TEST",
-            Email = "tax-pos-cashier-it@example.test", NormalizedEmail = "TAX-POS-CASHIER-IT@EXAMPLE.TEST",
+            Email = "tax-pos-cashier-it@example.test", NormalizedEmail = "TAX-POS-CASHIER-IT@EXAMPLE.TEST", EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
         };
         var unassignedCashier = new ApplicationUser
         {
             Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Cajero no asignado a la terminal",
             UserName = "tax-pos-unassigned-it@example.test", NormalizedUserName = "TAX-POS-UNASSIGNED-IT@EXAMPLE.TEST",
-            Email = "tax-pos-unassigned-it@example.test", NormalizedEmail = "TAX-POS-UNASSIGNED-IT@EXAMPLE.TEST",
+            Email = "tax-pos-unassigned-it@example.test", NormalizedEmail = "TAX-POS-UNASSIGNED-IT@EXAMPLE.TEST", EmailConfirmed = true,
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        var customActor = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador personalizado",
+            UserName = "tax-pos-custom-actor@example.test", NormalizedUserName = "TAX-POS-CUSTOM-ACTOR@EXAMPLE.TEST",
+            Email = "tax-pos-custom-actor@example.test", NormalizedEmail = "TAX-POS-CUSTOM-ACTOR@EXAMPLE.TEST", EmailConfirmed = true,
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        var customSeller = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Vendedor personalizado",
+            UserName = "tax-pos-custom-seller@example.test", NormalizedUserName = "TAX-POS-CUSTOM-SELLER@EXAMPLE.TEST",
+            Email = "tax-pos-custom-seller@example.test", NormalizedEmail = "TAX-POS-CUSTOM-SELLER@EXAMPLE.TEST", EmailConfirmed = true,
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        var unconfirmedSeller = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Vendedor sin confirmar",
+            UserName = "tax-pos-unconfirmed-seller@example.test", NormalizedUserName = "TAX-POS-UNCONFIRMED-SELLER@EXAMPLE.TEST",
+            Email = "tax-pos-unconfirmed-seller@example.test", NormalizedEmail = "TAX-POS-UNCONFIRMED-SELLER@EXAMPLE.TEST",
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        var otherTenant = new Tenant("Otra empresa POS", $"tax-pos-other-{Guid.NewGuid():N}", $"tax-pos-other-{Guid.NewGuid():N}@example.test", "America/Santo_Domingo");
+        var crossTenantSeller = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = otherTenant.Id, DisplayName = "Vendedor de otra empresa",
+            UserName = "tax-pos-cross-tenant@example.test", NormalizedUserName = "TAX-POS-CROSS-TENANT@EXAMPLE.TEST",
+            Email = "tax-pos-cross-tenant@example.test", NormalizedEmail = "TAX-POS-CROSS-TENANT@EXAMPLE.TEST", EmailConfirmed = true,
             SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
         };
         var managerRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Manager, NormalizedName = AppRoles.Manager.ToUpperInvariant() };
         var cashierRole = new IdentityRole<Guid> { Id = Guid.NewGuid(), Name = AppRoles.Cashier, NormalizedName = AppRoles.Cashier.ToUpperInvariant() };
+        var customRoleId = Guid.NewGuid();
+        var customRoleName = TenantRoleIdentity.CustomRoleName(tenant.Id, customRoleId);
+        var customRole = new IdentityRole<Guid> { Id = customRoleId, Name = customRoleName, NormalizedName = customRoleName.ToUpperInvariant() };
         var profile = new TaxProfile(tenant.Id, "TAX-REDUCED", "Tasa reducida", .10m);
         var salesNcfSequence = new NcfSequence(tenant.Id, "B02", 1000, 1005, date.AddDays(60));
         var creditNcfSequence = new NcfSequence(tenant.Id, "B04", 2000, 2005, date.AddDays(60));
@@ -286,7 +327,7 @@ public sealed class PurchaseAccountingIntegrationTests
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id, defaultCostCenterId: costCenter.Id);
         register.SetReceiptDetails("Sucursal Norte", "132456789", "809-555-0101", "Av. Norte 123", "Gracias por visitarnos", "Vuelve pronto", register.Revision);
         register.SetReceiptLayout(new PosReceiptLayout(58, "minimal", true, "compact", 11, 1, 1, false, true, true, false, true), register.Revision);
-        register.SetAuthorizedUsers([user.Id, cashier.Id], register.Revision);
+        register.SetAuthorizedUsers([user.Id, cashier.Id, customActor.Id], register.Revision);
         var cashSession = new CashSession(tenant.Id, register.Code, 500m, user.Id);
         var accounts = new[]
         {
@@ -307,9 +348,20 @@ public sealed class PurchaseAccountingIntegrationTests
         {
             await db.Database.MigrateAsync();
             db.CurrentTenantId = tenant.Id;
-            db.Tenants.Add(tenant); db.Users.AddRange(user, cashier, unassignedCashier); db.Roles.AddRange(managerRole, cashierRole);
+            db.Tenants.AddRange(tenant, otherTenant); db.Users.AddRange(user, cashier, unassignedCashier, customActor, customSeller, unconfirmedSeller, crossTenantSeller); db.Roles.AddRange(managerRole, cashierRole, customRole);
             db.UserRoles.AddRange(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = managerRole.Id },
-                new IdentityUserRole<Guid> { UserId = cashier.Id, RoleId = cashierRole.Id });
+                new IdentityUserRole<Guid> { UserId = cashier.Id, RoleId = cashierRole.Id },
+                new IdentityUserRole<Guid> { UserId = unassignedCashier.Id, RoleId = cashierRole.Id },
+                new IdentityUserRole<Guid> { UserId = customActor.Id, RoleId = customRole.Id },
+                new IdentityUserRole<Guid> { UserId = customSeller.Id, RoleId = customRole.Id },
+                new IdentityUserRole<Guid> { UserId = unconfirmedSeller.Id, RoleId = customRole.Id });
+            db.RoleClaims.AddRange(
+                new IdentityRoleClaim<Guid> { RoleId = managerRole.Id, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.PosUse },
+                new IdentityRoleClaim<Guid> { RoleId = managerRole.Id, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.DiscountsApply },
+                new IdentityRoleClaim<Guid> { RoleId = cashierRole.Id, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.PosUse },
+                new IdentityRoleClaim<Guid> { RoleId = cashierRole.Id, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" },
+                new IdentityRoleClaim<Guid> { RoleId = customRole.Id, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.PosUse },
+                new IdentityRoleClaim<Guid> { RoleId = customRole.Id, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" });
             db.TaxProfiles.Add(profile); db.NcfSequences.AddRange(salesNcfSequence, creditNcfSequence); db.CostCenters.Add(costCenter); db.Warehouses.Add(warehouse);
             db.Products.Add(product); db.Customers.Add(statementCustomer); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
@@ -335,12 +387,14 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual("B0200001000", first.FiscalNcf, "El POS consume el próximo folio autorizado en el cobro transaccional.");
         Assert.AreEqual(first.Id, (await repository.CheckoutAsync(discountedRequest, user.Id)).Id, "El reintento conserva un solo cobro descontado.");
         var unauthorizedCheckoutRejected = false;
+        tenantContext.SetUser(unassignedCashier.Id);
         try
         {
             await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Cash,
                 [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), unassignedCashier.Id);
         }
         catch (DomainException ex) { unauthorizedCheckoutRejected = ex.Message.Contains("no está habilitado", StringComparison.OrdinalIgnoreCase); }
+        tenantContext.SetUser(user.Id);
         Assert.IsTrue(unauthorizedCheckoutRejected, "Un usuario no asignado a la terminal no puede cobrar aunque invoque directamente el repositorio.");
         var changedDiscountReplayRejected = false;
         try
@@ -350,11 +404,13 @@ public sealed class PurchaseAccountingIntegrationTests
         catch (DomainException) { changedDiscountReplayRejected = true; }
         Assert.IsTrue(changedDiscountReplayRejected, "La clave de idempotencia incluye el descuento autorizado.");
         var cashierDiscountRejected = false;
+        tenantContext.SetUser(cashier.Id);
         try
         {
             await repository.CheckoutAsync(discountedRequest with { IdempotencyKey = Guid.NewGuid() }, cashier.Id);
         }
         catch (DomainException) { cashierDiscountRejected = true; }
+        tenantContext.SetUser(user.Id);
         Assert.IsTrue(cashierDiscountRejected, "Un cajero sin rol de gerencia no puede autorizar descuentos desde el servidor.");
 
         var profileRepository = new EfTaxProfileRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
@@ -395,25 +451,91 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(99m, statement.Credited); Assert.AreEqual(99m, statement.Refunded);
 
         var parkedRepository = new EfParkedSaleRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
-        var parkRequest = new ParkSaleRequest(Guid.NewGuid(), register.Code, null, null, [new ParkedSaleLineRequest(product.Id, 1)]);
-        var parkedSale = await parkedRepository.ParkSaleAsync(parkRequest, user.Id);
+        tenantContext.SetUser(customActor.Id);
+        var parkRequest = new ParkSaleRequest(Guid.NewGuid(), register.Code, null, customSeller.Id, [new ParkedSaleLineRequest(product.Id, 1)]);
+        await using var beforeParking = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        var journalCountBeforeParking = await beforeParking.JournalEntries.CountAsync();
+        var salesCountBeforeParking = await beforeParking.Sales.CountAsync();
+        var ncfNextBeforeParking = (await beforeParking.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber;
+        tenantContext.SetUser(customActor.Id);
+        var parkedSale = await parkedRepository.ParkSaleAsync(parkRequest, customActor.Id);
+        Assert.AreEqual(customSeller.Id, parkedSale.SellerUserId, "Un rol personalizado activo con permiso POS puede operar como vendedor.");
         Assert.AreEqual(9, await GetWarehouseQuantityAsync(options, tenant.Id, warehouse.Id, product.Id), "Guardar una venta en espera no reserva ni consume inventario.");
-        Assert.AreEqual(parkedSale.Id, (await parkedRepository.ParkSaleAsync(parkRequest, user.Id)).Id, "El reintento de guardado no crea otra venta en espera.");
+        await using var afterParking = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(journalCountBeforeParking, await afterParking.JournalEntries.CountAsync(), "Aparcar no crea asiento contable.");
+        Assert.AreEqual(salesCountBeforeParking, await afterParking.Sales.CountAsync(), "Aparcar no emite una factura.");
+        Assert.AreEqual(ncfNextBeforeParking, (await afterParking.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber,
+            "Aparcar no consume un NCF.");
+        Assert.AreEqual(parkedSale.Id, (await parkedRepository.ParkSaleAsync(parkRequest, customActor.Id)).Id, "El reintento de guardado no crea otra venta en espera.");
+        var identityServices = new ServiceCollection();
+        identityServices.AddLogging();
+        identityServices.AddDbContext<StoreDbContext>(builder => builder.UseMySQL(connectionString!));
+        identityServices.AddIdentityCore<ApplicationUser>().AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<StoreDbContext>();
+        using var identityProvider = identityServices.BuildServiceProvider();
+        await using var identityScope = identityProvider.CreateAsyncScope();
+        var identityDb = identityScope.ServiceProvider.GetRequiredService<StoreDbContext>();
+        identityDb.CurrentTenantId = tenant.Id;
+        identityDb.CurrentUserId = customActor.Id;
+        var sellerSelector = new EfTenantUserRepository(identityDb,
+            identityScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            identityScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>(),
+            tenantContext, new TenantAccessGuard(factory, clock));
+        var selectedSellerIds = (await sellerSelector.GetActiveSalespeopleAsync()).Select(x => x.Id).ToArray();
+        CollectionAssert.Contains(selectedSellerIds, customSeller.Id, "El vendedor personalizado activo aparece en el selector que usa la pantalla POS.");
+        CollectionAssert.DoesNotContain(selectedSellerIds, unconfirmedSeller.Id, "El selector no muestra vendedores sin confirmar.");
+        CollectionAssert.DoesNotContain(selectedSellerIds, crossTenantSeller.Id, "El selector no muestra usuarios de otra empresa.");
+        foreach (var invalidSellerId in new[] { unconfirmedSeller.Id, crossTenantSeller.Id })
+        {
+            var sellerRejected = false;
+            try { await parkedRepository.ParkSaleAsync(parkRequest with { IdempotencyKey = Guid.NewGuid(), SellerUserId = invalidSellerId }, customActor.Id); }
+            catch (DomainException) { sellerRejected = true; }
+            Assert.IsTrue(sellerRejected, "El guardado rechaza vendedores sin confirmar o pertenecientes a otra empresa.");
+        }
+        tenantContext.SetUser(unconfirmedSeller.Id);
+        var unconfirmedActorRejected = false;
+        try { await parkedRepository.ParkSaleAsync(parkRequest with { IdempotencyKey = Guid.NewGuid() }, unconfirmedSeller.Id); }
+        catch (TenantAccessException) { unconfirmedActorRejected = true; }
+        Assert.IsTrue(unconfirmedActorRejected, "Un usuario no confirmado no puede guardar ventas en espera aunque conserve una membresía POS.");
+        tenantContext.SetUser(crossTenantSeller.Id);
+        var foreignActorRejected = false;
+        try { await parkedRepository.ParkSaleAsync(parkRequest with { IdempotencyKey = Guid.NewGuid() }, crossTenantSeller.Id); }
+        catch (TenantAccessException) { foreignActorRejected = true; }
+        Assert.IsTrue(foreignActorRejected, "Un usuario de otra empresa no puede operar el POS del tenant activo.");
+        tenantContext.SetUser(customActor.Id);
         var parkedCheckout = new CheckoutRequest(null, PaymentMethod.Cash, [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code,
-            ParkedSaleId: parkedSale.Id);
-        var completedParkedSale = await repository.CheckoutAsync(parkedCheckout, user.Id);
+            SellerUserId: customSeller.Id, ParkedSaleId: parkedSale.Id);
+        var completedParkedSale = await repository.CheckoutAsync(parkedCheckout, customActor.Id);
         Assert.AreEqual(parkedSale.Id, completedParkedSale.ParkedSaleId);
-        Assert.AreEqual(completedParkedSale.Id, (await repository.CheckoutAsync(parkedCheckout, user.Id)).Id,
+        Assert.AreEqual(completedParkedSale.Id, (await repository.CheckoutAsync(parkedCheckout, customActor.Id)).Id,
             "El reintento del cobro retomado devuelve la misma venta.");
         var secondConversionRejected = false;
         try
         {
-            await repository.CheckoutAsync(parkedCheckout with { IdempotencyKey = Guid.NewGuid() }, user.Id);
+            await repository.CheckoutAsync(parkedCheckout with { IdempotencyKey = Guid.NewGuid() }, customActor.Id);
         }
         catch (DomainException) { secondConversionRejected = true; }
         Assert.IsTrue(secondConversionRejected, "La misma venta en espera no se puede cobrar dos veces con claves diferentes.");
         Assert.AreEqual(0, (await parkedRepository.GetParkedSalesAsync(register.Code)).Count,
             "Una venta cobrada sale de la lista de pendientes.");
+
+        await using (var updateRoles = new StoreDbContext(options))
+        {
+            updateRoles.CurrentTenantId = tenant.Id;
+            var activeClaim = await updateRoles.RoleClaims.SingleAsync(x => x.RoleId == customRole.Id && x.ClaimType == TenantRoleIdentity.ActiveClaimType);
+            activeClaim.ClaimValue = "false";
+            await updateRoles.SaveChangesAsync();
+        }
+        var inactiveRoleRejected = false;
+        try { await parkedRepository.ParkSaleAsync(parkRequest with { IdempotencyKey = Guid.NewGuid() }, customActor.Id); }
+        catch (TenantAccessException) { inactiveRoleRejected = true; }
+        Assert.IsTrue(inactiveRoleRejected, "Un rol personalizado desactivado pierde el acceso aunque el token de la sesión siga abierto.");
+        CollectionAssert.DoesNotContain((await sellerSelector.GetActiveSalespeopleAsync()).Select(x => x.Id).ToArray(), customSeller.Id,
+            "El selector elimina un vendedor cuando su rol personalizado se desactiva.");
+        var inactiveCheckoutRejected = false;
+        try { await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Cash, [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), customActor.Id); }
+        catch (TenantAccessException) { inactiveCheckoutRejected = true; }
+        Assert.IsTrue(inactiveCheckoutRejected, "El cobro vuelve a comprobar el permiso POS vigente en base de datos.");
+        tenantContext.SetUser(user.Id);
 
         var cardSale = await repository.CheckoutAsync(new CheckoutRequest(null, PaymentMethod.Card,
             [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code), user.Id);
@@ -934,9 +1056,10 @@ public sealed class PurchaseAccountingIntegrationTests
     private sealed class PurchaseTestTenantContext(Guid tenantId, Guid userId) : ITenantContext
     {
         public Guid? CurrentTenantId { get; private set; } = tenantId;
-        public Guid? CurrentUserId => userId;
+        public Guid? CurrentUserId { get; private set; } = userId;
         public Guid GetRequiredTenantId() => CurrentTenantId ?? throw new TenantAccessException("Test tenant missing.");
         public void SetTenantId(Guid? value) => CurrentTenantId = value;
+        public void SetUser(Guid? value) => CurrentUserId = value;
     }
 
     private sealed class FixedClock(DateOnly date) : IBusinessClock

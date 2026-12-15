@@ -152,7 +152,7 @@ public sealed class AdministrativeInvoiceIntegrationTests
         await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { InitialReceipt = command.InitialReceipt! with { Amount = 60m } }, user.Id));
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() => service.IssueAsync(command with {
             Invoice = input with { Lines = [new CheckoutLine(product.Id, 3)] } }, user.Id));
-        await Assert.ThrowsAsync<DomainException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
             input.Lines, key, register.Code, [], DueDate: input.DueDate, PriceListId: list.Id, FiscalNcfType: "B02"), user.Id));
         await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { CustomerId = privateCustomer.Id }, user.Id));
         await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { Lines = [new CheckoutLine(Guid.NewGuid(), 1)] }, user.Id));

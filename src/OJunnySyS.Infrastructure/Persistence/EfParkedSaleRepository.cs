@@ -16,9 +16,11 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         await using var db = await CreateDbContextAsync(cancellationToken);
         registerCode = PosRegister.NormalizeCode(registerCode);
         var userId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para consultar las ventas pendientes.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantId, userId, DateTimeOffset.UtcNow, cancellationToken);
         var register = await db.PosRegisters.SingleOrDefaultAsync(x => x.Code == registerCode && x.IsActive, cancellationToken)
             ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
-        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantContext.GetRequiredTenantId(), register.Id, userId, cancellationToken);
+        await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, userId, cancellationToken);
         return await db.ParkedSales.AsNoTracking().Include(x => x.Lines)
             .Where(x => x.RegisterCode == registerCode && x.Status == ParkedSaleStatus.Parked)
             .OrderBy(x => x.CreatedAtUtc).Take(100).ToListAsync(cancellationToken);
@@ -35,6 +37,7 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantId, cashierUserId, DateTimeOffset.UtcNow, cancellationToken);
         var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
         await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, cashierUserId, cancellationToken);
@@ -47,9 +50,9 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
             return existing;
         }
 
-        var cashier = await db.Users.SingleOrDefaultAsync(x => x.Id == cashierUserId && x.TenantId == tenantId &&
+        var cashier = await db.Users.SingleOrDefaultAsync(x => x.Id == cashierUserId && x.TenantId == tenantId && x.EmailConfirmed &&
             (x.LockoutEnd == null || x.LockoutEnd <= DateTimeOffset.UtcNow), cancellationToken)
-            ?? throw new DomainException("El cajero no está activo en esta empresa.");
+            ?? throw new DomainException("El cajero no está activo y confirmado en esta empresa.");
         string customerName = "Consumidor final";
         if (request.CustomerId is { } customerId)
         {
@@ -60,26 +63,10 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
 
         string? sellerName = null;
         if (request.SellerUserId is { } sellerId)
-        {
-            var seller = await db.Users.SingleOrDefaultAsync(x => x.Id == sellerId && x.TenantId == tenantId &&
-                (x.LockoutEnd == null || x.LockoutEnd <= DateTimeOffset.UtcNow), cancellationToken)
-                ?? throw new DomainException("El vendedor seleccionado no está activo en esta empresa.");
-            var sellerRoles = new[] { AppRoles.Administrator, AppRoles.Manager, AppRoles.Salesperson };
-            if (!await (from userRole in db.UserRoles join role in db.Roles on userRole.RoleId equals role.Id
-                        where userRole.UserId == seller.Id && role.Name != null && sellerRoles.Contains(role.Name)
-                        select role.Id).AnyAsync(cancellationToken))
-                throw new DomainException("La cuenta seleccionada no puede asignarse como vendedor.");
-            sellerName = seller.DisplayName;
-        }
+            sellerName = await PosSellerAuthorization.RequireActiveSellerNameAsync(db, tenantId, sellerId, cancellationToken);
 
         if (request.Lines.Any(x => x.DiscountPercent > 0))
-        {
-            var discountRoles = new[] { AppRoles.Administrator, AppRoles.Manager };
-            if (!await (from userRole in db.UserRoles join role in db.Roles on userRole.RoleId equals role.Id
-                        where userRole.UserId == cashier.Id && role.Name != null && discountRoles.Contains(role.Name)
-                        select role.Id).AnyAsync(cancellationToken))
-                throw new DomainException("Solo un administrador o gerente puede autorizar descuentos.");
-        }
+            await PosDiscountAuthorization.RequireCanApplyAsync(db, tenantId, cashier.Id, cancellationToken);
 
         var productIds = request.Lines.Select(x => x.ProductId).ToArray();
         var products = await db.Products.Where(x => productIds.Contains(x.Id) && x.IsActive).ToDictionaryAsync(x => x.Id, cancellationToken);
@@ -110,6 +97,7 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantId, actorUserId, DateTimeOffset.UtcNow, cancellationToken);
         var parked = await db.ParkedSales.FromSqlInterpolated($"SELECT * FROM ParkedSales WHERE TenantId = {tenantId} AND Id = {id} FOR UPDATE")
             .Include(x => x.Lines).SingleOrDefaultAsync(cancellationToken)
             ?? throw new DomainException("La venta en espera no existe en esta empresa.");

@@ -52,6 +52,9 @@ public sealed partial class EfSalesRepository
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        if (origin == SaleOrigin.PointOfSale)
+            await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantId, cashierUserId, businessClock.UtcNow,
+                cancellationToken, request.SalesQuoteId is null ? TenantPermissions.PosUse : TenantPermissions.SalesQuotesManage);
         await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, cashierUserId, cancellationToken);
         SalesInvoiceDraft? invoiceDraft = null;
         if (invoiceDraftId is { } draftId)

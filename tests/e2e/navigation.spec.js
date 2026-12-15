@@ -191,6 +191,65 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   await expect(page.locator('table tbody tr').first()).toContainText('Cerrada');
 });
 
+test('POS responde a 320/390/1366 px y al ancho equivalente a zoom 200 %, con foco de teclado en búsqueda', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/pos');
+  await interactive;
+  await expect(page.getByRole('textbox', { name: 'Buscar productos' })).toBeVisible({ timeout: 60_000 });
+
+  const screenshots = process.env.OJUNNYSYS_QA_SCREENSHOT_DIR || require('node:path').resolve('test-results/pos-park-auth-responsive');
+  await require('node:fs/promises').mkdir(screenshots, { recursive: true });
+  for (const width of [320, 390, 683, 1366]) {
+    await page.setViewportSize({ width, height: width === 1366 ? 900 : 760 });
+    await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
+    const sizing = await page.evaluate(() => ({ viewport: window.innerWidth, content: document.documentElement.scrollWidth }));
+    expect(sizing.content, `POS overflow at viewport ${width}px`).toBeLessThanOrEqual(sizing.viewport);
+    await page.screenshot({ path: `${screenshots}/pos-${width}px.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const search = page.getByRole('textbox', { name: 'Buscar productos' });
+  await search.focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeFocused();
+});
+
+test('venta en espera se retoma en otro terminal con vendedor revalidado y se puede cancelar', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const sellers = await (await page.request.get('/api/v1/pos/client/sellers')).json();
+  expect(sellers.length).toBeGreaterThan(0);
+  const sellerId = sellers[0].id;
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/pos');
+  await interactive;
+  await page.locator('#seller').selectOption(sellerId);
+  const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
+  await expect(product).toBeVisible();
+  await product.click();
+  await page.getByRole('button', { name: 'En espera' }).click();
+  await expect(page.getByText(/Venta guardada en espera/)).toBeVisible();
+
+  const otherTerminal = await page.context().newPage();
+  try {
+    const otherInteractive = waitForInteractiveRender(otherTerminal);
+    await otherTerminal.goto('/app/pos');
+    await otherInteractive;
+    const parkedSales = otherTerminal.locator('details').filter({ hasText: 'Ventas en espera' });
+    await expect(parkedSales).toBeVisible();
+    await parkedSales.locator('summary').click();
+    await parkedSales.getByRole('button', { name: 'Retomar', exact: true }).click();
+    await expect(otherTerminal.locator('div[role="status"]').filter({ hasText: 'Venta retomada' })).toBeVisible();
+    await expect(otherTerminal.locator('#seller')).toHaveValue(sellerId);
+    await expect(otherTerminal.locator('#seller')).toBeDisabled();
+    await otherTerminal.getByRole('button', { name: 'Vaciar' }).click();
+    await expect(otherTerminal.getByText('Venta en espera cancelada', { exact: true })).toBeVisible();
+  } finally {
+    await otherTerminal.close();
+  }
+});
+
 test('certificación e-CF muestra tipos de documento legibles y seleccionables', async ({ page }) => {
   await signIn(page);
   await page.goto('/app/settings/electronic-certification');

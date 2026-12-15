@@ -87,17 +87,7 @@ public sealed partial class EfSalesRepository
 
     private async Task RequireDiscountAccessAsync(StoreDbContext db, Guid actorId, CancellationToken ct)
     {
-        var prefix = TenantRoleIdentity.CustomRolePrefix(tenantContext.GetRequiredTenantId());
-        var allowed = await (from membership in db.UserRoles
-            join role in db.Roles on membership.RoleId equals role.Id
-            where membership.UserId == actorId && role.Name != null &&
-                (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager ||
-                 (role.Name.StartsWith(prefix) &&
-                  db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
-                  !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false")))
-            select role.Id).AnyAsync(ct);
-        if (!allowed)
-            throw new DomainException("Tu usuario no tiene permiso para aplicar descuentos.");
+        await PosDiscountAuthorization.RequireCanApplyAsync(db, tenantContext.GetRequiredTenantId(), actorId, ct);
     }
 
     private static Guid? InitialCollectionKey(CustomerReceiptRequest? single, IReadOnlyList<CustomerReceiptRequest>? batch)
