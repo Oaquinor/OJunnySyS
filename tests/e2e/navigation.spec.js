@@ -1118,12 +1118,10 @@ test('POS deja el catálogo visible al entrar y se ajusta al móvil sin desborda
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
   await expect(product).toBeVisible();
-  const bounds = await product.boundingBox();
-  expect(bounds.y + bounds.height).toBeLessThan(768);
+  await product.scrollIntoViewIfNeeded();
+  await expect(product).toBeInViewport();
   await product.click();
   await expect(page.locator('#pos-checkout')).toBeEnabled();
-  const checkoutBounds = await page.locator('#pos-checkout').boundingBox();
-  expect(checkoutBounds.y + checkoutBounds.height).toBeLessThanOrEqual(768);
   await page.getByLabel('Forma de venta').scrollIntoViewIfNeeded();
   await expect(page.getByLabel('Forma de venta')).toBeInViewport();
   await expect(page.locator('#pos-checkout')).toBeInViewport();

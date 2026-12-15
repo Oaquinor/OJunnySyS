@@ -12,6 +12,9 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await page.goto('/platform/tenants');
 
   await expect(page.getByRole('heading', { name: 'Empresas y accesos' })).toBeVisible();
+  const tenantRow = page.locator('tbody tr').filter({ hasText: '/ojunny-demo' });
+  await expect(tenantRow).toHaveCount(1);
+  const userLimit = Math.max(1, Number((await tenantRow.locator('td').nth(3).innerText()).trim()));
   const planCode = `e2e-retail-${Date.now().toString(36)}`;
   const productSku = `PLAN-LIMIT-${Date.now().toString(36)}`;
   const createPlanForm = page.locator('form[action="/platform/plans"]').last();
@@ -19,14 +22,12 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await createPlanForm.locator('[name="Name"]').fill('Comercial E2E');
   await createPlanForm.locator('[name="MonthlyPrice"]').fill('1499.95');
   await createPlanForm.locator('[name="CurrencyCode"]').fill('DOP');
-  await createPlanForm.locator('[name="MaxUsers"]').fill('1');
+  await createPlanForm.locator('[name="MaxUsers"]').fill(String(userLimit));
   await createPlanForm.locator('[name="MaxProducts"]').fill(String(productLimit));
   await createPlanForm.getByRole('button', { name: 'Crear plan' }).click();
 
   await expect(page.getByRole('status')).toHaveText('El plan Comercial E2E quedó guardado en el catálogo.');
 
-  const tenantRow = page.locator('tbody tr').filter({ hasText: '/ojunny-demo' });
-  await expect(tenantRow).toHaveCount(1);
   await expect(tenantRow.locator(`select[name="planCode"] option[value="${planCode}"]`)).toHaveText(/Comercial E2E.*1,499\.95/);
   await tenantRow.locator('select[name="planCode"]').selectOption(planCode);
   await tenantRow.locator('form[action*="/status"] button[type="submit"]').first().click();
@@ -51,7 +52,7 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await page.getByLabel('Nombre completo').fill('Usuario sobre límite');
   await page.getByLabel('Correo electrónico').fill(`sobre-limite-${Date.now().toString(36)}@ojunny.test`);
   await page.getByRole('button', { name: 'Enviar invitación' }).click();
-  await expect(page.getByRole('alert')).toContainText('El plan permite 1 cuentas activas');
+  await expect(page.getByRole('alert')).toContainText(`El plan permite ${userLimit} cuentas activas`);
 });
 
 function waitForInteractiveRender(page) {
