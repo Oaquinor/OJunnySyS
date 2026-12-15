@@ -47,7 +47,15 @@ test('navegación de escritorio permanece disponible sin desplegar el menú', as
   await expect(navigation.getByRole('link', { name: /Punto de venta/ })).toBeVisible();
   await expect(navigation.getByRole('link', { name: /Productos/ })).toHaveCount(0);
   await selectModule(page, 'Gestión comercial');
-  await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: /Productos/ })).toBeVisible();
+  const productsSection = navigation.locator('details', { hasText: 'Productos e inventario' });
+  const productsLink = productsSection.getByRole('link', { name: 'Productos', exact: true, includeHidden: true });
+  await expect(productsLink).toBeHidden();
+  await productsSection.locator('summary').click();
+  await expect(productsLink).toBeVisible();
+  await productsLink.click();
+  await expect(page).toHaveURL(/\/app\/products$/);
+  await expect(productsSection).toHaveAttribute('open', '');
+  await expect(productsLink).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: /Punto de venta/ })).toHaveCount(0);
 });
 
@@ -640,6 +648,40 @@ test('POS busca cualquier cliente y conserva la selección al cambiar de página
   }
 });
 
+test('diseñador no imprime ni exporta ventas bajo un tipo sin fuente', async ({ page }) => {
+  await page.addInitScript(() => { window.print = () => {}; });
+  await signIn(page);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/reports/designer');
+  await interactive;
+
+  const type = page.getByLabel('Tipo de documento');
+  const paper = page.locator('.report-designer-page');
+  await type.selectOption('Reporte de ventas');
+  await page.locator('[data-report-component]').filter({ hasText: 'Gráfico' }).click();
+  await expect(paper).toContainText('VENTAS · ÚLTIMOS 30 DÍAS');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar ventas CSV', exact: true }).click();
+  const sales = await downloading;
+  const csv = await require('node:fs/promises').readFile(await sales.path(), 'utf8');
+  expect(csv).toMatch(/^\uFEFF?Fecha,Total/);
+  await expect(page.getByRole('button', { name: 'Imprimir', exact: true })).toBeEnabled();
+
+  for (const unsupported of ['Factura de servicios', 'Cotización comercial', 'Estado de resultados',
+    'Inventario general', 'Recibo de pago']) {
+    await type.selectOption(unsupported);
+    await expect(page.getByText(/No tiene una fuente de datos para imprimir ni exportar/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Imprimir', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Exportar CSV', exact: true })).toBeDisabled();
+    await expect(paper).not.toContainText('VENTAS · ÚLTIMOS 30 DÍAS');
+    await expect(paper).not.toContainText('SUBTOTAL');
+  }
+
+  await type.selectOption('Factura de venta');
+  await expect(page.getByRole('button', { name: 'Exportar CSV', exact: true })).toBeDisabled();
+  await expect(paper).not.toContainText('VENTAS · ÚLTIMOS 30 DÍAS');
+});
+
 test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ page }) => {
   await signIn(page);
   await page.goto('/app/reports/designer');
@@ -1150,11 +1192,28 @@ async function navigateMenu(page, linkName, expectedUrl) {
   const accountingLinks = ['Cuentas por pagar'];
   const module = managementLinks.includes(linkName) ? 'Gestión comercial'
     : accountingLinks.includes(linkName) ? 'Contabilidad' : 'Ventas y caja';
-  let link = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: new RegExp(linkName) });
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  let link = nav.getByRole('link', { name: new RegExp(linkName) });
   if (await link.count() === 0) {
     await selectModule(page, module);
-    link = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: new RegExp(linkName) });
+    link = nav.getByRole('link', { name: new RegExp(linkName), includeHidden: true });
   }
+  const sectionName = ({
+    'Cuentas por cobrar': 'Cobros y anticipos',
+    'Cuentas por pagar': 'Pagos a proveedores',
+    'Proveedores': 'Compras',
+    'Solicitudes de compra': 'Compras',
+    'Órdenes de compra': 'Compras',
+    'Facturas de proveedores': 'Compras',
+    'Empresa': 'Administración de empresa',
+  })[linkName];
+  if (sectionName) {
+    const summary = nav.locator('summary').filter({ hasText: sectionName }).first();
+    if (await summary.count() && !(await link.isVisible().catch(() => false)))
+      await summary.click();
+  }
+  link = nav.getByRole('link', { name: new RegExp(linkName) });
+  await expect(link).toBeVisible();
   const href = await link.getAttribute('href');
   const interactive = waitForInteractiveRender(page);
   await page.goto(href);
@@ -1169,6 +1228,8 @@ async function selectModule(page, moduleName) {
   }
   await moduleMenu.getByRole('link', { name: new RegExp(moduleName) }).click();
   await expect(page.getByRole('navigation', { name: 'Cambiar de módulo' })).toBeHidden();
+  await expect(page).toHaveURL(/\/app(?:\/|$)/);
+  await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toContainText(moduleName.toUpperCase());
 }
 
 function waitForInteractiveRender(page) {
@@ -1450,8 +1511,14 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
   const from = page.getByLabel('Desde');
   const to = page.getByLabel('Hasta');
   await page.getByRole('button', { name: 'Últimos 7 días' }).click();
-  const sevenDaysFrom = await from.inputValue();
-  const sevenDaysTo = await to.inputValue();
+  const sevenDaysTo = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  const expectedStart = new Date(`${sevenDaysTo}T00:00:00Z`);
+  expectedStart.setUTCDate(expectedStart.getUTCDate() - 6);
+  const sevenDaysFrom = expectedStart.toISOString().slice(0, 10);
+  await expect(to).toHaveValue(sevenDaysTo);
+  await expect(from).toHaveValue(sevenDaysFrom);
   expect(new Date(sevenDaysTo).getTime() - new Date(sevenDaysFrom).getTime()).toBe(6 * 24 * 60 * 60 * 1000);
   await expect(page.getByRole('heading', { name: 'Ventas netas por día' })).toBeVisible();
 
@@ -1597,9 +1664,14 @@ test('C-03 traslado conserva operación original y formulario confirma saldos', 
   expect(conflict.status()).toBe(400);
   const interactive = waitForInteractiveRender(page);
   await page.goto('/app/inventory/warehouses'); await interactive;
-  await page.getByLabel('Almacén de origen').selectOption(register.warehouseId);
-  await page.getByLabel('Almacén de destino').selectOption(target.id);
-  await page.getByRole('combobox', { name: 'Producto', exact: true }).selectOption(product.id);
+  const transferPanel = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Trasladar existencias' }) });
+  const transferForm = transferPanel.locator('form');
+  await transferForm.locator('select').nth(0).selectOption(register.warehouseId);
+  await transferForm.locator('select').nth(1).selectOption(target.id);
+  await transferForm.getByRole('searchbox', { name: 'Buscar producto en el almacén de origen' }).fill(product.sku);
+  await transferForm.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(transferForm.getByRole('combobox').filter({ has: page.locator(`option[value="${product.id}"]`) })).toBeVisible();
+  await transferForm.getByRole('combobox').filter({ has: page.locator(`option[value="${product.id}"]`) }).selectOption(product.id);
   await page.getByLabel('Cantidad', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Confirmar traslado' }).click();
   await expect(page.getByText(/origen 5, destino 4 unidades/)).toBeVisible();
@@ -1610,4 +1682,32 @@ test('C-03 traslado conserva operación original y formulario confirma saldos', 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'artifacts/closure/c03/transfer-mobile.png', fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
+test('C-10 el buscador de traslados filtra existencias por SKU en el almacén de origen', async ({ page }) => {
+  await signIn(page);
+  const registers = await (await page.request.get('/api/v1/pos/registers')).json();
+  const warehouseId = registers[0].warehouseId;
+  const run = randomUUID().replaceAll('-', '').slice(0, 10);
+  const sku = `C10-${run}`;
+  const created = await page.request.post('/api/v1/products', { data: {
+    sku, name: `Producto búsqueda C10 ${run}`, category: 'Pruebas C10', unitPrice: 10,
+    stockOnHand: 5, initialUnitCost: 2, taxRateOverride: 0, initialWarehouseId: warehouseId,
+  } });
+  expect(created.status()).toBe(201);
+  const target = await created.json();
+
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/inventory/warehouses');
+  await interactive;
+  const panel = page.locator('section.panel').filter({ has: page.getByRole('heading', { name: 'Trasladar existencias' }) });
+  const form = panel.locator('form');
+  const search = form.getByRole('searchbox', { name: 'Buscar producto en el almacén de origen' });
+  await search.fill(target.sku);
+  await form.getByRole('button', { name: 'Buscar', exact: true }).click();
+  const products = form.getByRole('combobox').filter({ has: page.locator(`option[value="${target.id}"]`) });
+  await expect(products).toBeVisible();
+  await expect(products.locator('option', { hasText: target.sku })).toHaveCount(1);
+  await expect(form.getByRole('status')).toContainText('Solo se incluyen productos con existencias');
+  await expect(search).toBeVisible();
 });

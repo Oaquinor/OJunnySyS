@@ -175,6 +175,58 @@ public sealed class CustomerCatalogIntegrationTests
     }
 
     [TestMethod]
+    public async Task WarehouseTransferSearch_FindsProductBeyondFirstHundredAndFiltersStockBeforeLimit()
+    {
+        var connectionString = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connectionString)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connectionString!).Options;
+        var suffix = Guid.NewGuid().ToString("N");
+        var tenant = new Tenant("Empresa traslados " + suffix, "transfer-search-" + suffix, suffix + "@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador de traslados",
+            UserName = suffix + "@example.test", NormalizedUserName = (suffix + "@example.test").ToUpperInvariant(),
+            Email = suffix + "@example.test", NormalizedEmail = (suffix + "@example.test").ToUpperInvariant(),
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+        var origin = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
+        var destination = new Warehouse(tenant.Id, "NORTH", "Almacén Norte");
+        var products = Enumerable.Range(1, 103).Select(number =>
+            new Product(tenant.Id, $"TRANSFER-{number:000}", $"Producto {number:000}", "General", 100m, 0,
+                barcode: $"0000000000{number:000}")).ToArray();
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.Tenants.Add(tenant);
+            db.Users.Add(user);
+            db.CurrentTenantId = tenant.Id;
+            db.CurrentUserId = user.Id;
+            db.Warehouses.AddRange(origin, destination);
+            db.Products.AddRange(products);
+            db.WarehouseStocks.AddRange(products.Select((product, index) =>
+                new WarehouseStock(tenant.Id, origin.Id, product.Id, index == 0 ? 0 : 5)));
+            db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, destination.Id, products[0].Id, 2));
+            await db.SaveChangesAsync();
+        }
+
+        var factory = new CustomerCatalogTestContextFactory(options);
+        var tenantContext = new CustomerCatalogTestTenantContext(tenant.Id, user.Id);
+        var repository = new EfProductCatalogRepository(factory, tenantContext, new TenantAccessGuard(factory, new CustomerCatalogTestClock()),
+            NullLogger<EfProductCatalogRepository>.Instance);
+
+        var firstPage = await repository.SearchProductsInWarehouseAsync(null, origin.Id, inStockOnly: true);
+        Assert.HasCount(100, firstPage);
+        Assert.IsTrue(firstPage.All(product => product.WarehouseStock == 5));
+        Assert.IsFalse(firstPage.Any(product => product.Product.Id == products[^1].Id));
+        var result = await repository.SearchProductsInWarehouseAsync(products[^1].Barcode!, origin.Id, inStockOnly: true);
+        Assert.AreEqual(products[^1].Id, result.Single().Product.Id);
+        Assert.AreEqual(5, result.Single().WarehouseStock);
+        Assert.IsEmpty(await repository.SearchProductsInWarehouseAsync(products[0].Sku, origin.Id, inStockOnly: true));
+        Assert.AreEqual(0, (await repository.SearchProductsInWarehouseAsync(products[0].Sku, origin.Id)).Single().WarehouseStock);
+        Assert.IsEmpty(await repository.SearchProductsInWarehouseAsync(products[^1].Sku, destination.Id, inStockOnly: true));
+    }
+
+    [TestMethod]
     public async Task ProductCatalogAndDashboard_PaginateMaintainAndCountTenantRecords()
     {
         var connectionString = IntegrationTestDatabase.GetConnectionString();

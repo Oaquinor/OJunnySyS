@@ -27,7 +27,16 @@ else
         </section>
     </div>
     <section class="panel mt-5 min-w-0"><div class="panel-heading"><div><span class="eyebrow">OPERACIÓN DE INVENTARIO</span><h2>Trasladar existencias</h2><p>El traslado descuenta y acredita las dos ubicaciones en una sola operación auditable.</p></div></div>
-        <EditForm Model="_transfer" OnValidSubmit="TransferAsync" class="grid gap-4 p-5"><DataAnnotationsValidator /><fieldset disabled="@(_saving || _pendingTransfer is not null)" class="min-w-0 border-0 p-0"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Almacén de origen<InputSelect @bind-Value="_transfer.SourceWarehouseId" @bind-Value:after="LoadSourceProductsAsync"><option value="@Guid.Empty">Selecciona origen</option>@foreach (var warehouse in _warehouses.Where(x => x.IsActive)) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label><label>Almacén de destino<InputSelect @bind-Value="_transfer.DestinationWarehouseId"><option value="@Guid.Empty">Selecciona destino</option>@foreach (var warehouse in _warehouses.Where(x => x.IsActive && x.Id != _transfer.SourceWarehouseId)) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label><label>Producto<InputSelect @bind-Value="_transfer.ProductId"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _sourceProducts.Where(x => x.StockOnHand > 0)) { <option value="@product.Id">@product.Name · disponible @product.StockOnHand</option> }</InputSelect></label><label>Cantidad<NumericInput @bind-Value="_transfer.Quantity" min="1" /></label><label class="col-span-full">Referencia <span class="optional">Opcional</span><InputText @bind-Value="_transfer.Reference" maxlength="100" placeholder="Traspaso interno o número de documento" /></label></div></fieldset><ValidationSummary /><button class="button button-primary" type="submit" disabled="@(_saving || _transfer.ProductId == Guid.Empty || _transfer.SourceWarehouseId == Guid.Empty || _transfer.DestinationWarehouseId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Trasladando…" : "Confirmar traslado")</button></EditForm>
+        <EditForm Model="_transfer" OnValidSubmit="TransferAsync" class="grid gap-4 p-5"><DataAnnotationsValidator /><fieldset disabled="@(_saving || _pendingTransfer is not null)" class="min-w-0 border-0 p-0"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Almacén de origen<InputSelect @bind-Value="_transfer.SourceWarehouseId" @bind-Value:after="ChangeSourceWarehouseAsync"><option value="@Guid.Empty">Selecciona origen</option>@foreach (var warehouse in _warehouses.Where(x => x.IsActive)) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label><label>Almacén de destino<InputSelect @bind-Value="_transfer.DestinationWarehouseId"><option value="@Guid.Empty">Selecciona destino</option>@foreach (var warehouse in _warehouses.Where(x => x.IsActive && x.Id != _transfer.SourceWarehouseId)) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
+            <div class="col-span-full grid gap-2">
+                <label for="transfer-product-search" class="text-sm font-semibold text-slate-600">Buscar producto en el almacén de origen</label>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input id="transfer-product-search" type="search" class="min-w-0 flex-1 rounded-lg border border-line px-3 py-2" value="@_sourceProductQuery" @oninput="SetSourceProductQuery" maxlength="100" placeholder="Nombre, SKU o código de barras" disabled="@(_transfer.SourceWarehouseId == Guid.Empty)" />
+                    <button class="button button-secondary" type="button" @onclick="LoadSourceProductsAsync" disabled="@(_loadingProducts || _transfer.SourceWarehouseId == Guid.Empty)">Buscar</button>
+                </div>
+                <p class="m-0 text-xs text-muted" role="status">@SourceProductsStatus</p>
+            </div>
+            <label>Producto<InputSelect @bind-Value="_transfer.ProductId" disabled="@(_loadingProducts || _sourceQueryChanged || _sourceProducts.Count == 0)"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _sourceProducts) { <option value="@product.Id">@product.Name · SKU @product.Sku · disponible @product.StockOnHand</option> }</InputSelect></label><label>Cantidad<NumericInput @bind-Value="_transfer.Quantity" min="1" /></label><label class="col-span-full">Referencia <span class="optional">Opcional</span><InputText @bind-Value="_transfer.Reference" maxlength="100" placeholder="Traspaso interno o número de documento" /></label></div></fieldset><ValidationSummary /><button class="button button-primary" type="submit" disabled="@(_saving || _transfer.ProductId == Guid.Empty || _transfer.SourceWarehouseId == Guid.Empty || _transfer.DestinationWarehouseId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Trasladando…" : "Confirmar traslado")</button></EditForm>
     </section>
     <p class="mt-4 text-sm leading-6 text-slate-500">No se puede desactivar un almacén si aún tiene existencias, órdenes pendientes o terminales activos asignados. Traslada el inventario primero; el historial de ventas y compras conserva su almacén de origen.</p>
 }
@@ -39,13 +48,25 @@ else
     private EditModel? _edit;
     private TransferModel _transfer = new();
     private InventoryTransferRequest? _pendingTransfer;
+    private string _sourceProductQuery = "";
+    private string? _sourceProductsError;
+    private bool _sourceQueryChanged, _loadingProducts;
+    private long _sourceLoadVersion;
+
+    private string SourceProductsStatus => _transfer.SourceWarehouseId == Guid.Empty ? "Selecciona el almacén de origen." :
+        _loadingProducts ? "Buscando existencias…" :
+        _sourceQueryChanged ? "Pulsa Buscar para actualizar los resultados." :
+        _sourceProductsError is not null ? _sourceProductsError :
+        _sourceProducts.Count == 0 ? "No hay productos con existencias que coincidan en este almacén." :
+        _sourceProducts.Count == 100 ? "Se muestran hasta 100 resultados. Busca por nombre, SKU o código de barras para encontrar otros." :
+        "Solo se incluyen productos con existencias en el almacén elegido.";
     private bool _loading = true, _saving;
     private string? _error, _notice;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
-        _transfer.SourceWarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault(x => x.IsActive)?.Id ?? Guid.Empty;
+        _transfer.SourceWarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN" && x.IsActive)?.Id ?? _warehouses.FirstOrDefault(x => x.IsActive)?.Id ?? Guid.Empty;
         _transfer.DestinationWarehouseId = _warehouses.FirstOrDefault(x => x.IsActive && x.Id != _transfer.SourceWarehouseId)?.Id ?? Guid.Empty;
         await LoadSourceProductsAsync();
     }
@@ -82,10 +103,51 @@ else
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del almacén."); _error = "No se pudo actualizar el almacén."; }
         finally { _saving = false; }
     }
+    private Task ChangeSourceWarehouseAsync()
+    {
+        if (_transfer.DestinationWarehouseId == _transfer.SourceWarehouseId)
+            _transfer.DestinationWarehouseId = Guid.Empty;
+        _sourceProductQuery = "";
+        return LoadSourceProductsAsync();
+    }
+
+    private void SetSourceProductQuery(ChangeEventArgs args)
+    {
+        _sourceProductQuery = args.Value?.ToString() ?? "";
+        _transfer.ProductId = Guid.Empty;
+        _sourceQueryChanged = true;
+    }
+
     private async Task LoadSourceProductsAsync()
     {
+        var version = ++_sourceLoadVersion;
+        var warehouseId = _transfer.SourceWarehouseId;
+        var query = _sourceProductQuery.Trim();
         _transfer.ProductId = Guid.Empty;
-        _sourceProducts = _transfer.SourceWarehouseId == Guid.Empty ? [] : (await ProductCatalog.SearchInWarehouseAsync(null, _transfer.SourceWarehouseId)).ToList();
+        _sourceProducts = [];
+        _sourceProductsError = null;
+        _sourceQueryChanged = false;
+        _loadingProducts = warehouseId != Guid.Empty;
+        if (!_loadingProducts) return;
+        try
+        {
+            var products = await ProductCatalog.SearchInWarehouseAsync(query, warehouseId, inStockOnly: true);
+            if (version == _sourceLoadVersion && !_sourceQueryChanged)
+                _sourceProducts = products.ToList();
+        }
+        catch (DomainException ex)
+        {
+            if (version == _sourceLoadVersion) _sourceProductsError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudieron buscar productos para traslado.");
+            if (version == _sourceLoadVersion) _sourceProductsError = "No se pudieron cargar los productos. Reintenta la búsqueda.";
+        }
+        finally
+        {
+            if (version == _sourceLoadVersion) _loadingProducts = false;
+        }
     }
     private async Task TransferAsync()
     {

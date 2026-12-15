@@ -10,8 +10,8 @@ public sealed class ProductCatalogService(IProductCatalogRepository repository)
     public async Task<IReadOnlyList<ProductDto>> SearchAsync(string? query, bool includeInactive = false, CancellationToken cancellationToken = default) =>
         (await repository.SearchProductsAsync(query, includeInactive, cancellationToken)).Select(Map).ToArray();
 
-    public async Task<IReadOnlyList<ProductDto>> SearchInWarehouseAsync(string? query, Guid warehouseId, Guid? priceListId = null, CancellationToken cancellationToken = default) =>
-        (await repository.SearchProductsInWarehouseAsync(query, warehouseId, priceListId, cancellationToken))
+    public async Task<IReadOnlyList<ProductDto>> SearchInWarehouseAsync(string? query, Guid warehouseId, Guid? priceListId = null, CancellationToken cancellationToken = default, bool inStockOnly = false) =>
+        (await repository.SearchProductsInWarehouseAsync(query, warehouseId, priceListId, cancellationToken, inStockOnly))
         .Select(item => Map(item.Product) with { StockOnHand = item.WarehouseStock, UnitPrice = item.EffectivePrice ?? item.Product.UnitPrice }).ToArray();
 
     public async Task<PagedResult<ProductDto>> GetPageAsync(string? query, bool includeInactive, int page, int pageSize = 25, CancellationToken cancellationToken = default)

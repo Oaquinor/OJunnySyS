@@ -22,7 +22,7 @@ public sealed class EfProductCatalogRepository(
         return await products.OrderBy(x => x.Name).Take(100).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, Guid? priceListId = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ProductStockSnapshot>> SearchProductsInWarehouseAsync(string? query, Guid warehouseId, Guid? priceListId = null, CancellationToken cancellationToken = default, bool inStockOnly = false)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
@@ -34,6 +34,7 @@ public sealed class EfProductCatalogRepository(
                            on new { stock.TenantId, stock.ProductId } equals new { product.TenantId, ProductId = product.Id }
                        where stock.WarehouseId == warehouseId && product.IsActive
                        select new { Product = product, stock.Quantity };
+        if (inStockOnly) products = products.Where(item => item.Quantity > 0);
         if (!string.IsNullOrWhiteSpace(query))
         {
             var term = query.Trim();
@@ -42,7 +43,7 @@ public sealed class EfProductCatalogRepository(
                 || (item.Product.VariantFamily != null && item.Product.VariantFamily.Contains(term))
                 || (item.Product.VariantLabel != null && item.Product.VariantLabel.Contains(term)));
         }
-        var page = await products.OrderBy(item => item.Product.Name).Take(100)
+        var page = await products.OrderBy(item => item.Product.Name).ThenBy(item => item.Product.Id).Take(100)
             .Select(item => new ProductStockSnapshot(item.Product, item.Quantity)).ToListAsync(cancellationToken);
         if (priceListId is not { } listId || page.Count == 0) return page;
         var productIds = page.Select(x => x.Product.Id).ToArray();

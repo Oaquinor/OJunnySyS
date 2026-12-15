@@ -9,7 +9,13 @@ public sealed record NavigationItemDefinition(
     string Icon,
     IReadOnlyList<string> AnyPermissions,
     IReadOnlyList<string>? AnyRoles = null,
-    bool MatchExact = false);
+    bool MatchExact = false,
+    string SidebarSection = "");
+
+public sealed record NavigationSidebarSection(
+    string Label,
+    IReadOnlyList<NavigationItemDefinition> Items,
+    string? ActiveHref);
 
 public sealed record NavigationModuleDefinition(
     string Key,
@@ -51,63 +57,63 @@ public static class ModuleNavigationCatalog
         new("management", "Gestión comercial", "CRM, clientes, productos y compras", "home",
             "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
             [
-                Item("/app", "Resumen", "home", [TenantPermissions.ReportsRead, TenantPermissions.SalesRead], exact: true),
-                Item("/app/customers", "Clientes", "people", [TenantPermissions.CustomersManage]),
-                Item("/app/products", "Productos", "catalog", [TenantPermissions.ProductsManage]),
-                Item("/app/products/prices", "Listas de precios", "price", [TenantPermissions.ProductsManage]),
-                Item("/app/crm", "Oportunidades y tareas", "trend", [TenantPermissions.CrmManage]),
-                Item("/app/crm/segments", "Segmentos CRM", "target", [TenantPermissions.CrmSegmentsManage]),
-                Item("/app/inventory/adjustments", "Ajustes de inventario", "inventory", [TenantPermissions.InventoryManage]),
-                Item("/app/inventory/warehouses", "Almacenes", "warehouse", [TenantPermissions.InventoryManage]),
-                Item("/app/suppliers", "Proveedores", "people", [TenantPermissions.PurchasesManage]),
-                Item("/app/purchase-invoices", "Facturas de proveedores", "document", [TenantPermissions.PurchasesManage]),
-                Item("/app/fiscal/incoming", "Buzón de e-CF", "document", [TenantPermissions.PurchasesManage]),
-                Item("/app/purchase-credit-notes", "Devoluciones y notas de crédito", "return", [TenantPermissions.PurchasesManage]),
-                Item("/app/purchases", "Órdenes de compra", "cart", [TenantPermissions.PurchasesManage]),
-                Item("/app/purchase-requests", "Solicitudes de compra", "cart", [TenantPermissions.PurchasesManage, TenantPermissions.PurchasesApprove]),
-                Item("/app/workspace", "Mi empresa", "company", None, Administrator),
-                Item("/app/workspace/billing", "Plan y facturas", "document", None, Administrator),
-                Item("/app/users", "Usuarios y accesos", "user", None, Administrator),
-                Item("/app/settings", "Empresa e impuestos", "settings", [TenantPermissions.CompanyManage]),
-                Item("/app/settings/custom-fields", "Atributos personalizados", "settings", [TenantPermissions.CompanyManage]),
-                Item("/app/settings/electronic-invoicing", "Facturación electrónica", "document", [TenantPermissions.CompanyManage]),
-                Item("/app/settings/electronic-certification", "Certificación e-CF", "check", [TenantPermissions.CompanyManage])
+                Item("/app", "Resumen", "home", [TenantPermissions.ReportsRead, TenantPermissions.SalesRead], exact: true, section: "Inicio"),
+                Item("/app/customers", "Clientes", "people", [TenantPermissions.CustomersManage], section: "Clientes y CRM"),
+                Item("/app/products", "Productos", "catalog", [TenantPermissions.ProductsManage], section: "Productos e inventario"),
+                Item("/app/products/prices", "Listas de precios", "price", [TenantPermissions.ProductsManage], section: "Productos e inventario"),
+                Item("/app/crm", "Oportunidades y tareas", "trend", [TenantPermissions.CrmManage], section: "Clientes y CRM"),
+                Item("/app/crm/segments", "Segmentos CRM", "target", [TenantPermissions.CrmSegmentsManage], section: "Clientes y CRM"),
+                Item("/app/inventory/adjustments", "Ajustes de inventario", "inventory", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
+                Item("/app/inventory/warehouses", "Almacenes", "warehouse", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
+                Item("/app/suppliers", "Proveedores", "people", [TenantPermissions.PurchasesManage], section: "Compras"),
+                Item("/app/purchase-invoices", "Facturas de proveedores", "document", [TenantPermissions.PurchasesManage], section: "Compras"),
+                Item("/app/fiscal/incoming", "Buzón de e-CF", "document", [TenantPermissions.PurchasesManage], section: "Compras"),
+                Item("/app/purchase-credit-notes", "Devoluciones y notas de crédito", "return", [TenantPermissions.PurchasesManage], section: "Compras"),
+                Item("/app/purchases", "Órdenes de compra", "cart", [TenantPermissions.PurchasesManage], section: "Compras"),
+                Item("/app/purchase-requests", "Solicitudes de compra", "cart", [TenantPermissions.PurchasesManage, TenantPermissions.PurchasesApprove], section: "Compras"),
+                Item("/app/workspace", "Mi empresa", "company", None, Administrator, section: "Administración de empresa"),
+                Item("/app/workspace/billing", "Plan y facturas", "document", None, Administrator, section: "Administración de empresa"),
+                Item("/app/users", "Usuarios y accesos", "user", None, Administrator, section: "Administración de empresa"),
+                Item("/app/settings", "Empresa e impuestos", "settings", [TenantPermissions.CompanyManage], section: "Administración de empresa"),
+                Item("/app/settings/custom-fields", "Atributos personalizados", "settings", [TenantPermissions.CompanyManage], section: "Administración de empresa"),
+                Item("/app/settings/electronic-invoicing", "Facturación electrónica", "document", [TenantPermissions.CompanyManage], section: "Administración de empresa"),
+                Item("/app/settings/electronic-certification", "Certificación e-CF", "check", [TenantPermissions.CompanyManage], section: "Administración de empresa")
             ]),
         new("sales", "Ventas y caja", "POS, turnos, cobros y ventas", "pos",
             "hover:border-brand-500 hover:bg-emerald-50/40", "bg-emerald-50 text-emerald-700",
             [
-                Item("/app/pos", "Punto de venta", "pos", [TenantPermissions.PosUse]),
-                Item("/app/cash", "Caja y arqueo", "cash", [TenantPermissions.PosUse]),
-                Item("/app/pos/registers", "Terminales POS", "pos", [TenantPermissions.PosConfigure]),
-                Item("/app/settings/payments", "Medios de pago", "money", [TenantPermissions.PaymentMethodsManage]),
-                Item("/app/sales/invoices/new", "Facturación", "document", [TenantPermissions.SalesInvoicesManage]),
-                Item("/app/sales/quotes", "Cotizaciones", "quote", [TenantPermissions.SalesQuotesManage]),
-                Item("/app/sales", "Historial de ventas", "document", [TenantPermissions.SalesRead]),
-                Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage]),
-                Item("/app/customer-advances", "Anticipos de clientes", "add", [TenantPermissions.ReceivablesManage])
+                Item("/app/pos", "Punto de venta", "pos", [TenantPermissions.PosUse], section: "Caja y terminales"),
+                Item("/app/cash", "Caja y arqueo", "cash", [TenantPermissions.PosUse], section: "Caja y terminales"),
+                Item("/app/pos/registers", "Terminales POS", "pos", [TenantPermissions.PosConfigure], section: "Caja y terminales"),
+                Item("/app/settings/payments", "Medios de pago", "money", [TenantPermissions.PaymentMethodsManage], section: "Caja y terminales"),
+                Item("/app/sales/invoices/new", "Facturación", "document", [TenantPermissions.SalesInvoicesManage], section: "Documentos de venta"),
+                Item("/app/sales/quotes", "Cotizaciones", "quote", [TenantPermissions.SalesQuotesManage], section: "Documentos de venta"),
+                Item("/app/sales", "Historial de ventas", "document", [TenantPermissions.SalesRead], section: "Documentos de venta"),
+                Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage], section: "Cobros y anticipos"),
+                Item("/app/customer-advances", "Anticipos de clientes", "add", [TenantPermissions.ReceivablesManage], section: "Cobros y anticipos")
             ]),
         new("accounting", "Contabilidad", "Finanzas, bancos y gastos", "document",
             "hover:border-brand-500 hover:bg-sky-50/40", "bg-sky-50 text-sky-700",
             [
-                Item("/app/accounting", "Contabilidad", "accounting", [TenantPermissions.AccountingManage]),
-                Item("/app/accounting/cost-centers", "Centros de costo", "cost-center", [TenantPermissions.AccountingManage]),
-                Item("/app/accounting/periods", "Cierres contables", "calendar", [TenantPermissions.AccountingManage]),
-                Item("/app/accounting/budgets", "Presupuestos", "accounting", [TenantPermissions.AccountingManage]),
-                Item("/app/expenses", "Gastos", "minus", [TenantPermissions.ExpensesManage]),
-                Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage]),
-                Item("/app/banking", "Bancos y conciliaciones", "bank", [TenantPermissions.BankingManage]),
-                Item("/app/payables", "Cuentas por pagar", "money", [TenantPermissions.PurchasesPay]),
-                Item("/app/supplier-advances", "Anticipos a proveedores", "add", [TenantPermissions.PurchasesPay]),
-                Item("/app/document-retention", "Retención documental", "shield", [TenantPermissions.DocumentRetentionManage])
+                Item("/app/accounting", "Contabilidad", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/cost-centers", "Centros de costo", "cost-center", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/periods", "Cierres contables", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/budgets", "Presupuestos", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/expenses", "Gastos", "minus", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
+                Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
+                Item("/app/banking", "Bancos y conciliaciones", "bank", [TenantPermissions.BankingManage], section: "Bancos y gastos"),
+                Item("/app/payables", "Cuentas por pagar", "money", [TenantPermissions.PurchasesPay], section: "Pagos a proveedores"),
+                Item("/app/supplier-advances", "Anticipos a proveedores", "add", [TenantPermissions.PurchasesPay], section: "Pagos a proveedores"),
+                Item("/app/document-retention", "Retención documental", "shield", [TenantPermissions.DocumentRetentionManage], section: "Libros y cierres")
             ]),
         new("reports", "Reportes y auditoría", "Análisis comercial y financiero", "report",
             "hover:border-brand-500 hover:bg-violet-50/40", "bg-violet-50 text-violet-700",
             [
-                Item("/app/reports", "Centro de reportes", "report", [TenantPermissions.ReportsRead]),
-                Item("/app/reports/financial-statements", "Estados financieros", "accounting", [TenantPermissions.ReportsRead]),
-                Item("/app/reports/cash-flow", "Flujo de efectivo", "trend", [TenantPermissions.ReportsRead]),
-                Item("/app/audit", "Auditoría", "clock", [TenantPermissions.AuditRead]),
-                Item("/app/reports/customer-statement", "Estado de cuenta", "document", [TenantPermissions.ReceivablesManage, TenantPermissions.CustomersManage])
+                Item("/app/reports", "Centro de reportes", "report", [TenantPermissions.ReportsRead], section: "Informes"),
+                Item("/app/reports/financial-statements", "Estados financieros", "accounting", [TenantPermissions.ReportsRead], section: "Informes"),
+                Item("/app/reports/cash-flow", "Flujo de efectivo", "trend", [TenantPermissions.ReportsRead], section: "Informes"),
+                Item("/app/audit", "Auditoría", "clock", [TenantPermissions.AuditRead], section: "Control"),
+                Item("/app/reports/customer-statement", "Estado de cuenta", "document", [TenantPermissions.ReceivablesManage, TenantPermissions.CustomersManage], section: "Informes")
             ]),
         new("platform", "Administración de plataforma", "Empresas y estado de acceso", "settings",
             "hover:border-brand-500 hover:bg-amber-50/40", "bg-amber-50 text-amber-700",
@@ -136,9 +142,33 @@ public static class ModuleNavigationCatalog
     public static IReadOnlyList<NavigationItemDefinition> GetVisibleItems(ClaimsPrincipal user, string? moduleKey) =>
         All.FirstOrDefault(module => module.Key == moduleKey)?.GetVisibleItems(user) ?? [];
 
+    public static IReadOnlyList<NavigationSidebarSection> GetSidebarSections(
+        ClaimsPrincipal user, string? moduleKey, string path)
+    {
+        var items = GetVisibleItems(user, moduleKey);
+        if (items.Count == 0)
+            return [];
+
+        var activeHref = items.Where(item => item.MatchExact
+                ? path.Equals(item.Href, StringComparison.OrdinalIgnoreCase)
+                : IsRouteMatch(path, item.Href))
+            .OrderByDescending(item => item.Href.Length)
+            .FirstOrDefault()?.Href;
+
+        // A workspace with only a few allowed screens needs no extra disclosure controls.
+        if (items.Count <= 3)
+            return [new NavigationSidebarSection("", items, activeHref)];
+
+        return items.GroupBy(item => item.SidebarSection)
+            .Select(group => new NavigationSidebarSection(
+                group.Key, group.ToArray(),
+                group.Any(item => item.Href == activeHref) ? activeHref : null))
+            .ToArray();
+    }
+
     private static NavigationItemDefinition Item(string href, string label, string icon, IReadOnlyList<string>? permissions = null,
-        IReadOnlyList<string>? roles = null, bool exact = false) =>
-        new(href, label, icon, permissions ?? None, roles, exact);
+        IReadOnlyList<string>? roles = null, bool exact = false, string section = "") =>
+        new(href, label, icon, permissions ?? None, roles, exact, section);
 
     private static bool IsRouteMatch(string path, string href) =>
         path.Equals(href, StringComparison.OrdinalIgnoreCase)

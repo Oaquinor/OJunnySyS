@@ -1,16 +1,14 @@
-@using Microsoft.AspNetCore.Components.Routing
-
-<NavLink class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 [&.active]:bg-brand-50 [&.active]:font-bold [&.active]:text-brand-600"
+<a class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50 [&.is-current]:bg-brand-50 [&.is-current]:font-bold [&.is-current]:text-brand-600 @(IsCurrent ? "is-current" : "")"
          href="@Href"
          data-enhance-nav="@(Href == "/app/pos" ? "false" : null)"
-         Match="Match">
+         aria-current="@(IsCurrent ? "page" : null)">
     <AppIcon Name="@Icon" CssClass="size-4 shrink-0" />
     @ChildContent
-</NavLink>
+</a>
 
 @code {
     [Parameter, EditorRequired] public string Href { get; set; } = "";
     [Parameter] public string Icon { get; set; } = "•";
-    [Parameter] public NavLinkMatch Match { get; set; } = NavLinkMatch.Prefix;
+    [Parameter] public bool IsCurrent { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }
