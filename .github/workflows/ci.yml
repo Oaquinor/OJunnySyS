@@ -89,7 +89,7 @@ jobs:
 
       - name: Upload test and browser diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-and-browser-results
           path: |
@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload reviewed deployment inputs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ojunnysys-release-inputs
           path: |
