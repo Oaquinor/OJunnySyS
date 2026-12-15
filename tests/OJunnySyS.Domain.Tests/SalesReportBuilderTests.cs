@@ -40,6 +40,7 @@ public sealed class SalesReportBuilderTests
         Assert.AreEqual(20m, report.TopProducts[0].Cost);
         Assert.AreEqual(30m, report.TopProducts[0].GrossProfit);
         Assert.AreEqual(-59m, report.Payments.Single(x => x.Method == "Transferencia").Total);
+        Assert.AreEqual(59m, report.Payments.Sum(x => x.Total), "El cobro neto excluye ventas a crédito y descuenta reembolsos.");
         Assert.AreEqual(59m, report.Customers!.Single().Total);
         Assert.AreEqual(59m, report.Warehouses!.Single().Total);
         Assert.AreEqual(59m, report.DailySales.Single().Total);

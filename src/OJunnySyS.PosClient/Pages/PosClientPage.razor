@@ -33,13 +33,13 @@
         </div>
         <label for="primary-navigation-toggle" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink md:hidden"><AppIcon Name="menu" />Menú</label>
     </header>
-    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-wrap md:items-center md:overflow-visible md:px-6" aria-label="Navegación principal">
+    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-nowrap md:items-center md:overflow-x-auto md:overflow-y-hidden md:px-6 md:whitespace-nowrap" aria-label="Navegación principal">
         <span class="col-span-2 px-2 text-xs font-bold tracking-wide text-muted">@(_activeModule?.Label.ToUpperInvariant() ?? "VENTAS Y CAJA")</span>
         @if (_activeModule is not null)
         {
             @foreach (var item in _activeModule.Items)
             {
-                <a href="@item.Href" class="flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @onclick="() => OpenNavigationItemAsync(item)" @onclick:preventDefault="true"><AppIcon Name="@item.Icon" CssClass="size-4 shrink-0" />@item.Label</a>
+                <a href="@item.Href" class="flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @onclick="() => OpenNavigationItemAsync(item)" @onclick:preventDefault="true"><AppIcon Name="@item.Icon" CssClass="size-4 shrink-0" />@item.Label</a>
             }
         }
     </nav>

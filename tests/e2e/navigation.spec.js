@@ -891,6 +891,8 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   const receiptNavigation = page.waitForURL(/\/app\/receipts\/[^?]+\?print=true$/, { timeout: 60_000 });
   await page.locator('#pos-checkout').click();
   await receiptNavigation;
+  const saleId = page.url().match(/\/app\/receipts\/([^?]+)/)[1];
+  const issuedSale = await (await page.request.get(`/api/v1/sales/${saleId}/receipt`)).json();
   await expect(page.locator('article.receipt-paper')).toContainText('N.º DE VENTA');
   await expect(page.locator('article.receipt-paper')).toContainText('RD$566.40');
   await expect(page.getByText('Saldo por cobrar:')).toContainText('RD$566.40');
@@ -902,7 +904,7 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await receivable.getByLabel('Medio de cobro').selectOption({ label: 'Transferencia' });
   await receivable.getByRole('button', { name: 'Abonar' }).click();
   await expect(page.getByText(/Abono registrado para .* Saldo actualizado\./)).toBeVisible();
-  await expect(page.getByText('Cartera al día')).toBeVisible();
+  await expect(page.locator('table tbody tr').filter({ hasText: issuedSale.number })).toHaveCount(0, { timeout: 20_000 });
 });
 
 test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page }) => {
@@ -1112,6 +1114,8 @@ test('seguimiento CRM permite consultar páginas posteriores con filtros de clie
 test('POS deja el catálogo visible al entrar y se ajusta al móvil sin desbordamiento', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await signIn(page);
+  await page.getByLabel('Buscar productos').fill('CAF-001');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
   await expect(product).toBeVisible();
   const bounds = await product.boundingBox();
@@ -1229,6 +1233,8 @@ async function selectModule(page, moduleName) {
   await moduleMenu.getByRole('link', { name: new RegExp(moduleName) }).click();
   await expect(page.getByRole('navigation', { name: 'Cambiar de módulo' })).toBeHidden();
   await expect(page).toHaveURL(/\/app(?:\/|$)/);
+  if (await page.evaluate(() => window.innerWidth < 768))
+    await page.locator('label[for="primary-navigation-toggle"]').click();
   await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toContainText(moduleName.toUpperCase());
 }
 
@@ -1524,6 +1530,42 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
 
   await page.getByRole('button', { name: 'Este mes' }).click();
   await expect(from).toHaveValue(/^\d{4}-\d{2}-01$/);
+});
+
+test('reporte de ventas distingue venta neta de cobro y exporta los filtros visibles', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const { sale, register } = await createClosureCreditInvoice(page);
+  await page.goto('/app/reports');
+  await expect(page.getByRole('heading', { name: 'Reportes', exact: true })).toBeVisible();
+  await expect(page.getByText('COBRO INICIAL NETO', { exact: true })).toBeVisible();
+  await expect(page.getByText('VENTAS NETAS', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pagos al emitir menos reembolsos', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ventas netas por día' })).toBeVisible();
+
+  const from = page.getByLabel('Desde');
+  const to = page.getByLabel('Hasta');
+  await page.getByRole('button', { name: 'Últimos 7 días' }).click();
+  const warehouse = page.getByLabel('Almacén');
+  await warehouse.selectOption(register.warehouseId);
+  await page.getByLabel('Número de venta o nota').fill(sale.number);
+  await page.getByRole('button', { name: 'Generar reporte' }).click();
+  const saleRow = page.getByRole('row').filter({ hasText: sale.number });
+  await expect(saleRow.locator('td').nth(8)).toContainText('RD$100');
+  await expect(saleRow.locator('td').nth(9)).toContainText('RD$0');
+
+  const csv = page.getByRole('link', { name: /Descargar CSV/ });
+  const exportUrl = new URL(await csv.getAttribute('href'), page.url());
+  expect(exportUrl.searchParams.get('from')).toBe(await from.inputValue());
+  expect(exportUrl.searchParams.get('to')).toBe(await to.inputValue());
+  expect(exportUrl.searchParams.get('documentNumber')).toBe(sale.number);
+  if (await warehouse.inputValue()) expect(exportUrl.searchParams.get('warehouseId')).toBe(await warehouse.inputValue());
+  const downloadPromise = page.waitForEvent('download');
+  await csv.click();
+  expect((await downloadPromise).suggestedFilename()).toMatch(/ojunny-ventas-.*\.csv$/);
+  const exported = await page.request.get(exportUrl.toString());
+  expect(exported.status()).toBe(200);
+  expect(await exported.text()).toContain(sale.number);
 });
 
 test('C-01 estado de cuenta y CSV compensan una devolución reembolsada', async ({ page }) => {

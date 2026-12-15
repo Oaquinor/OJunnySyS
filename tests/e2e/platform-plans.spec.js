@@ -30,12 +30,12 @@ test('plataforma crea un plan de catálogo y lo asigna al activar una empresa', 
   await expect(tenantRow.locator(`select[name="planCode"] option[value="${planCode}"]`)).toHaveText(/Comercial E2E.*1,499\.95/);
   await tenantRow.locator('select[name="planCode"]').selectOption(planCode);
   await tenantRow.locator('form[action*="/status"] button[type="submit"]').first().click();
-  await expect(tenantRow).toContainText('Comercial E2E');
+  await expect(tenantRow.locator('td').nth(2)).toContainText('Comercial E2E');
   await expect(tenantRow).toContainText('Activa');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Empresas y accesos' })).toBeVisible();
   const persistedTenantRow = page.locator('tbody tr').filter({ hasText: '/ojunny-demo' });
-  await expect(persistedTenantRow).toContainText('Comercial E2E');
+  await expect(persistedTenantRow.locator('td').nth(2)).toContainText('Comercial E2E');
   await expect(persistedTenantRow).toContainText('Activa');
 
   const productCreation = await page.request.post('/api/v1/products', {

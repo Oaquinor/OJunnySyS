@@ -562,22 +562,6 @@
     @apply col-span-full;
   }
 
-  .daily-chart {
-    @apply flex h-44 items-stretch gap-1 overflow-x-auto px-4 py-2;
-  }
-
-  .daily-column {
-    @apply flex min-w-3.5 flex-1 flex-col items-center gap-1.5 text-xs text-slate-400;
-  }
-
-  .daily-bar-wrap {
-    @apply flex h-35 w-full items-end;
-  }
-
-  .daily-bar-wrap i {
-    @apply block min-h-[3px] w-full rounded-t-sm bg-gradient-to-t from-brand-600 to-emerald-300;
-  }
-
   .report-row {
     @apply flex items-center justify-between border-t border-slate-100 px-4 py-3;
   }
@@ -611,8 +595,5 @@
       @apply col-auto;
     }
 
-    .daily-column {
-      @apply min-w-[17px];
-    }
   }
 }
