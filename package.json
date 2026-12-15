@@ -1,8 +1,8 @@
 {
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/cli": "^4.3.5",
-    "mysql2": "^3.25.0",
+    "mysql2": "^3.26.6",
     "tailwindcss": "^4.3.5"
   },
   "scripts": {
