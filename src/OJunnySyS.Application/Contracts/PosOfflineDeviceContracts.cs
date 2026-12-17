@@ -24,8 +24,10 @@ public static class PosOfflineCheckoutPayload
             Id(request.SalesQuoteId), request.SalesQuoteRevision?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
             Id(request.ParkedSaleId), Id(request.PriceListId), request.FiscalNcfType ?? string.Empty
         };
+        values.Add(request.ExpectedPriceListRevision?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
         values.AddRange(request.Lines.OrderBy(x => x.ProductId).ThenBy(x => x.Quantity)
-            .SelectMany(x => new[] { x.ProductId.ToString("N"), x.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), Amount(x.DiscountPercent) }));
+            .SelectMany(x => new[] { x.ProductId.ToString("N"), x.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), Amount(x.DiscountPercent),
+                x.ExpectedUnitPrice is { } price ? Amount(price) : string.Empty, x.ExpectedTaxRate is { } rate ? Amount(rate) : string.Empty }));
         values.Add("payments");
         values.AddRange((request.Payments ?? []).OrderBy(x => x.PaymentMethodId).ThenBy(x => x.Amount)
             .SelectMany(x => new[] { x.PaymentMethodId.ToString("N"), Amount(x.Amount), Field(x.Reference) }));

@@ -90,6 +90,17 @@
     @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Al recuperar conexión se reenvía exactamente la misma orden y clave; el servidor devuelve la venta existente o la registra una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
     @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Sus artículos y descuentos están protegidos hasta cobrar o cancelar esta espera.</div> }
+    @if (_parkedSaleId is not null && _parkedTerms is not null)
+    {
+        <section class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" aria-labelledby="parked-terms-heading">
+            <div><h2 id="parked-terms-heading" class="m-0 font-display text-base font-bold">Confirma las condiciones de esta venta</h2><p class="m-0 mt-1 text-xs leading-5">Se guardó como @(_parkedTerms.PaymentMethod == PaymentMethod.Credit ? $"crédito con vencimiento {_parkedTerms.DueDate:dd/MM/yyyy}" : "cobro inmediato"), con lista @(_parkedTerms.PriceListName ?? "Precio general") y comprobante @(_parkedTerms.FiscalNcfType ?? "sin NCF"). El NCF, asiento, cobro y salida de inventario se generan solo al confirmar el cobro.</p></div>
+            <p class="m-0 text-xs">Total guardado: <strong>@Money(_parkedTerms.EstimatedTotal ?? 0m)</strong> · Total vigente: <strong>@Money(EstimatedTotal)</strong></p>
+            @if (_parkedCommercialChanges.Count > 0) { <ul class="grid gap-1 p-0 pl-5 text-xs">@foreach (var change in _parkedCommercialChanges) { <li>@change</li> }</ul> }
+            @if (_parkedTermsError is not null) { <p role="alert" class="m-0 text-xs font-bold text-rose-800">@_parkedTermsError</p> }
+            @if (!_parkedTermsReviewed && _parkedTermsError is null) { <button type="button" class="w-fit rounded-lg border border-amber-500 bg-white px-3 py-2 text-xs font-bold" @onclick="ConfirmParkedTerms">@(_parkedCommercialChanges.Count > 0 ? "Acepto los cambios y confirmo la venta" : "Confirmo las condiciones de la venta")</button> }
+            else if (_parkedTermsReviewed) { <span role="status" class="text-xs font-semibold text-emerald-800">Condiciones revisadas. El servidor volverá a validar precios, impuestos y stock al cobrar.</span> }
+        </section>
+    }
     @if (_parkedSales.Count > 0)
     {
         <details class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -99,7 +110,7 @@
             @foreach (var parked in _parkedSales)
             {
                 <article class="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                    <div class="grid min-w-0 gap-1"><strong class="text-sm text-ink">@parked.CustomerName</strong><span class="text-xs text-slate-600">@parked.Lines.Sum(x => x.Quantity) artículos · @string.Join(" · ", parked.Lines.Select(x => $"{x.Quantity} {x.ProductName}"))</span><small class="text-xs text-slate-500">Guardada @parked.CreatedAtUtc.ToLocalTime().ToString("g")</small></div>
+                    <div class="grid min-w-0 gap-1"><strong class="text-sm text-ink">@parked.CustomerName</strong><span class="text-xs text-slate-600">@parked.Lines.Sum(x => x.Quantity) artículos · @string.Join(" · ", parked.Lines.Select(x => $"{x.Quantity} {x.ProductName}"))</span><small class="text-xs text-slate-500">Guardada @parked.CreatedAtUtc.ToLocalTime().ToString("g")</small>@if (parked.IntentSchemaVersion == 1) { <small class="text-xs font-semibold text-slate-600">@(parked.PaymentMethod == PaymentMethod.Credit ? $"Crédito · vence {parked.DueDate:dd/MM/yyyy}" : "Cobro inmediato") · @(parked.PriceListName ?? "Precio general") · @(parked.FiscalNcfType ?? "Sin NCF") · Total guardado @Money(parked.EstimatedTotal ?? 0m)</small> } else { <small class="text-xs font-semibold text-amber-800">Venta antigua sin condiciones comerciales guardadas</small> }</div>
                     @if (!_canApplyDiscount && parked.Lines.Any(x => x.DiscountPercent > 0m)) { <small class="text-xs text-amber-800">Esta venta tiene descuentos; solo un administrador o gerente puede retomarla con sus descuentos.</small> }
                     <div class="flex flex-wrap gap-2"><button type="button" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" @onclick="() => ResumeParkedSaleAsync(parked, false)" disabled="@(!_online || _busy || _cart.Count > 0 || _parkedSaleId is not null || (!_canApplyDiscount && parked.Lines.Any(x => x.DiscountPercent > 0m)) )">Retomar</button><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50" @onclick="() => ResumeParkedSaleAsync(parked, true)" disabled="@(!_online || _busy || _cart.Count > 0 || _parkedSaleId is not null)">Editar</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => CancelParkedSaleAsync(parked)" disabled="@(!_online || _busy)">Cancelar</button></div>
                 </article>
@@ -206,7 +217,7 @@
                 </div>
                 <div class="grid min-w-0 gap-3 bg-white">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div>
-                <div class="grid grid-cols-3 gap-2"><button id="pos-checkout" type="button" class="button button-primary col-span-3 min-h-11 min-w-0 justify-center" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button></div>
+                <div class="grid grid-cols-3 gap-2"><button id="pos-checkout" type="button" class="button button-primary col-span-3 min-h-11 min-w-0 justify-center" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || !CanParkCurrentSale || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button>@if (!_isCredit && _tenders.Count > 1) { <small class="col-span-3 text-xs text-slate-500">Para conservar las condiciones al reanudar, deja la venta con un solo medio de pago.</small> }</div>
                 </div>
             </aside>
         </div>
@@ -272,6 +283,10 @@
     private string? _offlineStorageError;
     private string _currencyCode = "DOP";
     private decimal _defaultTaxRate;
+    private ParkedSaleDto? _parkedTerms;
+    private readonly List<string> _parkedCommercialChanges = [];
+    private bool _parkedTermsReviewed;
+    private string? _parkedTermsError;
 
     private decimal GrossSubtotal => _cart.Sum(item =>
     {
@@ -291,7 +306,10 @@
     private decimal EstimatedTotal => NetSubtotal + TaxTotal;
     private decimal TenderBalance => decimal.Round(EstimatedTotal - _tenders.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero);
     private bool _canAcknowledgeDraftConflicts => _draftConflicts.Count > 0 && _draftConflicts.All(conflict => conflict.IsAvailable && _cart.GetValueOrDefault(conflict.ProductId) <= conflict.CurrentStock);
-    private bool CanCheckout => !_localRecoveryBlocked && !_busy && _online && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
+    private bool CanParkCurrentSale => _isCredit
+        ? _customerId is not null && _dueDate is not null && _dueDate >= DateOnly.FromDateTime(DateTime.Today)
+        : _tenders.Count == 1;
+    private bool CanCheckout => !_localRecoveryBlocked && !_busy && _online && (_parkedSaleId is null || (_parkedTermsReviewed && _parkedTermsError is null)) && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
         (_pendingCheckoutRequest is { IdempotencyKey: var key } && key != Guid.Empty ||
         _pendingCheckoutRequest is null && _cart.Count > 0 && _cartProducts.Count == _cart.Count && !string.IsNullOrWhiteSpace(_registerCode) &&
         (_isCredit ? _customerId is not null && _dueDate is not null : _tenders.Count > 0 &&
@@ -523,7 +541,9 @@
         try
         {
             var parked = await PosApi.ParkSaleAsync(new ParkSaleRequest(_parkKey, _registerCode, _customerId, _sellerId,
-                _cart.Select(x => new ParkedSaleLineRequest(x.Key, x.Value, DiscountPercent(x.Key))).ToArray()));
+                _cart.Select(x => new ParkedSaleLineRequest(x.Key, x.Value, DiscountPercent(x.Key))).ToArray(),
+                IntentSchemaVersion: 1, PaymentMethod: SummaryPaymentMethod, DueDate: _isCredit ? _dueDate : null,
+                PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType));
             _notice = $"Venta guardada en espera · {parked.Lines.Sum(x => x.Quantity)} artículos";
             ResetCartState();
             await ClearOfflineDraftAsync();
@@ -536,6 +556,14 @@
     private async Task ResumeParkedSaleAsync(ParkedSaleDto parked, bool edit)
     {
         if (_cart.Count > 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null) return;
+        _parkedCommercialChanges.Clear();
+        if (parked.IntentSchemaVersion != 1 && !edit)
+        {
+            _error = "Esta venta se guardó con una versión anterior que no conserva precio, impuesto, lista ni forma de pago. Usa Editar para revisarla y guardarla con las condiciones actuales antes de cobrar.";
+            return;
+        }
+        if (parked.IntentSchemaVersion != 1 && edit &&
+            !await JS.InvokeAsync<bool>("confirm", "Esta venta antigua no guardó sus condiciones comerciales. Al editar, crearás una nueva orden con la lista y pago actuales y cancelarás la espera anterior. ¿Continuar?")) return;
         string? parkedCustomerName = null;
         if (parked.CustomerId is { } customerId)
         {
@@ -556,21 +584,69 @@
                 _error = "El vendedor asignado ya no tiene acceso para vender en esta empresa. Actualiza la venta antes de continuar.";
                 return;
             }
+            var listId = parked.IntentSchemaVersion == 1 ? parked.PriceListId : DefaultPriceListFor(_registerCode);
+            var currentList = listId is { } selectedList ? _priceLists.FirstOrDefault(x => x.Id == selectedList) : null;
+            if (listId is not null && currentList is null)
+            {
+                if (!edit) { _error = $"La lista guardada «{parked.PriceListName ?? "de precios"}» ya no está activa o disponible. Usa Editar para seleccionar condiciones vigentes."; return; }
+                _parkedCommercialChanges.Add("La lista guardada ya no está disponible; se usará la lista predeterminada vigente al editar.");
+                listId = DefaultPriceListFor(_registerCode);
+                currentList = listId is { } fallback ? _priceLists.FirstOrDefault(x => x.Id == fallback) : null;
+            }
+            if (!edit && parked.PaymentMethod == PaymentMethod.Credit && parked.DueDate < DateOnly.FromDateTime(DateTime.Today))
+            {
+                _error = "El vencimiento guardado ya pasó. Usa Editar para definir un vencimiento vigente antes de cobrar.";
+                return;
+            }
+            if (!edit && parked.FiscalNcfType is { } savedNcf && !_ncfTypes.Contains(savedNcf, StringComparer.Ordinal))
+            {
+                _error = $"El rango {savedNcf} guardado ya no está vigente o disponible. Usa Editar para elegir otro comprobante antes de cobrar.";
+                return;
+            }
+            var savedPaymentType = parked.PaymentMethod switch
+            {
+                PaymentMethod.Cash => PaymentMethodType.Cash,
+                PaymentMethod.Card => PaymentMethodType.Card,
+                PaymentMethod.Transfer => PaymentMethodType.Transfer,
+                PaymentMethod.Other => PaymentMethodType.Other,
+                _ => (PaymentMethodType?)null
+            };
+            if (!edit && savedPaymentType is { } paymentType && !_paymentOptions.Any(x => x.Type == paymentType))
+            {
+                _error = "El medio de pago guardado ya no está activo en esta empresa. Usa Editar para elegir uno vigente antes de cobrar.";
+                return;
+            }
             var found = new List<(ParkedSaleLineDto Line, ProductDto Product)>();
             var warehouseId = _registers.First(x => x.Code == _registerCode).WarehouseId;
             foreach (var line in parked.Lines)
             {
-                var product = _products.FirstOrDefault(x => x.Id == line.ProductId)
-                    ?? (await PosApi.SearchProductsAsync(warehouseId, line.Sku)).FirstOrDefault(x => x.Id == line.ProductId);
+                var product = (await PosApi.SearchProductsAsync(warehouseId, line.Sku, listId)).FirstOrDefault(x => x.Id == line.ProductId);
                 if (product is null) { _error = $"El artículo {line.Sku} ya no está disponible en esta terminal."; return; }
-                if (product.StockOnHand < line.Quantity) { _error = $"Existencia insuficiente para {line.Sku}; hay {product.StockOnHand} disponibles."; return; }
+                if (product.StockOnHand < line.Quantity)
+                {
+                    if (!edit) { _error = $"Existencia insuficiente para {line.Sku}; hay {product.StockOnHand} disponibles. Usa Editar para ajustar la cantidad."; return; }
+                    _parkedCommercialChanges.Add($"Stock de {line.Sku}: solicitado {line.Quantity}, disponible {product.StockOnHand}; ajusta la cantidad antes de cobrar.");
+                }
+                if (!edit && (line.UnitPriceSnapshot is null || line.TaxRateSnapshot is null))
+                { _error = $"La línea {line.Sku} no tiene una captura de precio/impuesto compatible. Usa Editar para reconstruir la venta."; return; }
+                if (!edit && line.UnitPriceSnapshot != product.UnitPrice)
+                    _parkedCommercialChanges.Add($"{line.Sku}: precio unitario cambió de {Money(line.UnitPriceSnapshot!.Value)} a {Money(product.UnitPrice)}.");
+                var currentTax = EffectiveTaxRate(product);
+                if (!edit && line.TaxRateSnapshot != currentTax)
+                    _parkedCommercialChanges.Add($"{line.Sku}: impuesto cambió de {line.TaxRateSnapshot!.Value:P2} a {currentTax:P2}.");
                 found.Add((line, product));
             }
+            if (!edit && listId is not null && parked.PriceListRevision != currentList?.Revision)
+                _parkedCommercialChanges.Add($"La lista «{currentList?.Name}» cambió de revisión {parked.PriceListRevision} a {currentList?.Revision}; revisa los precios actuales.");
+            if (!edit && parked.IntentSchemaVersion == 1 && parked.PaymentMethod is null)
+            { _error = "La venta no contiene una forma de pago guardada. Usa Editar para reconstruir sus condiciones."; return; }
             if (edit)
             {
                 await PosApi.CancelParkedSaleAsync(parked.Id, new CancelParkedSaleRequest(parked.Revision));
             }
+            var changesToShow = _parkedCommercialChanges.Distinct().ToArray();
             ResetCartState();
+            _priceListId = listId;
             _customerId = parked.CustomerId;
             _customerName = parkedCustomerName;
             _sellerId = parked.SellerUserId;
@@ -580,13 +656,49 @@
                 _cartProducts[item.Line.ProductId] = item.Product;
                 _discounts[item.Line.ProductId] = item.Line.DiscountPercent;
             }
-            if (!edit) _parkedSaleId = parked.Id;
-            _notice = edit ? "Venta recuperada para editar · precios y existencias se recalcularán al cobrar." : "Venta retomada · verifica los datos antes de cobrar.";
+            if (parked.IntentSchemaVersion == 1)
+            {
+                _isCredit = parked.PaymentMethod == PaymentMethod.Credit;
+                _dueDate = parked.DueDate;
+                _fiscalNcfType = parked.FiscalNcfType;
+                if (_isCredit) _tenders.Clear();
+                else SelectTenderFor(parked.PaymentMethod ?? PaymentMethod.Cash, _registerCode);
+            }
+            else
+            {
+                _isCredit = false;
+                _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
+                _fiscalNcfType = null;
+                SelectDefaultTender(_registerCode);
+            }
+            if (!edit) { _parkedSaleId = parked.Id; _parkedTerms = parked; _parkedTermsReviewed = false; _parkedTermsError = null; }
+            _parkedCommercialChanges.AddRange(changesToShow);
+            _notice = edit ? "Venta recuperada para editar. Se canceló la espera anterior; revisa y vuelve a guardar las condiciones actuales." : "Venta retomada · compara sus condiciones antes de confirmar.";
+            if (edit && changesToShow.Length > 0) _notice += " Avisos: " + string.Join(" ", changesToShow);
             ResetCheckoutKey();
             if (edit) await LoadRegisterAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
+    }
+
+    private void ConfirmParkedTerms() => _parkedTermsReviewed = true;
+
+    private decimal EffectiveTaxRate(ProductDto product) => product.TaxProfileRate ?? product.TaxRateOverride ?? _settings?.DefaultTaxRate ?? _defaultTaxRate;
+
+    private void SelectTenderFor(PaymentMethod paymentMethod, string registerCode)
+    {
+        var preferredType = paymentMethod switch
+        {
+            PaymentMethod.Cash => PaymentMethodType.Cash,
+            PaymentMethod.Card => PaymentMethodType.Card,
+            PaymentMethod.Transfer => PaymentMethodType.Transfer,
+            PaymentMethod.Other => PaymentMethodType.Other,
+            _ => (PaymentMethodType?)null
+        };
+        var method = preferredType is null ? null : _paymentOptions.FirstOrDefault(x => x.Type == preferredType);
+        if (method is null) { SelectDefaultTender(registerCode); return; }
+        _tenders.Clear(); _tenders.Add(new TenderForm(method.Id, 0m)); ResetCheckoutKey();
     }
 
     private async Task CancelParkedSaleAsync(ParkedSaleDto parked)
@@ -653,10 +765,17 @@
         _busy = true; _error = null; _notice = null;
         try
         {
-            var request = _pendingCheckoutRequest ?? new CheckoutRequest(_customerId, SummaryPaymentMethod,
-                _cart.Select(item => new CheckoutLine(item.Key, item.Value, DiscountPercent(item.Key))).ToArray(), _checkoutKey, _registerCode,
+        var request = _pendingCheckoutRequest ?? new CheckoutRequest(_customerId, SummaryPaymentMethod,
+                _cart.Select(item =>
+                {
+                    var product = _cartProducts[item.Key];
+                    return new CheckoutLine(item.Key, item.Value, DiscountPercent(item.Key),
+                        _parkedSaleId is null ? null : product.UnitPrice,
+                        _parkedSaleId is null ? null : EffectiveTaxRate(product));
+                }).ToArray(), _checkoutKey, _registerCode,
                 _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, decimal.Round(x.Amount, 2, MidpointRounding.AwayFromZero))).ToArray(),
-                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType);
+                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType,
+                ExpectedPriceListRevision: _parkedSaleId is null ? null : _priceLists.FirstOrDefault(x => x.Id == _priceListId)?.Revision);
             _pendingCheckoutRequest = request;
             await PersistOfflineDraftAsync();
             if (_offlineModule is not null && !_offlineDraftSaved)
@@ -840,6 +959,7 @@
     private void ResetCartState()
     {
         _pendingCheckoutRequest = null;
+        _parkedTerms = null; _parkedCommercialChanges.Clear(); _parkedTermsReviewed = false; _parkedTermsError = null;
         _fiscalNcfType = null;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear(); _parkedSaleId = null; _isCredit = false;
         _draftConflicts = []; _draftConflictsReviewed = true;

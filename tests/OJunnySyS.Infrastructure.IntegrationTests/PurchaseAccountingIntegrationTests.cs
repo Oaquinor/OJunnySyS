@@ -323,6 +323,8 @@ public sealed class PurchaseAccountingIntegrationTests
         var costCenter = new CostCenter(tenant.Id, "SUCURSAL-01", "Sucursal principal");
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
         var product = new Product(tenant.Id, "TAX-ITEM", "Artículo gravado", "Pruebas", 100m, 10, initialUnitCost: 20m, taxProfileId: profile.Id);
+        var creditPriceList = new PriceList(tenant.Id, "Crédito corporativo");
+        var creditProductPrice = new ProductPrice(tenant.Id, creditPriceList.Id, product.Id, 120m);
         var statementCustomer = new OJunnySyS.Domain.Customers.Customer(tenant.Id, "Cliente", "Reembolso", "refund-flow@example.test", "8095550199");
         var register = new PosRegister(tenant.Id, "MAIN", "Caja principal", warehouse.Id, defaultCostCenterId: costCenter.Id);
         register.SetReceiptDetails("Sucursal Norte", "132456789", "809-555-0101", "Av. Norte 123", "Gracias por visitarnos", "Vuelve pronto", register.Revision);
@@ -363,7 +365,7 @@ public sealed class PurchaseAccountingIntegrationTests
                 new IdentityRoleClaim<Guid> { RoleId = customRole.Id, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.PosUse },
                 new IdentityRoleClaim<Guid> { RoleId = customRole.Id, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" });
             db.TaxProfiles.Add(profile); db.NcfSequences.AddRange(salesNcfSequence, creditNcfSequence); db.CostCenters.Add(costCenter); db.Warehouses.Add(warehouse);
-            db.Products.Add(product); db.Customers.Add(statementCustomer); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
+            db.Products.Add(product); db.Customers.Add(statementCustomer); db.PriceLists.Add(creditPriceList); db.ProductPrices.Add(creditProductPrice); db.PosRegisters.Add(register); db.CashSessions.Add(cashSession);
             db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.ChartAccounts.AddRange(accounts); db.TenantPaymentMethods.AddRange(cash, card); db.BankAccounts.Add(bank);
             await db.SaveChangesAsync();
@@ -450,9 +452,10 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(99m, statement.Invoiced); Assert.AreEqual(99m, statement.Collected);
         Assert.AreEqual(99m, statement.Credited); Assert.AreEqual(99m, statement.Refunded);
 
-        var parkedRepository = new EfParkedSaleRepository(factory, tenantContext, new TenantAccessGuard(factory, clock));
+        var parkedRepository = new EfParkedSaleRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
         tenantContext.SetUser(customActor.Id);
-        var parkRequest = new ParkSaleRequest(Guid.NewGuid(), register.Code, null, customSeller.Id, [new ParkedSaleLineRequest(product.Id, 1)]);
+        var parkRequest = new ParkSaleRequest(Guid.NewGuid(), register.Code, null, customSeller.Id,
+            [new ParkedSaleLineRequest(product.Id, 1)], IntentSchemaVersion: 1, PaymentMethod: PaymentMethod.Cash);
         await using var beforeParking = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
         var journalCountBeforeParking = await beforeParking.JournalEntries.CountAsync();
         var salesCountBeforeParking = await beforeParking.Sales.CountAsync();
@@ -502,7 +505,7 @@ public sealed class PurchaseAccountingIntegrationTests
         catch (TenantAccessException) { foreignActorRejected = true; }
         Assert.IsTrue(foreignActorRejected, "Un usuario de otra empresa no puede operar el POS del tenant activo.");
         tenantContext.SetUser(customActor.Id);
-        var parkedCheckout = new CheckoutRequest(null, PaymentMethod.Cash, [new CheckoutLine(product.Id, 1)], Guid.NewGuid(), register.Code,
+        var parkedCheckout = new CheckoutRequest(null, PaymentMethod.Cash, [new CheckoutLine(product.Id, 1, ExpectedUnitPrice: 100m, ExpectedTaxRate: .05m)], Guid.NewGuid(), register.Code,
             SellerUserId: customSeller.Id, ParkedSaleId: parkedSale.Id);
         var completedParkedSale = await repository.CheckoutAsync(parkedCheckout, customActor.Id);
         Assert.AreEqual(parkedSale.Id, completedParkedSale.ParkedSaleId);
@@ -517,6 +520,72 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.IsTrue(secondConversionRejected, "La misma venta en espera no se puede cobrar dos veces con claves diferentes.");
         Assert.AreEqual(0, (await parkedRepository.GetParkedSalesAsync(register.Code)).Count,
             "Una venta cobrada sale de la lista de pendientes.");
+
+        var creditDueDate = date.AddDays(30);
+        var creditParkRequest = new ParkSaleRequest(Guid.NewGuid(), register.Code, statementCustomer.Id, customSeller.Id,
+            [new ParkedSaleLineRequest(product.Id, 1)], IntentSchemaVersion: 1, PaymentMethod: PaymentMethod.Credit,
+            DueDate: creditDueDate, PriceListId: creditPriceList.Id, FiscalNcfType: "B02");
+        await using var beforeCreditPark = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        var creditSaleCountBeforePark = await beforeCreditPark.Sales.CountAsync();
+        var creditJournalCountBeforePark = await beforeCreditPark.JournalEntries.CountAsync();
+        var creditStockBeforePark = await GetWarehouseQuantityAsync(options, tenant.Id, warehouse.Id, product.Id);
+        var creditNcfBeforePark = (await beforeCreditPark.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber;
+        var parkedCredit = await parkedRepository.ParkSaleAsync(creditParkRequest, customActor.Id);
+        Assert.AreEqual(PaymentMethod.Credit, parkedCredit.PaymentMethod);
+        Assert.AreEqual(creditDueDate, parkedCredit.DueDate);
+        Assert.AreEqual("B02", parkedCredit.FiscalNcfType);
+        Assert.AreEqual(120m, parkedCredit.Lines.Single().UnitPriceSnapshot);
+        Assert.AreEqual(.05m, parkedCredit.Lines.Single().TaxRateSnapshot);
+        Assert.AreEqual(126m, parkedCredit.EstimatedTotal);
+        await using var afterCreditPark = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(creditSaleCountBeforePark, await afterCreditPark.Sales.CountAsync(), "Aparcar crédito no emite factura.");
+        Assert.AreEqual(creditJournalCountBeforePark, await afterCreditPark.JournalEntries.CountAsync(), "Aparcar crédito no registra asiento.");
+        Assert.AreEqual(creditStockBeforePark, await GetWarehouseQuantityAsync(options, tenant.Id, warehouse.Id, product.Id), "Aparcar crédito no reduce inventario.");
+        Assert.AreEqual(creditNcfBeforePark, (await afterCreditPark.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber, "Aparcar crédito no consume NCF.");
+
+        long reviewedPriceListRevision;
+        await using (var pricingEdit = new StoreDbContext(options))
+        {
+            pricingEdit.CurrentTenantId = tenant.Id;
+            var savedList = await pricingEdit.PriceLists.SingleAsync(x => x.Id == creditPriceList.Id);
+            var savedPrice = await pricingEdit.ProductPrices.SingleAsync(x => x.PriceListId == creditPriceList.Id && x.ProductId == product.Id);
+            savedPrice.SetUnitPrice(125m); savedList.Touch(savedList.Revision);
+            await pricingEdit.SaveChangesAsync(); reviewedPriceListRevision = savedList.Revision;
+        }
+        CheckoutRequest BuildCreditCheckout(decimal acceptedPrice, long acceptedRevision) => new(statementCustomer.Id, PaymentMethod.Credit,
+            [new CheckoutLine(product.Id, 1, ExpectedUnitPrice: acceptedPrice, ExpectedTaxRate: .05m)], Guid.NewGuid(), register.Code, Payments: [],
+            SellerUserId: customSeller.Id, DueDate: creditDueDate, ParkedSaleId: parkedCredit.Id, PriceListId: creditPriceList.Id,
+            FiscalNcfType: "B02", ExpectedPriceListRevision: acceptedRevision);
+        await using (var secondPriceEdit = new StoreDbContext(options))
+        {
+            secondPriceEdit.CurrentTenantId = tenant.Id;
+            var savedList = await secondPriceEdit.PriceLists.SingleAsync(x => x.Id == creditPriceList.Id);
+            var savedPrice = await secondPriceEdit.ProductPrices.SingleAsync(x => x.PriceListId == creditPriceList.Id && x.ProductId == product.Id);
+            savedPrice.SetUnitPrice(130m); savedList.Touch(savedList.Revision);
+            await secondPriceEdit.SaveChangesAsync();
+        }
+        var changedAfterReviewRejected = false;
+        try { await repository.CheckoutAsync(BuildCreditCheckout(125m, reviewedPriceListRevision), customActor.Id); }
+        catch (ConcurrencyConflictException) { changedAfterReviewRejected = true; }
+        Assert.IsTrue(changedAfterReviewRejected, "El servidor rechaza un precio que cambió entre la revisión visible y el cobro.");
+        await using (var afterRejectedCredit = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            Assert.AreEqual(creditStockBeforePark, await GetWarehouseQuantityAsync(options, tenant.Id, warehouse.Id, product.Id));
+            Assert.AreEqual(creditNcfBeforePark, (await afterRejectedCredit.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber);
+            Assert.AreEqual(creditSaleCountBeforePark, await afterRejectedCredit.Sales.CountAsync());
+            Assert.AreEqual(creditJournalCountBeforePark, await afterRejectedCredit.JournalEntries.CountAsync());
+        }
+        await using var currentPricing = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        var currentPriceListRevision = (await currentPricing.PriceLists.SingleAsync(x => x.Id == creditPriceList.Id)).Revision;
+        var acceptedCreditRequest = BuildCreditCheckout(130m, currentPriceListRevision);
+        var completedCredit = await repository.CheckoutAsync(acceptedCreditRequest, customActor.Id);
+        Assert.AreEqual(PaymentMethod.Credit, completedCredit.PaymentMethod);
+        Assert.AreEqual(creditDueDate, completedCredit.DueDate);
+        Assert.AreEqual(130m, completedCredit.Lines.Single().UnitPrice);
+        Assert.AreEqual(136.5m, completedCredit.Total);
+        Assert.AreEqual("B0200001001", completedCredit.FiscalNcf);
+        Assert.AreEqual(completedCredit.Id, (await repository.CheckoutAsync(acceptedCreditRequest, customActor.Id)).Id,
+            "El reintento de venta a crédito no duplica factura, NCF ni asiento.");
 
         await using (var updateRoles = new StoreDbContext(options))
         {
@@ -553,9 +622,9 @@ public sealed class PurchaseAccountingIntegrationTests
         verify.CurrentTenantId = tenant.Id;
         var historicalSale = await verify.Sales.Include(x => x.Lines).SingleAsync(x => x.Id == first.Id);
         Assert.AreEqual(.10m, historicalSale.Lines.Single().TaxRate, "Cambiar el catálogo no modifica el impuesto de ventas pasadas.");
-        Assert.AreEqual(1001, (await verify.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber);
+        Assert.AreEqual(1002, (await verify.NcfSequences.SingleAsync(x => x.Id == salesNcfSequence.Id)).NextNumber);
         Assert.AreEqual(2001, (await verify.NcfSequences.SingleAsync(x => x.Id == creditNcfSequence.Id)).NextNumber);
-        Assert.AreEqual(7, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity,
+        Assert.AreEqual(6, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity,
             "La devolución repone su unidad y cada cobro (incluido el de tarjeta) consume inventario una vez.");
         var cardPayment = await verify.SalePayments.SingleAsync(x => x.SaleId == cardSale.Id);
         Assert.AreEqual(bank.Id, cardPayment.BankAccountId);
@@ -586,13 +655,13 @@ public sealed class PurchaseAccountingIntegrationTests
         var report = await new EfAccountingRepository(factory, tenantContext).GetCostCenterSalesAsync(date, date);
         var centerSummary = report.Centers.Single();
         Assert.AreEqual(costCenter.Id, centerSummary.CostCenterId);
-        Assert.AreEqual(4, centerSummary.SalesCount, "El reporte cuenta las cuatro ventas publicadas, sin contar la nota de crédito como venta nueva.");
-        Assert.AreEqual(300m, centerSummary.Revenue, "El informe netea el ingreso de la devolución contra las ventas.");
-        Assert.AreEqual(60m, centerSummary.CostOfGoods, "El informe netea el costo del inventario devuelto.");
-        Assert.AreEqual(240m, centerSummary.GrossProfit);
-        Assert.AreEqual(300m, report.TotalRevenue);
-        Assert.AreEqual(60m, report.TotalCostOfGoods);
-        Assert.AreEqual(240m, report.GrossProfit);
+        Assert.AreEqual(5, centerSummary.SalesCount, "El reporte cuenta las cinco ventas publicadas, sin contar la nota de crédito como venta nueva.");
+        Assert.AreEqual(430m, centerSummary.Revenue, "El informe netea el ingreso de la devolución contra las ventas.");
+        Assert.AreEqual(80m, centerSummary.CostOfGoods, "El informe netea el costo del inventario devuelto.");
+        Assert.AreEqual(350m, centerSummary.GrossProfit);
+        Assert.AreEqual(430m, report.TotalRevenue);
+        Assert.AreEqual(80m, report.TotalCostOfGoods);
+        Assert.AreEqual(350m, report.GrossProfit);
     }
 
     private static async Task<int> GetWarehouseQuantityAsync(DbContextOptions<StoreDbContext> options, Guid tenantId, Guid warehouseId, Guid productId)

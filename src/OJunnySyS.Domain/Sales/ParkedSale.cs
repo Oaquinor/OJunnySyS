@@ -13,7 +13,9 @@ public sealed class ParkedSale : TenantEntity
 
     public ParkedSale(Guid tenantId, Guid id, Guid idempotencyKey, string registerCode, Guid cashierUserId,
         Guid? customerId, string customerName, Guid? sellerUserId, string? sellerName,
-        IEnumerable<ParkedSaleLine> lines) : base(tenantId)
+        IEnumerable<ParkedSaleLine> lines, int intentSchemaVersion = 0, Guid? priceListId = null,
+        string? priceListName = null, long? priceListRevision = null, PaymentMethod? paymentMethod = null,
+        DateOnly? dueDate = null, string? fiscalNcfType = null, decimal? estimatedTotal = null) : base(tenantId)
     {
         if (id == Guid.Empty || idempotencyKey == Guid.Empty || cashierUserId == Guid.Empty)
             throw new DomainException("La clave de guardado y el cajero son obligatorios.");
@@ -34,6 +36,27 @@ public sealed class ParkedSale : TenantEntity
             throw new DomainException("La venta en espera debe contener entre uno y 200 artículos propios de esta empresa.");
         if (_lines.Select(x => x.ProductId).Distinct().Count() != _lines.Count)
             throw new DomainException("Cada producto debe aparecer una sola vez en la venta en espera.");
+        if (intentSchemaVersion is < 0 or > 1) throw new DomainException("La versión comercial de la venta en espera no es compatible.");
+        if (intentSchemaVersion == 1 && (paymentMethod is null || estimatedTotal is null || estimatedTotal < 0m))
+            throw new DomainException("Falta información comercial de la venta en espera.");
+        if (paymentMethod == global::OJunnySyS.Domain.Sales.PaymentMethod.Credit && (customerId is null || dueDate is null))
+            throw new DomainException("Una venta a crédito en espera requiere cliente y vencimiento.");
+        if (paymentMethod != global::OJunnySyS.Domain.Sales.PaymentMethod.Credit && dueDate is not null)
+            throw new DomainException("Solo las ventas a crédito pueden guardar vencimiento.");
+        if (priceListId is null && (priceListName is not null || priceListRevision is not null))
+            throw new DomainException("La lista de precios guardada no es coherente.");
+        if (fiscalNcfType is not null && fiscalNcfType is not ("B01" or "B02"))
+            throw new DomainException("El tipo de NCF seleccionado no es compatible con POS.");
+        if (intentSchemaVersion == 1 && _lines.Any(x => x.UnitPriceSnapshot is null || x.TaxRateSnapshot is null))
+            throw new DomainException("Faltan precios o impuestos para conservar la intención de venta.");
+        IntentSchemaVersion = intentSchemaVersion;
+        PriceListId = priceListId;
+        PriceListName = priceListName;
+        PriceListRevision = priceListRevision;
+        PaymentMethod = paymentMethod;
+        DueDate = dueDate;
+        FiscalNcfType = fiscalNcfType;
+        EstimatedTotal = estimatedTotal;
         Status = ParkedSaleStatus.Parked;
     }
 
@@ -49,6 +72,14 @@ public sealed class ParkedSale : TenantEntity
     public Guid? CancelledByUserId { get; private set; }
     public DateTimeOffset? CancelledAtUtc { get; private set; }
     public long Revision { get; private set; }
+    public int IntentSchemaVersion { get; private set; }
+    public Guid? PriceListId { get; private set; }
+    public string? PriceListName { get; private set; }
+    public long? PriceListRevision { get; private set; }
+    public PaymentMethod? PaymentMethod { get; private set; }
+    public DateOnly? DueDate { get; private set; }
+    public string? FiscalNcfType { get; private set; }
+    public decimal? EstimatedTotal { get; private set; }
     public IReadOnlyCollection<ParkedSaleLine> Lines => _lines;
 
     public void Complete(Guid saleId)
@@ -96,13 +127,15 @@ public sealed class ParkedSaleLine : TenantEntity
     private ParkedSaleLine() { }
 
     public ParkedSaleLine(Guid tenantId, Guid id, Guid parkedSaleId, Guid productId, string sku, string productName,
-        int quantity, decimal discountPercent) : base(tenantId)
+        int quantity, decimal discountPercent, decimal? unitPriceSnapshot = null, decimal? taxRateSnapshot = null) : base(tenantId)
     {
         if (id == Guid.Empty || parkedSaleId == Guid.Empty || productId == Guid.Empty || quantity <= 0)
             throw new DomainException("El artículo guardado y su cantidad no son válidos.");
         if (string.IsNullOrWhiteSpace(sku) || sku.Trim().Length > 40 || string.IsNullOrWhiteSpace(productName) || productName.Trim().Length > 160)
             throw new DomainException("El artículo guardado no tiene una referencia válida.");
         if (discountPercent is < 0 or > 100) throw new DomainException("El descuento debe estar entre 0 y 100 por ciento.");
+        if (unitPriceSnapshot is < 0 or > 9999999999.99m || taxRateSnapshot is < 0 or > 1)
+            throw new DomainException("El precio o impuesto guardado no es válido.");
         Id = id;
         ParkedSaleId = parkedSaleId;
         ProductId = productId;
@@ -110,6 +143,8 @@ public sealed class ParkedSaleLine : TenantEntity
         ProductName = productName.Trim();
         Quantity = quantity;
         DiscountPercent = decimal.Round(discountPercent, 2, MidpointRounding.AwayFromZero);
+        UnitPriceSnapshot = unitPriceSnapshot;
+        TaxRateSnapshot = taxRateSnapshot;
     }
 
     public Guid ParkedSaleId { get; private set; }
@@ -118,4 +153,6 @@ public sealed class ParkedSaleLine : TenantEntity
     public string ProductName { get; private set; } = "";
     public int Quantity { get; private set; }
     public decimal DiscountPercent { get; private set; }
+    public decimal? UnitPriceSnapshot { get; private set; }
+    public decimal? TaxRateSnapshot { get; private set; }
 }

@@ -219,12 +219,15 @@ test('venta en espera se retoma en otro terminal con vendedor revalidado y se pu
   test.setTimeout(90_000);
   await signIn(page);
   const sellers = await (await page.request.get('/api/v1/pos/client/sellers')).json();
+  const paymentOptions = await (await page.request.get('/api/v1/pos/client/payment-options')).json();
   expect(sellers.length).toBeGreaterThan(0);
   const sellerId = sellers[0].id;
+  const cardMethod = paymentOptions.find(method => method.type === 1 || method.type === 'Card');
   const interactive = waitForInteractiveRender(page);
   await page.goto('/app/pos');
   await interactive;
   await page.locator('#seller').selectOption(sellerId);
+  if (cardMethod) await page.getByRole('combobox', { name: 'Medio de pago' }).selectOption(cardMethod.id);
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
   await expect(product).toBeVisible();
   await product.click();
@@ -243,6 +246,59 @@ test('venta en espera se retoma en otro terminal con vendedor revalidado y se pu
     await expect(otherTerminal.locator('div[role="status"]').filter({ hasText: 'Venta retomada' })).toBeVisible();
     await expect(otherTerminal.locator('#seller')).toHaveValue(sellerId);
     await expect(otherTerminal.locator('#seller')).toBeDisabled();
+    if (cardMethod) await expect(otherTerminal.getByRole('combobox', { name: 'Medio de pago' })).toHaveValue(cardMethod.id);
+    await otherTerminal.getByRole('button', { name: 'Confirmo las condiciones de la venta' }).click();
+    await expect(otherTerminal.getByText(/Condiciones revisadas/)).toBeVisible();
+    await otherTerminal.getByRole('button', { name: 'Vaciar' }).click();
+    await expect(otherTerminal.getByText('Venta en espera cancelada', { exact: true })).toBeVisible();
+  } finally {
+    await otherTerminal.close();
+  }
+});
+
+test('venta a crédito conserva cliente, vencimiento, lista y NCF al reanudarse', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const customerPage = await (await page.request.get('/api/v1/pos/client/customers?page=1&pageSize=1')).json();
+  expect(customerPage.items.length).toBeGreaterThan(0);
+  const customers = customerPage.items;
+  const lists = await (await page.request.get('/api/v1/pos/client/price-lists')).json();
+  const ncfTypes = await (await page.request.get('/api/v1/pos/client/ncf-types')).json();
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/pos');
+  await interactive;
+  await page.locator('#pos-customer-selection').selectOption(customers[0].id);
+  await page.locator('#sale-mode').selectOption('True');
+  const dueDate = new Date();
+  dueDate.setDate(dueDate.getDate() + 40);
+  const dueDateValue = `${dueDate.getFullYear()}-${String(dueDate.getMonth() + 1).padStart(2, '0')}-${String(dueDate.getDate()).padStart(2, '0')}`;
+  await page.getByLabel('Vencimiento').fill(dueDateValue);
+  if (lists.length > 0) await page.getByLabel('Lista de precios').selectOption(lists[0].id);
+  if (ncfTypes.includes('B02')) await page.getByLabel('Comprobante de venta').selectOption('B02');
+  const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
+  await expect(product).toBeVisible();
+  await product.click();
+  await page.getByRole('button', { name: 'En espera' }).click();
+  await expect(page.getByText(/Venta guardada en espera/)).toBeVisible();
+
+  const otherTerminal = await page.context().newPage();
+  try {
+    const otherInteractive = waitForInteractiveRender(otherTerminal);
+    await otherTerminal.goto('/app/pos');
+    await otherInteractive;
+    const parkedSales = otherTerminal.locator('details').filter({ hasText: 'Ventas en espera' });
+    await expect(parkedSales).toBeVisible();
+    await parkedSales.locator('summary').click();
+    await expect(parkedSales).toContainText('Crédito · vence');
+    await parkedSales.getByRole('button', { name: 'Retomar', exact: true }).click();
+    await expect(otherTerminal.locator('#sale-mode')).toHaveValue('True');
+    await expect(otherTerminal.locator('#pos-customer-selection')).toHaveValue(customers[0].id);
+    await expect(otherTerminal.getByLabel('Vencimiento')).toHaveValue(dueDateValue);
+    if (lists.length > 0) await expect(otherTerminal.getByLabel('Lista de precios')).toHaveValue(lists[0].id);
+    if (ncfTypes.includes('B02')) await expect(otherTerminal.getByLabel('Comprobante de venta')).toHaveValue('B02');
+    await expect(otherTerminal.locator('p').filter({ hasText: /^Total guardado:/ })).toBeVisible();
+    await otherTerminal.getByRole('button', { name: 'Confirmo las condiciones de la venta' }).click();
+    await expect(otherTerminal.getByText(/Condiciones revisadas/)).toBeVisible();
     await otherTerminal.getByRole('button', { name: 'Vaciar' }).click();
     await expect(otherTerminal.getByText('Venta en espera cancelada', { exact: true })).toBeVisible();
   } finally {

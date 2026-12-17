@@ -4,12 +4,13 @@ using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Sales;
 using OJunnySyS.Domain.Pos;
+using OJunnySyS.Domain.Catalog;
 using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
 public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> contextFactory, ITenantContext tenantContext,
-    ITenantAccessGuard tenantAccess) : IParkedSaleRepository
+    ITenantAccessGuard tenantAccess, IBusinessClock businessClock) : IParkedSaleRepository
 {
     public async Task<IReadOnlyList<ParkedSale>> GetParkedSalesAsync(string registerCode, CancellationToken cancellationToken = default)
     {
@@ -30,6 +31,17 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
     {
         if (request.IdempotencyKey == Guid.Empty || cashierUserId == Guid.Empty || request.Lines.Count is < 1 or > 200)
             throw new DomainException("La venta en espera debe incluir una clave, cajero y hasta 200 productos.");
+        if (request.IntentSchemaVersion != 1 || request.PaymentMethod is null)
+            throw new DomainException("Actualiza el POS para guardar las condiciones comerciales de la venta.");
+        if (request.PaymentMethod == PaymentMethod.Credit && (request.CustomerId is null || request.DueDate is null))
+            throw new DomainException("Una venta a crédito requiere cliente y vencimiento antes de guardarla en espera.");
+        var today = DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime);
+        if (request.PaymentMethod == PaymentMethod.Credit && request.DueDate < today)
+            throw new DomainException("El vencimiento del crédito no puede ser anterior a hoy.");
+        if (request.PaymentMethod != PaymentMethod.Credit && request.DueDate is not null)
+            throw new DomainException("El vencimiento solo aplica a ventas a crédito.");
+        var fiscalNcfType = string.IsNullOrWhiteSpace(request.FiscalNcfType) ? null : request.FiscalNcfType.Trim().ToUpperInvariant();
+        if (fiscalNcfType is not null and not ("B01" or "B02")) throw new DomainException("El comprobante POS seleccionado no es válido.");
         if (request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0 || x.DiscountPercent is < 0 or > 100) ||
             request.Lines.Select(x => x.ProductId).Distinct().Count() != request.Lines.Count)
             throw new DomainException("Revisa los artículos, cantidades y descuentos antes de guardar la venta en espera.");
@@ -68,9 +80,24 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         if (request.Lines.Any(x => x.DiscountPercent > 0))
             await PosDiscountAuthorization.RequireCanApplyAsync(db, tenantId, cashier.Id, cancellationToken);
 
+        var selectedPriceList = request.PriceListId is { } priceListId
+            ? await db.PriceLists.SingleOrDefaultAsync(x => x.Id == priceListId && x.IsActive, cancellationToken)
+                ?? throw new DomainException("La lista seleccionada no existe o está inactiva.")
+            : null;
+        var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
+            ?? throw new DomainException("No se encontró la empresa activa.");
+        if (fiscalNcfType is not null && !await db.NcfSequences.AnyAsync(x => x.Type == fiscalNcfType && x.IsActive &&
+            x.NextNumber <= x.LastNumber && x.ValidThrough >= today, cancellationToken))
+            throw new DomainException($"No hay un rango {fiscalNcfType} vigente y disponible para guardar esta venta.");
+
         var productIds = request.Lines.Select(x => x.ProductId).ToArray();
         var products = await db.Products.Where(x => productIds.Contains(x.Id) && x.IsActive).ToDictionaryAsync(x => x.Id, cancellationToken);
         if (products.Count != productIds.Length) throw new DomainException("Uno o más productos ya no están activos en esta empresa.");
+        var productPrices = selectedPriceList is null ? new Dictionary<Guid, decimal>() : await db.ProductPrices
+            .Where(x => x.PriceListId == selectedPriceList.Id && productIds.Contains(x.ProductId))
+            .ToDictionaryAsync(x => x.ProductId, x => x.UnitPrice, cancellationToken);
+        var taxProfileIds = products.Values.Where(x => x.TaxProfileId is not null).Select(x => x.TaxProfileId!.Value).Distinct().ToArray();
+        var taxProfiles = await db.TaxProfiles.Where(x => taxProfileIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var stockRows = await db.WarehouseStocks.Where(x => x.WarehouseId == register.WarehouseId && productIds.Contains(x.ProductId))
             .ToDictionaryAsync(x => x.ProductId, cancellationToken);
         foreach (var line in request.Lines)
@@ -80,10 +107,25 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         }
 
         var parkedId = Guid.NewGuid();
-        var parkedLines = request.Lines.OrderBy(x => x.ProductId).Select(line => new ParkedSaleLine(tenantId, Guid.NewGuid(), parkedId,
-            line.ProductId, products[line.ProductId].Sku, products[line.ProductId].Name, line.Quantity, line.DiscountPercent)).ToArray();
+        decimal estimatedTotal = 0m;
+        var parkedLines = request.Lines.OrderBy(x => x.ProductId).Select(line =>
+        {
+            var product = products[line.ProductId];
+            var unitPrice = productPrices.GetValueOrDefault(product.Id, product.UnitPrice);
+            var taxRate = product.TaxProfileId is { } profileId
+                ? taxProfiles.GetValueOrDefault(profileId)?.Rate ?? throw new DomainException("El impuesto del producto ya no está disponible.")
+                : product.TaxRateOverride ?? tenant.DefaultTaxRate;
+            var gross = decimal.Round(unitPrice * line.Quantity, 2, MidpointRounding.AwayFromZero);
+            var discount = decimal.Round(gross * line.DiscountPercent / 100m, 2, MidpointRounding.AwayFromZero);
+            var net = gross - discount;
+            estimatedTotal += net + decimal.Round(net * taxRate, 2);
+            return new ParkedSaleLine(tenantId, Guid.NewGuid(), parkedId, line.ProductId, product.Sku, product.Name,
+                line.Quantity, line.DiscountPercent, unitPrice, taxRate);
+        }).ToArray();
         var parked = new ParkedSale(tenantId, parkedId, request.IdempotencyKey, registerCode, cashierUserId,
-            request.CustomerId, customerName, request.SellerUserId, sellerName, parkedLines);
+            request.CustomerId, customerName, request.SellerUserId, sellerName, parkedLines, request.IntentSchemaVersion,
+            selectedPriceList?.Id, selectedPriceList?.Name, selectedPriceList?.Revision, request.PaymentMethod.Value,
+            request.DueDate, fiscalNcfType, decimal.Round(estimatedTotal, 2, MidpointRounding.AwayFromZero));
         db.ParkedSales.Add(parked);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -115,7 +157,9 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         var requestedLines = request.Lines.OrderBy(x => x.ProductId).Select(x => (x.ProductId, x.Quantity, x.DiscountPercent)).ToArray();
         var savedLines = existing.Lines.OrderBy(x => x.ProductId).Select(x => (x.ProductId, x.Quantity, x.DiscountPercent)).ToArray();
         if (existing.CashierUserId != cashierUserId || existing.RegisterCode != registerCode || existing.CustomerId != request.CustomerId ||
-            existing.SellerUserId != request.SellerUserId || !requestedLines.SequenceEqual(savedLines))
+            existing.SellerUserId != request.SellerUserId || existing.IntentSchemaVersion != request.IntentSchemaVersion ||
+            existing.PriceListId != request.PriceListId || existing.PaymentMethod != request.PaymentMethod || existing.DueDate != request.DueDate ||
+            existing.FiscalNcfType != request.FiscalNcfType?.Trim().ToUpperInvariant() || !requestedLines.SequenceEqual(savedLines))
             throw new DomainException("La clave ya se utilizó para guardar una venta en espera con otros datos.");
     }
 
