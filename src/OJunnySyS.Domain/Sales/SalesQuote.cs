@@ -113,10 +113,11 @@ public sealed class SalesQuoteLine : TenantEntity
 {
     private SalesQuoteLine() { }
 
-    public SalesQuoteLine(Guid tenantId, Guid productId, string sku, string productName, int quantity, decimal unitPrice, decimal taxRate) : base(tenantId)
+    public SalesQuoteLine(Guid tenantId, Guid productId, string sku, string productName, decimal quantity, decimal unitPrice, decimal taxRate) : base(tenantId)
     {
+        InventoryQuantity.Validate(quantity);
         if (productId == Guid.Empty || string.IsNullOrWhiteSpace(sku) || sku.Length > 40) throw new DomainException("El producto de la cotización no es válido.");
-        if (quantity is < 1 or > 100000) throw new DomainException("La cantidad debe estar entre 1 y 100,000.");
+        if (quantity is <= 0 or > 100000) throw new DomainException("La cantidad debe estar entre 0.0001 y 100,000.");
         if (unitPrice is < 0 or > 999999999999.99m || unitPrice != decimal.Round(unitPrice, 2, MidpointRounding.AwayFromZero))
             throw new DomainException("El precio unitario debe ser válido y tener hasta dos decimales.");
         if (taxRate is < 0 or > 1 || taxRate != decimal.Round(taxRate, 4, MidpointRounding.AwayFromZero)) throw new DomainException("La tasa de impuesto de la cotización no es válida.");
@@ -128,7 +129,7 @@ public sealed class SalesQuoteLine : TenantEntity
     public Guid ProductId { get; private set; }
     public string Sku { get; private set; } = string.Empty;
     public string ProductName { get; private set; } = string.Empty;
-    public int Quantity { get; private set; }
+    public decimal Quantity { get; private set; }
     public decimal UnitPrice { get; private set; }
     public decimal LineTotal { get; private set; }
     public decimal TaxRate { get; private set; }

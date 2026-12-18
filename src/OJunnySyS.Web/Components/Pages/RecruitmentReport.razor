@@ -1,0 +1,46 @@
+@using OJunnySyS.Domain.HumanResources
+@using OJunnySyS.Application.Abstractions
+<details class="my-3 grid min-w-0 rounded-xl border border-line bg-white p-4">
+    <summary class="cursor-pointer font-bold">Informe de selección</summary>
+    <p class="py-2 text-sm">Etapa actual según fecha de postulación · @Board.TimeZoneId</p>
+    <div class="grid min-w-0 gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+        <label class="grid min-w-0 gap-1">Vacante del informe<select class="min-w-0 w-full" @bind="_job">
+            <option value="@Guid.Empty">Todas las vacantes</option>
+            @foreach (var v in Board.Vacancies) { <option value="@v.Id">@v.Title</option> }
+        </select></label>
+        <label class="grid min-w-0 gap-1">Etapa actual<select @bind="_stage"><option value="">Todas las etapas</option>
+            @foreach (var stage in Enum.GetValues<HiringStage>()) { <option value="@stage">@stage</option> }
+        </select></label>
+        <label class="grid min-w-0 gap-1">Desde<input class="min-w-0 w-full" type="date" @bind="_from" /></label>
+        <label class="grid min-w-0 gap-1">Hasta<input class="min-w-0 w-full" type="date" @bind="_to" /></label>
+    </div>
+    @if (_from > _to) { <p role="alert">Revisa el orden de las fechas.</p> }
+    else
+    {
+        var rows = Filter().ToArray();
+        <output class="my-3 block font-bold" data-report-count="@rows.Length">Candidaturas · @rows.Length</output>
+        @foreach (var group in rows.GroupBy(x => (x.VacancyId, x.Stage)))
+        {
+            <div class="flex min-w-0 flex-wrap justify-between gap-2 border-t border-line py-2 text-sm [overflow-wrap:anywhere]" data-count="@group.Count()">
+                <span>@Board.Vacancies.FirstOrDefault(x => x.Id == group.Key.VacancyId)?.Title · @group.Key.Stage</span><strong>@group.Count()</strong>
+            </div>
+        }
+    }
+</details>
+@code {
+    [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
+    private Guid _job;
+    private HiringStage? _stage;
+    private DateTime? _from, _to;
+    private IEnumerable<Candidacy> Filter()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(Board.TimeZoneId);
+        foreach (var candidate in Board.Candidates)
+        {
+            var day = TimeZoneInfo.ConvertTime(candidate.CreatedAtUtc, zone).Date;
+            if ((_job == Guid.Empty || candidate.VacancyId == _job) && (_stage == null || _stage == candidate.Stage)
+                && (!_from.HasValue || day >= _from.Value.Date) && (!_to.HasValue || day <= _to.Value.Date))
+                yield return candidate;
+        }
+    }
+}

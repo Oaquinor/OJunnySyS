@@ -341,7 +341,7 @@ public sealed class EfProductCatalogRepository(
         var active = db.Products.AsNoTracking().Where(x => x.IsActive);
         var count = await active.CountAsync(cancellationToken);
         var lowStock = await active.CountAsync(x => x.StockOnHand <= lowStockThreshold, cancellationToken);
-        var units = await active.SumAsync(x => (long?)x.StockOnHand, cancellationToken) ?? 0L;
+        var units = await active.SumAsync(x => (decimal?)x.StockOnHand, cancellationToken) ?? 0m;
         return new ProductCatalogSummaryDto(count, lowStock, units);
     }
 

@@ -40,7 +40,7 @@ public sealed class EfInventoryOperationsRepository(
         var actorId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para registrar el traslado.");
         var requestedReference = request.Reference?.Trim() ?? string.Empty;
         var payload = string.Join('|', request.ProductId.ToString("N"), request.SourceWarehouseId.ToString("N"),
-            request.DestinationWarehouseId.ToString("N"), request.Quantity.ToString(CultureInfo.InvariantCulture), requestedReference);
+            request.DestinationWarehouseId.ToString("N"), request.Quantity.ToString("G29", CultureInfo.InvariantCulture), requestedReference);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -97,6 +97,7 @@ public sealed class EfInventoryOperationsRepository(
         ArgumentNullException.ThrowIfNull(request);
         if (request.IdempotencyKey == Guid.Empty || request.ProductId == Guid.Empty || request.WarehouseId == Guid.Empty || request.CounterAccountId == Guid.Empty)
             throw new DomainException("Selecciona un producto, almacén, cuenta y clave de operación válidos.");
+        InventoryQuantity.Validate(request.CountedQuantity ?? request.QuantityDelta);
         if (request.CountedQuantity is { } countedQuantity)
         {
             if (countedQuantity < 0 || request.QuantityDelta != 0 || request.UnitCost is not null)
@@ -121,7 +122,7 @@ public sealed class EfInventoryOperationsRepository(
             ? decimal.Round(requestedUnitCost, 4, MidpointRounding.AwayFromZero)
             : (decimal?)null;
         var fingerprintPayload = string.Join('|', request.ProductId.ToString("N"), request.WarehouseId.ToString("N"),
-            request.CountedQuantity is { } requestedCount ? $"count:{requestedCount.ToString(CultureInfo.InvariantCulture)}" : $"delta:{request.QuantityDelta.ToString(CultureInfo.InvariantCulture)}",
+            request.CountedQuantity is { } requestedCount ? $"count:{requestedCount.ToString("G29", CultureInfo.InvariantCulture)}" : $"delta:{request.QuantityDelta.ToString("G29", CultureInfo.InvariantCulture)}",
             adjustmentUnitCost?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "avg",
             request.CounterAccountId.ToString("N"), reason);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintPayload)));
@@ -150,7 +151,7 @@ public sealed class EfInventoryOperationsRepository(
         var counterAccount = await db.ChartAccounts.SingleOrDefaultAsync(x => x.Id == request.CounterAccountId && x.IsActive, cancellationToken)
             ?? throw new DomainException("La cuenta de contrapartida no existe o está inactiva en esta empresa.");
         var balanceBefore = stock.Quantity;
-        var quantityDelta = request.CountedQuantity is { } physicalCount ? checked(physicalCount - balanceBefore) : request.QuantityDelta;
+        var quantityDelta = request.CountedQuantity is { } physicalCount ? physicalCount - balanceBefore : request.QuantityDelta;
         var isIncrease = quantityDelta > 0;
         if (quantityDelta == 0 && request.CountedQuantity is null)
             throw new DomainException("La cantidad del ajuste debe ser distinta de cero.");

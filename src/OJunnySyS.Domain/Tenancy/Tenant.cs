@@ -109,7 +109,7 @@ public sealed class Tenant : Entity
              (!System.Text.RegularExpressions.Regex.IsMatch(businessMunicipality, "^\\d{6}$") ||
               !System.Text.RegularExpressions.Regex.IsMatch(businessProvince!, "^\\d{6}$"))))
             throw new DomainException("La provincia y el municipio deben ser códigos geográficos DGII de seis dígitos.");
-        if (paperWidthMm is not (58 or 80 or 210)) throw new DomainException("Elige un ancho de papel de 58, 80 o 210 mm.");
+        if (paperWidthMm is not (58 or 78 or 80 or 210)) throw new DomainException("Elige un ancho de papel de 58, 78, 80 o 210 mm.");
         if (design is not ("classic" or "minimal" or "detailed")) throw new DomainException("El diseño del recibo no es válido.");
         if (fontFamily is not ("classic" or "modern" or "compact")) throw new DomainException("La tipografía del recibo no es válida.");
         if (fontSize is not (11 or 12 or 13)) throw new DomainException("El tamaño de letra debe ser pequeño, mediano o grande.");

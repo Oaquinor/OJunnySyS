@@ -174,7 +174,7 @@ public sealed partial class EfSalesRepository
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("No se encontró la empresa activa.");
         var lines = new List<SaleLine>();
-        var stockMovements = new List<(Product Product, int Quantity, int WarehouseBalance)>();
+        var stockMovements = new List<(Product Product, decimal Quantity, decimal WarehouseBalance)>();
         var taxProfilesById = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, cancellationToken);
         foreach (var groupedLine in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
         {
@@ -329,7 +329,7 @@ public sealed partial class EfSalesRepository
         {
             var method = methods[payment.PaymentMethodId];
             var destination = await DestinationAsync(method);
-            allocations.Add(new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, destination.LedgerId, payment.Reference, destination.BankId, destination.BankName));
+            allocations.Add(new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, destination.LedgerId, payment.Reference, destination.BankId, destination.BankName, payment.CashReceived));
         }
         return allocations;
     }
@@ -355,8 +355,8 @@ public sealed partial class EfSalesRepository
             throw new DomainException("La clave de idempotencia ya se utilizó con otra revisión de precios.");
         if (request.Payments is not null)
         {
-            var expected = request.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, Reference: x.Reference?.Trim()));
-            var actual = sale.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, x.Reference));
+            var expected = request.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, Reference: x.Reference?.Trim(), x.CashReceived));
+            var actual = sale.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, x.Reference, x.CashReceived));
             if (expected.Count != actual.Count || expected.Any(x => !actual.TryGetValue(x.Key, out var value) || value != x.Value))
                 throw new DomainException("La clave de idempotencia ya se utilizó con otra distribución de pagos.");
         }
@@ -385,11 +385,11 @@ public sealed partial class EfSalesRepository
         return new SaleReceiptDto(sale.Id, sale.Number, sale.CustomerName, sale.Subtotal, sale.TaxRate, sale.TaxAmount, sale.Total,
             sale.PaymentMethod, sale.Status, sale.CreatedAtUtc, registerCode,
             receiptLines,
-            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference, x.BankAccountName)).ToArray(), sale.SellerName,
+            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference, x.BankAccountName, x.CashReceived)).ToArray(), sale.SellerName,
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
+                    line.DiscountPercent, line.DiscountAmount, line.IsDamaged)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
             sale.FiscalNcfType, sale.FiscalNcf, sale.Origin, sale.DueDate,
             sale.Receipts.OrderBy(x => x.CreatedAtUtc).Select(x => new CustomerReceiptHistoryDto(x.Number, x.MethodName, x.Amount, x.Reference, x.CreatedAtUtc)).ToArray());
     }

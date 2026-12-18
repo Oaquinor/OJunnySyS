@@ -51,7 +51,7 @@ public sealed class PurchaseOrder : TenantEntity
     public decimal ReceivedTotal => decimal.Round(_lines.Sum(x => x.ReceivedTotal), 2, MidpointRounding.AwayFromZero);
     public decimal BalanceDue => Status == PurchaseStatus.Cancelled ? 0m : decimal.Round(ReceivedTotal - AmountPaid, 2);
 
-    public PurchaseOrderLine Receive(Guid lineId, int quantity)
+    public PurchaseOrderLine Receive(Guid lineId, decimal quantity)
     {
         if (Status is PurchaseStatus.Received or PurchaseStatus.Cancelled) throw new DomainException("Esta compra no admite más recepciones.");
         var line = _lines.SingleOrDefault(x => x.Id == lineId) ?? throw new DomainException("La línea no pertenece a esta compra.");
@@ -144,7 +144,7 @@ public sealed class PurchaseOrderLine
     public string Sku { get; private set; } = "";
     public string ProductName { get; private set; } = "";
     public int Quantity { get; private set; }
-    public int ReceivedQuantity { get; private set; }
+    public decimal ReceivedQuantity { get; private set; }
     public decimal UnitCost { get; private set; }
     public decimal LineTotal { get; private set; }
     public decimal TaxRate { get; private set; }
@@ -154,8 +154,9 @@ public sealed class PurchaseOrderLine
     public decimal ReceivedTotal => ReceivedSubtotal + ReceivedTaxAmount;
     public bool IsFullyReceived => ReceivedQuantity == Quantity;
 
-    internal void Receive(int quantity)
+    internal void Receive(decimal quantity)
     {
+        InventoryQuantity.Validate(quantity);
         if (quantity <= 0) throw new DomainException("La cantidad recibida debe ser mayor que cero.");
         if (quantity > Quantity - ReceivedQuantity) throw new DomainException("La cantidad recibida supera lo ordenado.");
         ReceivedQuantity += quantity;
@@ -174,8 +175,10 @@ public enum InventoryMovementType { PurchaseReceipt, Sale, SaleReturn, StockAdju
 public sealed class InventoryMovement : TenantEntity
 {
     private InventoryMovement() { }
-    public InventoryMovement(Guid tenantId, Guid productId, InventoryMovementType type, int quantityDelta, int balanceAfter, string reference, Guid warehouseId = default) : base(tenantId)
+    public InventoryMovement(Guid tenantId, Guid productId, InventoryMovementType type, decimal quantityDelta, decimal balanceAfter, string reference, Guid warehouseId = default) : base(tenantId)
     {
+        InventoryQuantity.Validate(balanceAfter);
+        InventoryQuantity.Validate(quantityDelta);
         if (productId == Guid.Empty || warehouseId == Guid.Empty || quantityDelta == 0 || balanceAfter < 0) throw new DomainException("El movimiento de inventario no es válido.");
         if (string.IsNullOrWhiteSpace(reference) || reference.Length > 100) throw new DomainException("La referencia del movimiento no es válida.");
         ProductId = productId; WarehouseId = warehouseId; Type = type; QuantityDelta = quantityDelta; BalanceAfter = balanceAfter; Reference = reference;
@@ -183,7 +186,7 @@ public sealed class InventoryMovement : TenantEntity
     public Guid ProductId { get; private set; }
     public Guid WarehouseId { get; private set; }
     public InventoryMovementType Type { get; private set; }
-    public int QuantityDelta { get; private set; }
-    public int BalanceAfter { get; private set; }
+    public decimal QuantityDelta { get; private set; }
+    public decimal BalanceAfter { get; private set; }
     public string Reference { get; private set; } = "";
 }

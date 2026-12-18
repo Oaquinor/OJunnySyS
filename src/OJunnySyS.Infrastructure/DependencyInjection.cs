@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<ISupplierCreditNoteRepository, EfSupplierCreditNoteRepository>();
         services.AddScoped<ISupplierAdvanceRepository, EfSupplierAdvanceRepository>();
         services.AddScoped<ICustomerAdvanceRepository, EfCustomerAdvanceRepository>();
+        services.AddScoped<IRecruitmentRepository, EfRecruitmentRepository>();
         services.AddScoped<ICrmRepository, EfCrmRepository>();
         services.AddScoped<IPlatformManagementRepository, EfPlatformManagementRepository>();
         services.AddScoped<ISubscriptionBillingRepository, EfSubscriptionBillingRepository>();

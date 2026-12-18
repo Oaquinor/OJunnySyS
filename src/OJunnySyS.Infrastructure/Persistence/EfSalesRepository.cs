@@ -29,9 +29,19 @@ public sealed partial class EfSalesRepository(IDbContextFactory<StoreDbContext> 
         return db;
     }
 
-    private static int SumQuantities(IEnumerable<int> quantities)
+    private static decimal SumQuantities(IEnumerable<decimal> quantities)
     {
-        try { return quantities.Aggregate(0, (sum, quantity) => checked(sum + quantity)); }
+        try
+        {
+            var total = 0m;
+            foreach (var value in quantities)
+            {
+                InventoryQuantity.Validate(value);
+                total += value;
+                InventoryQuantity.Validate(total);
+            }
+            return total;
+        }
         catch (OverflowException) { throw new DomainException("La cantidad total supera el límite permitido."); }
     }
 }

@@ -5,11 +5,11 @@ using OJunnySyS.Domain.Crm;
 
 namespace OJunnySyS.Application.Contracts;
 
-public sealed record ProductDto(Guid Id, string Sku, string Name, string Category, decimal UnitPrice, int StockOnHand, string? Barcode, bool IsActive = true, long Revision = 0, decimal? TaxRateOverride = null, Guid? TaxProfileId = null, string? TaxProfileName = null, decimal? TaxProfileRate = null, string? ImageUrl = null, Guid? ProductCategoryId = null, string? VariantFamily = null, string? VariantLabel = null)
+public sealed record ProductDto(Guid Id, string Sku, string Name, string Category, decimal UnitPrice, decimal StockOnHand, string? Barcode, bool IsActive = true, long Revision = 0, decimal? TaxRateOverride = null, Guid? TaxProfileId = null, string? TaxProfileName = null, decimal? TaxProfileRate = null, string? ImageUrl = null, Guid? ProductCategoryId = null, string? VariantFamily = null, string? VariantLabel = null)
 {
     public string DisplayName => string.IsNullOrWhiteSpace(VariantLabel) ? Name : $"{Name} · {VariantLabel}";
 }
-public sealed record ProductCatalogSummaryDto(int ActiveProducts, int LowStockProducts, long AvailableUnits);
+public sealed record ProductCatalogSummaryDto(int ActiveProducts, int LowStockProducts, decimal AvailableUnits);
 public static class ProductCatalogPolicy
 {
     public const int LowStockThreshold = 5;
@@ -53,19 +53,19 @@ public sealed record CustomerReceiptHistoryDto(string Number, string MethodName,
 public sealed record SaleReturnHistoryDto(string Number, decimal Total, decimal ReceivableCredit, decimal RefundAmount, DateTimeOffset CreatedAtUtc);
 public sealed record SaleDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, DateTimeOffset CreatedAtUtc, SaleStatus Status = SaleStatus.Completed, string? PaymentSummary = null, string? SellerName = null, DateOnly? DueDate = null, decimal AmountPaid = 0m, decimal BalanceDue = 0m,
     IReadOnlyList<SalePaymentHistoryDto>? PaymentHistory = null, IReadOnlyList<CustomerReceiptHistoryDto>? ReceiptHistory = null, IReadOnlyList<SaleReturnHistoryDto>? ReturnHistory = null, string? FiscalNcfType = null, string? FiscalNcf = null, SaleOrigin Origin = SaleOrigin.PointOfSale);
-public sealed record SalesQuoteLineRequest(Guid ProductId, int Quantity, decimal? UnitPrice = null);
+public sealed record SalesQuoteLineRequest(Guid ProductId, decimal Quantity, decimal? UnitPrice = null);
 public sealed record CreateSalesQuoteRequest(Guid CustomerId, DateOnly ValidUntil, string? Notes, IReadOnlyCollection<SalesQuoteLineRequest> Lines);
 public sealed record UpdateSalesQuoteRequest(Guid CustomerId, DateOnly ValidUntil, string? Notes, long ExpectedRevision, IReadOnlyCollection<SalesQuoteLineRequest> Lines);
 public sealed record SalesQuoteStatusRequest(long ExpectedRevision);
 public sealed record ConvertSalesQuoteRequest(long ExpectedRevision, string RegisterCode, DateOnly DueDate);
-public sealed record SalesQuoteLineDto(Guid ProductId, string Sku, string ProductName, int Quantity, decimal UnitPrice, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
+public sealed record SalesQuoteLineDto(Guid ProductId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
 public sealed record SalesQuoteDto(Guid Id, string Number, Guid CustomerId, string CustomerName, DateOnly ValidUntil, string? Notes, SalesQuoteStatus Status, decimal Subtotal, decimal TaxAmount, decimal Total, DateTimeOffset CreatedAtUtc, long Revision, Guid? ConvertedSaleId, IReadOnlyList<SalesQuoteLineDto> Lines);
-public sealed record CheckoutLine(Guid ProductId, int Quantity, decimal DiscountPercent = 0m,
+public sealed record CheckoutLine(Guid ProductId, decimal Quantity, decimal DiscountPercent = 0m,
     decimal? ExpectedUnitPrice = null, decimal? ExpectedTaxRate = null);
-public sealed record CheckoutPaymentLine(Guid PaymentMethodId, decimal Amount, string? Reference = null);
+public sealed record CheckoutPaymentLine(Guid PaymentMethodId, decimal Amount, string? Reference = null, decimal? CashReceived = null);
 public sealed record CheckoutRequest(Guid? CustomerId, PaymentMethod PaymentMethod, IReadOnlyCollection<CheckoutLine> Lines, Guid IdempotencyKey = default, string RegisterCode = "MAIN", IReadOnlyCollection<CheckoutPaymentLine>? Payments = null, Guid? SellerUserId = null, DateOnly? DueDate = null, Guid? SalesQuoteId = null, long? SalesQuoteRevision = null, Guid? ParkedSaleId = null, Guid? OfflineDeviceId = null, Guid? PriceListId = null, string? FiscalNcfType = null, long? ExpectedPriceListRevision = null);
 public sealed record CustomerReceiptRequest(Guid IdempotencyKey, decimal Amount, Guid PaymentMethodId, string? Reference = null, string RegisterCode = "MAIN");
-public sealed record SaleReturnLineRequest(Guid SaleLineId, int Quantity);
+public sealed record SaleReturnLineRequest(Guid SaleLineId, decimal Quantity, bool IsDamaged = false);
 public sealed record CreateSaleReturnRequest(Guid IdempotencyKey, IReadOnlyCollection<SaleReturnLineRequest> Lines, Guid? RefundPaymentMethodId = null, string RegisterCode = "MAIN");
 public sealed record ReceivableDto(Guid SaleId, string Number, Guid CustomerId, string CustomerName, DateOnly? DueDate, DateTimeOffset IssuedAtUtc, decimal Total, decimal AmountPaid, decimal BalanceDue);
 public sealed record ReceivableAgingBucketDto(string Bucket, int Count, decimal Balance);
@@ -89,13 +89,13 @@ public sealed record CustomerStatementReport(Guid CustomerId, string CustomerNam
 public sealed record DashboardSummary(decimal SalesToday, int OrdersToday, int ActiveCustomers, int LowStockProducts, IReadOnlyList<SaleDto> RecentSales);
 public sealed record DashboardWidgetPreferenceDto(string WidgetKey, string Label, int SortOrder, bool IsVisible);
 public sealed record PaymentBreakdown(string Method, int Sales, decimal Total);
-public sealed record ProductSalesSummary(string ProductName, int Quantity, decimal Revenue, decimal Cost, decimal GrossProfit, int UncostedUnits);
-public sealed record ProductProfitabilityLine(Guid ProductId, string Sku, string ProductName, int Transactions, int UnitsSold, int UnitsReturned,
-    int NetUnits, decimal NetRevenue, decimal KnownCostOfGoods, decimal GrossProfit, decimal? GrossMarginPercent, int UncostedUnits);
-public sealed record ProductProfitabilityReportDto(DateOnly From, DateOnly To, int Products, int UnitsSold, int UnitsReturned,
-    decimal NetRevenue, decimal KnownCostOfGoods, decimal GrossProfit, int UncostedUnits,
+public sealed record ProductSalesSummary(string ProductName, decimal Quantity, decimal Revenue, decimal Cost, decimal GrossProfit, decimal UncostedUnits);
+public sealed record ProductProfitabilityLine(Guid ProductId, string Sku, string ProductName, int Transactions, decimal UnitsSold, decimal UnitsReturned,
+    decimal NetUnits, decimal NetRevenue, decimal KnownCostOfGoods, decimal GrossProfit, decimal? GrossMarginPercent, decimal UncostedUnits);
+public sealed record ProductProfitabilityReportDto(DateOnly From, DateOnly To, int Products, decimal UnitsSold, decimal UnitsReturned,
+    decimal NetRevenue, decimal KnownCostOfGoods, decimal GrossProfit, decimal UncostedUnits,
     IReadOnlyList<ProductProfitabilityLine> Items);
-public sealed record InventoryValuationDto(decimal CostedInventoryValue, int UncostedUnits);
+public sealed record InventoryValuationDto(decimal CostedInventoryValue, decimal UncostedUnits);
 public sealed record SellerSalesSummary(string SellerName, int Sales, decimal Revenue);
 public sealed record DailySalesSummary(DateOnly Date, decimal Total);
 public sealed record CustomerSalesSummary(Guid? CustomerId, string CustomerName, int Sales, decimal Subtotal, decimal TaxAmount, decimal Total);
@@ -104,7 +104,7 @@ public sealed record SalesDocumentSummary(string Number, string? RelatedSaleNumb
 public sealed record SupplierDto(Guid Id, string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long Revision, bool IsActive = true);
 public sealed record SupplierCatalogSummaryDto(int ActiveSuppliers, int InactiveSuppliers);
 public sealed record SetSupplierActiveRequest(bool IsActive, long ExpectedRevision);
-public sealed record PurchaseLineDto(Guid Id, Guid ProductId, string Sku, string ProductName, int Quantity, int ReceivedQuantity, decimal UnitCost, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m);
+public sealed record PurchaseLineDto(Guid Id, Guid ProductId, string Sku, string ProductName, int Quantity, decimal ReceivedQuantity, decimal UnitCost, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m);
 public sealed record PurchaseOrderDto(Guid Id, string Number, string SupplierName, string? Reference, DateOnly? DueDate, PurchaseStatus Status, decimal Total, decimal AmountPaid, decimal BalanceDue, DateTimeOffset CreatedAtUtc, IReadOnlyList<PurchaseLineDto> Lines, IReadOnlyList<SupplierPaymentDto> Payments, Guid WarehouseId, decimal Subtotal = 0m, decimal TaxAmount = 0m, Guid? PurchaseRequestId = null);
 public sealed record PurchaseOrderCatalogPage(IReadOnlyList<PurchaseOrderDto> Items, int TotalItems, int Page, int PageSize, int OpenOrders, decimal PendingUnits, decimal OutstandingBalance)
 {
@@ -135,9 +135,9 @@ public sealed record SupplierInvoiceDto(Guid Id, Guid PurchaseOrderId, string Pu
 public sealed record SupplierInvoiceLineDto(Guid Id, Guid PurchaseOrderLineId, Guid ProductId, string Sku,
     string ProductName, int Quantity, decimal UnitCost, decimal LineTotal, decimal TaxRate, decimal TaxAmount);
 public sealed record PurchaseOrderInvoiceableLineDto(Guid PurchaseOrderLineId, Guid ProductId, string Sku, string ProductName,
-    int ReceivedQuantity, int InvoicedQuantity, int AvailableToInvoice, decimal UnitCost, decimal TaxRate);
+    decimal ReceivedQuantity, int InvoicedQuantity, decimal AvailableToInvoice, decimal UnitCost, decimal TaxRate);
 public sealed record SupplierInvoiceReturnableLineDto(Guid SupplierInvoiceLineId, Guid ProductId, string Sku, string ProductName,
-    int InvoicedQuantity, int ReturnedQuantity, int AvailableToReturn, int WarehouseQuantity, decimal UnitCost, decimal TaxRate);
+    int InvoicedQuantity, int ReturnedQuantity, int AvailableToReturn, decimal WarehouseQuantity, decimal UnitCost, decimal TaxRate);
 public sealed record CreateSupplierCreditNoteLineRequest(Guid SupplierInvoiceLineId, int Quantity);
 public sealed record CreateSupplierCreditNoteRequest(Guid IdempotencyKey, Guid SupplierInvoiceId, string CreditNoteNumber,
     string? Reference, IReadOnlyCollection<CreateSupplierCreditNoteLineRequest> Lines);
@@ -181,13 +181,13 @@ public sealed record CreateSupplierRequest(string Name, string? TaxIdentifier, s
 public sealed record UpdateSupplierRequest(string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long ExpectedRevision);
 public sealed record CreatePurchaseLineRequest(Guid ProductId, int Quantity, decimal UnitCost, decimal TaxRate = 0m);
 public sealed record CreatePurchaseOrderRequest(Guid SupplierId, string? Reference, IReadOnlyCollection<CreatePurchaseLineRequest> Lines, DateOnly? DueDate = null, Guid WarehouseId = default);
-public sealed record InventoryTransferRequest(Guid ProductId, Guid SourceWarehouseId, Guid DestinationWarehouseId, int Quantity, string? Reference = null, Guid IdempotencyKey = default);
-public sealed record InventoryTransferResult(string Reference, int Quantity, Guid ProductId, Guid SourceWarehouseId, int SourceBalance, Guid DestinationWarehouseId, int DestinationBalance);
-public sealed record InventoryAdjustmentRequest(Guid IdempotencyKey, Guid ProductId, Guid WarehouseId, int QuantityDelta, decimal? UnitCost, Guid CounterAccountId, string Reason, int? CountedQuantity = null);
+public sealed record InventoryTransferRequest(Guid ProductId, Guid SourceWarehouseId, Guid DestinationWarehouseId, decimal Quantity, string? Reference = null, Guid IdempotencyKey = default);
+public sealed record InventoryTransferResult(string Reference, decimal Quantity, Guid ProductId, Guid SourceWarehouseId, decimal SourceBalance, Guid DestinationWarehouseId, decimal DestinationBalance);
+public sealed record InventoryAdjustmentRequest(Guid IdempotencyKey, Guid ProductId, Guid WarehouseId, decimal QuantityDelta, decimal? UnitCost, Guid CounterAccountId, string Reason, decimal? CountedQuantity = null);
 public sealed record InventoryAdjustmentDto(Guid Id, string Number, DateTimeOffset CreatedAtUtc, Guid ProductId, string ProductSku, string ProductName,
-    Guid WarehouseId, string WarehouseName, Guid ActorUserId, string ActorName, int QuantityDelta, int BalanceBefore, int BalanceAfter,
-    decimal UnitCost, decimal ValuationAmount, string Reason, Guid CounterAccountId, string CounterAccountCode, string CounterAccountName, string? JournalEntryNumber, int? CountedQuantity = null);
-public sealed record ReceivePurchaseLineRequest(Guid LineId, int Quantity);
+    Guid WarehouseId, string WarehouseName, Guid ActorUserId, string ActorName, decimal QuantityDelta, decimal BalanceBefore, decimal BalanceAfter,
+    decimal UnitCost, decimal ValuationAmount, string Reason, Guid CounterAccountId, string CounterAccountCode, string CounterAccountName, string? JournalEntryNumber, decimal? CountedQuantity = null);
+public sealed record ReceivePurchaseLineRequest(Guid LineId, decimal Quantity);
 public sealed record ReceivePurchaseOrderRequest(Guid IdempotencyKey, IReadOnlyCollection<ReceivePurchaseLineRequest> Lines);
 public sealed record SupplierPaymentDto(Guid Id, Guid IdempotencyKey, decimal Amount, SupplierPaymentMethod Method, string? Reference, Guid PaidByUserId, DateTimeOffset CreatedAtUtc);
 public sealed record CreateSupplierPaymentRequest(Guid IdempotencyKey, decimal Amount, SupplierPaymentMethod Method, string? Reference,
@@ -215,12 +215,15 @@ public sealed record OpenCashSessionRequest(string RegisterCode, decimal Opening
 public sealed record CashMovementRequest(CashMovementKind Kind, decimal Amount, string Description,
     Guid CashPaymentMethodId, Guid CounterAccountId, Guid IdempotencyKey);
 public sealed record CloseCashSessionRequest(decimal CountedCash, Guid? CashPaymentMethodId = null, Guid? DifferenceAccountId = null);
-public sealed record SalePaymentDto(string MethodName, PaymentMethodType Type, decimal Amount, string? Reference, string? BankAccountName = null);
+public sealed record SalePaymentDto(string MethodName, PaymentMethodType Type, decimal Amount, string? Reference, string? BankAccountName = null, decimal? CashReceived = null)
+{
+    public decimal? ChangeGiven => CashReceived - Amount;
+}
 public sealed record SaleReturnDto(Guid Id, string Number, decimal Subtotal, decimal TaxAmount, decimal Total, decimal ReceivableCredit, decimal RefundAmount, DateTimeOffset CreatedAtUtc, IReadOnlyList<SaleReturnLineDto> Lines, string? FiscalNcf = null, string? ModifiedFiscalNcf = null);
-public sealed record SaleReturnLineDto(Guid SaleLineId, string Sku, string ProductName, int Quantity, decimal UnitPrice, decimal TaxRate, decimal LineTotal, decimal TaxAmount, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m);
+public sealed record SaleReturnLineDto(Guid SaleLineId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal TaxRate, decimal LineTotal, decimal TaxAmount, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m, bool IsDamaged = false);
 public sealed record ReceiptBranchPrintDetailsDto(string? LegalName, string? TaxIdentifier, string? BusinessPhone, string? BusinessAddress, string? Header, string? Footer, PosReceiptLayoutDto? Layout = null);
 public sealed record SaleReceiptDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxRate, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, SaleStatus Status, DateTimeOffset CreatedAtUtc, string? RegisterCode, IReadOnlyList<ReceiptLineDto> Lines, IReadOnlyList<SalePaymentDto>? Payments = null, string? SellerName = null, IReadOnlyList<SaleReturnDto>? Returns = null, decimal BalanceDue = 0m, decimal DiscountAmount = 0m, string? PriceListName = null, ReceiptBranchPrintDetailsDto? BranchPrintDetails = null, string? FiscalNcfType = null, string? FiscalNcf = null, SaleOrigin Origin = SaleOrigin.PointOfSale, DateOnly? DueDate = null, IReadOnlyList<CustomerReceiptHistoryDto>? Collections = null);
-public sealed record ReceiptLineDto(Guid SaleLineId, string Sku, string ProductName, int Quantity, decimal UnitPrice, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m);
+public sealed record ReceiptLineDto(Guid SaleLineId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m);
 public sealed record SalesReport(DateOnly From, DateOnly To, int SalesCount, decimal Subtotal, decimal TaxAmount, decimal Total,
     IReadOnlyList<PaymentBreakdown> Payments, IReadOnlyList<ProductSalesSummary> TopProducts, IReadOnlyList<DailySalesSummary> DailySales,
     IReadOnlyList<SellerSalesSummary>? Sellers = null, IReadOnlyList<CustomerSalesSummary>? Customers = null,

@@ -9,6 +9,10 @@ public static class TenantPermissions
 
     public const string CustomersManage = "customers.manage";
     public const string ProductsManage = "products.manage";
+    public const string RecruitmentRead = "hr.candidates.read";
+    public const string DraftRead = "hr.drafts.read";
+    public const string RecruitmentManage = "hr.recruitment";
+    public const string RecruitmentHire = "hr.hire";
     public const string CrmManage = "crm.manage";
     public const string CrmSegmentsManage = "crm.segments.manage";
     public const string InventoryManage = "inventory.manage";
@@ -36,6 +40,10 @@ public static class TenantPermissions
     public static readonly IReadOnlyList<TenantPermission> All =
     [
         new(CustomersManage, "Clientes", "Consultar, crear y actualizar clientes y su actividad.", "CRM"),
+        new(RecruitmentRead, "Leer candidaturas", "Consultar candidatos, agenda e informes de selección.", "RRHH"),
+        new(DraftRead, "Leer borradores de empleados", "Consultar borradores de RRHH desde Reclutamiento.", "RRHH"),
+        new(RecruitmentManage, "Reclutamiento", "Administrar vacantes, entrevistas y ofertas internas.", "RRHH"),
+        new(RecruitmentHire, "Contratación", "Confirmar contrataciones y vincular borradores de empleados.", "RRHH"),
         new(CrmManage, "Oportunidades y tareas", "Gestionar oportunidades, seguimientos y tareas.", "CRM"),
         new(CrmSegmentsManage, "Segmentos CRM", "Crear segmentos y consultar sus integrantes.", "CRM"),
         new(ProductsManage, "Productos e impuestos", "Administrar productos, precios, categorías e impuestos.", "Inventario"),
@@ -65,7 +73,7 @@ public static class TenantPermissions
     public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch
     {
         "Administrator" => All.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
-        "Manager" => All.Where(x => x.Code is not PaymentMethodsManage).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Manager" => All.Where(x => x.Code is not (PaymentMethodsManage or RecruitmentHire or DraftRead)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
         "Salesperson" => new HashSet<string>([CustomersManage, CrmManage, SalesQuotesManage, ReceivablesManage], StringComparer.Ordinal),
         "Cashier" => new HashSet<string>([CustomersManage, PosUse, SalesRead, SalesReturn, ReceivablesManage], StringComparer.Ordinal),
         "PurchasingAgent" => new HashSet<string>([PurchasesManage], StringComparer.Ordinal),

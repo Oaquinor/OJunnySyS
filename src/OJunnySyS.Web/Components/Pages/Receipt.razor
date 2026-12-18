@@ -26,8 +26,28 @@ else
 {
     var branch = _receipt.BranchPrintDetails;
     var layout = branch?.Layout;
-    <article class="receipt-paper @(_posDesign is null ? $"receipt-{layout?.Design ?? _settings?.ReceiptDesign ?? "classic"} receipt-font-{layout?.FontFamily ?? _settings?.ReceiptFontFamily ?? "modern"}" : "receipt-custom-layout") @((layout?.CompactLineSpacing ?? _settings?.ReceiptCompactLineSpacing) == true ? "receipt-compact-lines" : "")" style="--receipt-width:@((_posDesign is null ? layout?.PaperWidthMm ?? _settings?.ReceiptPaperWidthMm ?? 80 : PosPaperWidthMm) + "mm");--receipt-font-size:@((layout?.FontSize ?? _settings?.ReceiptFontSize ?? 12) + "pt");--receipt-margin-left:@((layout?.MarginLeftMm ?? _settings?.ReceiptMarginLeftMm ?? 0) + "mm");--receipt-margin-right:@((layout?.MarginRightMm ?? _settings?.ReceiptMarginRightMm ?? 0) + "mm");--report-accent:@(SafeColor(_posDesign?.Accent))">
-        <div class="receipt-content">
+    var template = _printOverride ?? _posDesign;
+    var width = layout?.PaperWidthMm ?? _settings?.ReceiptPaperWidthMm ?? 80;
+    var paper = template is null ? new ReportPaperSettings(width, width == 210 ? 297 : 0, 0, width != 210) : ReportPaperSettings.From(template);
+    var left = template is null ? layout?.MarginLeftMm ?? _settings?.ReceiptMarginLeftMm ?? 0 : (int)paper.MarginMm;
+    var right = template is null ? layout?.MarginRightMm ?? _settings?.ReceiptMarginRightMm ?? 0 : (int)paper.MarginMm;
+    <details class="mx-auto my-3 max-w-xl rounded-xl border border-slate-200 bg-white p-3 print:hidden">
+        <summary class="cursor-pointer text-sm font-semibold">Configurar página · @paper.WidthMm mm · área útil @(paper.WidthMm - left - right) mm</summary>
+        <div class="grid gap-3 pt-3 sm:grid-cols-2">
+            @if (_printOverride is null)
+            {
+                <button type="button" class="button button-secondary" @onclick='() => _printOverride = new ReportDesignDocument { Paper = template?.Paper ?? (width == 210 ? "A4" : $"Térmico {width} mm"), CustomWidthMm = (int)paper.WidthMm, Margin = template?.Margin ?? "Normal" }'>Cambiar solo esta impresión</button>
+            }
+            else
+            {
+                <PaperOptions Document="_printOverride" Changed="RefreshPreview" />
+                <button type="button" class="button button-secondary" @onclick="() => _printOverride = null">Restaurar formato</button>
+            }
+
+        </div>
+    </details>
+    <article class="receipt-paper @(_posDesign is null ? $"receipt-{layout?.Design ?? _settings?.ReceiptDesign ?? "classic"} receipt-font-{layout?.FontFamily ?? _settings?.ReceiptFontFamily ?? "modern"}" : "receipt-custom-layout") @((layout?.CompactLineSpacing ?? _settings?.ReceiptCompactLineSpacing) == true ? "receipt-compact-lines" : "")" data-roll="@(paper.Continuous ? "yes" : "no")" style="--receipt-width:@paper.WidthCss;--receipt-height:@paper.HeightCss;--receipt-font-size:@((layout?.FontSize ?? _settings?.ReceiptFontSize ?? 12) + "pt");--receipt-margin-left:@(left)mm;--receipt-margin-right:@(right)mm;--report-accent:@(SafeColor(_posDesign?.Accent))">
+        <div class="receipt-content grid min-w-0 gap-2 [overflow-wrap:anywhere]">
         @if (_posDesign is null)
         {
         <header class="receipt-brand flex items-center gap-3 pb-3 @((layout?.Design ?? _settings?.ReceiptDesign) == "minimal" ? "justify-center text-center" : "") @((layout?.Design ?? _settings?.ReceiptDesign) == "detailed" ? "border-b-2 border-slate-900 pb-2.5" : "")"><img data-receipt-brand-mark src="/images/branding/ojunnysy-mark.png" alt="" aria-hidden="true" class="size-9 shrink-0 object-contain @((layout?.Design ?? _settings?.ReceiptDesign) == "minimal" ? "hidden" : "")" /><div class="grid min-w-0"><strong class="font-display text-base font-bold">@(branch?.LegalName is { Length: > 0 } ? branch.LegalName : _settings?.LegalName is { Length: > 0 } ? _settings.LegalName : _settings?.Name ?? "OJunnySyS")</strong><small class="text-xs tracking-widest">@(_receipt.Origin == SaleOrigin.AdministrativeInvoice ? "FACTURA A CRÉDITO" : "COMPROBANTE DE VENTA")</small></div></header>
@@ -40,14 +60,34 @@ else
             @if (!string.IsNullOrWhiteSpace(branch?.Header ?? _settings.ReceiptHeader)) { <div class="receipt-note">@(branch?.Header ?? _settings.ReceiptHeader)</div> }
         }
         <div class="receipt-rule"></div>
-        <div class="receipt-meta"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@_receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(_receipt.RegisterCode ?? "—")</strong></div></div>
-        @if (!string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) { <div class="receipt-customer"><span>NCF · @_receipt.FiscalNcfType</span><strong class="font-mono text-xs text-slate-400">@_receipt.FiscalNcf</strong><small>Comprobante fiscal en papel</small></div> }
-        @if ((layout?.ShowCustomer ?? _settings?.ReceiptShowCustomer ?? true)) { <div class="receipt-customer"><span>CLIENTE</span><strong>@_receipt.CustomerName</strong></div> }
-        @if (!string.IsNullOrWhiteSpace(_receipt.SellerName)) { <div class="receipt-customer"><span>VENDEDOR</span><strong>@_receipt.SellerName</strong></div> }
-        @if (!string.IsNullOrWhiteSpace(_receipt.PriceListName)) { <div class="receipt-customer"><span>LISTA DE PRECIOS</span><strong>@_receipt.PriceListName</strong></div> }
-        <div class="table-wrap"><table><thead><tr><th>ARTÍCULO</th><th class="text-right">CANT.</th>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <th class="text-right">PRECIO</th> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <th class="text-right">IMPORTE</th> }</tr></thead><tbody>@foreach (var line in _receipt.Lines) { <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-[0.6875rem] text-slate-600">Impuesto @($"{line.TaxRate * 100m:0.##}%")</small>@if (line.DiscountAmount > 0) { <small class="mt-1 block text-[0.6875rem] text-slate-600">Descuento @($"{line.DiscountPercent:0.##}%") · −@Money(line.DiscountAmount)</small> }@if ((layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true)) { <small class="mt-1 block text-[0.6875rem] text-slate-600">@line.Sku</small> }</td><td class="text-right">@line.Quantity</td>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <td class="text-right">@Money(line.UnitPrice)</td> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <td class="text-right">@Money(line.LineTotal)</td> }</tr> }</tbody></table></div>
-        <div class="receipt-totals"><div><span>Subtotal</span><strong>@Money(_receipt.Subtotal + _receipt.DiscountAmount)</strong></div>@if (_receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(_receipt.DiscountAmount)</strong></div> }<div><span>Base imponible</span><strong>@Money(_receipt.Subtotal)</strong></div>@if ((layout?.ShowTax ?? _settings?.ReceiptShowTax ?? true)) { @foreach (var tax in _receipt.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key)) { <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div> } }<div class="receipt-grand"><span>Total</span><strong>@Money(_receipt.Total)</strong></div></div>
-        <div class="receipt-payment"><span>FORMA DE PAGO</span><strong>@(_receipt.Payments is { Count: > 0 } ? string.Join(" + ", _receipt.Payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}")) : DisplayFormat.PaymentLabel(_receipt.PaymentMethod))</strong></div>
+        <div class="receipt-meta grid gap-1 text-xs [&>div]:grid"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@_receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(_receipt.RegisterCode ?? "—")</strong></div></div>
+        @if (!string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) { <div class="receipt-customer grid text-xs"><span>NCF · @_receipt.FiscalNcfType</span><strong class="font-mono text-xs text-slate-400">@_receipt.FiscalNcf</strong><small>Comprobante fiscal en papel</small></div> }
+        @if ((layout?.ShowCustomer ?? _settings?.ReceiptShowCustomer ?? true)) { <div class="receipt-customer grid text-xs"><span>CLIENTE</span><strong>@_receipt.CustomerName</strong></div> }
+        @if (!string.IsNullOrWhiteSpace(_receipt.SellerName)) { <div class="receipt-customer grid text-xs"><span>VENDEDOR</span><strong>@_receipt.SellerName</strong></div> }
+        @if (!string.IsNullOrWhiteSpace(_receipt.PriceListName)) { <div class="receipt-customer grid text-xs"><span>LISTA DE PRECIOS</span><strong>@_receipt.PriceListName</strong></div> }
+        @if (paper.Continuous || paper.WidthMm < 150)
+        {
+            <div class="grid gap-2 border-y border-black py-2 text-xs">
+                @foreach (var line in _receipt.Lines)
+                {
+                    <div class="grid min-w-0 break-inside-avoid gap-1">
+                        <strong>@line.ProductName</strong>
+                        @if (layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true) { <span>@line.Sku</span> }
+                        <div class="flex flex-wrap justify-between gap-1 tabular-nums">
+                            <span>@line.Quantity @(line.Quantity == 1 ? "ud." : "uds.") @if (layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true) { <span>× @Money(line.UnitPrice)</span> }</span>
+                            @if (layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true) { <strong>@Money(line.LineTotal)</strong> }
+                        </div>
+                        @if (line.DiscountAmount > 0) { <span>Descuento −@Money(line.DiscountAmount)</span> }
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+        <div class="table-wrap"><table class="w-full table-fixed"><thead><tr><th class="w-2/5">ARTÍCULO</th><th class="w-[15%] whitespace-nowrap text-right">CANT.</th>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <th class="text-right">PRECIO</th> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <th class="text-right">IMPORTE</th> }</tr></thead><tbody>@foreach (var line in _receipt.Lines) { <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-[0.6875rem] text-slate-600">Impuesto @($"{line.TaxRate * 100m:0.##}%")</small>@if (line.DiscountAmount > 0) { <small class="mt-1 block text-[0.6875rem] text-slate-600">Descuento @($"{line.DiscountPercent:0.##}%") · −@Money(line.DiscountAmount)</small> }@if ((layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true)) { <small class="mt-1 block text-[0.6875rem] text-slate-600">@line.Sku</small> }</td><td class="text-right">@line.Quantity</td>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <td class="text-right">@Money(line.UnitPrice)</td> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <td class="text-right">@Money(line.LineTotal)</td> }</tr> }</tbody></table></div>
+        }
+        <div class="receipt-totals grid break-inside-avoid gap-1 text-xs tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-1"><div><span>Subtotal</span><strong>@Money(_receipt.Subtotal + _receipt.DiscountAmount)</strong></div>@if (_receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(_receipt.DiscountAmount)</strong></div> }<div><span>Base imponible</span><strong>@Money(_receipt.Subtotal)</strong></div>@if ((layout?.ShowTax ?? _settings?.ReceiptShowTax ?? true)) { @foreach (var tax in _receipt.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key)) { <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div> } }<div class="receipt-grand border-t border-black pt-1 text-base font-bold"><span>Total</span><strong>@Money(_receipt.Total)</strong></div></div>
+        <div class="receipt-payment grid text-xs"><span>FORMA DE PAGO</span><strong>@(_receipt.Payments is { Count: > 0 } ? string.Join(" + ", _receipt.Payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}")) : DisplayFormat.PaymentLabel(_receipt.PaymentMethod))</strong></div>
         }
         else
         {
@@ -66,7 +106,7 @@ else
         }
         @if (_receipt.Payments?.Any(x => !string.IsNullOrWhiteSpace(x.BankAccountName)) == true)
         {
-            <div class="receipt-customer"><span>CUENTAS DE DESTINO</span><strong>@string.Join(" · ", _receipt.Payments.Where(x => !string.IsNullOrWhiteSpace(x.BankAccountName)).Select(x => $"{x.MethodName}: {x.BankAccountName}"))</strong></div>
+            <div class="receipt-customer grid text-xs"><span>CUENTAS DE DESTINO</span><strong>@string.Join(" · ", _receipt.Payments.Where(x => !string.IsNullOrWhiteSpace(x.BankAccountName)).Select(x => $"{x.MethodName}: {x.BankAccountName}"))</strong></div>
         }
         @if (_receipt.Status == SaleStatus.Voided) { <div class="receipt-void">VENTA ANULADA</div> }
         @if (_receipt.Returns is { Count: > 0 })
@@ -90,6 +130,13 @@ else
         }
         @if (_posDesign is null) { <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : _settings?.ReceiptFooter is { Length: > 0 } ? _settings.ReceiptFooter : "Gracias por su compra.")<br /><small>Comprobante generado por OJunnySyS</small></footer> }
         </div>
+        @foreach (var payment in _receipt.Payments ?? [])
+        {
+            @if (payment.CashReceived is decimal received && payment.ChangeGiven is decimal change)
+            {
+                <div class="receipt-content grid break-inside-avoid gap-1 text-xs"><span>Recibido @Money(received)</span><strong>Cambio @Money(change)</strong></div>
+            }
+        }
     </article>
     @if (_electronicFiscal?.Representation is not null || _returnElectronicFiscal.Values.Any(x => x.Representation is not null))
     {
@@ -156,7 +203,15 @@ else
                 {
                     var returned = Returned(line.SaleLineId);
                     var remaining = line.Quantity - returned;
-                    <tr><td>@line.ProductName <small class="font-mono text-xs text-slate-400">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input class="min-h-10 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining" step="1" @bind="_returnQuantities[line.SaleLineId]" @bind:event="oninput" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" /></td></tr>
+                    <tr><td>@line.ProductName <small class="font-mono text-xs text-slate-400">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input class="min-h-10 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.0001" @bind="_returnQuantities[line.SaleLineId]" @bind:event="oninput" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" />
+                        @if (_returnQuantities[line.SaleLineId] > 0)
+                        {
+                            <label class="mt-2 flex min-h-10 items-center gap-2 text-sm">
+                                <input type="checkbox" aria-label="Dañado sin reingreso de @line.ProductName" @bind="_damaged[line.SaleLineId]" @bind:after="ResetReturnKey" />
+                                @(_damaged[line.SaleLineId] ? "Dañado · sin reingreso" : "Vendible · marcar si está dañado")
+                            </label>
+                        }
+                    </td></tr>
                 }
             </tbody></table></div>
             <div class="flex flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
@@ -170,6 +225,10 @@ else
                     @foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc))
                     {
                         _returnElectronicFiscal.TryGetValue(item.Id, out var creditNote);
+                        @foreach (var detail in item.Lines)
+                        {
+                            <div class="text-sm">@detail.ProductName · @detail.Quantity · @(detail.IsDamaged ? "Dañado · sin reingreso" : "Vendible · reintegrado")</div>
+                        }
                         <div class="grid gap-2 border-b border-slate-100 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><p class="m-0 text-sm text-slate-600"><strong class="font-mono text-xs text-slate-400 text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.FiscalNcf is not null) { <span class="block">NCF @item.FiscalNcf · modifica @item.ModifiedFiscalNcf</span> } @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> } @if (creditNote is not null) { <span class="block">E-CF34 @creditNote.ENcf · @FiscalStatus(creditNote.Status) @if (!string.IsNullOrWhiteSpace(creditNote.ResponseMessage)) { <span>· @creditNote.ResponseMessage</span> }</span> }</p>
                             <AuthorizeView Policy="CompanyManage"><Authorized>
                                 @if (creditNote is null && item.FiscalNcf is null && _electronicFiscal?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations)
@@ -211,7 +270,8 @@ else
     private SaleReceiptDto? _receipt;
     private TenantBusinessSettingsDto? _settings;
     private IReadOnlyList<TenantPaymentMethodDto> _paymentMethods = [];
-    private readonly Dictionary<Guid, int> _returnQuantities = [];
+    private readonly Dictionary<Guid, bool> _damaged = [];
+    private readonly Dictionary<Guid, decimal> _returnQuantities = [];
     private Guid? _refundPaymentMethodId;
     private Guid? _returnIdempotencyKey;
     private string? _returnError, _returnNotice;
@@ -228,7 +288,7 @@ else
     private bool _returning;
     private bool HasReturnLines => _returnQuantities.Values.Any(x => x > 0);
     private decimal ReturnEstimate => _receipt is null ? 0m : _receipt.Lines.Sum(x => ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.LineTotal) + ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.TaxAmount));
-    private decimal ReturnLineValue(ReceiptLineDto line, int newQuantity, decimal originalAmount)
+    private decimal ReturnLineValue(ReceiptLineDto line, decimal newQuantity, decimal originalAmount)
     {
         if (line.Quantity <= 0 || newQuantity <= 0) return 0m;
         var previouslyReturned = Returned(line.SaleLineId);
@@ -236,13 +296,14 @@ else
         var after = decimal.Round(originalAmount * (previouslyReturned + newQuantity) / line.Quantity, 2, MidpointRounding.AwayFromZero);
         return after - before;
     }
-    private int Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
+    private decimal Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
     private string? _readError;
     private static readonly JsonSerializerOptions TemplateJsonOptions = new(JsonSerializerDefaults.Web);
     private ReportDesignDocument? _posDesign;
     private string _posTemplateName = string.Empty;
-    private int PosPaperWidthMm => _posDesign?.Paper == "Térmico 58 mm" ? 58 : 80;
+    private ReportDesignDocument? _printOverride;
+    private void RefreshPreview() => StateHasChanged();
     [SupplyParameterFromQuery(Name = "print")]
     public bool PrintOnLoad { get; set; }
     private bool _autoPrintRequested;
@@ -273,7 +334,7 @@ else
                 if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document;
         if (_receipt?.Returns is { Count: > 0 }) foreach (var item in _receipt.Returns) _confirmCreditNoteSubmissions[item.Id] = false;
         _returnQuantities.Clear();
-        if (_receipt is not null) foreach (var line in _receipt.Lines) _returnQuantities[line.SaleLineId] = 0;
+        if (_receipt is not null) foreach (var line in _receipt.Lines) { _returnQuantities[line.SaleLineId] = 0; _damaged[line.SaleLineId] = false; }
         _loading = false;
     }
 
@@ -288,7 +349,7 @@ else
                 ReportDesignDocument? definition;
                 try { definition = JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, TemplateJsonOptions); }
                 catch (JsonException ex) { Logger.LogWarning(ex, "La plantilla {TemplateId} del recibo POS no contiene JSON válido.", template.Id); continue; }
-                if (definition?.UseForPosReceipt != true || definition.Paper is not ("Térmico 58 mm" or "Térmico 80 mm")) continue;
+                if (definition?.UseForPosReceipt != true || !ReportPaperSettings.From(definition).Continuous) continue;
                 _posDesign = definition; _posTemplateName = template.Name; return;
             }
         }
@@ -391,14 +452,14 @@ else
             var auth = await AuthenticationState.GetAuthenticationStateAsync();
             var actor = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (!Guid.TryParse(actor, out var actorId)) throw new DomainException("No se pudo identificar al usuario activo.");
-            var lines = _returnQuantities.Where(x => x.Value > 0).Select(x => new SaleReturnLineRequest(x.Key, x.Value)).ToArray();
+            var lines = _returnQuantities.Where(x => x.Value > 0).Select(x => new SaleReturnLineRequest(x.Key, x.Value, _damaged[x.Key])).ToArray();
             _returnIdempotencyKey ??= Guid.NewGuid();
             await Store.ReturnSaleAsync(SaleId, actorId, new CreateSaleReturnRequest(_returnIdempotencyKey.Value, lines, _refundPaymentMethodId));
             _returnNotice = "Devolución registrada con su nota de crédito y movimiento contable.";
             _receipt = await Store.GetSaleReceiptAsync(SaleId);
             _returnElectronicFiscal.Clear();
             if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; }
-            foreach (var line in _receipt!.Lines) _returnQuantities[line.SaleLineId] = 0;
+            foreach (var line in _receipt!.Lines) { _returnQuantities[line.SaleLineId] = 0; _damaged[line.SaleLineId] = false; }
             _refundPaymentMethodId = null;
             _returnIdempotencyKey = null;
         }

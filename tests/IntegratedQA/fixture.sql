@@ -1,0 +1,12 @@
+SET @safe=IF(lower(database())='ojunnysys_integrated5347' AND @@port=3329,'SELECT VERSION()','INVALID'); PREPARE safety FROM @safe; EXECUTE safety;
+START TRANSACTION;
+SELECT TenantId,Id INTO @t,@a FROM Warehouses WHERE Code='MAIN' AND TenantId=(SELECT TenantId FROM Products WHERE Sku='THERM-949494');
+SET @p=uuid(),@s=uuid(),@o=uuid(),@z=uuid(),@n=utc_timestamp();
+INSERT INTO Suppliers(Id,Name,Email,Phone,IsActive,CreatedAtUtc,TenantId) VALUES(@s,'Proveedor QA45','qa45@example.invalid','',1,@n,@t);
+INSERT INTO Products(Id,Sku,Name,Category,UnitPrice,StockOnHand,IsActive,CreatedAtUtc,TenantId,UnitCost) VALUES(@p,'QA-C11-45','Cinta QA45','QA',150,0,1,@n,@t,0);
+INSERT INTO WarehouseStocks(Id,WarehouseId,ProductId,Quantity,CreatedAtUtc,TenantId) SELECT uuid(),Id,@p,0,@n,@t FROM Warehouses WHERE TenantId=@t;
+INSERT INTO PurchaseOrders(Id,Number,SupplierId,SupplierName,Status,Total,CreatedAtUtc,TenantId,WarehouseId,Subtotal) VALUES(@o,'QA45-A',@s,'Proveedor QA45',0,300,@n,@t,@a,300),(@z,'QA45-B',@s,'Proveedor QA45',0,240,@n,@t,@a,240);
+INSERT INTO PurchaseOrderLines(Id,PurchaseOrderId,ProductId,Sku,ProductName,Quantity,ReceivedQuantity,UnitCost,LineTotal,TaxRate,TenantId) VALUES(uuid(),@o,@p,'QA-C11-45','Cinta QA45',3,0,100,300,0,@t),(uuid(),@z,@p,'QA-C11-45','Cinta QA45',2,0,120,240,0,@t);
+COMMIT;
+CREATE TABLE QA45Products AS SELECT Id,StockOnHand FROM Products;
+CREATE TABLE QA45Lines AS SELECT Id,ReceivedQuantity FROM PurchaseOrderLines;

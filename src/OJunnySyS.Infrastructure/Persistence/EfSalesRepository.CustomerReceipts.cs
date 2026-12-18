@@ -62,13 +62,16 @@ public sealed partial class EfSalesRepository
             var uncostedQuantity = Math.Min(requested.Quantity, remainingUncosted);
             var costedQuantity = requested.Quantity - uncostedQuantity;
             var cumulativeQuantity = alreadyReturned + requested.Quantity;
-            var cumulativeSubtotal = decimal.Round(original.LineTotal * cumulativeQuantity / original.Quantity, 2, MidpointRounding.AwayFromZero);
-            var cumulativeTax = decimal.Round(original.TaxAmount * cumulativeQuantity / original.Quantity, 2, MidpointRounding.AwayFromZero);
+            var (cumulativeSubtotal, cumulativeTax) = ReturnAllocation.Cumulative(
+                original.Quantity, cumulativeQuantity, original.LineTotal, original.TaxAmount);
             var returnSubtotal = cumulativeSubtotal - priorLines.Sum(x => x.LineTotal);
             var returnTax = cumulativeTax - priorLines.Sum(x => x.TaxAmount);
+            var cumulativeCost = decimal.Round(original.UnitCost * (priorLines.Sum(x => x.CostedQuantity) + costedQuantity),
+                2, MidpointRounding.AwayFromZero);
+            var returnCost = cumulativeCost - priorLines.Sum(x => x.CostTotal);
             returnLines.Add(new SaleReturnLine(tenantId, Guid.NewGuid(), returnId, original.Id, original.ProductId, original.Sku,
                 original.ProductName, requested.Quantity, costedQuantity, original.UnitPrice, original.TaxRate, original.UnitCost,
-                original.DiscountPercent, returnSubtotal, returnTax));
+                original.DiscountPercent, returnSubtotal, returnTax, requested.IsDamaged, returnCost));
         }
         var subtotal = returnLines.Sum(x => x.LineTotal);
         var taxes = returnLines.Sum(x => x.TaxAmount);
@@ -96,7 +99,7 @@ public sealed partial class EfSalesRepository
                     ?? throw new DomainException("Abre el turno de caja del terminal antes de devolver efectivo.");
         }
 
-        foreach (var line in returnLines)
+        foreach (var line in returnLines.Where(x => !x.IsDamaged))
         {
             var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE TenantId = {tenantId} AND Id = {line.ProductId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("El producto de la venta ya no existe en el catálogo.");
@@ -126,10 +129,12 @@ public sealed partial class EfSalesRepository
     private async Task PostSaleReturnJournalEntryAsync(StoreDbContext db, Guid tenantId, Sale sale, SaleReturn creditNote, Guid actorId, CancellationToken ct)
     {
         var codes = new[] { "1100", "1200", "2100", "4000", "5000" };
+        var damagedCost = creditNote.Lines.Where(x => x.IsDamaged).Sum(x => x.CostTotal);
+        if (damagedCost > 0) codes = [.. codes, "6000"];
         var accounts = await db.ChartAccounts.Where(x => x.IsActive && (codes.Contains(x.Code) || x.Id == creditNote.LedgerAccountId)).ToListAsync(ct);
         var byCode = accounts.ToDictionary(x => x.Code);
         var byId = accounts.ToDictionary(x => x.Id);
-        if (new[] { "1100", "1200", "2100", "4000", "5000" }.Except(byCode.Keys).Any() ||
+        if (codes.Except(byCode.Keys).Any() || (damagedCost > 0 && byCode["6000"].Type != AccountType.Expense) ||
             (creditNote.LedgerAccountId is { } refundAccountId && !byId.ContainsKey(refundAccountId)))
             throw new DomainException("Faltan las cuentas contables necesarias para emitir la nota de crédito.");
         var costCenter = await (from line in db.JournalEntryLines.AsNoTracking()
@@ -152,7 +157,10 @@ public sealed partial class EfSalesRepository
         var cost = creditNote.Lines.Sum(x => x.CostTotal);
         if (cost > 0)
         {
-            lines.Add(new JournalEntryLine(tenantId, byCode["1200"].Id, byCode["1200"].Code, byCode["1200"].Name, cost, 0, $"Inventario reintegrado · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
+            if (cost > damagedCost)
+                lines.Add(new JournalEntryLine(tenantId, byCode["1200"].Id, byCode["1200"].Code, byCode["1200"].Name, cost - damagedCost, 0, $"Inventario reintegrado · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
+            if (damagedCost > 0)
+                lines.Add(new JournalEntryLine(tenantId, byCode["6000"].Id, byCode["6000"].Code, byCode["6000"].Name, damagedCost, 0, $"Pérdida por devolución dañada · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
             lines.Add(new JournalEntryLine(tenantId, byCode["5000"].Id, byCode["5000"].Code, byCode["5000"].Name, 0, cost, $"Reverso de costo · {sale.Number}", costCenter?.CostCenterId, costCenter?.CostCenterCode, costCenter?.CostCenterName));
         }
         var entryDate = DateOnly.FromDateTime(businessClock.ToBusinessTime(creditNote.CreatedAtUtc).DateTime);
@@ -166,7 +174,7 @@ public sealed partial class EfSalesRepository
         var normalized = request.Lines.OrderBy(x => x.SaleLineId).ToArray();
         var previous = existing.Lines.OrderBy(x => x.SaleLineId).ToArray();
         if (existing.SaleId != saleId || (existing.RefundAmount > 0 && existing.PaymentMethodId != request.RefundPaymentMethodId) || previous.Length != normalized.Length ||
-            previous.Where((line, index) => line.SaleLineId != normalized[index].SaleLineId || line.Quantity != normalized[index].Quantity).Any())
+            previous.Where((line, index) => line.SaleLineId != normalized[index].SaleLineId || line.Quantity != normalized[index].Quantity || line.IsDamaged != normalized[index].IsDamaged).Any())
             throw new DomainException("La clave de idempotencia ya pertenece a otra devolución.");
     }
 }

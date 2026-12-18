@@ -127,8 +127,9 @@ public sealed class ParkedSaleLine : TenantEntity
     private ParkedSaleLine() { }
 
     public ParkedSaleLine(Guid tenantId, Guid id, Guid parkedSaleId, Guid productId, string sku, string productName,
-        int quantity, decimal discountPercent, decimal? unitPriceSnapshot = null, decimal? taxRateSnapshot = null) : base(tenantId)
+        decimal quantity, decimal discountPercent, decimal? unitPriceSnapshot = null, decimal? taxRateSnapshot = null) : base(tenantId)
     {
+        InventoryQuantity.Validate(quantity);
         if (id == Guid.Empty || parkedSaleId == Guid.Empty || productId == Guid.Empty || quantity <= 0)
             throw new DomainException("El artículo guardado y su cantidad no son válidos.");
         if (string.IsNullOrWhiteSpace(sku) || sku.Trim().Length > 40 || string.IsNullOrWhiteSpace(productName) || productName.Trim().Length > 160)
@@ -151,7 +152,7 @@ public sealed class ParkedSaleLine : TenantEntity
     public Guid ProductId { get; private set; }
     public string Sku { get; private set; } = "";
     public string ProductName { get; private set; } = "";
-    public int Quantity { get; private set; }
+    public decimal Quantity { get; private set; }
     public decimal DiscountPercent { get; private set; }
     public decimal? UnitPriceSnapshot { get; private set; }
     public decimal? TaxRateSnapshot { get; private set; }

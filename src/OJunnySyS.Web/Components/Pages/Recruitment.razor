@@ -1,0 +1,258 @@
+@page "/app/hr/recruitment"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "RecruitmentRead")]
+@using OJunnySyS.Domain.HumanResources
+@using OJunnySyS.Application.Abstractions
+@inject IRecruitmentRepository Hiring
+@inject ILogger<Recruitment> Log
+
+<PageTitle>Reclutamiento · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="RECURSOS HUMANOS" Title="Reclutamiento" Description="Desde la vacante hasta el borrador de empleado. Las decisiones corresponden al equipo de selección." />
+@if (_error is not null) { <p role="alert" class="my-3 rounded-xl bg-rose-50 p-3 text-rose-900">@_error</p> }
+@if (_notice is not null) { <p role="status" class="my-3 rounded-xl bg-emerald-50 p-3 text-emerald-900">@_notice</p> }
+@if (_board is null)
+{
+    @if (_busy) { <p role="status">Cargando vacantes…</p> }
+    else { <button class="button button-secondary" @onclick="Refresh">Reintentar</button> }
+}
+else
+{
+    <StaffingPanel Board="_board" Changed="Refresh" />
+    <SelectionQueue Board="_board" OnOpen="OpenFile" Busy="_busy" />
+    <RecruitmentReport Board="_board" />
+    <fieldset disabled="@_busy" class="grid min-w-0 gap-4 py-4 text-sm xl:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+        <section class="grid min-w-0 content-start gap-4">
+            @if (_board.CanManage && _board.CanHire)
+            {
+            <form class="grid gap-3 rounded-2xl border border-line bg-white p-4" @onsubmit="Open" @onsubmit:preventDefault>
+                <h2 class="text-lg font-bold">Abrir vacante</h2>
+                <label class="grid gap-1">Puesto<input required maxlength="120" class="@Input" @bind="_title" /></label>
+                <label class="grid gap-1">Plazas<input required type="number" min="1" max="500" class="@Input" @bind="_slots" /></label>
+                <button class="button button-primary"><AppIcon Name="add" />Crear vacante</button>
+            </form>
+            }
+            <div class="grid gap-2">
+                <div class="flex items-center justify-between"><h2 class="text-lg font-bold">Vacantes</h2><button type="button" class="button button-secondary" @onclick="Refresh">Actualizar</button></div>
+                @foreach (var v in _board.Vacancies)
+                {
+                    <button type="button" class="grid gap-1 rounded-xl border border-line bg-white p-3 text-left [overflow-wrap:anywhere] aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50" aria-pressed="@(v.Id == _vacancy ? "true" : "false")" @onclick="() => SelectVacancy(v.Id)">
+                        <strong>@v.Title</strong><span>@v.Filled de @v.Slots cubiertas</span>
+                    </button>
+                }
+            </div>
+        </section>
+        <section class="grid min-w-0 content-start gap-4 [overflow-wrap:anywhere]">
+            @if (_board.Vacancies.FirstOrDefault(x => x.Id == _vacancy) is { } selected)
+            {
+                <h2 class="text-xl font-bold">@selected.Title</h2>
+                @if (_board.CanManage && _board.CanHire)
+                {
+                    <WorkflowEditor @key="(selected.Id, _board.Latest(selected.Id))" Board="_board" Job="selected" Changed="Refresh" />
+                }
+                @if (_board.CanManage && selected.Filled < selected.Slots)
+                {
+                    <form class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2" @onsubmit="Apply" @onsubmit:preventDefault>
+                        <label class="grid min-w-0 gap-1">Nombre del candidato<input required maxlength="120" class="@Input" @bind="_name" /></label>
+                        <label class="grid min-w-0 gap-1">Correo de contacto<input required type="email" maxlength="200" class="@Input" @bind="_email" /></label>
+                        <button class="button button-primary sm:col-span-2">Registrar candidatura</button>
+                    </form>
+                }
+                else if (selected.Filled >= selected.Slots) { <p role="status">Vacante cubierta</p> }
+                <h3 class="font-bold">Candidaturas</h3>
+                @if (!_board.Candidates.Any(x => x.VacancyId == _vacancy)) { <p>Aún no hay postulaciones para este puesto.</p> }
+                @foreach (var c in _board.Candidates.Where(x => x.VacancyId == _vacancy))
+                {
+                    <button type="button" aria-pressed="@(c.Id == _candidate ? "true" : "false")" class="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white p-3 text-left aria-pressed:border-emerald-600" @onclick="() => SelectCandidate(c.Id)">
+                        <strong>@c.Name</strong><span>@c.Stage</span>
+                    </button>
+                }
+                @if (_board.Candidates.FirstOrDefault(x => x.Id == _candidate && x.VacancyId == _vacancy) is { } person)
+                {
+                    var timeline = _board.History.Where(x => x.CandidacyId == person.Id).OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Stage).ToArray();
+                    var companyZone = TimeZoneInfo.FindSystemTimeZoneById(_board.TimeZoneId);
+                    var appointments = _board.Agenda.Where(x => x.CandidacyId == person.Id).ToArray();
+                    var current = appointments.LastOrDefault();
+                    var active = current?.Action is InterviewAction.Programada or InterviewAction.Reprogramada;
+                    <article class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
+                        <h3 tabindex="-1" @ref="_fileTitle" class="font-bold">@person.Name · @person.Email</h3>
+                        @if (_board.CanManage)
+                        {
+                            <EvidencePanel @key="(person.Id, person.Stage, person.WorkflowVersion, _board.NextStep(person))" Board="_board" Person="person" Changed="Refresh" />
+                        }
+                        <ol class="grid list-none gap-3 border-l-2 border-emerald-600 pl-3">
+                            @for (var i = 0; i < timeline.Length; i++)
+                            {
+                                var e = timeline[i];
+                                <li class="grid gap-1">
+                                    <strong>@e.Stage</strong>
+                                    <small>@TimeZoneInfo.ConvertTime(e.CreatedAtUtc, companyZone).ToString("dd/MM/yyyy HH:mm") · @_board.TimeZoneId</small>
+                                    @if (i + 1 < timeline.Length)
+                                    {
+                                        var duration = timeline[i + 1].CreatedAtUtc - e.CreatedAtUtc;
+                                        <span class="text-sm text-slate-600">Tiempo en etapa · @(duration.TotalMinutes < 1 ? "Menos de un minuto" : $"{duration.Days} d {duration.Hours} h {duration.Minutes} min")</span>
+                                    }
+                                    <span>@e.Note</span>
+                                </li>
+                            }
+                        </ol>
+                        @if (appointments.Length > 0)
+                        {
+                            <h3 class="font-bold">Historial de entrevistas</h3>
+                            @foreach (var entry in appointments)
+                            {
+                                <div class="grid gap-1 rounded-lg bg-slate-50 p-3" data-appointment="@entry.Sequence">
+                                    <strong>@entry.Action · @TimeZoneInfo.ConvertTime(entry.ScheduledUtc, TimeZoneInfo.FindSystemTimeZoneById(entry.TimeZoneId)).ToString("dd/MM/yyyy HH:mm")</strong>
+                                    <span>@entry.InterviewerName · @entry.TimeZoneId</span>
+                                    <span>@entry.Reason</span>
+                                </div>
+                            }
+                        }
+                        @if (_board.CanManage && person.Stage < HiringStage.Contratación)
+                        {
+                            var scheduling = person.Stage == HiringStage.Postulación || (person.Stage == HiringStage.Entrevista && current is not null && current.Action != InterviewAction.Realizada);
+                            @if (scheduling)
+                            {
+                                <div class="grid min-w-0 gap-3 rounded-xl border border-line p-3">
+                                    <strong>Agenda · @_board.TimeZoneId</strong>
+                                    <label class="grid min-w-0 gap-1">Fecha y hora local<input class="@Input" type="datetime-local" @bind="_when" /></label>
+                                    <label class="grid min-w-0 gap-1">Entrevistador<select class="@Input" @bind="_interviewer">
+                                        <option value="@Guid.Empty">Selecciona un entrevistador</option>
+                                        @foreach (var option in _board.Interviewers) { <option value="@option.Id">@option.Name</option> }
+                                    </select></label>
+                                </div>
+                            }
+                            <label class="grid gap-1">@(scheduling ? "Motivo o notas de entrevista" : Prompt((HiringStage)((int)person.Stage + 1)))<textarea class="@Input" rows="3" maxlength="600" @bind="_note" @bind:event="oninput"></textarea></label>
+                            @if (scheduling)
+                            {
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" class="button button-primary" disabled="@(_when is null || _interviewer == Guid.Empty || string.IsNullOrWhiteSpace(_note))" @onclick="() => Schedule(person, current, active ? InterviewAction.Reprogramada : InterviewAction.Programada)">@(active ? "Reprogramar" : "Programar entrevista")</button>
+                                    @if (active)
+                                    {
+                                        <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Schedule(person, current, InterviewAction.Cancelada)">Cancelar entrevista</button>
+                                        <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Schedule(person, current, InterviewAction.Realizada)">Marcar realizada</button>
+                                    }
+                                </div>
+                            }
+                            @if (!scheduling)
+                            {
+                                var next = (HiringStage)((int)person.Stage + 1);
+                                @if (next != HiringStage.Contratación || (_board.CanHire && selected.Filled < selected.Slots))
+                                {
+                                    <button type="button" class="button button-primary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Advance(person, next)">@ActionLabel(next)</button>
+                                }
+                                else { <span>Contratar requiere permiso y una plaza libre.</span> }
+                            }
+                            @if (!active)
+                            {
+                                <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Advance(person, HiringStage.Descartada)">Descartar con motivo</button>
+                            }
+                        }
+                        @if (person.DraftId.HasValue) { <strong class="text-emerald-800">Borrador vinculado · sin alta en nómina</strong> }
+                    </article>
+                }
+            }
+            else { <p>Crea una vacante para recibir candidaturas.</p> }
+            @if (_board.CanReadDrafts)
+            {
+            <details class="rounded-xl bg-white p-4">
+                <summary class="cursor-pointer font-semibold">Borradores de empleados (@_board.Drafts.Count)</summary>
+                @foreach (var draft in _board.Drafts) { <p class="mt-3">@draft.Name · @draft.Email</p> }
+            </details>
+            }
+        </section>
+    </fieldset>
+}
+
+@code {
+    private const string Input = "min-h-11 min-w-0 w-full rounded-xl border border-slate-300 px-3 py-2 text-base";
+    private RecruitmentBoard? _board;
+    private Guid _vacancy, _candidate;
+    private string _name = "", _email = "", _title = "", _note = "";
+    private string? _error, _notice;
+    private DateTime? _when;
+    private Guid _interviewer;
+    private Task Schedule(Candidacy person, InterviewRevision? last, InterviewAction action) => Execute(async () =>
+    {
+        await Hiring.ScheduleAsync(new(person.Id, last?.Sequence ?? 0, action, _when ?? default, _interviewer, _note));
+        ClearInterview();
+    }, $"Entrevista · {action}");
+    private void ClearInterview() { _when = null; _interviewer = Guid.Empty; _note = ""; }
+    private int _slots = 1;
+    private bool _busy, _focusFile;
+    private ElementReference _fileTitle;
+    private void OpenFile(Candidacy person)
+    {
+        if (_busy || _board is null || !_board.Candidates.Contains(person)) return;
+        if (_vacancy != person.VacancyId) SelectVacancy(person.VacancyId);
+        if (_candidate != person.Id) SelectCandidate(person.Id);
+        _focusFile = true;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusFile) return;
+        _focusFile = false;
+        await _fileTitle.FocusAsync();
+    }
+
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Execute(() => Task.CompletedTask, null);
+    private void SelectVacancy(Guid id)
+    {
+        _vacancy = id;
+        _name = _email = "";
+        SelectCandidate(_board?.Candidates.FirstOrDefault(x => x.VacancyId == id)?.Id ?? Guid.Empty);
+    }
+    private void SelectCandidate(Guid id) { _candidate = id; ClearInterview(); _error = _notice = null; }
+    private Task Open() => Execute(async () =>
+    {
+        SelectVacancy(await Hiring.OpenAsync(_title, _slots));
+        _title = "";
+        _slots = 1;
+    }, "Vacante creada.");
+    private Task Apply() => Execute(async () =>
+    {
+        SelectCandidate(await Hiring.ApplyAsync(_vacancy, _name, _email));
+        _name = _email = "";
+    }, "Candidatura registrada.");
+    private Task Advance(Candidacy person, HiringStage next) => Execute(async () =>
+    {
+        await Hiring.AdvanceAsync(person.Id, person.Stage, next, _note);
+        _note = "";
+    }, $"Etapa registrada · {next}");
+
+    private async Task Execute(Func<Task> operation, string? notice)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = _notice = null;
+        try
+        {
+            await operation();
+            _board = await Hiring.LoadAsync();
+            if (_vacancy == Guid.Empty && _board.Vacancies.Count > 0) SelectVacancy(_board.Vacancies[0].Id);
+            _notice = notice;
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "No se pudo completar la operación de reclutamiento");
+            _error = "Actualiza las candidaturas antes de repetir la operación.";
+        }
+        finally { _busy = false; }
+    }
+
+    private static string Prompt(HiringStage stage) => stage switch
+    {
+        HiringStage.Entrevista => "Fecha, entrevistador y notas de entrevista",
+        HiringStage.Evaluación => "Evaluación humana y fundamento",
+        HiringStage.Oferta => "Condiciones de la oferta interna",
+        _ => "Aceptación y motivo de contratación"
+    };
+    private static string ActionLabel(HiringStage stage) => stage switch
+    {
+        HiringStage.Entrevista => "Registrar entrevista",
+        HiringStage.Evaluación => "Guardar evaluación",
+        HiringStage.Oferta => "Registrar oferta interna",
+        _ => "Confirmar contratación"
+    };
+}

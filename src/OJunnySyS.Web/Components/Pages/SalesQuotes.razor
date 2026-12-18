@@ -30,7 +30,7 @@
             </div>
             <div class="mb-4 grid min-w-0 grid-cols-1 items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 xl:grid-cols-[minmax(9.375rem,1.5fr)_minmax(4.6875rem,.55fr)_minmax(6.875rem,.8fr)_auto]">
                 <PagedSearchLookup TItem="ProductDto" InputId="quote-product-search" EntityName="productos" SelectionLabel="Producto" Placeholder="Nombre, SKU o código de barras…" LoadPageAsync="LoadProductOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" SelectedItemChanged="ProductSelected" @bind-SelectedId="_selectedProductId" />
-                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad<NumericInput @bind-Value="_lineQuantity" min="1" step="1" /></label>
+                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad<NumericInput @bind-Value="_lineQuantity" min="0.0001" step="0.0001" /></label>
                 <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Precio cotizado<NumericInput @bind-Value="_linePrice" min="0" step="0.01" /></label>
                 <button type="button" class="button button-secondary min-h-10 whitespace-nowrap" @onclick="AddLine" disabled="@(_selectedProductId == Guid.Empty)"><AppIcon Name="add" />Agregar línea</button>
             </div>
@@ -107,7 +107,7 @@
     private int QuoteTotalPages => Math.Max(1, (int)Math.Ceiling(_totalQuotes / (double)QuotePageSize));
     private bool _quotesLoading;
     private CancellationTokenSource? _quoteLoadCancellation;
-    private int _lineQuantity = 1;
+    private decimal _lineQuantity = 1;
     private decimal _linePrice;
     private Guid? _editingId;
     private SalesQuoteDto? _selectedQuote, _conversionQuote;
@@ -272,6 +272,6 @@
         public long ExpectedRevision { get; set; }
         public List<QuoteLineDraft> Lines { get; set; } = [];
     }
-    private sealed record QuoteLineDraft(Guid ProductId, string Sku, string ProductName, int Quantity, decimal UnitPrice, decimal TaxRate)
+    private sealed record QuoteLineDraft(Guid ProductId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal TaxRate)
     { public decimal LineTotal => decimal.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero); }
 }

@@ -1,3 +1,4 @@
+using OJunnySyS.Domain.HumanResources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -112,6 +113,15 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<ExpenseApprovalAttachmentContent> ExpenseApprovalAttachmentContents => Set<ExpenseApprovalAttachmentContent>();
     public DbSet<RecurringExpenseSchedule> RecurringExpenseSchedules => Set<RecurringExpenseSchedule>();
     public DbSet<RecurringExpenseOccurrence> RecurringExpenseOccurrences => Set<RecurringExpenseOccurrence>();
+    public DbSet<InterviewRevision> InterviewRevisions => Set<InterviewRevision>();
+    public DbSet<SelectionWorkflow> SelectionWorkflows => Set<SelectionWorkflow>();
+    public DbSet<StaffingRequest> StaffingRequests => Set<StaffingRequest>();
+    public DbSet<SelectionEvidence> SelectionEvidence => Set<SelectionEvidence>();
+    public DbSet<Vacancy> Vacancies => Set<Vacancy>();
+    public DbSet<Candidacy> Candidacies => Set<Candidacy>();
+    public DbSet<HiringEvent> HiringEvents => Set<HiringEvent>();
+    public DbSet<EmployeeDraft> EmployeeDrafts => Set<EmployeeDraft>();
+
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
@@ -400,6 +410,34 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(StoreDbContext).Assembly);
+        ApplyTenantQueryFilter<InterviewRevision>(modelBuilder);
+        modelBuilder.Entity<InterviewRevision>().HasIndex(x => new { x.TenantId, x.CandidacyId, x.Sequence }).IsUnique();
+        modelBuilder.Entity<InterviewRevision>().HasOne<Candidacy>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidacyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<SelectionWorkflow>(modelBuilder);
+        modelBuilder.Entity<SelectionWorkflow>().HasIndex(x => new { x.TenantId, x.VacancyId, x.Version }).IsUnique();
+        modelBuilder.Entity<SelectionWorkflow>().HasOne<Vacancy>().WithMany().HasForeignKey(x => new { x.TenantId, x.VacancyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<StaffingRequest>(modelBuilder);
+        ApplyTenantQueryFilter<SelectionEvidence>(modelBuilder);
+        modelBuilder.Entity<StaffingRequest>().HasIndex(x => new { x.TenantId, x.VacancyId }).IsUnique();
+        modelBuilder.Entity<StaffingRequest>().Property(x => x.Title).HasMaxLength(120);
+        modelBuilder.Entity<StaffingRequest>().HasIndex(x => new { x.TenantId, x.GroupId, x.Title }).IsUnique();
+        modelBuilder.Entity<StaffingRequest>().HasOne<Vacancy>().WithMany().HasForeignKey(x => new { x.TenantId, x.VacancyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SelectionEvidence>().HasOne<Candidacy>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidacyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SelectionEvidence>().Property(x => x.ProtectedFile).HasColumnType("longblob");
+        ApplyTenantQueryFilter<Vacancy>(modelBuilder);
+        ApplyTenantQueryFilter<Candidacy>(modelBuilder);
+        ApplyTenantQueryFilter<HiringEvent>(modelBuilder);
+        ApplyTenantQueryFilter<EmployeeDraft>(modelBuilder);
+        modelBuilder.Entity<Vacancy>().Property(x => x.Title).HasMaxLength(120);
+        modelBuilder.Entity<Vacancy>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EmployeeDraft>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EmployeeDraft>().Property(x => x.Email).HasMaxLength(200);
+        modelBuilder.Entity<EmployeeDraft>().HasIndex(x => new { x.TenantId, x.Email }).IsUnique();
+        modelBuilder.Entity<Candidacy>().Property(x => x.Email).HasMaxLength(200);
+        modelBuilder.Entity<Candidacy>().HasIndex(x => new { x.TenantId, x.VacancyId, x.Email }).IsUnique();
+        modelBuilder.Entity<Candidacy>().HasOne<Vacancy>().WithMany().HasForeignKey(x => new { x.TenantId, x.VacancyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Candidacy>().HasOne<EmployeeDraft>().WithMany().HasForeignKey(x => new { x.TenantId, x.DraftId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<HiringEvent>().HasOne<Candidacy>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidacyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         ApplyTenantQueryFilter<Customer>(modelBuilder);
         ApplyTenantQueryFilter<CustomFieldDefinition>(modelBuilder);
         ApplyTenantQueryFilter<CustomFieldValue>(modelBuilder);

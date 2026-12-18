@@ -8,7 +8,7 @@
 
 <PageTitle>Rentabilidad por producto · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / PRODUCTOS" Title="Rentabilidad por producto" Description="Revisa ventas netas, costo histórico conocido y margen después de devoluciones.">
-    <Actions><a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a><a class="button button-secondary" href="/app/reports">Todos los reportes</a></Actions>
+    <Actions>@if (_report is not null && !_loading) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }<a class="button button-secondary" href="/app/reports">Todos los reportes</a></Actions>
 </PageHeader>
 
 <div class="my-4 flex flex-wrap gap-2" aria-label="Reportes relacionados">
@@ -64,7 +64,8 @@
     private bool _loading;
     private string? _error;
     private DateOnly Today => DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
-    private string ExportUrl => $"/api/v1/reports/product-profitability.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}{(_warehouseId is { } id ? $"&warehouseId={id:D}" : string.Empty)}";
+    private Guid? _appliedWarehouse;
+    private string ExportUrl => $"/api/v1/reports/product-profitability.csv?from={_report!.From:yyyy-MM-dd}&to={_report!.To:yyyy-MM-dd}{(_appliedWarehouse is { } id ? $"&warehouseId={id:D}" : string.Empty)}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,10 +83,15 @@
     {
         _loading = true;
         _error = null;
-        try { _report = await Store.GetProductProfitabilityReportAsync(_from, _to, _warehouseId); }
+        var warehouse = _warehouseId;
+        try
+        {
+            _report = await Store.GetProductProfitabilityReportAsync(_from, _to, warehouse);
+            _appliedWarehouse = warehouse;
+        }
         catch (DomainException ex) { _report = null; _error = ex.Message; }
         finally { _loading = false; }
     }
 
-    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode, showCents: true);
 }

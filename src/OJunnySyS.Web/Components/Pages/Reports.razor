@@ -10,7 +10,7 @@
 
 <PageTitle>Reportes · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / VENTAS" Title="Reportes" Description="Entiende el rendimiento de las ventas en el período que elijas.">
-    <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }</Actions>
+    <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null) { <a class="button button-secondary" href="@(_applied?.Url)">↓ Descargar CSV</a> }</Actions>
 </PageHeader>
 @if (_favoriteError is not null) { <div class="inline-error" role="alert">@_favoriteError</div> }
 <section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
@@ -26,25 +26,30 @@
     <button class="button button-secondary" @onclick="() => SetPeriodAsync(new DateOnly(Today.Year, Today.Month, 1), Today)"><AppIcon Name="calendar" />Este mes</button>
     <button class="button button-secondary" @onclick="PreviousMonthAsync"><AppIcon Name="arrow-left" />Mes anterior</button>
 </div>
-<section class="panel report-filter">
+<section class="panel mb-4 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_input]:min-w-0 [&_select]:min-w-0 [&_input]:min-h-11 [&_select]:min-h-11 [&_input]:rounded-xl [&_select]:rounded-xl [&_input]:border [&_select]:border [&_input]:px-3 [&_select]:px-3">
     <label>Desde<InputDate @bind-Value="_from" /></label>
     <label>Hasta<InputDate @bind-Value="_to" /></label>
     <label>Almacén<InputSelect @bind-Value="_warehouseId"><option value="">Todos los almacenes</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
     <label>Vendedor<InputSelect @bind-Value="_sellerUserId"><option value="">Todos los vendedores</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</InputSelect></label>
     <label>Número de venta o nota<InputText @bind-Value="_documentNumber" maxlength="64" placeholder="Ej. V-2026… o NC-…" /></label>
     <button class="button button-primary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar reporte")</button>
-    <small class="report-filter-note">Fechas en la zona horaria del negocio. El número busca ventas y notas de crédito; el filtro de documento no altera el informe de caja.</small>
+    <small class="col-span-full text-xs leading-5 text-slate-600">Caja usa solo el período. Los demás filtros se aplican a ventas y notas de crédito.</small>
+    @if (_loading) { <span role="status" class="col-span-full text-sm">Actualizando resultados…</span> }
+    else if (_applied is not null && Draft != _applied)
+    {
+        <p role="status" class="col-span-full m-0 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Filtros sin aplicar. La tabla y el CSV conservan la última consulta. Pulsa Generar reporte para actualizar ambos.</p>
+    }
 </section>
 <div class="report-period">REPORTES OPERATIVOS <strong>Ventas · Caja y arqueos</strong></div>
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="inline-error">@_error</div> }
 @if (_report is not null)
 {
     <div class="report-period">PERÍODO <strong>@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</strong></div>
     <div class="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard Label="VENTAS NETAS" Value="@DisplayFormat.Money(_report.Subtotal)" Icon="↗" Tone="green"><span class="text-slate-400">@_report.SalesCount transacciones</span></MetricCard>
-        <MetricCard Label="IMPUESTOS" Value="@DisplayFormat.Money(_report.TaxAmount)" Icon="◈" Tone="lilac"><span class="text-slate-400">Impuestos calculados</span></MetricCard>
-        <MetricCard Label="COBRO INICIAL NETO" Value="@DisplayFormat.Money(InitialNetCollected)" Icon="▤" Tone="blue"><span class="text-slate-400">Pagos al emitir menos reembolsos</span></MetricCard>
-        <MetricCard Label="VENTA NETA PROMEDIO" Value="@DisplayFormat.Money(Average)" Icon="◷" Tone="amber"><span class="text-slate-400">Importe neto por venta emitida</span></MetricCard>
+        <MetricCard Label="VENTAS NETAS" Value="@Money(_report.Subtotal)" Icon="↗" Tone="green"><span class="text-slate-400">@_report.SalesCount ventas sin impuestos</span></MetricCard>
+        <MetricCard Label="IMPUESTOS" Value="@Money(_report.TaxAmount)" Icon="◈" Tone="lilac"><span class="text-slate-400">Impuestos calculados</span></MetricCard>
+        <MetricCard Label="COBRO INICIAL NETO" Value="@Money(InitialNetCollected)" Icon="▤" Tone="blue"><span class="text-slate-400">Pagos al emitir menos reembolsos</span></MetricCard>
+        <MetricCard Label="VENTA NETA PROMEDIO" Value="@Money(Average)" Icon="◷" Tone="amber"><span class="text-slate-400">Promedio con impuestos</span></MetricCard>
     </div>
     @if (_report.Documents is { Count: > 0 })
     {
@@ -66,12 +71,12 @@
     {
         <div class="report-grid">
             <section class="panel report-panel">
-                <div class="panel-heading"><div><h2>Ventas netas por día</h2><p>Ventas menos notas de crédito · @_currencyCode</p></div></div>
+                <div class="panel-heading"><div><h2>Ventas netas por día</h2><p>Con impuestos, menos notas de crédito · @_currencyCode</p></div></div>
                 @if (_report.DailySales.Count == 0) { <div class="empty-state"><p>No hay movimientos para graficar.</p></div> }
                 else
                 {
                     var maxDailyMagnitude = _report.DailySales.Max(x => Math.Abs(x.Total));
-                    <div class="grid h-44 grid-flow-col auto-cols-[minmax(2.25rem,1fr)] items-center gap-1 overflow-x-auto px-4 py-2" role="img" aria-label="Gráfico de ventas netas por día; las notas de crédito se muestran debajo de la línea base">
+                    <div class="grid h-44 grid-flow-col auto-cols-[minmax(4.5rem,1fr)] items-center gap-1 overflow-x-auto px-4 py-2" role="img" aria-label="Gráfico de ventas netas por día; las notas de crédito se muestran debajo de la línea base">
                     @foreach (var day in _report.DailySales)
                     {
                         var height = maxDailyMagnitude == 0 ? 0 : Math.Max(4, (int)Math.Round(Math.Abs(day.Total) / maxDailyMagnitude * 100));
@@ -79,7 +84,7 @@
                             <div class="flex min-h-0 items-end justify-center">@if (day.Total > 0) { <i class="block w-full rounded-t-sm bg-gradient-to-t from-brand-600 to-emerald-300" style="height:@(height)%"></i> }</div>
                             <div class="h-px bg-slate-300"></div>
                             <div class="flex min-h-0 items-start justify-center">@if (day.Total < 0) { <i class="block w-full rounded-b-sm bg-rose-500" style="height:@(height)%"></i> }</div>
-                            <span class="text-center">@day.Date.ToString("dd")</span>
+                            <span class="grid text-center text-slate-700">@day.Date.ToString("dd MMM")<strong class="tabular-nums">@Money(day.Total)</strong></span>
                         </div>
                     }</div>
                 }
@@ -93,7 +98,7 @@
             </section>
             <section class="panel report-panel top-products-panel">
                 <div class="panel-heading"><div><h2>Productos más vendidos</h2><p>Margen calculado sobre unidades con costo conocido</p></div></div>
-                <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th class="text-right">UNIDADES</th><th class="text-right">INGRESOS</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">MARGEN BRUTO*</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="text-right">@product.Quantity</td><td class="text-right amount">@Money(product.Revenue)</td><td class="text-right">@Money(product.Cost)</td><td class="text-right amount">@Money(product.GrossProfit)</td><td class="text-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="report-filter-note">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
+                <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th class="text-right">UNIDADES</th><th class="text-right">INGRESOS</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">MARGEN BRUTO*</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="text-right">@product.Quantity</td><td class="text-right amount">@Money(product.Revenue)</td><td class="text-right">@Money(product.Cost)</td><td class="text-right amount">@Money(product.GrossProfit)</td><td class="text-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="col-span-full text-xs leading-5 text-slate-600">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
             </section>
             <section class="panel report-panel">
                 <div class="panel-heading"><div><h2>Ventas por vendedor</h2><p>Ventas completadas atribuidas en el período</p></div></div>
@@ -154,9 +159,17 @@
     private DateOnly Today => DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
     private decimal Average => _report is null || _report.SalesCount == 0 ? 0 : decimal.Round(_report.Total / _report.SalesCount, 2);
     private decimal InitialNetCollected => _report?.Payments.Sum(x => x.Total) ?? 0m;
-    private string ExportUrl => $"/api/v1/reports/sales.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}" +
-        (_warehouseId is { } warehouse ? $"&warehouseId={warehouse}" : "") + (_sellerUserId is { } seller ? $"&sellerUserId={seller}" : "") +
-        (!string.IsNullOrWhiteSpace(_documentNumber) ? $"&documentNumber={Uri.EscapeDataString(_documentNumber.Trim())}" : "");
+    private sealed record Filters(DateOnly From, DateOnly To, Guid? Warehouse, Guid? Seller, string? Number)
+    {
+        public string Url => $"/api/v1/reports/sales.csv?from={From:yyyy-MM-dd}&to={To:yyyy-MM-dd}" +
+            (Warehouse is { } warehouse ? $"&warehouseId={warehouse}" : "") +
+            (Seller is { } seller ? $"&sellerUserId={seller}" : "") +
+            (string.IsNullOrWhiteSpace(Number) ? "" : $"&documentNumber={Uri.EscapeDataString(Number)}");
+    }
+
+    private Filters Draft => new(_from, _to, _warehouseId, _sellerUserId, _documentNumber?.Trim());
+    private Filters? _applied;
+    private int _queryVersion;
 
     protected override async Task OnInitializedAsync()
     {
@@ -190,11 +203,25 @@
 
     private async Task LoadAsync()
     {
+        var version = ++_queryVersion;
+        var filters = Draft;
         _loading = true;
         _error = null;
-        try { _report = await Store.GetSalesReportAsync(_from, _to, _warehouseId, _sellerUserId, _documentNumber); _cashReport = await Store.GetCashSessionReportAsync(_from, _to); }
-        catch (DomainException ex) { _report = null; _cashReport = null; _error = ex.Message; }
-        finally { _loading = false; }
+        try
+        {
+            var sales = await Store.GetSalesReportAsync(filters.From, filters.To, filters.Warehouse, filters.Seller, filters.Number);
+            if (version != _queryVersion) return;
+            var cash = await Store.GetCashSessionReportAsync(filters.From, filters.To);
+            if (version != _queryVersion) return;
+            _report = sales;
+            _cashReport = cash;
+            _applied = filters;
+        }
+        catch (DomainException ex)
+        {
+            if (version == _queryVersion) _error = ex.Message;
+        }
+        finally { if (version == _queryVersion) _loading = false; }
     }
 
     private async Task SetPeriodAsync(DateOnly from, DateOnly to) { _from = from; _to = to; await LoadAsync(); }
@@ -204,7 +231,7 @@
         return SetPeriodAsync(start, start.AddMonths(1).AddDays(-1));
     }
 
-    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode, showCents: true);
     private string WarehouseName(Guid warehouseId) => _warehouses.FirstOrDefault(x => x.Id == warehouseId)?.Name ?? "Almacén inactivo";
     private static string PaymentLabel(PaymentMethod value) => DisplayFormat.PaymentLabel(value);
     private sealed record ReportDefinition(string Key, string Name, string Description, string Href);

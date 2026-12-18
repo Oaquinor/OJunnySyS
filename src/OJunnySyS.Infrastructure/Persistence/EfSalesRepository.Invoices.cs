@@ -64,7 +64,7 @@ public sealed partial class EfSalesRepository
             var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == group.Key && x.IsActive, ct)
                 ?? throw new DomainException("Uno de los artículos no está disponible.");
             var available = await db.WarehouseStocks.AsNoTracking().Where(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)
-                .Select(x => (int?)x.Quantity).SingleOrDefaultAsync(ct) ?? 0;
+                .Select(x => (decimal?)x.Quantity).SingleOrDefaultAsync(ct) ?? 0;
             if (available < quantity) throw new DomainException($"Existencia insuficiente de {product.DisplayName} en {warehouse.Name}.");
             var pricing = await ResolveLinePricingAsync(db, product, null, list?.Id, tenant.DefaultTaxRate, taxProfiles, ct);
             lines.Add(new SaleLine(product.Id, product.Sku, product.DisplayName, pricing.UnitPrice, quantity,

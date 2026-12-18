@@ -31,6 +31,16 @@ public static class PosOfflineCheckoutPayload
         values.Add("payments");
         values.AddRange((request.Payments ?? []).OrderBy(x => x.PaymentMethodId).ThenBy(x => x.Amount)
             .SelectMany(x => new[] { x.PaymentMethodId.ToString("N"), Amount(x.Amount), Field(x.Reference) }));
+        // Preserve the signed representation of legacy drafts with no tendered cash.
+        if (request.Payments?.Any(x => x.CashReceived.HasValue) == true)
+        {
+            values.Add("cash-received");
+            foreach (var payment in request.Payments.Where(x => x.CashReceived.HasValue).OrderBy(x => x.PaymentMethodId))
+            {
+                values.Add(payment.PaymentMethodId.ToString("N"));
+                values.Add(Amount(payment.CashReceived!.Value));
+            }
+        }
         return string.Join('.', values.Select(Field));
     }
 }

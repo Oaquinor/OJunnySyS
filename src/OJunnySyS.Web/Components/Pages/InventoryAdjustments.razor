@@ -48,12 +48,12 @@ else
                         }
                         @if (_form.Direction == 0)
                         {
-                            <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad contada físicamente<NumericInput @bind-Value="_form.CountedQuantity" min="0" step="1" /><small class="text-xs font-normal leading-5 text-slate-500">Si difiere, se calcula la variación con el saldo bloqueado del almacén. El sobrante usa el costo promedio vigente.</small></label>
+                            <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad contada físicamente<NumericInput @bind-Value="_form.CountedQuantity" min="0" step="0.0001" /><small class="text-xs font-normal leading-5 text-slate-500">Si difiere, se calcula la variación con el saldo bloqueado del almacén. El sobrante usa el costo promedio vigente.</small></label>
                             <div class="grid content-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-3"><span class="text-xs text-slate-500">Saldo del sistema</span><strong class="font-display text-sm font-bold text-brand-700">@(SelectedProduct?.StockOnHand ?? 0) unidades</strong><small class="text-xs text-slate-500">La cantidad final será el conteo que ingreses.</small></div>
                         }
                         else
                         {
-                            <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad @(_form.Direction > 0 ? "a agregar" : "a retirar")<NumericInput @bind-Value="_form.Quantity" min="1" step="1" /></label>
+                            <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad @(_form.Direction > 0 ? "a agregar" : "a retirar")<NumericInput @bind-Value="_form.Quantity" min="0.0001" step="0.0001" /></label>
                             @if (_form.Direction > 0)
                             {
                                 <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Costo unitario de entrada<NumericInput @bind-Value="_form.UnitCost" min="0" step="0.0001" /><small class="text-xs font-normal leading-5 text-slate-500">Se usa para recalcular el costo promedio del producto. RD$0 agrega unidades sin costo conocido.</small></label>
@@ -147,7 +147,7 @@ else
                 isCount ? 0 : checked(_form.Quantity * _form.Direction), !isCount && _form.Direction > 0 ? _form.UnitCost : null,
                 _form.CounterAccountId, _form.Reason, isCount ? _form.CountedQuantity : null), _actorId);
             _notice = isCount
-                ? $"Conteo {result.Number} registrado. Sistema: {result.BalanceBefore} · Físico: {result.CountedQuantity} · Diferencia: {result.QuantityDelta:+#;-#;0}. Valor: {Money(result.ValuationAmount)}."
+                ? $"Conteo {result.Number} registrado. Sistema: {result.BalanceBefore} · Físico: {result.CountedQuantity} · Diferencia: {result.QuantityDelta:+0.####;-0.####;0}. Valor: {Money(result.ValuationAmount)}."
                 : $"Ajuste {result.Number} registrado. Saldo: {result.BalanceBefore} → {result.BalanceAfter}. Valor: {Money(result.ValuationAmount)}.";
             _notice += result.JournalEntryNumber is null ? " No generó asiento porque la diferencia no tiene valor contable." : $" Asiento {result.JournalEntryNumber}.";
             _form.IdempotencyKey = Guid.NewGuid(); _form.Quantity = 1; _form.CountedQuantity = 0; _form.UnitCost = null; _form.Reason = string.Empty;
@@ -169,8 +169,8 @@ else
         public int Direction { get; set; } = 1;
         public Guid WarehouseId { get; set; }
         public Guid ProductId { get; set; }
-        [Range(1, int.MaxValue)] public int Quantity { get; set; } = 1;
-        [Range(0, int.MaxValue)] public int CountedQuantity { get; set; }
+        [Range(typeof(decimal), "0.0001", "2147483647", ParseLimitsInInvariantCulture = true)] public decimal Quantity { get; set; } = 1;
+        [Range(typeof(decimal), "0", "2147483647")] public decimal CountedQuantity { get; set; }
         [Range(0, 9999999999.9999)] public decimal? UnitCost { get; set; }
         public Guid CounterAccountId { get; set; }
         [Required, StringLength(240, MinimumLength = 3)] public string Reason { get; set; } = string.Empty;

@@ -1,0 +1,90 @@
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Domain.HumanResources
+@inject IRecruitmentRepository Hiring
+@{
+    var step = Board.NextStep(Person);
+    var rules = Board.RulesFor(Person.VacancyId, Person.WorkflowVersion).Where(x => x.Stage == Person.Stage).ToArray();
+    var rule = rules.ElementAtOrDefault(step);
+    var latest = Board.Latest(Person.VacancyId);
+}
+<section class="grid min-w-0 gap-2 rounded-xl border border-line p-3" aria-label="Evidencias de selección">
+    <h3 class="font-semibold">Evidencias de selección · v@Person.WorkflowVersion</h3>
+    @if (Board.CanHire && latest > Person.WorkflowVersion && Person.Stage < HiringStage.Contratación)
+    {
+        <details class="rounded-xl border border-line p-3">
+            <summary class="cursor-pointer">Comparar con versión @latest</summary>
+            <p>Se conserva la etapa @Person.Stage y las evidencias anteriores. Los requisitos actuales deben revisarse de nuevo.</p>
+            @foreach (var r in Board.RulesFor(Person.VacancyId, latest).Where(x => x.Stage >= Person.Stage))
+            {
+                <p>@r.Stage · @r.Requirement · @r.Days días @(r.RequireFile ? "· PDF" : "")</p>
+            }
+            <label class="grid gap-1">Motivo del cambio<input class="min-h-10 rounded-xl border border-line p-2" maxlength="500" @bind="migrationNote" /></label>
+            <button class="button button-secondary" disabled="@busy" @onclick="() => Migrate(latest)">Confirmar cambio de flujo</button>
+        </details>
+    }
+    @if (Person.Stage < HiringStage.Contratación)
+    {
+        @if (!string.IsNullOrEmpty(rule?.Requirement)) { <p>Paso @(step + 1) de @rules.Length · @rule.Requirement @(rule.RequireFile ? "· PDF obligatorio" : "")</p> }
+        <label class="grid gap-1">Comentario de revisión<textarea class="rounded-xl border border-line p-2" maxlength="800" @bind="comment"></textarea></label>
+        <label class="flex min-h-10 items-center gap-2"><input type="checkbox" @bind="fulfilled" />Requisito comprobado</label>
+        <label class="grid min-w-0 gap-1">Documento privado · PDF hasta 2 MB
+            <InputFile @key="revision" class="min-w-0 max-w-full" accept="application/pdf" OnChange="Choose" />
+        </label>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="Save">Guardar revisión</button>
+    }
+    @if (error != null) { <p role="alert" class="text-rose-800">@error</p> }
+    @foreach (var entry in Board.Evidence.Where(x => x.CandidacyId == Person.Id))
+    {
+        <div class="grid gap-1 border-t border-line pt-2">
+            <strong>@entry.Stage · v@(entry.WorkflowVersion) · @(entry.Step < 0 ? "Cambio de versión" : entry.Fulfilled ? "Comprobado" : "Pendiente")</strong>
+            @if (entry.Step >= 0)
+            {
+                <span>@(Board.RulesFor(Person.VacancyId, entry.WorkflowVersion).Where(x => x.Stage == entry.Stage).ElementAtOrDefault(entry.Step)?.Requirement)</span>
+            }
+            <span>@entry.Comment</span>
+            <small>@(Board.Interviewers.FirstOrDefault(x => x.Id == entry.Reviewer)?.Name ?? "Revisor registrado") · @TimeZoneInfo.ConvertTime(entry.Recorded, TimeZoneInfo.FindSystemTimeZoneById(Board.TimeZoneId)).ToString("dd/MM/yyyy HH:mm")</small>
+            @if (entry.HasFile) { <a class="font-semibold text-emerald-700 underline" data-enhance-nav="false" download href="@($"/api/v1/hr/evidence/{entry.Id:D}")">Descargar evidencia</a> }
+        </div>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
+    [Parameter, EditorRequired] public Candidacy Person { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    private string comment = "", migrationNote = "";
+    private async Task Migrate(int version)
+    {
+        if (busy) return;
+        busy = true; error = null;
+        try { await Hiring.MigrateAsync(Person.Id, Person.Stage, version, migrationNote); await Changed.InvokeAsync(); }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception) { error = "Actualiza el expediente para confirmar el cambio."; }
+        finally { busy = false; }
+    }
+    private string? error;
+    private IBrowserFile? file;
+    private int revision;
+    private bool fulfilled, busy;
+    private void Choose(InputFileChangeEventArgs e) => file = e.File;
+    private async Task Save()
+    {
+        if (busy) return;
+        busy = true; error = null;
+        try
+        {
+            using var buffer = new MemoryStream();
+            if (file != null)
+            {
+                if (file.Size > 2097152) throw new DomainException("El PDF supera 2 MB.");
+                await using var stream = file.OpenReadStream(2097152);
+                await stream.CopyToAsync(buffer);
+            }
+            await Hiring.RecordAsync(Person.Id, Person.Stage, Person.WorkflowVersion, Board.NextStep(Person), comment, fulfilled, file == null ? null : buffer.ToArray());
+            file = null; revision++; comment = ""; fulfilled = false;
+            await Changed.InvokeAsync();
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception) { error = "No se pudo confirmar la revisión. Actualiza el expediente."; }
+        finally { busy = false; }
+    }
+}

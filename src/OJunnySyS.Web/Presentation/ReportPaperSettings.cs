@@ -16,6 +16,9 @@ public sealed record ReportPaperSettings(decimal WidthMm, decimal HeightMm, deci
             "Carta" => (215.9m, 279.4m, false),
             "Legal" => (215.9m, 355.6m, false),
             "Térmico 58 mm" => (58m, 0m, true),
+            "Térmico 78 mm" => (78m, 0m, true),
+            "Rollo personalizado" => (Math.Clamp(document.CustomWidthMm, 58, 210), 0m, true),
+            "Hoja personalizada" => (Math.Clamp(document.CustomWidthMm, 58, 356), Math.Clamp(document.CustomHeightMm, 58, 356), false),
             "Térmico 80 mm" => (80m, 0m, true),
             _ => (210m, 297m, false)
         };

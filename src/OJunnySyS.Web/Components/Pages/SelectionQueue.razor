@@ -1,0 +1,123 @@
+@using OJunnySyS.Domain.HumanResources
+@using OJunnySyS.Application.Abstractions
+
+<section class="my-4 grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 text-sm" aria-label="Seguimiento de selección">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-bold">Procesos de selección</h2>
+        <span role="status">Resultados: @Filtered.Count · Pendientes: @_rows.Count(x => x.Open)</span>
+    </div>
+    <div class="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <label class="grid min-w-0 gap-1">Buscar candidatura
+            <input class="@Input" type="search" placeholder="Nombre o puesto" @bind="_query" @bind:event="oninput" @bind:after="ResetPage" />
+        </label>
+        <label class="grid min-w-0 gap-1">Estado del proceso
+            <select class="@Input" @bind="_state" @bind:after="ResetPage">
+                <option value="open">Pendientes</option><option value="due">Entrevista por registrar</option>
+                <option value="closed">Finalizados</option><option value="all">Todos</option>
+            </select>
+        </label>
+        <label class="grid min-w-0 gap-1">Etapa actual
+            <select class="@Input" @bind="_stage" @bind:after="ResetPage">
+                <option value="">Todas</option>
+                @foreach (var stage in Enum.GetValues<HiringStage>()) { <option value="@stage">@stage</option> }
+            </select>
+        </label>
+        <button type="button" class="button button-secondary self-end" @onclick="Clear">Restablecer filtros</button>
+    </div>
+    @if (Filtered.Count == 0) { <p>No hay procesos con estos filtros.</p> }
+    @foreach (var item in Filtered.Skip(_page * Size).Take(Size))
+    {
+        <button @key="item.Person.Id" disabled="@Busy" type="button" class="grid min-w-0 gap-2 rounded-xl border border-line p-3 text-left [overflow-wrap:anywhere] hover:bg-slate-50 sm:grid-cols-3" @onclick="() => OnOpen.InvokeAsync(item.Person)">
+            <span class="grid gap-1"><strong>@item.Person.Name</strong>@item.Job</span>
+            <span class="grid gap-1"><strong>@item.Person.Stage</strong>@item.Elapsed</span>
+            <span class="grid gap-1"><strong>@item.Next</strong>@item.Appointment<span class="font-semibold text-emerald-700">Abrir expediente →</span></span>
+        </button>
+    }
+    @if (Filtered.Count > Size)
+    {
+        <nav aria-label="Procesos de selección" class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" class="button button-secondary" disabled="@(_page == 0)" @onclick="() => _page--">Anterior</button>
+            <span>Página @(_page + 1) de @((Filtered.Count + Size - 1) / Size)</span>
+            <button type="button" class="button button-secondary" disabled="@((_page + 1) * Size >= Filtered.Count)" @onclick="() => _page++">Siguiente</button>
+        </nav>
+    }
+    <small>Hora de la empresa · @Board.TimeZoneId · Actualiza para recalcular los tiempos.</small>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Candidacy> OnOpen { get; set; }
+    private const string Input = "min-h-11 min-w-0 w-full rounded-xl border border-slate-300 px-3 py-2 text-base";
+    private const int Size = 6;
+    private string _query = "", _stage = "", _state = "open";
+    private int _page;
+    private IReadOnlyList<Row> _rows = [];
+    private IReadOnlyList<Row> Filtered = [];
+    private RecruitmentBoard? _loaded;
+    private sealed record Row(Candidacy Person, string Job, DateTimeOffset Since, bool Due, string Elapsed, string Next, string Appointment)
+    {
+        public bool Open => Person.Stage is not (HiringStage.Contratación or HiringStage.Descartada);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_loaded, Board)) return;
+        _loaded = Board;
+        var jobs = Board.Vacancies.ToDictionary(x => x.Id);
+        var requests = Board.Requests.Where(x => x.VacancyId.HasValue).ToDictionary(x => x.VacancyId!.Value);
+        var events = Board.History.ToLookup(x => x.CandidacyId);
+        var agenda = Board.Agenda.ToLookup(x => x.CandidacyId);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(Board.TimeZoneId);
+        var now = DateTimeOffset.UtcNow;
+        _rows = Board.Candidates.Where(x => jobs.ContainsKey(x.VacancyId)).Select(person =>
+        {
+            var job = jobs[person.VacancyId];
+            var since = events[person.Id].Where(e => e.Stage == person.Stage).Select(e => e.CreatedAtUtc).DefaultIfEmpty(person.CreatedAtUtc).Max();
+            var last = agenda[person.Id].MaxBy(x => x.Sequence);
+            var active = person.Stage == HiringStage.Entrevista && last?.Action is InterviewAction.Programada or InterviewAction.Reprogramada;
+            var due = active && last!.ScheduledUtc <= now;
+            var next = person.Stage switch
+            {
+                HiringStage.Postulación => "Programar entrevista",
+                HiringStage.Entrevista when due => "Entrevista por registrar",
+                HiringStage.Entrevista when active => "Entrevista programada",
+                HiringStage.Entrevista when last?.Action == InterviewAction.Cancelada => "Volver a programar",
+                HiringStage.Entrevista => "Evaluación humana pendiente",
+                HiringStage.Evaluación => "Preparar oferta",
+                HiringStage.Oferta when job.Filled >= job.Slots => "Sin plazas disponibles",
+                HiringStage.Oferta when !Board.CanHire => "Pendiente de autorización",
+                HiringStage.Oferta => "Revisar contratación",
+                HiringStage.Contratación => "Contratación registrada",
+                _ => "Descarte registrado"
+            };
+            var elapsed = person.Stage is HiringStage.Contratación or HiringStage.Descartada
+                ? TimeZoneInfo.ConvertTime(since, zone).ToString("dd/MM/yyyy HH:mm")
+                : (now - since).Days == 1 ? "1 día en etapa" : $"{Math.Max(0, (now - since).Days)} días en etapa";
+            var appointment = active ? $"{TimeZoneInfo.ConvertTime(last!.ScheduledUtc, zone):dd/MM/yyyy HH:mm} · {last.InterviewerName}" : "";
+            if (requests.TryGetValue(job.Id, out var request) || person.WorkflowVersion > 0)
+            {
+                var rule = Board.RulesFor(job.Id, person.WorkflowVersion).Where(x => x.Stage == person.Stage).ElementAtOrDefault(Board.NextStep(person));
+                if (rule != null)
+                {
+                    var deadline = TimeZoneInfo.ConvertTime(since, zone).Date.AddDays(rule.Days);
+                    var today = TimeZoneInfo.ConvertTime(now, zone).Date;
+                    var status = today > deadline ? "Vencida" : today == deadline ? "Vence hoy" : "Objetivo";
+                    elapsed += $" · {status} {deadline:dd/MM/yyyy}";
+                }
+                if (request != null) elapsed += $" · Responsable: {request.OwnerName}";
+            }
+            return new Row(person, job.Title, since, due, elapsed, next, appointment);
+        }).OrderByDescending(x => x.Due).ThenBy(x => x.Since).ThenBy(x => x.Person.Name).ToArray();
+        ResetPage();
+    }
+    private void Clear() { _query = _stage = ""; _state = "open"; ResetPage(); }
+    private void ResetPage()
+    {
+        _page = 0;
+        var term = _query.Trim();
+        Filtered = _rows.Where(x => (_state == "all" || (_state == "open" && x.Open) || (_state == "closed" && !x.Open) || (_state == "due" && x.Due))
+            && (_stage == "" || x.Person.Stage.ToString() == _stage)
+            && (x.Person.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || x.Job.Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+}

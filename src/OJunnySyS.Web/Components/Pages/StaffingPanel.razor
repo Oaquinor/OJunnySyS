@@ -1,0 +1,106 @@
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Domain.HumanResources
+@inject IRecruitmentRepository Hiring
+<section class="my-4 grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 text-sm" aria-label="Solicitudes de personal">
+    <h2 class="text-lg font-bold">Solicitudes de personal</h2>
+    @if (Board.CanManage)
+    {
+        <details>
+            <summary class="cursor-pointer font-semibold text-emerald-700">Nueva solicitud</summary>
+            <fieldset disabled="@busy" class="mt-3 grid min-w-0 gap-3">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <label class="grid min-w-0 gap-1">Responsable de selección
+                        <select class="@Input" @bind="owner">
+                            <option value="@Guid.Empty">Selecciona responsable</option>
+                            @foreach (var option in Board.Interviewers) { <option value="@option.Id">@option.Name</option> }
+                        </select>
+                    </label>
+                    <label class="grid min-w-0 gap-1">Fecha requerida<input class="@Input" type="date" @bind="requiredBy" /></label>
+                </div>
+                <label class="grid gap-1">Justificación de personal<textarea class="@Input" maxlength="500" @bind="reason"></textarea></label>
+                @foreach (var line in positions)
+                {
+                    <div @key="line" class="grid items-end gap-2 sm:grid-cols-3">
+                        <label class="grid gap-1">Posición solicitada<input class="@Input" maxlength="120" @bind="line.Title" /></label>
+                        <label class="grid gap-1">Cantidad de plazas<input type="number" class="@Input" min="1" max="500" @bind="line.Slots" /></label>
+                        <button type="button" class="button button-secondary" disabled="@(positions.Count == 1)" @onclick="() => positions.Remove(line)">Quitar posición</button>
+                    </div>
+                }
+                <button type="button" class="button button-secondary justify-self-start" disabled="@(positions.Count >= 20)" @onclick="AddPosition"><AppIcon Name="add" />Añadir posición</button>
+                <h3 class="font-bold">Requisitos y plazos por etapa</h3>
+                <p>Los plazos se cuentan en días naturales desde la entrada en cada etapa. Deja el requisito vacío si no exige revisión.</p>
+                @foreach (var rule in rules)
+                {
+                    <div class="grid items-end gap-2 rounded-xl border border-line p-3 sm:grid-cols-3">
+                        <label class="grid gap-1">Requisito · @rule.Stage<input class="@Input" maxlength="200" @bind="rule.Text" /></label>
+                        <label class="grid gap-1">Días objetivo · @rule.Stage<input class="@Input" type="number" min="1" max="365" @bind="rule.Days" /></label>
+                        <label class="flex min-h-11 items-center gap-2"><input type="checkbox" @bind="rule.Required" />Exigir PDF · @rule.Stage</label>
+                    </div>
+                }
+                <button type="button" class="button button-primary" @onclick="Submit">Solicitar aprobación</button>
+            </fieldset>
+        </details>
+    }
+    @if (notice != null) { <p role="status">@notice</p> }
+    @if (error != null) { <p role="alert" class="text-rose-800">@error</p> }
+    @if (Board.Requests.Count == 0) { <p>Sin solicitudes registradas.</p> }
+    @foreach (var item in Board.Requests)
+    {
+        <details @key="item.Id" class="min-w-0 rounded-xl border border-line p-3 [overflow-wrap:anywhere]">
+            <summary class="cursor-pointer font-semibold">@item.Title · @item.Slots plazas · @item.Status · @item.RequiredBy.ToString("dd/MM/yyyy")</summary>
+            <div class="mt-2 grid gap-2">
+                <p>Solicitud @(item.GroupId.ToString("N")[..8]) · @item.OwnerName · @item.Reason</p>
+                @foreach (var r in item.Rules()) { <p>@r.Stage · @r.Days días · @(string.IsNullOrWhiteSpace(r.Requirement) ? "Sin requisito" : r.Requirement) @(r.RequireFile ? "· PDF obligatorio" : "")</p> }
+                @if (item.Status != StaffingStatus.Pendiente) { <p>Resolución · @item.Decision</p> }
+                else if (Board.CanManage && Board.CanHire)
+                {
+                    <label class="grid gap-1">Motivo de la decisión<input class="@Input" maxlength="500" value="@decisions.GetValueOrDefault(item.Id)" @oninput="e => decisions[item.Id] = e.Value?.ToString() ?? string.Empty" /></label>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" disabled="@busy" class="button button-primary" @onclick="() => Decide(item.Id, true)">Aprobar y abrir vacante</button>
+                        <button type="button" disabled="@busy" class="button button-secondary" @onclick="() => Decide(item.Id, false)">Rechazar solicitud</button>
+                    </div>
+                }
+            </div>
+        </details>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    private const string Input = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base";
+    private sealed class Position { public string Title = ""; public int Slots = 1; }
+    private sealed class Rule(HiringStage stage) { public HiringStage Stage = stage; public string Text = ""; public int Days = 5; public bool Required; }
+    private static Rule[] Defaults() => Enum.GetValues<HiringStage>().Where(x => x < HiringStage.Contratación).Select(x => new Rule(x)).ToArray();
+    private Rule[] rules = Defaults();
+    private List<Position> positions = [new()];
+    private Dictionary<Guid,string> decisions = [];
+    private Guid owner, group = Guid.NewGuid();
+    private DateOnly? requiredBy;
+    private string reason = "";
+    private bool busy;
+    private string? error, notice;
+    private void AddPosition() => positions.Add(new());
+    private Task Submit() => Execute(async () =>
+    {
+        await Hiring.RequestAsync(new(group, owner, requiredBy ?? default, reason,
+            positions.Select(x => new RequestedPosition(x.Title, x.Slots)).ToArray(),
+            rules.Select(x => new StageRule(x.Stage, x.Text.Trim(), x.Days, x.Required)).ToArray()));
+        positions = [new()]; group = Guid.NewGuid(); rules = Defaults(); reason = ""; requiredBy = null;
+        notice = "Solicitud registrada para aprobación.";
+    });
+    private Task Decide(Guid id, bool accept) => Execute(async () =>
+    {
+        await Hiring.DecideAsync(id, accept, decisions.GetValueOrDefault(id) ?? "");
+        decisions.Remove(id);
+        notice = accept ? "Vacante abierta." : "Solicitud rechazada.";
+    });
+    private async Task Execute(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true; error = notice = null;
+        try { await action(); await Changed.InvokeAsync(); }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception) { error = "Actualiza la lista para verificar la operación."; }
+        finally { busy = false; }
+    }
+}

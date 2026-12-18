@@ -165,7 +165,7 @@ public sealed class EfSalesQuoteRepository(
         IReadOnlyCollection<SalesQuoteLineRequest>? requested, CancellationToken cancellationToken)
     {
         if (requested is null || requested.Count is < 1 or > 100) throw new DomainException("Agrega entre 1 y 100 productos a la cotización.");
-        if (requested.Any(x => x.ProductId == Guid.Empty || x.Quantity is < 1 or > 100000) || requested.Select(x => x.ProductId).Distinct().Count() != requested.Count)
+        if (requested.Any(x => x.ProductId == Guid.Empty || x.Quantity is <= 0 or > 100000) || requested.Select(x => x.ProductId).Distinct().Count() != requested.Count)
             throw new DomainException("Cada línea debe tener un producto único y una cantidad válida.");
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("La empresa activa no existe.");

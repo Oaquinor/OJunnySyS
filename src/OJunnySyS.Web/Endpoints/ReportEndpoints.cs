@@ -75,13 +75,19 @@ api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseI
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, AuditLogService audit, CancellationToken ct) =>
+api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, IBusinessClock clock, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
         var report = await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct);
         var fileName = $"ojunny-ventas-{from:yyyyMMdd}-{to:yyyyMMdd}.csv";
-        var content = SalesReportCsvWriter.Write(report);
+        var content = SalesReportCsvWriter.Write(report with
+        {
+            Documents = report.Documents?.Select(document => document with
+            {
+                Date = clock.ToBusinessTime(document.Date)
+            }).ToArray()
+        });
         await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.Sales, from, to,
             warehouseId is not null, sellerUserId is not null, !string.IsNullOrWhiteSpace(documentNumber)), ct);
         return Results.File(content, "text/csv; charset=utf-8", fileName);

@@ -64,9 +64,10 @@ public sealed class SaleReturnLine : TenantEntity
 {
     private SaleReturnLine() { }
     public SaleReturnLine(Guid tenantId, Guid id, Guid saleReturnId, Guid saleLineId, Guid productId, string sku, string productName,
-        int quantity, int costedQuantity, decimal unitPrice, decimal taxRate, decimal unitCost, decimal discountPercent = 0m,
-        decimal? lineTotalSnapshot = null, decimal? taxAmountSnapshot = null) : base(tenantId)
+        decimal quantity, decimal costedQuantity, decimal unitPrice, decimal taxRate, decimal unitCost, decimal discountPercent = 0m,
+        decimal? lineTotalSnapshot = null, decimal? taxAmountSnapshot = null, bool isDamaged = false, decimal? costSnapshot = null) : base(tenantId)
     {
+        InventoryQuantity.Validate(quantity);
         if (saleReturnId == Guid.Empty || saleLineId == Guid.Empty || productId == Guid.Empty || quantity <= 0)
             throw new DomainException("El artículo y la cantidad devuelta no son válidos.");
         if (string.IsNullOrWhiteSpace(sku) || sku.Length > 40 || string.IsNullOrWhiteSpace(productName) || productName.Length > 160 ||
@@ -82,22 +83,27 @@ public sealed class SaleReturnLine : TenantEntity
         if (LineTotal < 0 || LineTotal > grossAmount || TaxAmount < 0 || TaxAmount > LineTotal)
             throw new DomainException("Los importes históricos de la devolución no son válidos.");
         DiscountAmount = grossAmount - LineTotal;
-        CostTotal = decimal.Round(unitCost * costedQuantity, 2, MidpointRounding.AwayFromZero);
+        IsDamaged = isDamaged;
+        var calculatedCost = decimal.Round(unitCost * costedQuantity, 2, MidpointRounding.AwayFromZero);
+        CostTotal = costSnapshot ?? calculatedCost;
+        if (CostTotal < 0m || Math.Abs(CostTotal - calculatedCost) > 0.01m)
+            throw new DomainException("El costo devuelto no corresponde al costo histórico.");
     }
     public Guid SaleReturnId { get; private set; }
     public Guid SaleLineId { get; private set; }
     public Guid ProductId { get; private set; }
     public string Sku { get; private set; } = "";
     public string ProductName { get; private set; } = "";
-    public int Quantity { get; private set; }
+    public decimal Quantity { get; private set; }
     public decimal UnitPrice { get; private set; }
     public decimal DiscountPercent { get; private set; }
     public decimal DiscountAmount { get; private set; }
     public decimal TaxRate { get; private set; }
     public decimal UnitCost { get; private set; }
-    public int CostedQuantity { get; private set; }
-    public int UncostedQuantity => Quantity - CostedQuantity;
+    public decimal CostedQuantity { get; private set; }
+    public decimal UncostedQuantity => Quantity - CostedQuantity;
     public decimal LineTotal { get; private set; }
     public decimal TaxAmount { get; private set; }
+    public bool IsDamaged { get; private set; }
     public decimal CostTotal { get; private set; }
 }

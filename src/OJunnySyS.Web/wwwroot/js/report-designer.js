@@ -131,18 +131,5 @@ window.ojunnyReportDesigner = {
             row++;
         }
         return { column, row: Math.max(1, row) };
-    },
-    printDocument(paper, orientation, margin) {
-        const thermalWidth = paper === "Térmico 58 mm" ? "58mm" : paper === "Térmico 80 mm" ? "80mm" : null;
-        const dimensions = paper === "Legal" ? ["216mm", "356mm"] : paper === "Carta" ? ["216mm", "279mm"] : ["210mm", "297mm"];
-        if (orientation === "Horizontal" && !thermalWidth) dimensions.reverse();
-        const size = thermalWidth ? `${thermalWidth} auto` : dimensions.join(" ");
-        const pageMargin = margin === "Compacto" ? "3mm" : margin === "Amplio" ? "18mm" : "12mm";
-        const style = document.createElement("style");
-        style.dataset.reportDesignerPage = "true";
-        style.textContent = `@page { size: ${size} !important; margin: ${thermalWidth ? "0" : pageMargin} !important; }`;
-        document.head.append(style);
-        window.addEventListener("afterprint", () => style.remove(), { once: true });
-        window.print();
     }
 };

@@ -65,8 +65,9 @@ public sealed class WarehouseStock : TenantEntity
 {
     private WarehouseStock() { }
 
-    public WarehouseStock(Guid tenantId, Guid warehouseId, Guid productId, int quantity) : base(tenantId)
+    public WarehouseStock(Guid tenantId, Guid warehouseId, Guid productId, decimal quantity) : base(tenantId)
     {
+        InventoryQuantity.Validate(quantity);
         if (warehouseId == Guid.Empty || productId == Guid.Empty || quantity < 0)
             throw new DomainException("El saldo de inventario por almacén no es válido.");
         WarehouseId = warehouseId;
@@ -76,11 +77,12 @@ public sealed class WarehouseStock : TenantEntity
 
     public Guid WarehouseId { get; private set; }
     public Guid ProductId { get; private set; }
-    public int Quantity { get; private set; }
+    public decimal Quantity { get; private set; }
     public long Revision { get; private set; }
 
-    public void Adjust(int delta)
+    public void Adjust(decimal delta)
     {
+        InventoryQuantity.Validate(delta);
         if (delta < -Quantity) throw new DomainException("No hay existencias suficientes en este almacén.");
         if (delta > int.MaxValue - Quantity) throw new DomainException("Las existencias de este almacén superan el límite permitido.");
         if (delta == 0) return;

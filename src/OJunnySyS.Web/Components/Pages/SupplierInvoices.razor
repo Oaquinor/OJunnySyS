@@ -198,11 +198,11 @@
         public Guid ProductId { get; } = source.ProductId;
         public string Sku { get; } = source.Sku;
         public string ProductName { get; } = source.ProductName;
-        public int ReceivedQuantity { get; } = source.ReceivedQuantity;
+        public decimal ReceivedQuantity { get; } = source.ReceivedQuantity;
         public int InvoicedQuantity { get; } = source.InvoicedQuantity;
-        public int AvailableToInvoice { get; } = source.AvailableToInvoice;
+        public decimal AvailableToInvoice { get; } = source.AvailableToInvoice;
         public decimal UnitCost { get; } = source.UnitCost;
         public decimal TaxRate { get; } = source.TaxRate;
-        public int QuantityToInvoice { get; set; } = source.AvailableToInvoice;
+        public int QuantityToInvoice { get; set; } = source.AvailableToInvoice == decimal.Truncate(source.AvailableToInvoice) ? (int)source.AvailableToInvoice : 0;
     }
 }

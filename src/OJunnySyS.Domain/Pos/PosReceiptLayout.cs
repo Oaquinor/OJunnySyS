@@ -11,7 +11,7 @@ public sealed record PosReceiptLayout
         int? fontSize, int? marginLeftMm, int? marginRightMm, bool? showCustomer, bool? showSku, bool? showTax,
         bool? showUnitPrice, bool? showLineTotals)
     {
-        if (paperWidthMm is not null and not (58 or 80 or 210)) throw new DomainException("El papel del recibo debe ser 58, 80 o 210 mm.");
+        if (paperWidthMm is not null and not (58 or 78 or 80 or 210)) throw new DomainException("El papel del recibo debe ser 58, 78, 80 o 210 mm.");
         if (design is not null && design is not ("classic" or "minimal" or "detailed")) throw new DomainException("El diseño de recibo no es válido.");
         if (fontFamily is not null && fontFamily is not ("classic" or "modern" or "compact")) throw new DomainException("La tipografía del recibo no es válida.");
         if (fontSize is not null and not (11 or 12 or 13)) throw new DomainException("El tamaño de letra del recibo debe ser 11, 12 o 13 puntos.");

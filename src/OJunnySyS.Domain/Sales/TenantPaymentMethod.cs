@@ -96,7 +96,7 @@ public sealed class SalePayment : TenantEntity
     private SalePayment() { }
 
     public SalePayment(Guid tenantId, Guid saleId, Guid paymentMethodId, string methodName, PaymentMethodType type,
-        decimal amount, string? reference, Guid ledgerAccountId, Guid? bankAccountId = null, string? bankAccountName = null) : base(tenantId)
+        decimal amount, string? reference, Guid ledgerAccountId, Guid? bankAccountId = null, string? bankAccountName = null, decimal? cashReceived = null) : base(tenantId)
     {
         if (saleId == Guid.Empty || paymentMethodId == Guid.Empty) throw new DomainException("La forma de pago no está vinculada correctamente a la venta.");
         if (string.IsNullOrWhiteSpace(methodName) || methodName.Trim().Length > 80) throw new DomainException("El nombre del medio de pago no es válido.");
@@ -104,6 +104,12 @@ public sealed class SalePayment : TenantEntity
         if (ledgerAccountId == Guid.Empty) throw new DomainException("La cuenta contable del pago es obligatoria.");
         if (amount <= 0 || amount != decimal.Round(amount, 2)) throw new DomainException("Cada importe de pago debe ser positivo y tener hasta dos decimales.");
         if (reference?.Trim().Length > 120) throw new DomainException("La referencia del pago no puede superar 120 caracteres.");
+        if (cashReceived is decimal received)
+        {
+            if (type != PaymentMethodType.Cash || received < amount || received > 999999999999.99m || received != decimal.Round(received, 2))
+                throw new DomainException("El efectivo entregado debe cubrir el pago en efectivo y tener hasta dos decimales.");
+            CashReceived = received;
+        }
         SaleId = saleId; PaymentMethodId = paymentMethodId; MethodName = methodName.Trim(); Type = type;
         Amount = amount; Reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(); LedgerAccountId = ledgerAccountId;
         if (bankAccountId == Guid.Empty) throw new DomainException("La cuenta bancaria del pago no es válida.");
@@ -117,6 +123,7 @@ public sealed class SalePayment : TenantEntity
     public string MethodName { get; private set; } = string.Empty;
     public PaymentMethodType Type { get; private set; }
     public decimal Amount { get; private set; }
+    public decimal? CashReceived { get; private set; }
     public string? Reference { get; private set; }
     public Guid LedgerAccountId { get; private set; }
     public Guid? BankAccountId { get; private set; }
@@ -124,4 +131,4 @@ public sealed class SalePayment : TenantEntity
 }
 
 public sealed record PaymentAllocation(Guid PaymentMethodId, string MethodName, PaymentMethodType Type, decimal Amount,
-    Guid LedgerAccountId, string? Reference = null, Guid? BankAccountId = null, string? BankAccountName = null);
+    Guid LedgerAccountId, string? Reference = null, Guid? BankAccountId = null, string? BankAccountName = null, decimal? CashReceived = null);

@@ -8,13 +8,16 @@ public sealed class InventoryAdjustment : TenantEntity
 
     public InventoryAdjustment(Guid tenantId, string number, Guid idempotencyKey, string requestFingerprint,
         Guid productId, string productSku, string productName, Guid warehouseId, string warehouseName,
-        Guid actorUserId, string actorName, int quantityDelta, int balanceBefore, int balanceAfter,
+        Guid actorUserId, string actorName, decimal quantityDelta, decimal balanceBefore, decimal balanceAfter,
         decimal unitCost, decimal valuationAmount, string reason, Guid counterAccountId,
-        string counterAccountCode, string counterAccountName, string? journalEntryNumber, int? countedQuantity = null) : base(tenantId)
+        string counterAccountCode, string counterAccountName, string? journalEntryNumber, decimal? countedQuantity = null) : base(tenantId)
     {
+        InventoryQuantity.Validate(quantityDelta);
+        InventoryQuantity.Validate(balanceBefore);
+        InventoryQuantity.Validate(balanceAfter);
         if (string.IsNullOrWhiteSpace(number) || number.Length > 40 || idempotencyKey == Guid.Empty ||
             requestFingerprint?.Length != 64 || productId == Guid.Empty || warehouseId == Guid.Empty || actorUserId == Guid.Empty ||
-            (quantityDelta == 0 && countedQuantity is null) || balanceBefore < 0 || balanceAfter < 0 || (long)balanceBefore + quantityDelta != balanceAfter ||
+            (quantityDelta == 0 && countedQuantity is null) || balanceBefore < 0 || balanceAfter < 0 || balanceBefore + quantityDelta != balanceAfter ||
             (countedQuantity is not null && (countedQuantity < 0 || countedQuantity != balanceAfter)))
             throw new DomainException("Los datos del ajuste de inventario no son válidos.");
         if (string.IsNullOrWhiteSpace(productSku) || productSku.Length > 40 || string.IsNullOrWhiteSpace(productName) || productName.Length > 160 ||
@@ -51,10 +54,10 @@ public sealed class InventoryAdjustment : TenantEntity
     public string WarehouseName { get; private set; } = string.Empty;
     public Guid ActorUserId { get; private set; }
     public string ActorName { get; private set; } = string.Empty;
-    public int QuantityDelta { get; private set; }
-    public int BalanceBefore { get; private set; }
-    public int BalanceAfter { get; private set; }
-    public int? CountedQuantity { get; private set; }
+    public decimal QuantityDelta { get; private set; }
+    public decimal BalanceBefore { get; private set; }
+    public decimal BalanceAfter { get; private set; }
+    public decimal? CountedQuantity { get; private set; }
     public decimal UnitCost { get; private set; }
     public decimal ValuationAmount { get; private set; }
     public string Reason { get; private set; } = string.Empty;

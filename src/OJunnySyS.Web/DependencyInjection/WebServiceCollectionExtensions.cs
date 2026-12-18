@@ -131,6 +131,7 @@ public static class WebServiceCollectionExtensions
         services.AddAuthorization(options =>
         {
             options.AddPolicy("CatalogWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage));
+            options.AddPolicy("RecruitmentRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.RecruitmentRead));
             options.AddPolicy("CrmWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CrmManage));
             options.AddPolicy("ReportsRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead));
             options.AddPolicy("DashboardRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead, TenantPermissions.SalesRead));

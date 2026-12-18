@@ -90,7 +90,7 @@ else
         </aside>
 
         <main class="grid min-w-0 content-start gap-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="grid min-w-0 gap-1"><strong>@_name</strong><span class="text-xs text-muted">@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="flex flex-wrap items-center gap-2"><label class="grid gap-1 text-xs font-medium text-slate-600">Tamaño<select aria-label="Tamaño de papel" @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option value="Térmico 58 mm">POS · rollo 58 mm</option><option value="Térmico 80 mm">POS · rollo 80 mm</option></select></label><label class="grid gap-1 text-xs font-medium text-slate-600">Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label><label class="grid gap-1 text-xs font-medium text-slate-600">Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label><label class="flex items-center gap-2 text-xs font-medium text-slate-600">Zoom <input class="w-24 accent-brand-600" type="range" min="50" max="110" step="5" @bind="_zoom" /><span class="min-w-10 text-right tabular-nums">@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync" disabled="@(!CanPrint)"><AppIcon Name="print" />Imprimir</button></div></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="grid min-w-0 gap-1"><strong>@_name</strong><span class="text-xs text-muted">@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="flex flex-wrap items-center gap-2"><details class="min-w-0"><summary class="cursor-pointer text-sm font-semibold">Configurar página</summary><div class="grid gap-2 py-3 sm:grid-cols-2"><PaperOptions Document="_document" Changed="MarkChanged" /></div></details><label class="flex items-center gap-2 text-xs font-medium text-slate-600">Zoom <input class="w-24 accent-brand-600" type="range" min="50" max="110" step="5" @bind="_zoom" /><span class="min-w-10 text-right tabular-nums">@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync" disabled="@(!CanPrint)"><AppIcon Name="print" />Imprimir</button></div></div>
             @if (!_previewMode) { <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="shield" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync" disabled="@(_exporting || !CanExportCsv)"><AppIcon Name="arrow-right" />@CsvButtonLabel</button></div><span class="text-xs text-muted">Edición segura por empresa · guardado versionado</span></div> }
             @if (OutputNotice is { } outputNotice) { <p role="status" class="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">@outputNotice</p> }
             <div class="grid min-w-0 justify-items-center overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-5 @( _showRulers ? "gap-3" : "gap-5")">
@@ -146,13 +146,8 @@ else
                 @if (_propertyTab == "Página")
                 {
                     <strong>Configuración de página</strong>
-                    <label>Tamaño de papel<select @bind="_document.Paper" @bind:after="MarkChanged"><option>A4</option><option>Carta</option><option>Legal</option><option value="Térmico 58 mm">POS · rollo 58 mm</option><option value="Térmico 80 mm">POS · rollo 80 mm</option></select></label>
-                    @if (_reportType == "Factura de venta")
-                    {
-                        <label class="flex items-start gap-2 rounded-xl border border-brand-100 bg-brand-50 p-3 text-sm"><input class="mt-1" type="checkbox" @bind="_document.UseForPosReceipt" @bind:after="MarkChanged" /><span><strong>Usar en el recibo del POS</strong><small class="block font-normal leading-5 text-slate-600">Al guardar, este formato se utilizará al imprimir la venta cobrada.</small></span></label>
-                    }
-                    <label>Orientación<select @bind="_document.Orientation" @bind:after="MarkChanged"><option>Vertical</option><option>Horizontal</option></select></label>
-                    <label>Márgenes<select @bind="_document.Margin" @bind:after="MarkChanged"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label>
+                    <strong>Configurar página</strong>
+                    <PaperOptions Document="_document" Changed="MarkChanged" />
                     <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Encabezado del documento")'><AppIcon Name="add" />Añadir encabezado</button>
                     <button type="button" class="button button-secondary" @onclick='() => AddElement("text", "Pie de página")'><AppIcon Name="add" />Añadir pie de página</button>
                 }
@@ -290,7 +285,7 @@ else
         : key is not ("reporte.total" or "reporte.subtotal" or "reporte.impuestos") || Source != DesignerReportSource.Unavailable;
     private ReportPaperSettings PaperSettings => ReportPaperSettings.From(_document);
     private string PaperWidth => PaperSettings.WidthCss;
-    private string PaperMinHeight => PaperSettings.Continuous ? "40rem" : PaperSettings.HeightCss;
+    private string PaperMinHeight => PaperSettings.Continuous ? "0" : PaperSettings.HeightCss;
     private string PagePadding => PaperSettings.MarginCss;
     private bool MatchesPalette(string value) => string.IsNullOrWhiteSpace(_paletteSearch) || value.Contains(_paletteSearch, StringComparison.OrdinalIgnoreCase);
     private void SetAccent(string color) { RecordHistory(); _document.Accent = color; MarkChanged(); }
@@ -354,8 +349,8 @@ else
         {
             if (_document.UseForPosReceipt && _reportType != "Factura de venta")
                 throw new DomainException("Solo una factura de venta puede aplicarse al recibo del POS.");
-            if (_document.UseForPosReceipt && _document.Paper is not ("Térmico 58 mm" or "Térmico 80 mm"))
-                throw new DomainException("El formato conectado al POS debe utilizar rollo térmico de 58 mm u 80 mm.");
+            if (_document.UseForPosReceipt && !PaperSettings.Continuous)
+                throw new DomainException("El formato conectado al POS debe utilizar rollo térmico.");
             NormalizeGridRows(_document);
             var json = JsonSerializer.Serialize(_document, JsonOptions);
             if (_selectedTemplateId is { } id)
@@ -481,7 +476,7 @@ else
         try { var doc = JsonSerializer.Deserialize<ReportDesignDocument>(json, JsonOptions) ?? new(); return (doc.Accent, doc.IsFavorite); }
         catch (JsonException) { return ("#176c4a", false); }
     }
-    private Task PrintAsync() => !CanPrint ? Task.CompletedTask : JS.InvokeVoidAsync("ojunnyReportDesigner.printDocument", _document.Paper, _document.Orientation, _document.Margin).AsTask();
+    private Task PrintAsync() => !CanPrint ? Task.CompletedTask : JS.InvokeVoidAsync("printReportDocument", ".report-designer-page", PaperSettings.WidthMm, PaperSettings.HeightMm, 0, PaperSettings.Continuous).AsTask();
     private void Move(int direction)
     {
         if (_selectedElementId is not { } id) return;

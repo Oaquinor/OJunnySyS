@@ -36,7 +36,7 @@ else if (_model is not null)
                 </label>
                 <label>Encabezado<InputText @bind-Value="_model.ReceiptHeader" maxlength="240" /></label>
                 <label>Mensaje al pie<InputText @bind-Value="_model.ReceiptFooter" maxlength="240" /></label>
-                <label>Ancho de papel<InputSelect @bind-Value="_model.ReceiptPaperWidthMm"><option value="58">58 mm · compacto</option><option value="80">80 mm · estándar</option><option value="210">210 mm · A4</option></InputSelect></label>
+                <label>Ancho de papel<InputSelect @bind-Value="_model.ReceiptPaperWidthMm"><option value="58">58 mm · compacto</option><option value="78">78 mm · térmico</option><option value="80">80 mm · estándar</option><option value="210">210 mm · A4</option></InputSelect></label>
             </div>
             <h2 class="mt-7 mb-4 text-base font-semibold text-slate-800">Diseñador de impresión</h2>
             <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4">

@@ -125,8 +125,8 @@ public sealed class Sale : TenantEntity
             if (returnedLine.Quantity > original.Quantity - priorQuantity) throw new DomainException("La cantidad devuelta supera la cantidad vendida disponible.");
             var cumulativeQuantity = priorQuantity + returnedLine.Quantity;
             var cumulativeLines = _returns.SelectMany(x => x.Lines).Where(x => x.SaleLineId == original.Id).Append(returnedLine).ToArray();
-            var expectedSubtotal = decimal.Round(original.LineTotal * cumulativeQuantity / original.Quantity, 2, MidpointRounding.AwayFromZero);
-            var expectedTax = decimal.Round(original.TaxAmount * cumulativeQuantity / original.Quantity, 2, MidpointRounding.AwayFromZero);
+            var (expectedSubtotal, expectedTax) = ReturnAllocation.Cumulative(
+                original.Quantity, cumulativeQuantity, original.LineTotal, original.TaxAmount);
             if (cumulativeLines.Sum(x => x.LineTotal) != expectedSubtotal || cumulativeLines.Sum(x => x.TaxAmount) != expectedTax)
                 throw new DomainException("Los importes de la devolución deben conservar el valor histórico de la línea y su descuento.");
         }
@@ -185,7 +185,7 @@ public sealed class Sale : TenantEntity
         if (items.Sum(x => x.Amount) != Total)
             throw new DomainException("La suma de los medios de pago debe coincidir exactamente con el total de la venta.");
         foreach (var item in items) _payments.Add(new SalePayment(TenantId, Id, item.PaymentMethodId, item.MethodName,
-            item.Type, item.Amount, item.Reference, item.LedgerAccountId, item.BankAccountId, item.BankAccountName));
+            item.Type, item.Amount, item.Reference, item.LedgerAccountId, item.BankAccountId, item.BankAccountName, item.CashReceived));
         PaymentMethod = items.Length > 1 ? PaymentMethod.Other : items[0].Type switch
         {
             PaymentMethodType.Cash => PaymentMethod.Cash,
@@ -201,8 +201,9 @@ public sealed class Sale : TenantEntity
 public sealed class SaleLine
 {
     private SaleLine() { }
-    public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, int quantity, decimal taxRate = 0m, decimal unitCost = 0m, int uncostedQuantity = 0, decimal discountPercent = 0m, DgiiTaxIndicator? dgiiTaxIndicator = null)
+    public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, decimal quantity, decimal taxRate = 0m, decimal unitCost = 0m, decimal uncostedQuantity = 0, decimal discountPercent = 0m, DgiiTaxIndicator? dgiiTaxIndicator = null)
     {
+        InventoryQuantity.Validate(quantity);
         if (quantity <= 0) throw new DomainException("La cantidad debe ser mayor que cero.");
         if (unitPrice < 0) throw new DomainException("El precio no puede ser negativo.");
         if (taxRate is < 0 or > 1) throw new DomainException("La tasa de impuesto del artículo debe estar entre 0 y 100 por ciento.");
@@ -224,9 +225,9 @@ public sealed class SaleLine
     public string ProductName { get; private set; } = "";
     public decimal UnitPrice { get; private set; }
     public decimal UnitCost { get; private set; }
-    public int UncostedQuantity { get; private set; }
-    public int CostedQuantity => Quantity - UncostedQuantity;
-    public int Quantity { get; private set; }
+    public decimal UncostedQuantity { get; private set; }
+    public decimal CostedQuantity => Quantity - UncostedQuantity;
+    public decimal Quantity { get; private set; }
     public decimal LineTotal { get; private set; }
     public decimal GrossLineTotal => decimal.Round(UnitPrice * Quantity, 2, MidpointRounding.AwayFromZero);
     public decimal DiscountPercent { get; private set; }

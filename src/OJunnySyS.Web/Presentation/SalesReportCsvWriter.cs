@@ -36,7 +36,7 @@ public static class SalesReportCsvWriter
         return [.. Encoding.UTF8.GetPreamble(), .. content];
     }
 
-    private static void Row(StringBuilder csv, string type, string date, string concept, object quantity, object transactions, decimal amount, decimal? cost = null, decimal? grossProfit = null, int? uncostedUnits = null) =>
+    private static void Row(StringBuilder csv, string type, string date, string concept, object quantity, object transactions, decimal amount, decimal? cost = null, decimal? grossProfit = null, decimal? uncostedUnits = null) =>
         csv.Append(Csv(type)).Append(',').Append(Csv(date)).Append(',').Append(Csv(concept)).Append(',')
             .Append(Csv(Convert.ToString(quantity, CultureInfo.InvariantCulture) ?? "")).Append(',')
             .Append(Csv(Convert.ToString(transactions, CultureInfo.InvariantCulture) ?? "")).Append(',')

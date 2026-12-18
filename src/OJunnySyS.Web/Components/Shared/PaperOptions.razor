@@ -1,0 +1,34 @@
+@using OJunnySyS.Web.Components.Pages
+
+<label class="grid min-w-0 gap-1 text-sm">Tamaño de papel
+    <select @bind="Document.Paper" @bind:after="Update">
+        @foreach (var format in Formats) { <option value="@format">@format</option> }
+    </select>
+</label>
+@if (Document.Paper is "Rollo personalizado" or "Hoja personalizada")
+{
+    <label class="grid gap-1 text-sm">Ancho (mm)<input type="number" min="58" max="@(Paper.Continuous ? 210 : 356)" @bind="Document.CustomWidthMm" @bind:after="Update" /></label>
+    @if (!Paper.Continuous)
+    {
+        <label class="grid gap-1 text-sm">Alto (mm)<input type="number" min="58" max="356" @bind="Document.CustomHeightMm" @bind:after="Update" /></label>
+    }
+}
+@if (!Paper.Continuous)
+{
+    <label class="grid gap-1 text-sm">Orientación<select @bind="Document.Orientation" @bind:after="Update"><option>Vertical</option><option>Horizontal</option></select></label>
+}
+<label class="grid gap-1 text-sm">Márgenes<select @bind="Document.Margin" @bind:after="Update"><option value="Compacto">Compactos</option><option value="Normal">Normales</option><option value="Amplio">Amplios</option></select></label>
+<output class="text-sm text-slate-700 sm:col-span-2">@Paper.WidthMm mm × @(Paper.Continuous ? "alto automático" : Paper.HeightMm + " mm") · Área útil @(Paper.WidthMm - 2 * Paper.MarginMm) mm</output>
+
+@code {
+    [Parameter, EditorRequired] public ReportDesignDocument Document { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    private static readonly string[] Formats = ["A4", "Carta", "Legal", "Hoja personalizada", "Térmico 58 mm", "Térmico 78 mm", "Térmico 80 mm", "Rollo personalizado"];
+    private ReportPaperSettings Paper => ReportPaperSettings.From(Document);
+    private Task Update()
+    {
+        Document.CustomWidthMm = Math.Clamp(Document.CustomWidthMm, 58, Paper.Continuous ? 210 : 356);
+        Document.CustomHeightMm = Math.Clamp(Document.CustomHeightMm, 58, 356);
+        return Changed.InvokeAsync();
+    }
+}
