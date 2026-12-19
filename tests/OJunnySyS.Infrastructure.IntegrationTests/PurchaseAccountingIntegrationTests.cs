@@ -664,7 +664,7 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(350m, report.GrossProfit);
     }
 
-    private static async Task<int> GetWarehouseQuantityAsync(DbContextOptions<StoreDbContext> options, Guid tenantId, Guid warehouseId, Guid productId)
+    private static async Task<decimal> GetWarehouseQuantityAsync(DbContextOptions<StoreDbContext> options, Guid tenantId, Guid warehouseId, Guid productId)
     {
         await using var db = new StoreDbContext(options);
         db.CurrentTenantId = tenantId;
