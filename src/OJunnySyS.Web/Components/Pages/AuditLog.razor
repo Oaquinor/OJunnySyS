@@ -9,7 +9,14 @@
     <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
 </PageHeader>
 
-<section class="grid gap-4">
+<section class="grid min-w-0 gap-4">
+    @if (Actor != null)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <span role="status" class="break-words">Actividad de @(_page?.Items.FirstOrDefault()?.ActorName ?? "usuario seleccionado")</span>
+            <a class="button button-secondary" href="/app/audit">Quitar filtro de usuario</a>
+        </div>
+    }
     @if (_error is not null) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
     <div class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,16rem)_auto] md:items-end">
         <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de registro
@@ -29,7 +36,7 @@
 
     <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-            <div><h2 class="m-0 font-display text-base font-bold text-ink">Cambios registrados</h2><p class="m-0 mt-1 text-xs text-slate-500">@(_page?.TotalCount ?? 0) eventos en la empresa</p></div>
+            <div><h2 class="m-0 font-display text-base font-bold text-ink">Cambios registrados</h2><p class="m-0 mt-1 text-xs text-slate-500">@(_page?.TotalCount ?? 0) eventos encontrados</p></div>
             @if (_page is not null) { <span class="text-xs font-semibold text-slate-500">Página @_page.Page de @PageCount</span> }
         </div>
         @if (_loading)
@@ -68,7 +75,24 @@
     private const int PageSize = 50;
     private int PageCount => Math.Max(1, (int)Math.Ceiling((_page?.TotalCount ?? 0) / (double)PageSize));
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    [SupplyParameterFromQuery(Name = "actor")] private string? Actor { get; set; }
+    private Guid? actorId;
+    protected override Task OnParametersSetAsync()
+    {
+        _page = null;
+        actorId = null;
+        if (Actor != null)
+        {
+            if (!Guid.TryParse(Actor, out var id) || id == Guid.Empty)
+            {
+                _loading = false;
+                _error = "Selecciona un usuario válido desde Usuarios y accesos.";
+                return Task.CompletedTask;
+            }
+            actorId = id;
+        }
+        return ApplyFiltersAsync();
+    }
 
     private async Task ApplyFiltersAsync() { _pageNumber = 1; await LoadAsync(); }
     private Task PreviousAsync() { if (_pageNumber > 1) _pageNumber--; return LoadAsync(); }
@@ -76,14 +100,15 @@
 
     private async Task LoadAsync()
     {
+        if (Actor != null && actorId == null) return;
         _loading = true; _error = null;
         try
         {
             var action = int.TryParse(_action, out var value) && Enum.IsDefined(typeof(AuditAction), value) ? (AuditAction?)value : null;
-            _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action));
-            if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action)); }
+            _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action, actorId));
+            if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action, actorId)); }
         }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar el historial de auditoría."); _error = "No se pudo cargar el historial. Inténtalo nuevamente."; }
+        catch (Exception ex) { _page = null; Logger.LogError(ex, "No se pudo consultar el historial de auditoría."); _error = "No se pudo cargar el historial. Inténtalo nuevamente."; }
         finally { _loading = false; }
     }
 
