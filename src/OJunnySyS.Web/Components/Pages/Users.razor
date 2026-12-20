@@ -26,7 +26,17 @@
 {
     <section class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Permisos individuales" @onkeydown="AccessKey">
         <h2 class="break-words text-lg font-semibold">Permisos de @account.DisplayName</h2>
-        <label class="grid min-w-0 gap-2">Consultar auditoría
+        <label class="grid min-w-0 gap-2">Permiso de lectura
+            <select class="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3" @bind="_permission" @bind:after="ResetAccess" disabled="@_saving">
+                <option value="@TenantPermissions.AuditRead">Auditoría</option>
+                <option value="@TenantPermissions.ReceivablesView">Cartera y estado de cuenta</option>
+            </select>
+        </label>
+        @if (_permission == TenantPermissions.ReceivablesView)
+        {
+            <p class="text-sm text-slate-600">Incluye saldos, vencimientos, estado de cuenta y su CSV. No modifica los permisos de cobro ni de reversión.</p>
+        }
+        <label class="grid min-w-0 gap-2">@(_permission == TenantPermissions.AuditRead ? "Consultar auditoría" : "Consultar cartera")
             <select @ref="_accessSelect" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3" @bind="_access" disabled="@_saving">
                 <option value="Inherit">Heredar de los roles</option>
                 <option value="Grant">Conceder</option>
@@ -35,7 +45,7 @@
         </label>
         <p class="text-sm text-slate-600">Denegar prevalece sobre todos los roles. Guardar invalida las sesiones de esta cuenta.</p>
         <div class="flex flex-wrap gap-2">
-            <button class="button button-primary" type="button" disabled="@(_saving || _access == account.AuditOverride)" @onclick="SaveAccessAsync">Guardar permiso</button>
+            <button class="button button-primary" type="button" disabled="@(_saving || _access == CurrentAccess)" @onclick="SaveAccessAsync">Guardar permiso</button>
             <button class="button button-secondary" type="button" disabled="@_saving" @onclick="() => _accessUser = null">Cancelar</button>
         </div>
     </section>
@@ -111,12 +121,17 @@
     private TenantInvitationResult? _invitation;
 
     private TenantUserDto? _accessUser;
+    private string _permission = TenantPermissions.AuditRead;
+    private IndividualAccess? CurrentAccess => _permission == TenantPermissions.AuditRead
+        ? _accessUser?.AuditOverride : _accessUser?.ReceivablesOverride;
+    private void ResetAccess() => _access = CurrentAccess ?? IndividualAccess.Inherit;
     private IndividualAccess _access;
     private ElementReference _accessSelect;
     private bool _focusAccess;
 
     private void EditAccess(TenantUserDto user, IndividualAccess current)
     {
+        _permission = TenantPermissions.AuditRead;
         _accessUser = user;
         _access = current;
         _focusAccess = true;
@@ -137,12 +152,12 @@
 
     private async Task SaveAccessAsync()
     {
-        if (_saving || _accessUser is not { AuditOverride: IndividualAccess current } account || current == _access) return;
+        if (_saving || _accessUser is not { } account || CurrentAccess is not IndividualAccess current || current == _access) return;
         await RunAsync(async () =>
         {
-            await UserManagement.SetAuditAccessAsync(account.Id, current, _access);
+            await UserManagement.SetReadAccessAsync(account.Id, _permission, current, _access);
             _accessUser = null;
-            _notice = $"Permiso de auditoría actualizado para {account.DisplayName}.";
+            _notice = $"Permiso de lectura actualizado para {account.DisplayName}.";
             await LoadAsync();
         });
     }

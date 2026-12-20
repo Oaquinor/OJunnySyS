@@ -79,7 +79,7 @@ public static class WebServiceCollectionExtensions
         })
             .AddEntityFrameworkStores<StoreDbContext>()
             .AddDefaultTokenProviders();
-        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AuditAccessHandler>();
+        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ReadAccessHandler>();
         services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, TenantClaimsPrincipalFactory>();
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
         services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, TenantSecurityStampRevalidatingAuthenticationStateProvider>();
@@ -142,9 +142,9 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("SalesInvoiceManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesInvoicesManage));
             options.AddPolicy("SalesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead));
             options.AddPolicy("SalesQuoteManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
-            options.AddPolicy("ReceivablesView", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage, TenantPermissions.ReceivablesView));
+            options.AddPolicy("ReceivablesView", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesView)));
             options.AddPolicy("ReceivablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage));
-            options.AddPolicy("CustomerStatementRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage, TenantPermissions.CustomersManage));
+            options.AddPolicy("CustomerStatementRead", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesView, statement: true)));
             options.AddPolicy("Checkout", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
             options.AddPolicy("SalesReturn", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn));
             options.AddPolicy("PurchasingWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage));
@@ -169,7 +169,7 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
             options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
             options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead)
-                .AddRequirements(new CurrentAuditAccess()));
+                .AddRequirements(new CurrentReadAccess(TenantPermissions.AuditRead)));
             options.AddPolicy("DocumentRetentionManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.DocumentRetentionManage));
         });
         return services;

@@ -1,6 +1,8 @@
 @page "/app/reports/customer-statement"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "CustomerStatementRead")]
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService Authorization
+@inject AuthenticationStateProvider AuthenticationState
 @inject StoreService Store
 @inject CustomerService CustomersService
 @inject IBusinessClock Clock
@@ -22,7 +24,7 @@
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
 @if (_statement is not null)
 {
-    <div class="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end"><div><span class="eyebrow">CLIENTE</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_statement.CustomerName</h2><p class="m-0 text-sm text-muted">Estado desde @_statement.From.ToString("dd MMM yyyy") hasta @_statement.To.ToString("dd MMM yyyy") · DOP</p></div><a class="font-semibold text-brand-700 underline-offset-4 hover:underline print:hidden" href="/app/customers/@_statement.CustomerId">Ver ficha ↗</a></div>
+    <div class="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end"><div><span class="eyebrow">CLIENTE</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_statement.CustomerName</h2><p class="m-0 text-sm text-muted">Estado desde @_statement.From.ToString("dd MMM yyyy") hasta @_statement.To.ToString("dd MMM yyyy") · DOP</p></div><AuthorizeView Policy="CustomerManage"><a class="font-semibold text-brand-700 underline-offset-4 hover:underline print:hidden" href="/app/customers/@_statement.CustomerId">Ver ficha ↗</a></AuthorizeView></div>
     <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.OpeningBalance)</strong></article>
         <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">VENTAS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Invoiced)</strong></article>
@@ -95,7 +97,15 @@
     {
         if (_customerId is not { } id) return;
         _loading = true; _error = null;
-        try { _statement = await CustomersService.GetStatementAsync(id, _from, _to); }
+        try {
+            var state = await AuthenticationState.GetAuthenticationStateAsync();
+            if (!(await Authorization.AuthorizeAsync(state.User, null, "CustomerStatementRead")).Succeeded)
+            {
+                _statement = null;
+                _error = "Ya no tienes acceso al estado de cuenta.";
+                return;
+            }
+            _statement = await CustomersService.GetStatementAsync(id, _from, _to); }
         catch (DomainException ex) { _statement = null; _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo generar el estado de cuenta de {CustomerId}.", id); _statement = null; _error = "No se pudo generar el estado de cuenta. Inténtalo de nuevo."; }
         finally { _loading = false; }

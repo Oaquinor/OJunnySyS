@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Application.Contracts;
 
 namespace OJunnySyS.Web.Navigation;
@@ -34,6 +35,13 @@ public sealed record NavigationModuleDefinition(
 
     private static bool IsAuthorized(ClaimsPrincipal user, NavigationItemDefinition item)
     {
+        if (item.Href is "/app/receivables" or "/app/reports/customer-statement" &&
+            Guid.TryParse(user.FindFirstValue("tenant_id"), out var tenant))
+        {
+            var type = TenantPermissionQueries.OverrideType(tenant, TenantPermissions.ReceivablesView);
+            var access = TenantPermissionQueries.ResolveOverride(user.FindAll(type).Select(c => c.Value));
+            if (access != IndividualAccess.Inherit) return access == IndividualAccess.Grant;
+        }
         var hasRole = item.AnyRoles is { Count: > 0 } roles && roles.Any(user.IsInRole);
         return hasRole || item.AnyPermissions.Any(permission =>
             user.HasClaim(TenantPermissions.ClaimType, permission));

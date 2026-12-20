@@ -94,7 +94,7 @@ public sealed class EfTenantUserRepository(
         return new TenantInvitationTokenDto(await ToDtoAsync(user, tenantId), token);
     }
 
-    public async Task SetAuditAccessAsync(Guid userId, IndividualAccess expected, IndividualAccess access, CancellationToken ct = default)
+    public async Task SetReadAccessAsync(Guid userId, string permission, IndividualAccess expected, IndividualAccess access, CancellationToken ct = default)
     {
         if (!Enum.IsDefined(access) || !Enum.IsDefined(expected)) throw new ArgumentException("Permiso no válido.");
         var tenantId = await AuthorizeAsync(ct);
@@ -113,9 +113,9 @@ public sealed class EfTenantUserRepository(
             await membership.AnyAsync(m => m.UserId == userId &&
                 (m.Name == AppRoles.Administrator || m.Name == AppRoles.PlatformAdministrator), ct))
             throw new InvalidOperationException("No se permite modificar esta cuenta.");
-        var type = TenantPermissionQueries.AuditOverrideType(tenantId);
+        var type = TenantPermissionQueries.OverrideType(tenantId, permission);
         var claims = await db.UserClaims.Where(c => c.UserId == userId && c.ClaimType == type).ToListAsync(ct);
-        var current = TenantPermissionQueries.ResolveAuditOverride(claims.Select(c => c.ClaimValue));
+        var current = TenantPermissionQueries.ResolveOverride(claims.Select(c => c.ClaimValue));
         if (current != expected) throw new InvalidOperationException("El permiso cambió. Actualiza la página.");
         if (access == current) return;
 
@@ -123,8 +123,8 @@ public sealed class EfTenantUserRepository(
         if (access != IndividualAccess.Inherit)
             db.UserClaims.Add(new IdentityUserClaim<Guid> { UserId = userId, ClaimType = type, ClaimValue = access.ToString() });
         var user = await FindTenantUserAsync(userId, tenantId, ct);
-        RecordUserAccessAudit(tenantId, userId, AuditAction.SecurityEvent, "TenantAuditAccessChanged",
-            TenantPermissions.AuditRead, current.ToString(), access.ToString());
+        RecordUserAccessAudit(tenantId, userId, AuditAction.SecurityEvent, permission == TenantPermissions.AuditRead ? "TenantAuditAccessChanged" : "TenantReceivablesAccessChanged",
+            permission, current.ToString(), access.ToString());
         var result = await users.UpdateSecurityStampAsync(user);
         if (!result.Succeeded) throw new InvalidOperationException("Actualiza la cuenta antes de guardar.");
         await db.SaveChangesAsync(ct);
@@ -294,13 +294,17 @@ public sealed class EfTenantUserRepository(
             if (TenantRoleIdentity.IsCustomRole(roleName, tenantId) && !TenantRoleIdentity.IsActive(claims)) continue;
             result.Add(claims.FirstOrDefault(x => x.Type == TenantPermissions.RoleDisplayNameClaimType)?.Value ?? TenantRoleIdentity.BuiltInRoleLabel(roleName));
         }
-        var type = TenantPermissionQueries.AuditOverrideType(tenantId);
-        IndividualAccess? access = null;
+        IndividualAccess? audit = null, receivables = null;
         if (!assignedNames.Contains(AppRoles.Administrator) && !assignedNames.Contains(AppRoles.PlatformAdministrator))
-            access = TenantPermissionQueries.ResolveAuditOverride((await users.GetClaimsAsync(user))
-                .Where(c => c.Type == type).Select(c => c.Value));
+        {
+            var overrides = await users.GetClaimsAsync(user);
+            IndividualAccess Resolve(string permission) => TenantPermissionQueries.ResolveOverride(
+                overrides.Where(c => c.Type == TenantPermissionQueries.OverrideType(tenantId, permission)).Select(c => c.Value));
+            audit = Resolve(TenantPermissions.AuditRead);
+            receivables = Resolve(TenantPermissions.ReceivablesView);
+        }
         return new(user.Id, user.DisplayName, user.Email ?? string.Empty, result.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             user.EmailConfirmed && (user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow),
-            user.MustChangePassword, user.EmailConfirmed, user.LockoutEnd) { AuditOverride = access };
+            user.MustChangePassword, user.EmailConfirmed, user.LockoutEnd) { AuditOverride = audit, ReceivablesOverride = receivables };
     }
 }
