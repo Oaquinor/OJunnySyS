@@ -56,7 +56,8 @@ public static class ModuleNavigationCatalog
     [
         new("hr", "Recursos humanos", "Vacantes, candidaturas y contratación", "people",
             "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
-            [Item("/app/hr/recruitment", "Reclutamiento", "people", [TenantPermissions.RecruitmentRead], section: "Selección")]),
+            [Item("/app/hr/recruitment", "Reclutamiento", "people", [TenantPermissions.RecruitmentRead], section: "Selección"),
+             Item("/app/hr/payroll", "Nómina", "money", [TenantPermissions.PayrollManage], section: "Personal")]),
         new("management", "Gestión comercial", "CRM, clientes, productos y compras", "home",
             "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
             [

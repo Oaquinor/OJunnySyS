@@ -1,0 +1,65 @@
+const {test,expect}=require('@playwright/test');
+const fs=require('fs'),dir=process.env.REPORT_PROOF+'/';
+test.skip(process.env.QA_PAYROLL_5360 !== '1', 'Solo esquema sintético aislado anterior a la primera nómina.');
+test.describe.configure({mode:'serial'});
+test.use({baseURL:'http://127.0.0.1:5360'});
+test.beforeEach(async({page})=>{
+ await page.addInitScript(()=>{window.print=()=>window.calls=(window.calls||0)+1});
+ await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
+ await page.locator('input[type=email]').fill('e2e-admin@ojunny.test');
+ await page.locator('input[type=password]').fill(process.env.QA_PASSWORD_E2E_ADMIN);
+ await page.getByRole('button',{name:/Iniciar sesi/}).click();
+ await expect(page.getByRole('button',{name:/Cinta QA45/}).first()).toBeVisible();
+ await page.waitForTimeout(1600);
+});
+test('payroll',async({page})=>{
+ await page.goto('/app');await page.waitForTimeout(1800);
+ await page.locator('[aria-controls=module-switcher]').click({timeout:8000});
+ await page.locator('#module-switcher').getByRole('link',{name:/Recursos humanos/}).click({timeout:6000});
+ await page.waitForTimeout(1700);
+ await page.getByRole('link',{name:'Nómina',exact:true}).first().click({timeout:5500});
+ await expect(page).toHaveURL(/hr\/payroll/);
+ await page.waitForTimeout(1600);
+ await page.getByLabel('Código',{exact:true}).fill('QA5360',{timeout:5000});
+ await page.getByLabel('Nombre completo').fill('Empleado Sintético QA');
+ await page.getByLabel('Tarifa diaria').fill('1000.25');
+ await page.getByRole('button',{name:'Guardar empleado'}).click();
+ await expect(page.getByText('Empleado registrado.')).toBeVisible({timeout:6000});
+});
+test('calculate',async({page})=>{
+ await page.goto('/app/hr/payroll');await page.waitForTimeout(1600);
+ await page.getByLabel('Desde').fill('2026-12-16');
+ await page.getByLabel('Hasta').fill('2026-12-20');
+ await page.getByLabel('Días trabajados').fill('5');
+ await page.getByLabel('Bonificación').fill('200.50');
+ await page.getByLabel('Deducción').fill('300.25');
+ const calc=page.getByRole('button',{name:'Calcular período'});
+ await calc.click();
+ await expect(page.locator('article')).toContainText('5,201.75',{timeout:7000});
+ await expect(page.locator('article')).toContainText('4,901.50');
+ await expect(page.getByRole('button',{name:'Contabilizar nómina'})).toHaveCount(0);
+ await calc.click();await expect(page.getByText(/período coincidente/)).toBeVisible({timeout:5000});
+});
+test('postnom',async({page})=>{
+ await page.goto('/app/hr/payroll');await page.waitForTimeout(1800);
+ await page.setViewportSize({width:390,height:810});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+ await page.getByRole('button',{name:'Confirmar revisión'}).click({timeout:5500});
+ await page.getByRole('button',{name:'Contabilizar nómina'}).dblclick({timeout:5500});
+ await expect(page.getByText('Contabilizada',{exact:true})).toBeVisible({timeout:7000});
+ await page.reload();await page.waitForTimeout(1600);
+ await page.screenshot({path:dir+'payroll390.png',fullPage:true});
+ await page.setViewportSize({width:1366,height:768});
+ await page.getByRole('link',{name:'Ver asiento',exact:true}).click();
+ await expect(page.locator('details[open][id^=journal-]')).toContainText('5,201.75',{timeout:6500});
+});
+test('denypay',async({browser})=>{
+ const page=await browser.newPage();
+ await page.goto('http://127.0.0.1:5360/account/login?returnUrl=%2Fapp%2Fhr%2Fpayroll');
+ await page.locator('input[type=email]').fill('cashier@ojunny.test');
+ await page.locator('input[type=password]').fill(process.env.QA_PASSWORD_CASHIER);
+ await page.getByRole('button',{name:/Iniciar sesi/}).click();
+ await expect(page).toHaveURL(/denied/i,{timeout:10000});
+ await expect(page.getByText('Empleado Sintético QA')).toHaveCount(0);
+ await page.close();
+});

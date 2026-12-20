@@ -1,0 +1,122 @@
+@page "/app/hr/payroll"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "PayrollManage")]
+@using OJunnySyS.Domain.HumanResources
+@using OJunnySyS.Application.Abstractions
+@inject IPayrollRepository PayrollData
+@inject IBusinessClock Clock
+@inject ILogger<Payroll> Logger
+
+<PageTitle>Nómina · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="RECURSOS HUMANOS" Title="Nómina" Description="Calcula por empleado, revisa los importes y registra el gasto y los saldos por pagar." />
+<p class="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Cálculo interno por días trabajados. Los ajustes se introducen manualmente. No calcula retenciones legales ni realiza pagos.</p>
+@if (busy) { <p role="status">Actualizando nómina…</p> }
+@if (error != null) { <p role="alert" class="inline-error">@error</p> }
+@if (notice != null) { <p role="status" class="mb-4 rounded-xl bg-emerald-50 p-3 text-emerald-800">@notice</p> }
+@if (board != null)
+{
+    <fieldset disabled="@busy" class="grid min-w-0 gap-4">
+        <details class="rounded-xl border border-line bg-white p-4" open="@(board.Employees.Count == 0)">
+            <summary class="cursor-pointer font-semibold">Nuevo empleado</summary>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <label class="grid gap-1">Código<input class="@Input" maxlength="24" @bind="code" /></label>
+                <label class="grid gap-1">Nombre completo<input class="@Input" maxlength="120" @bind="name" /></label>
+                <label class="grid gap-1">Tarifa diaria<input class="@Input" type="number" step="0.01" min="0.01" @bind="rate" /></label>
+                <button class="button button-secondary self-end" @onclick="Add">Guardar empleado</button>
+            </div>
+        </details>
+        @if (board.Employees.Count > 0)
+        {
+            <section class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
+                <label class="grid min-w-0 gap-1">Empleado<select class="@Input" @bind="employee">
+                    @foreach (var person in board.Employees) { <option value="@person.Id">@person.Code · @person.Name</option> }
+                </select></label>
+                <label class="grid gap-1">Desde<input class="@Input" type="date" @bind="fromDate" /></label>
+                <label class="grid gap-1">Hasta<input class="@Input" type="date" @bind="toDate" /></label>
+                <label class="grid gap-1">Días trabajados<input class="@Input" type="number" min="1" @bind="days" /></label>
+                <label class="grid gap-1">Bonificación<input class="@Input" type="number" min="0" step="0.01" @bind="bonus" /></label>
+                <label class="grid gap-1">Deducción<input class="@Input" type="number" min="0" step="0.01" @bind="deduction" /></label>
+                <button class="button button-primary" @onclick="Calculate">Calcular período</button>
+            </section>
+        }
+        <h2 class="text-lg font-semibold">Últimos 100 cálculos</h2>
+        @if (board.Periods.Count == 0) { <p>Sin cálculos registrados.</p> }
+        @foreach (var item in board.Periods)
+        {
+            var person = board.Employees.First(e => e.Id == item.EmployeeId);
+            <article @key="item.Id" class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4">
+                <strong class="break-words">@person.Name · @item.StartsOn.ToString("dd/MM/yyyy") — @item.EndsOn.ToString("dd/MM/yyyy")</strong>
+                <div class="grid gap-2 text-sm tabular-nums sm:grid-cols-2 xl:grid-cols-4">
+                    <span>@item.Days días × @Money(item.DailyRate)</span><span>Bonificación @Money(item.Bonus)</span>
+                    <span>Bruto @Money(item.Gross)</span><span>Deducción @Money(item.Deduction)</span>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <strong>Neto @Money(item.Net)</strong>
+                    @if (item.Stage == PayrollStage.Calculated)
+                    {
+                        <button class="button button-secondary" @onclick='() => Run(() => PayrollData.ReviewAsync(item.Id), "Revisión registrada.")'>Confirmar revisión</button>
+                    }
+                    else if (item.Stage == PayrollStage.Reviewed)
+                    {
+                        <span>Revisada</span>
+                        @if (board.CanPost)
+                        {
+                            <button class="button button-primary" @onclick='() => Run(() => PayrollData.PostAsync(item.Id), "Asiento registrado sin desembolso.")'>Contabilizar nómina</button>
+                        }
+                    }
+                    else
+                    {
+                        <span>Contabilizada</span>
+                        <AuthorizeView Policy="AccountingManage"><a class="font-semibold text-brand-700 underline" target="_top" href="@Journal(item)">Ver asiento</a></AuthorizeView>
+                    }
+                </div>
+            </article>
+        }
+    </fieldset>
+}
+
+@code {
+    private const string Input = "min-h-11 w-full min-w-0 rounded-xl border border-line px-3 text-sm";
+    private PayrollBoard? board;
+    private string name = "", code = "";
+    private Guid employee;
+    private DateOnly fromDate, toDate;
+    private decimal rate, bonus, deduction;
+    private int days = 1;
+    private bool busy;
+    private string? error, notice;
+    private static string Journal(PayrollAccrual p) => $"/app/accounting?receiptDay={p.EndsOn:yyyy-MM-dd}&entry={p.JournalId}#journal-{p.JournalId}";
+    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+    protected override Task OnInitializedAsync()
+    {
+        toDate = fromDate = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        return Run(null, null);
+    }
+    private Task Add() => Run(async () =>
+    {
+        await PayrollData.AddEmployeeAsync(code, name, rate);
+        code = name = "";
+        rate = 0;
+    }, "Empleado registrado.");
+    private Task Calculate() => Run(() => PayrollData.CalculateAsync(employee, fromDate, toDate, days, bonus, deduction), "Cálculo preparado para revisión.");
+    private async Task Run(Func<Task>? action, string? message)
+    {
+        if (busy) return;
+        busy = true;
+        error = notice = null;
+        try
+        {
+            if (action != null) await action();
+            board = await PayrollData.LoadAsync();
+            if (employee == Guid.Empty && board.Employees.Count > 0) employee = board.Employees[0].Id;
+            notice = message;
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se completó la operación de nómina");
+            error = "Actualiza la nómina para comprobar el estado antes de reintentar.";
+        }
+        finally { busy = false; }
+    }
+}

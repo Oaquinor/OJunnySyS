@@ -22,6 +22,8 @@ public static class TenantPermissions
     public const string SalesRead = "sales.read";
     public const string SalesReturn = "sales.return";
     public const string SalesQuotesManage = "sales-quotes.manage";
+    public const string PayrollManage = "payroll.manage";
+    public const string PayrollPost = "payroll.post";
     public const string ReceiptReverse = "receivables.reverse";
     public const string ReceivablesView = "receivables.view";
     public const string ReceivablesManage = "receivables.manage";
@@ -56,6 +58,8 @@ public static class TenantPermissions
         new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),
         new(SalesInvoicesManage, "Facturación administrativa", "Revisar y emitir facturas a crédito sin operar el POS.", "Ventas"),
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
+        new(PayrollManage, "Preparar nómina", "Gestionar empleados, calcular y revisar períodos.", "Recursos humanos"),
+        new(PayrollPost, "Contabilizar nómina", "Registrar nómina revisada. Requiere preparar nómina.", "Recursos humanos"),
         new(ReceiptReverse, "Revertir cobros", "Compensar recibos en efectivo de un turno abierto. Requiere gestión de cartera.", "Finanzas"),
         new(ReceivablesView, "Consultar cartera", "Consultar saldos y vencimientos sin registrar abonos.", "Finanzas"),
         new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
@@ -77,7 +81,7 @@ public static class TenantPermissions
     public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch
     {
         "Administrator" => All.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
-        "Manager" => All.Where(x => x.Code is not (ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Manager" => All.Where(x => x.Code is not (PayrollManage or PayrollPost or ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
         "Salesperson" => new HashSet<string>([CustomersManage, CrmManage, SalesQuotesManage, ReceivablesManage], StringComparer.Ordinal),
         "Cashier" => new HashSet<string>([CustomersManage, PosUse, SalesRead, SalesReturn, ReceivablesManage], StringComparer.Ordinal),
         "PurchasingAgent" => new HashSet<string>([PurchasesManage], StringComparer.Ordinal),

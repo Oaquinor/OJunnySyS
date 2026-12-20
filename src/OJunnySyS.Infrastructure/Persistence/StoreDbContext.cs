@@ -120,6 +120,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<Vacancy> Vacancies => Set<Vacancy>();
     public DbSet<Candidacy> Candidacies => Set<Candidacy>();
     public DbSet<HiringEvent> HiringEvents => Set<HiringEvent>();
+    public DbSet<PayrollEmployee> PayrollEmployees => Set<PayrollEmployee>();
+    public DbSet<PayrollAccrual> PayrollAccruals => Set<PayrollAccrual>();
     public DbSet<EmployeeDraft> EmployeeDrafts => Set<EmployeeDraft>();
 
     public Guid? CurrentTenantId { get; set; }
@@ -428,6 +430,22 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<Candidacy>(modelBuilder);
         ApplyTenantQueryFilter<HiringEvent>(modelBuilder);
         ApplyTenantQueryFilter<EmployeeDraft>(modelBuilder);
+        ApplyTenantQueryFilter<PayrollEmployee>(modelBuilder);
+        ApplyTenantQueryFilter<PayrollAccrual>(modelBuilder);
+        var employee = modelBuilder.Entity<PayrollEmployee>();
+        employee.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        employee.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        employee.Property(x => x.Code).HasMaxLength(24);
+        employee.Property(x => x.Name).HasMaxLength(120);
+        employee.Property(x => x.DailyRate).HasPrecision(14, 2);
+        var accrual = modelBuilder.Entity<PayrollAccrual>();
+        accrual.HasOne<PayrollEmployee>().WithMany().HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        accrual.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartsOn }).IsUnique();
+        accrual.Property(x => x.DailyRate).HasPrecision(14, 2);
+        accrual.Property(x => x.Bonus).HasPrecision(14, 2);
+        accrual.Property(x => x.Deduction).HasPrecision(14, 2);
+        accrual.Property(x => x.Stage).IsConcurrencyToken();
         modelBuilder.Entity<Vacancy>().Property(x => x.Title).HasMaxLength(120);
         modelBuilder.Entity<Vacancy>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<EmployeeDraft>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

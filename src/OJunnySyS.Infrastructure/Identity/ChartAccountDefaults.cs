@@ -25,6 +25,9 @@ public static class ChartAccountDefaults
         ("4100", "Otros ingresos", AccountType.Revenue),
         ("5000", "Costo de ventas", AccountType.Expense),
         ("5090", "Diferencia por devolución a proveedor", AccountType.Expense),
+        ("6100", "Gastos de nómina", AccountType.Expense),
+        ("2400", "Salarios por pagar", AccountType.Liability),
+        ("2410", "Deducciones de nómina por pagar", AccountType.Liability),
         ("6000", "Gastos operativos", AccountType.Expense)
     ];
 
