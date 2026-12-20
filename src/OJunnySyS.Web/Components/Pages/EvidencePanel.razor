@@ -8,7 +8,7 @@
     var latest = Board.Latest(Person.VacancyId);
 }
 <section class="grid min-w-0 gap-2 rounded-xl border border-line p-3" aria-label="Evidencias de selección">
-    <h3 class="font-semibold">Evidencias de selección · v@Person.WorkflowVersion</h3>
+    <h3 class="font-semibold">Evidencias de selección · v@(Person.WorkflowVersion)</h3>
     @if (Board.CanHire && latest > Person.WorkflowVersion && Person.Stage < HiringStage.Contratación)
     {
         <details class="rounded-xl border border-line p-3">
