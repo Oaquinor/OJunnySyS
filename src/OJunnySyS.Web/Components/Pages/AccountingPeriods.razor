@@ -47,7 +47,8 @@ else
                 </div>
                 @if (period.IsClosed)
                 {
-                    <div class="grid gap-1 text-xs leading-5 text-slate-600"><span>Cerrado el @period.ClosedAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span><span class="break-words">Motivo: @period.CloseReason</span>@if (period.ReopenedAtUtc is not null) { <span>Última reapertura: @period.ReopenedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @period.ReopenReason</span> }</div>
+                    <span class="text-xs text-slate-600">Cerrado el @LocalTime(period.ClosedAtUtc)</span>
+                    <span class="break-words text-sm">Motivo: @period.CloseReason</span>
                     <button type="button" class="button button-secondary w-fit" @onclick="() => ReopenAsync(period)" disabled="@_saving"><AppIcon Name="refresh" />Reabrir mes</button>
                 }
                 else if (mayClose)
@@ -59,6 +60,10 @@ else
                 {
                     <p class="m-0 text-sm leading-6 text-muted">Disponible para cierre después del @monthEnd.ToString("dd/MM/yyyy").</p>
                 }
+                @if (period.ReopenedAtUtc is not null)
+                {
+                    <p class="break-words text-sm text-slate-600">Última reapertura: @LocalTime(period.ReopenedAtUtc) · @period.ReopenReason</p>
+                }
             </article>
         }
     </section>
@@ -66,15 +71,21 @@ else
 
 @code {
     private IReadOnlyList<AccountingPeriodDto> _periods = [];
-    private int _year = DateTime.Today.Year;
+    private int _year;
     private string _reason = string.Empty;
     private bool _loading = true;
     private bool _saving;
     private string? _error, _notice;
+    private string LocalTime(DateTimeOffset? instant) => instant.HasValue
+        ? BusinessClock.ToBusinessTime(instant.Value).ToString("dd/MM/yyyy HH:mm") : "—";
     private DateOnly Today => DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
     private IEnumerable<int> Years => Enumerable.Range(Today.Year - 5, 7);
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        _year = Today.Year;
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -96,6 +107,7 @@ else
 
     private async Task RunAsync(Func<Task<AccountingPeriodDto>> operation, string successMessage)
     {
+        if (_saving) return;
         _saving = true; _error = null; _notice = null;
         try { await operation(); _reason = string.Empty; _notice = successMessage; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
