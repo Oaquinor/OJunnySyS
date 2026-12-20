@@ -4,9 +4,17 @@
 @using OJunnySyS.Domain.HumanResources
 @using OJunnySyS.Application.Abstractions
 @inject IPayrollRepository PayrollData
+@inject IJSRuntime JS
 @inject IBusinessClock Clock
 @inject ILogger<Payroll> Logger
 
+<style>
+    @@media print {
+        body:has(.pay-slip[open]) *:not(:has(.pay-slip[open]), .pay-slip[open], .pay-slip[open] *) { display:none; }
+        .pay-slip[open] summary, .pay-slip[open] button { display:none; }
+        .pay-slip[open] { break-inside:avoid; }
+    }
+</style>
 <PageTitle>Nómina · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="RECURSOS HUMANOS" Title="Nómina" Description="Calcula por empleado, revisa los importes y registra el gasto y los saldos por pagar." />
 <p class="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Cálculo interno por días trabajados. Los ajustes se introducen manualmente. No calcula retenciones legales ni realiza pagos.</p>
@@ -91,12 +99,14 @@
                 </div>
                 @if (item.Stage == PayrollStage.Posted)
                 {
-                    <details class="break-words rounded-xl border border-line p-3">
+                    <details name="payroll-receipt" class="pay-slip break-words rounded-xl border border-line p-3">
                         <summary class="cursor-pointer font-semibold">Recibo interno de devengo</summary>
+                        <h3 class="font-semibold">Recibo interno de nómina · Pendiente de pago</h3>
                         <p>@person.Code · @person.Name · @item.StartsOn.ToString("dd/MM/yyyy") — @item.EndsOn.ToString("dd/MM/yyyy")</p>
-                        <p>Base @Money(item.Days * item.DailyRate) · Bonificación @Money(item.Bonus) · Deducción @Money(item.Deduction)</p>
+                        <p>Bruto @Money(item.Gross) · Base @Money(item.Days * item.DailyRate) · Bonificación @Money(item.Bonus) · Deducción @Money(item.Deduction)</p>
                         <strong>Neto por pagar @Money(item.Net)</strong>
                         <p>Referencia @item.JournalId · Este documento no acredita pago.</p>
+                        <button type="button" class="button button-secondary" @onclick='() => JS.InvokeVoidAsync("window.print").AsTask()'>Imprimir recibo</button>
                     </details>
                 }
             </article>
