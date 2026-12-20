@@ -55,6 +55,8 @@ public sealed class IntegrationTestDatabase
             using var connection = new MySqlConnection(_adminConnectionString);
             connection.Open();
             using var command = connection.CreateCommand();
+            // Dropping the full migrated schema can outlive the default timeout on Windows.
+            command.CommandTimeout = Math.Max(command.CommandTimeout, 180);
             command.CommandText = $"DROP DATABASE IF EXISTS `{_databaseName}`";
             command.ExecuteNonQuery();
             _databaseName = null;

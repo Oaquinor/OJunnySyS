@@ -44,7 +44,7 @@ public sealed class AccountingPeriodService(IAccountingPeriodRepository reposito
     {
         EnsureMonth(periodStart);
         var today = DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
-        if (periodStart.AddMonths(1).AddDays(-1) > today)
+        if (periodStart.AddMonths(1) > today)
             throw new DomainException("Solo se puede cerrar un período después de finalizar el mes.");
     }
 

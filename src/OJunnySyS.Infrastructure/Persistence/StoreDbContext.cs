@@ -283,8 +283,13 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").AsNoTracking();
 
     internal IQueryable<DateOnly> QueryClosedAccountingPeriods(DateOnly from, DateOnly to) =>
-        AccountingPeriodControls.AsNoTracking()
-            .Where(period => period.IsClosed && period.PeriodStart >= from && period.PeriodStart <= to)
+        // After the tenant lock, read the latest committed controls even when the
+        // caller already established a REPEATABLE READ snapshot before closing.
+        AccountingPeriodControls.FromSqlInterpolated($"""
+            SELECT * FROM AccountingPeriodControls
+            WHERE TenantId = {CurrentTenantId} AND PeriodStart BETWEEN {from} AND {to}
+              AND IsClosed = 1 FOR UPDATE
+            """).AsNoTracking()
             .Select(period => period.PeriodStart);
 
     private static void ThrowIfAnyPeriodClosed(IEnumerable<DateOnly> dates, HashSet<DateOnly> closedPeriods)
