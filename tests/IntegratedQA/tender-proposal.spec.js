@@ -1,0 +1,57 @@
+const {test,expect}=require('@playwright/test');
+const fs=require('fs'),dir=process.env.REPORT_PROOF+'/';
+test.skip(process.env.QA_TENDER_PROPOSAL !== '1', 'Base QA exclusiva sin ventas en espera, turno cerrado.');
+test.describe.configure({mode:'serial'});
+test.use({baseURL:'http://127.0.0.1:5352'});
+test.beforeEach(async({page})=>{
+ await page.addInitScript(()=>{window.print=()=>window.calls=(window.calls||0)+1});
+ await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
+ await page.locator('input[type=email]').fill('e2e-admin@ojunny.test');
+ await page.locator('input[type=password]').fill(process.env.QA_PASSWORD_E2E_ADMIN);
+ await page.getByRole('button',{name:/Iniciar sesi/}).click();
+ await expect(page.getByRole('button',{name:/Cinta QA45/}).first()).toBeVisible();
+ await page.waitForTimeout(1600);
+});
+
+test('proposal',async({page})=>{
+ await page.getByRole('button',{name:/Cinta QA45/}).first().click();
+ const qty=page.getByLabel('Cantidad de Cinta QA45'),discount=page.getByLabel('Descuento (%)');
+ await qty.fill('1.25');await qty.blur();
+ await discount.fill('20');await discount.blur();
+ await expect(page.locator('body')).toContainText(/177[.,]00/);
+ await page.getByRole('button',{name:/Dividir pago/}).click();
+ const amt=page.getByLabel('Importe del medio de pago');
+ await amt.first().fill('100');await amt.first().blur();
+ await expect.poll(async()=>Number(await amt.last().inputValue())).toBe(77);
+ await page.getByLabel('Efectivo entregado').fill('140');
+ await page.getByRole('button',{name:'En espera',exact:true}).click();
+ await expect(page.getByText(/Venta guardada en espera/)).toBeVisible();
+});
+test('recover',async({page})=>{
+ const list=page.locator('details').filter({hasText:'Ventas en espera'});
+ await list.locator('summary').click();
+ await list.getByRole('button',{name:'Retomar',exact:true}).first().click();
+ await expect(page.getByText('Venta retomada',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Descuento (%)')).toHaveValue(/^20(\.0+)?$/);
+ await expect(page.locator('body')).toContainText(/1\.250* × (?:RD\$|DOP)\s*150[.,]00/);
+ await expect(page.locator('body')).toContainText(/177[.,]00/);
+ await expect(page.getByRole('button',{name:/Dividir pago/})).toBeDisabled();
+ await page.getByRole('button',{name:'Confirmo las condiciones de la venta'}).click();
+ await expect(page.getByRole('button',{name:/Dividir pago/})).toBeDisabled();
+ const amt=page.getByLabel('Importe del medio de pago');
+ await expect(amt).toHaveCount(2);
+ expect(await amt.evaluateAll(xs=>xs.map(x=>Number(x.value)))).toEqual([100,77]);
+ await expect(page.getByLabel('Efectivo entregado')).toHaveValue('');
+ await page.getByLabel('Efectivo entregado').fill('120');
+ await page.locator('#pos-checkout').click();
+ const dlg=page.getByRole('dialog',{name:/Abre el turno/});
+ await dlg.getByLabel('Efectivo inicial').fill('500');
+ await dlg.getByRole('button',{name:'Abrir turno y cobrar'}).click();
+ await page.waitForURL('**/app/receipts/**');
+ fs.writeFileSync(dir+'receipt.txt',new URL(page.url()).pathname);
+ await expect(page.locator('article.receipt-paper')).toContainText(/177[.,]00/);
+ await page.reload();
+ await expect(page.locator('article.receipt-paper')).toContainText(/177[.,]00/);
+ await page.goto('/app/cash');
+ await expect.poll(async()=>Number(await page.getByLabel('Efectivo contado').inputValue())).toBe(600);
+});

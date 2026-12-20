@@ -122,11 +122,24 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
             return new ParkedSaleLine(tenantId, Guid.NewGuid(), parkedId, line.ProductId, product.Sku, product.Name,
                 line.Quantity, line.DiscountPercent, unitPrice, taxRate);
         }).ToArray();
+        if (request.ProposedSplit is { } split)
+        {
+            if (request.PaymentMethod != PaymentMethod.Other || split.Length is < 2 or > 10 ||
+                split.Any(x => x is null || x.Amount <= 0 || x.Amount > estimatedTotal || decimal.Round(x.Amount, 2) != x.Amount) ||
+                split.Sum(x => x.Amount) != decimal.Round(estimatedTotal, 2, MidpointRounding.AwayFromZero))
+                throw new DomainException("El reparto debe cubrir exactamente el total de la venta de contado.");
+            var ids = split.Select(x => x.PaymentMethodId).ToArray();
+            if (ids.Distinct().Count() != ids.Length ||
+                await db.TenantPaymentMethods.CountAsync(x => x.TenantId == tenantId && x.IsActive && ids.Contains(x.Id), cancellationToken) != ids.Length)
+                throw new DomainException("Selecciona medios activos y diferentes para este reparto.");
+        }
         var parked = new ParkedSale(tenantId, parkedId, request.IdempotencyKey, registerCode, cashierUserId,
             request.CustomerId, customerName, request.SellerUserId, sellerName, parkedLines, request.IntentSchemaVersion,
             selectedPriceList?.Id, selectedPriceList?.Name, selectedPriceList?.Revision, request.PaymentMethod.Value,
-            request.DueDate, fiscalNcfType, decimal.Round(estimatedTotal, 2, MidpointRounding.AwayFromZero));
+            request.DueDate, fiscalNcfType, decimal.Round(estimatedTotal, 2, MidpointRounding.AwayFromZero),
+            SerializeSplit(request));
         db.ParkedSales.Add(parked);
+        // No payments are posted until checkout.
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return parked;
@@ -152,13 +165,16 @@ public sealed class EfParkedSaleRepository(IDbContextFactory<StoreDbContext> con
         return parked;
     }
 
+    private static string? SerializeSplit(ParkSaleRequest request) => request.ProposedSplit is null ? null :
+        System.Text.Json.JsonSerializer.Serialize(request.ProposedSplit);
+
     private static void EnsureSameParkRequest(ParkedSale existing, ParkSaleRequest request, Guid cashierUserId, string registerCode)
     {
         var requestedLines = request.Lines.OrderBy(x => x.ProductId).Select(x => (x.ProductId, x.Quantity, x.DiscountPercent)).ToArray();
         var savedLines = existing.Lines.OrderBy(x => x.ProductId).Select(x => (x.ProductId, x.Quantity, x.DiscountPercent)).ToArray();
         if (existing.CashierUserId != cashierUserId || existing.RegisterCode != registerCode || existing.CustomerId != request.CustomerId ||
             existing.SellerUserId != request.SellerUserId || existing.IntentSchemaVersion != request.IntentSchemaVersion ||
-            existing.PriceListId != request.PriceListId || existing.PaymentMethod != request.PaymentMethod || existing.DueDate != request.DueDate ||
+            existing.ProposedSplitJson != SerializeSplit(request) || existing.PriceListId != request.PriceListId || existing.PaymentMethod != request.PaymentMethod || existing.DueDate != request.DueDate ||
             existing.FiscalNcfType != request.FiscalNcfType?.Trim().ToUpperInvariant() || !requestedLines.SequenceEqual(savedLines))
             throw new DomainException("La clave ya se utilizó para guardar una venta en espera con otros datos.");
     }

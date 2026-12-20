@@ -15,7 +15,7 @@ public sealed class ParkedSale : TenantEntity
         Guid? customerId, string customerName, Guid? sellerUserId, string? sellerName,
         IEnumerable<ParkedSaleLine> lines, int intentSchemaVersion = 0, Guid? priceListId = null,
         string? priceListName = null, long? priceListRevision = null, PaymentMethod? paymentMethod = null,
-        DateOnly? dueDate = null, string? fiscalNcfType = null, decimal? estimatedTotal = null) : base(tenantId)
+        DateOnly? dueDate = null, string? fiscalNcfType = null, decimal? estimatedTotal = null, string? proposedSplitJson = null) : base(tenantId)
     {
         if (id == Guid.Empty || idempotencyKey == Guid.Empty || cashierUserId == Guid.Empty)
             throw new DomainException("La clave de guardado y el cajero son obligatorios.");
@@ -57,6 +57,7 @@ public sealed class ParkedSale : TenantEntity
         DueDate = dueDate;
         FiscalNcfType = fiscalNcfType;
         EstimatedTotal = estimatedTotal;
+        ProposedSplitJson = proposedSplitJson;
         Status = ParkedSaleStatus.Parked;
     }
 
@@ -79,6 +80,7 @@ public sealed class ParkedSale : TenantEntity
     public PaymentMethod? PaymentMethod { get; private set; }
     public DateOnly? DueDate { get; private set; }
     public string? FiscalNcfType { get; private set; }
+    public string? ProposedSplitJson { get; private set; }
     public decimal? EstimatedTotal { get; private set; }
     public IReadOnlyCollection<ParkedSaleLine> Lines => _lines;
 

@@ -21,5 +21,6 @@ public sealed class ParkedSaleService(IParkedSaleRepository repository)
             .Select(x => new ParkedSaleLineDto(x.ProductId, x.Sku, x.ProductName, x.Quantity, x.DiscountPercent,
                 x.UnitPriceSnapshot, x.TaxRateSnapshot)).ToArray(), parked.IntentSchemaVersion, parked.PriceListId,
         parked.PriceListName, parked.PriceListRevision, parked.PaymentMethod, parked.DueDate, parked.FiscalNcfType,
-        parked.EstimatedTotal);
+        parked.EstimatedTotal, parked.ProposedSplitJson is null ? null :
+            System.Text.Json.JsonSerializer.Deserialize<ProposedTender[]>(parked.ProposedSplitJson));
 }

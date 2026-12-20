@@ -216,7 +216,15 @@ public sealed partial class EfSalesRepository
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
-        if (parkedSale is not null && sale.Payments.Count > 1)
+        if (parkedSale?.ProposedSplitJson is { } proposal)
+        {
+            var planned = System.Text.Json.JsonSerializer.Deserialize<ProposedTender[]>(proposal);
+            if (planned is null || request.PaymentMethod != PaymentMethod.Other ||
+                planned.Length != sale.Payments.Count || planned.Any(x => !sale.Payments.Any(
+                    p => p.PaymentMethodId == x.PaymentMethodId && p.Amount == x.Amount)))
+                throw new ConcurrencyConflictException("El reparto guardado cambió. Revisa la venta en espera antes de cobrar.");
+        }
+        else if (parkedSale is not null && sale.Payments.Count > 1)
         {
             var originalType = parkedSale.PaymentMethod switch
             {

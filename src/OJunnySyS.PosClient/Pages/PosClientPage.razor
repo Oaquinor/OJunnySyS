@@ -91,7 +91,7 @@
     @if (_offlineDrafts.Count > 0) { <details class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4" open="@_offlineDrafts.Any(x => x.PendingCheckout is not null)"><summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 font-display text-base font-bold text-ink"><span>Borradores locales</span><span class="rounded-full bg-slate-100 px-2.5 py-1 font-sans text-xs font-semibold text-slate-600">@_offlineDrafts.Count</span></summary><div class="grid gap-3 border-t border-slate-100 pt-3"><p class="m-0 text-xs text-slate-600">Órdenes cifradas en este dispositivo. Los cobros con respuesta incierta aparecen primero y se reintentan con su misma clave para evitar duplicados.</p>@foreach (var draft in _offlineDrafts.OrderByDescending(x => x.PendingCheckout is not null).ThenByDescending(x => x.SavedAtUtc)) { <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Lines.Sum(x => x.Quantity) artículos · terminal @draft.RegisterCode</strong><small class="text-xs text-slate-500">Guardado @draft.SavedAtUtc.ToLocalTime().ToString("g")@(draft.PendingCheckout is not null ? " · cobro pendiente de confirmar" : string.Empty)</small></div><div class="flex gap-2"><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50" @onclick="() => RestoreLocalDraftAsync(draft)" disabled="@(_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null)">@(draft.PendingCheckout is null ? "Retomar" : "Resolver cobro pendiente")</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => DeleteLocalDraftAsync(draft)" disabled="@(_busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0))">Eliminar</button></div></article> }</div></details> }
     @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Al recuperar conexión se reenvía exactamente la misma orden y clave; el servidor devuelve la venta existente o la registra una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
-    @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Artículos y descuentos protegidos. Al confirmar una venta de contado puedes dividir el pago manteniendo el medio original.</div> }
+    @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · @(_parkedTerms?.ProposedSplit is null ? "Artículos y descuentos protegidos. Al confirmar una venta de contado puedes dividir el pago manteniendo el medio original." : "Reparto provisional recuperado. Verifica los importes antes de cobrar. No se ha recibido dinero.")</div> }
     @if (_parkedSaleId is not null && _parkedTerms is not null)
     {
         <section class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" aria-labelledby="parked-terms-heading">
@@ -190,6 +190,10 @@
                 {
                     <div class="grid min-w-0 gap-2">
                         <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="button button-secondary button-small" @onclick="AddTenderAsync" disabled="@(_busy || ParkedPaymentLocked || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)"><AppIcon Name="add" />Dividir pago</button></div>
+                        @if (_tenders.Count > 1 && _parkedSaleId is null)
+                        {
+                            <p class="text-xs text-slate-600">En espera solo se guardan medios e importes. Confirma el efectivo y las referencias al cobrar.</p>
+                        }
                         @foreach (var tender in _tenders)
                         {
                             var selectedMethod = _paymentOptions.FirstOrDefault(x => x.Id == tender.PaymentMethodId);
@@ -325,7 +329,9 @@
     private bool _canAcknowledgeDraftConflicts => _draftConflicts.Count > 0 && _draftConflicts.All(conflict => conflict.IsAvailable && _cart.GetValueOrDefault(conflict.ProductId) <= conflict.CurrentStock);
     private bool CanParkCurrentSale => _isCredit
         ? _customerId is not null && _dueDate is not null && _dueDate >= DateOnly.FromDateTime(DateTime.Today)
-        : _tenders.Count == 1;
+        : _tenders.Count == 1 || (_tenders.Count is >= 2 and <= 10 && TenderBalance == 0m &&
+            _tenders.All(x => x.Amount > 0 && decimal.Round(x.Amount, 2) == x.Amount) &&
+            _tenders.Select(x => x.PaymentMethodId).Distinct().Count() == _tenders.Count);
     private bool IsCash(TenderForm tender) => _paymentOptions.Any(x => x.Id == tender.PaymentMethodId && x.Type == PaymentMethodType.Cash);
     private void CashChanged() => ResetCheckoutKey(rebalanceTenders: false);
     private bool CanCheckout => !_localRecoveryBlocked && !_busy && _online && (_parkedSaleId is null || (_parkedTermsReviewed && _parkedTermsError is null)) && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
@@ -582,7 +588,9 @@
             var parked = await PosApi.ParkSaleAsync(new ParkSaleRequest(_parkKey, _registerCode, _customerId, _sellerId,
                 _cart.Select(x => new ParkedSaleLineRequest(x.Key, x.Value, DiscountPercent(x.Key))).ToArray(),
                 IntentSchemaVersion: 1, PaymentMethod: SummaryPaymentMethod, DueDate: _isCredit ? _dueDate : null,
-                PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType));
+                PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType,
+                ProposedSplit: !_isCredit && _tenders.Count > 1
+                    ? _tenders.Select(x => new ProposedTender(x.PaymentMethodId, x.Amount)).ToArray() : null));
             _notice = $"Venta guardada en espera · {parked.Lines.Sum(x => x.Quantity)} artículos";
             ResetCartState();
             await ClearOfflineDraftAsync();
@@ -651,7 +659,13 @@
                 PaymentMethod.Other => PaymentMethodType.Other,
                 _ => (PaymentMethodType?)null
             };
-            if (!edit && savedPaymentType is { } paymentType && !_paymentOptions.Any(x => x.Type == paymentType))
+            if (!edit && parked.ProposedSplit is { } proposed &&
+                proposed.Any(x => !_paymentOptions.Any(y => y.Id == x.PaymentMethodId)))
+            {
+                _error = "Un medio del reparto ya no está activo. Usa Editar para reconstruir el pago.";
+                return;
+            }
+            if (!edit && parked.ProposedSplit is null && savedPaymentType is { } paymentType && !_paymentOptions.Any(x => x.Type == paymentType))
             {
                 _error = "El medio de pago guardado ya no está activo en esta empresa. Usa Editar para elegir uno vigente antes de cobrar.";
                 return;
@@ -702,6 +716,13 @@
                 _dueDate = parked.DueDate;
                 _fiscalNcfType = parked.FiscalNcfType;
                 if (_isCredit) _tenders.Clear();
+                else if (parked.ProposedSplit is { } split)
+                {
+                    _tenders.Clear();
+                    foreach (var item in split) _tenders.Add(new TenderForm(item.PaymentMethodId, item.Amount));
+                    if (EstimatedTotal != split.Sum(x => x.Amount))
+                        _parkedTermsError = "El total cambió. Descarta la selección y usa Editar para revisar el reparto.";
+                }
                 else SelectTenderFor(parked.PaymentMethod ?? PaymentMethod.Cash, _registerCode);
             }
             else
@@ -711,11 +732,11 @@
                 _fiscalNcfType = null;
                 SelectDefaultTender(_registerCode);
             }
-            if (!edit) { _parkedSaleId = parked.Id; _parkedTerms = parked; _parkedTermsReviewed = false; _parkedTermsError = null; }
+            if (!edit) { _parkedSaleId = parked.Id; _parkedTerms = parked; _parkedTermsReviewed = false; }
             _parkedCommercialChanges.AddRange(changesToShow);
             _notice = edit ? "Venta recuperada para editar. Se canceló la espera anterior; revisa y vuelve a guardar las condiciones actuales." : "Venta retomada · compara sus condiciones antes de confirmar.";
             if (edit && changesToShow.Length > 0) _notice += " Avisos: " + string.Join(" ", changesToShow);
-            ResetCheckoutKey();
+            ResetCheckoutKey(rebalanceTenders: edit || parked.ProposedSplit is null);
             if (edit) await LoadRegisterAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
@@ -935,7 +956,7 @@
     }
 
     private bool ParkedPaymentLocked => _parkedSaleId is not null &&
-        (!_parkedTermsReviewed || _parkedTermsError is not null || _isCredit);
+        (!_parkedTermsReviewed || _parkedTermsError is not null || _isCredit || _parkedTerms?.ProposedSplit is not null);
 
     private async Task AddTenderAsync()
     {

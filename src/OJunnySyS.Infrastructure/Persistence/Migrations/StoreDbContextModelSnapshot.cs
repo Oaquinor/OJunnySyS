@@ -5034,6 +5034,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<long?>("PriceListRevision")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ProposedSplitJson")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("RegisterCode")
                         .IsRequired()
                         .HasMaxLength(40)
