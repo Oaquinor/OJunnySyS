@@ -1,0 +1,92 @@
+const {test,expect}=require('@playwright/test');
+const fs=require('fs'),dir=process.env.REPORT_PROOF+'/';
+test.skip(process.env.QA_LEDGER_5352 !== '1', 'Solo para la empresa sintética de referencia del 19/12/2026.');
+test.use({baseURL:'http://127.0.0.1:5352'});
+test.beforeEach(async({page})=>{
+ await page.addInitScript(()=>{window.print=()=>window.calls=(window.calls||0)+1});
+ await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
+ await page.locator('input[type=email]').fill('e2e-admin@ojunny.test');
+ await page.locator('input[type=password]').fill(process.env.QA_PASSWORD_E2E_ADMIN);
+ await page.getByRole('button',{name:/Iniciar sesi/}).click();
+ await expect(page.getByRole('button',{name:/Cinta QA45/}).first()).toBeVisible();
+ await page.waitForTimeout(1600);
+});
+
+test('reconcile',async({page})=>{
+ const period=async(label)=>{
+ await page.waitForTimeout(1000);
+ const dates=page.locator(label==='Aplicar período'?'#diario input[type=date]':'input[type=date]');
+ await expect(dates.first()).toBeVisible({timeout:6000});
+ await dates.first().fill('2026-12-19');await dates.first().blur();
+ await dates.nth(1).fill('2026-12-19');await dates.nth(1).blur();
+ await page.getByRole('button',{name:label}).click();await page.waitForTimeout(900);
+ };
+ await page.goto('/app/reports');
+ await period('Generar reporte');
+ const row=page.getByRole('row').filter({hasText:'V-MAIN-000012'});
+ await expect(row).toContainText('RD$27.00');
+ await expect(row).toContainText(/177[.,]00/);
+ const download=page.waitForEvent('download',{timeout:10000});
+ await page.getByRole('link',{name:/Descargar CSV/}).first().click();
+ await (await download).saveAs(dir+'sales.csv');
+ const csv=fs.readFileSync(dir+'sales.csv','utf8');
+ expect(csv).toContain('"Efectivo","","1","100.00"');
+ expect(csv).toContain('"Otro","","1","77.00"');
+ expect(csv).toContain('177.00');
+ await page.screenshot({path:dir+'sales.png',fullPage:true});
+ await page.goto('/app/accounting');
+ await page.waitForTimeout(1400);
+ await page.getByRole('link',{name:'Libro diario'}).click();
+ await period('Aplicar período');
+ const entry=page.locator('summary').filter({hasText:'AUTO-20261219'});
+ await expect(entry.first()).toContainText(/310[.,]33/,{timeout:5000});
+ await entry.first().click();
+ await page.screenshot({path:dir+'journal.png',fullPage:true});
+ const balance=page.getByRole('link',{name:'Balance de comprobación'});
+ await page.mouse.move(800,420);
+ await page.mouse.wheel(0,-18000);
+ await expect(balance).toBeInViewport({timeout:5000});
+ await balance.click({timeout:6000});
+ await expect(page.locator('#balance')).toBeInViewport();
+ await expect(page.locator('#balance')).toContainText('7,295.24');
+ const totals=page.locator('#balance').getByRole('row').filter({hasText:'TOTALES'}).last();
+ const cells=await totals.locator('td,th').allTextContents();
+ console.log(cells);
+ expect(cells.at(-1)).toBe('RD$7,295.24');expect(cells.at(-1)).toBe(cells.at(-2));
+});
+
+test('financial',async({page})=>{
+ await page.goto('/app/reports/financial-statements');
+ const csv=page.getByRole('link',{name:'Descargar CSV'});
+ await expect(csv).toBeVisible();await page.waitForTimeout(1300);
+ const dates=page.locator('input[type=date]');
+ for(const i of [0,1]){await dates.nth(i).fill('2026-12-19');await dates.nth(i).blur()}
+ await page.getByRole('button',{name:'Actualizar estados'}).click();
+ await expect(csv).toHaveAttribute('href',/from=2026-12-19&to=2026-12-19/);
+ await expect(page.locator('#resultados')).toContainText('16.67');
+ await dates.first().fill('2026-12-18');await dates.first().blur();
+ await expect(page.getByText(/Filtros sin aplicar/)).toBeVisible();
+ await expect(csv).toHaveAttribute('href',/from=2026-12-19&to=2026-12-19/);
+ const download=page.waitForEvent('download');await csv.click();
+ await (await download).saveAs(dir+'financial.csv');
+ const text=fs.readFileSync(dir+'financial.csv','utf8');
+ for(const value of ['150.00','133.33','16.67'])expect(text).toContain(value);
+ await page.screenshot({path:dir+'financial.png',fullPage:true});
+});
+test('customrole',async({page})=>{
+ await page.goto('/app/users');await page.waitForTimeout(1500);
+ const name='Consulta de reportes QA '+Date.now().toString().slice(-6);
+ await page.getByRole('button',{name:'Crear rol'}).click();
+ await page.getByLabel('Nombre del rol').fill(name);
+ const perm=page.getByRole('checkbox',{name:/Reportes Consultar y exportar/});
+ await perm.check({timeout:5500});
+ await page.getByRole('button',{name:'Guardar rol'}).click();
+ const item=page.getByRole('listitem').filter({hasText:name});
+ await expect(item).toContainText(/0 usuarios · 1 permisos?/,{timeout:6500});
+ await page.reload();await page.waitForTimeout(1400);
+ await item.getByRole('button',{name:'Editar'}).click();
+ await expect(perm).toBeChecked();
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await item.getByRole('button',{name:'Desactivar'}).click();
+ await expect(item).toContainText('Desactivado',{timeout:5000});
+});

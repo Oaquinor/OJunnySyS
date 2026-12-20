@@ -14,10 +14,10 @@
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner" role="status">@_notice</div> }
 
 <div class="my-4 mb-5 flex flex-wrap gap-2" aria-label="Secciones de contabilidad">
-    <a class="button button-secondary" href="#catalogo">Catálogo de cuentas</a>
-    <a class="button button-secondary" href="#asiento">Nuevo asiento</a>
-    <a class="button button-secondary" href="#diario">Libro diario</a>
-    <a class="button button-secondary" href="#balance">Balance de comprobación</a>
+    <a class="button button-secondary" target="_top" href="/app/accounting#catalogo">Catálogo de cuentas</a>
+    <a class="button button-secondary" target="_top" href="/app/accounting#asiento">Nuevo asiento</a>
+    <a class="button button-secondary" target="_top" href="/app/accounting#diario">Libro diario</a>
+    <a class="button button-secondary" target="_top" href="/app/accounting#balance">Balance de comprobación</a>
     <a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a>
     <a class="button button-secondary" href="/app/accounting/cost-centers">Centros de costo</a>
 </div>
@@ -194,7 +194,7 @@
     private void AddLine() { if (_entry.Lines.Count < 200) _entry.Lines.Add(NewLine()); }
     private void RemoveLine(JournalLineForm line) { if (_entry.Lines.Count > 2) _entry.Lines.Remove(line); }
     private static JournalLineForm NewLine() => new();
-    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode, showCents: true);
     private static string AccountTypeLabel(AccountType type) => type switch { AccountType.Asset => "Activo", AccountType.Liability => "Pasivo", AccountType.Equity => "Patrimonio", AccountType.Revenue => "Ingreso", AccountType.Expense => "Gasto", _ => "—" };
 
     private sealed class NewAccountForm { public string Code { get; set; } = ""; public string Name { get; set; } = ""; public AccountType Type { get; set; } = AccountType.Expense; }
