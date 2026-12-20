@@ -4,7 +4,7 @@ const dir=process.env.REPORT_PROOF;
 const b=await chromium.launch();
 try{
 async function open(email){
- const p=await b.newPage({baseURL:'http://127.0.0.1:5361',viewport:{width:1366,height:768}});
+ const p=await b.newPage({baseURL:'http://127.0.0.1:5362',viewport:{width:1366,height:768}});
  p.setDefaultTimeout(12000);
  await p.goto('/account/login?returnUrl=%2Fapp%2Fhr%2Fpayroll');
  await p.locator('input[type=email]').fill(email+'@ojunny.test');
@@ -13,7 +13,7 @@ async function open(email){
  await p.waitForURL(email==='cashier'?/denied/i:/hr\/payroll/);
  await p.waitForTimeout(1700);return p
 }
-const p=await open('e2e-admin'),label=t=>p.getByLabel(t),click=t=>p.getByRole('button',{name:t,exact:true}).click();
+const p=await open('e2e-admin'),label=t=>p.getByLabel(t,{exact:['Desde','Hasta'].includes(t)}),click=t=>p.getByRole('button',{name:t,exact:true}).click();
 if(!await p.locator('article').filter({hasText:'QA Segundo'}).count()){
  if(!await p.locator('option').filter({hasText:'QA Segundo'}).count()){
  await p.getByText('Nuevo empleado',{exact:true}).click();
@@ -29,6 +29,10 @@ for(const width of [1366,390]){
  const status=p.getByRole('region',{name:'Resumen de nómina'}).getByRole('status');
  async function totals(...amounts){for(const t of amounts)await status.filter({hasText:t}).waitFor()}
  await totals('Resultados 2','5,442.25','300.25','5,142.00');
+ await label('Cierre desde').fill('2026-12-20');await totals('Resultados 1','4,901.50');
+ await label('Cierre hasta').fill('2026-12-17');await p.getByText('La fecha inicial supera la final.').waitFor();await totals('Resultados 0');
+ await label('Cierre desde').fill('2026-12-17');await totals('Resultados 1','240.50');
+ await click('Limpiar filtros');await totals('Resultados 2','5,142.00');
  await label('Estado del cálculo').selectOption('Calculated');await totals('Resultados 1','240.50');
  await label('Filtrar por empleado').selectOption({label:'QA5360 · Empleado Sintético QA'});await totals('Resultados 0');
  await label('Estado del cálculo').selectOption('Posted');await totals('Resultados 1','5,201.75','4,901.50');

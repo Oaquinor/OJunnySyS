@@ -23,7 +23,10 @@
 @if (notice != null) { <p role="status" class="mb-4 rounded-xl bg-emerald-50 p-3 text-emerald-800">@notice</p> }
 @if (board != null)
 {
-        var rows = board.Periods.Where(x => (!stage.HasValue || x.Stage == stage) &&
+        var invalidDates = reportStart > reportEnd;
+        var rows = board.Periods.Where(x => !invalidDates &&
+            (!reportStart.HasValue || x.EndsOn >= reportStart.Value) &&
+            (!reportEnd.HasValue || x.EndsOn <= reportEnd.Value) && (!stage.HasValue || x.Stage == stage) &&
             (!reportEmployee.HasValue || x.EmployeeId == reportEmployee)).ToList();
     <fieldset disabled="@busy" class="grid min-w-0 gap-4">
         <details class="rounded-xl border border-line bg-white p-4" open="@(board.Employees.Count == 0)">
@@ -65,6 +68,10 @@
                     @foreach (var e in board.Employees) { <option value="@e.Id">@e.Code · @e.Name</option> }
                 </select>
             </label>
+            <label class="grid min-w-0 gap-1">Cierre desde<input class="@Input" type="date" @bind="reportStart" /></label>
+            <label class="grid min-w-0 gap-1">Cierre hasta<input class="@Input" type="date" @bind="reportEnd" /></label>
+            <button type="button" class="button button-secondary" @onclick="ClearReport">Limpiar filtros</button>
+            @if (invalidDates) { <p role="alert">La fecha inicial supera la final.</p> }
             <p role="status" class="break-words tabular-nums sm:col-span-2">Resultados @rows.Count · Bruto @Money(rows.Sum(x => x.Gross)) · Deducciones @Money(rows.Sum(x => x.Deduction)) · Neto @Money(rows.Sum(x => x.Net))</p>
         </section>
         @if (rows.Count == 0) { <p>Sin resultados para esta selección.</p> }
@@ -118,6 +125,13 @@
     private const string Input = "min-h-11 w-full min-w-0 rounded-xl border border-line px-3 text-sm";
     private PayrollBoard? board;
     private string name = "", code = "";
+    private DateOnly? reportStart, reportEnd;
+    private void ClearReport()
+    {
+        reportStart = reportEnd = null;
+        stage = null;
+        reportEmployee = null;
+    }
     private PayrollStage? stage;
     private Guid? reportEmployee;
     private Guid employee;
