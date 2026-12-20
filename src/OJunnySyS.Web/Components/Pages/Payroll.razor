@@ -15,6 +15,8 @@
 @if (notice != null) { <p role="status" class="mb-4 rounded-xl bg-emerald-50 p-3 text-emerald-800">@notice</p> }
 @if (board != null)
 {
+        var rows = board.Periods.Where(x => (!stage.HasValue || x.Stage == stage) &&
+            (!reportEmployee.HasValue || x.EmployeeId == reportEmployee)).ToList();
     <fieldset disabled="@busy" class="grid min-w-0 gap-4">
         <details class="rounded-xl border border-line bg-white p-4" open="@(board.Employees.Count == 0)">
             <summary class="cursor-pointer font-semibold">Nuevo empleado</summary>
@@ -40,8 +42,25 @@
             </section>
         }
         <h2 class="text-lg font-semibold">Últimos 100 cálculos</h2>
-        @if (board.Periods.Count == 0) { <p>Sin cálculos registrados.</p> }
-        @foreach (var item in board.Periods)
+        <section aria-label="Resumen de nómina" class="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-2">
+            <label class="grid min-w-0 gap-1">Estado del cálculo
+                <select class="@Input" @bind="stage">
+                    <option value="">Todos</option>
+                    <option value="Calculated">Pendiente de revisión</option>
+                    <option value="Reviewed">Pendiente de contabilizar</option>
+                    <option value="Posted">Contabilizado</option>
+                </select>
+            </label>
+            <label class="grid min-w-0 gap-1">Filtrar por empleado
+                <select class="@Input" @bind="reportEmployee">
+                    <option value="">Todos</option>
+                    @foreach (var e in board.Employees) { <option value="@e.Id">@e.Code · @e.Name</option> }
+                </select>
+            </label>
+            <p role="status" class="break-words tabular-nums sm:col-span-2">Resultados @rows.Count · Bruto @Money(rows.Sum(x => x.Gross)) · Deducciones @Money(rows.Sum(x => x.Deduction)) · Neto @Money(rows.Sum(x => x.Net))</p>
+        </section>
+        @if (rows.Count == 0) { <p>Sin resultados para esta selección.</p> }
+        @foreach (var item in rows)
         {
             var person = board.Employees.First(e => e.Id == item.EmployeeId);
             <article @key="item.Id" class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4">
@@ -70,6 +89,16 @@
                         <AuthorizeView Policy="AccountingManage"><a class="font-semibold text-brand-700 underline" target="_top" href="@Journal(item)">Ver asiento</a></AuthorizeView>
                     }
                 </div>
+                @if (item.Stage == PayrollStage.Posted)
+                {
+                    <details class="break-words rounded-xl border border-line p-3">
+                        <summary class="cursor-pointer font-semibold">Recibo interno de devengo</summary>
+                        <p>@person.Code · @person.Name · @item.StartsOn.ToString("dd/MM/yyyy") — @item.EndsOn.ToString("dd/MM/yyyy")</p>
+                        <p>Base @Money(item.Days * item.DailyRate) · Bonificación @Money(item.Bonus) · Deducción @Money(item.Deduction)</p>
+                        <strong>Neto por pagar @Money(item.Net)</strong>
+                        <p>Referencia @item.JournalId · Este documento no acredita pago.</p>
+                    </details>
+                }
             </article>
         }
     </fieldset>
@@ -79,6 +108,8 @@
     private const string Input = "min-h-11 w-full min-w-0 rounded-xl border border-line px-3 text-sm";
     private PayrollBoard? board;
     private string name = "", code = "";
+    private PayrollStage? stage;
+    private Guid? reportEmployee;
     private Guid employee;
     private DateOnly fromDate, toDate;
     private decimal rate, bonus, deduction;
