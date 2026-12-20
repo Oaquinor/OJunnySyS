@@ -84,7 +84,7 @@
                             </label>
                             <label>Costo unitario inicial <span class="optional">Opcional si lo conoces</span><NumericInput @bind-Value="_form.InitialUnitCost" min="0" step="0.01" /></label>
                         }
-                        <label class="md:col-span-2">Imagen del producto <span class="optional">Carga PNG, JPEG o WebP (máximo 5 MB), o usa un enlace</span><InputText @bind-Value="_form.ImageUrl" type="url" maxlength="500" placeholder="https://.../producto.jpg" /><InputFile OnChange="UploadImageAsync" accept="image/png,image/jpeg,image/webp" /></label>
+                        <label class="min-w-0 grid-cols-1 md:col-span-2">Imagen del producto <span class="optional">Carga PNG, JPEG o WebP (máximo 5 MB), o usa un enlace</span><InputText @bind-Value="_form.ImageUrl" type="url" maxlength="500" placeholder="https://.../producto.jpg" /><InputFile class="min-w-0 w-full max-w-full" aria-label="Seleccionar imagen del producto" OnChange="UploadImageAsync" accept="image/png,image/jpeg,image/webp" /></label>
                         @if (_form.ImageUrl is { Length: > 0 }) { <div class="grid place-items-center rounded-xl border border-line bg-slate-50 p-3 md:col-span-2"><img class="max-h-52 max-w-full rounded-lg object-contain" src="@_form.ImageUrl" alt="Vista previa de @_form.Name" loading="lazy" /></div> }
                     </div>
                     <small class="report-filter-note mt-3 block">El grupo organiza el catálogo; el subgrupo refina la búsqueda. Cada combinación de variante conserva SKU, código de barras, precio, impuestos, imagen y existencias propios y se busca por familia o atributos.</small>
@@ -92,7 +92,7 @@
                     @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3">@_formError</div> }
                     <div class="mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync"><AppIcon Name="cancel" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar producto")</button></div>
                 </EditForm>
-                @if (_form.Id != Guid.Empty) { <CustomFieldsEditor EntityType="CustomFieldEntityType.Product" EntityId="_form.Id" CanEdit="true" /> }
+                @if (_form.Id != Guid.Empty) { <CustomFieldsEditor @key="_form.Id" EntityType="CustomFieldEntityType.Product" EntityId="_form.Id" CanEdit="true" /> }
             </section>
         </div>
     }
