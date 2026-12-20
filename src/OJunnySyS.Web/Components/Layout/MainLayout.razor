@@ -14,12 +14,12 @@
                 <span class="text-xs font-semibold text-emerald-700">Empresa</span>
                 <strong class="truncate text-sm text-ink" title="@_company">@_company</strong>
             </div>
-            <div class="flex items-center gap-3"><div class="relative"><button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink transition hover:border-brand-500 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" @onclick="() => _showModuleMenu = !_showModuleMenu" @onkeydown="HandleModuleMenuKey" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" aria-haspopup="true"><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
+            <div class="flex items-center gap-3"><div class="relative"><button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink motion-safe:transition-colors hover:border-brand-500 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" @ref="_moduleToggle" @onclick="() => _showModuleMenu = !_showModuleMenu" @onkeydown="HandleModuleMenuKey" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" ><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
                     @if (_showModuleMenu)
                     {
                         <nav id="module-switcher" class="fixed right-4 top-16 z-50 max-h-[80dvh] overflow-y-auto grid w-[min(42rem,calc(100vw-2rem))] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-5" aria-label="Cambiar de módulo" @onkeydown="HandleModuleMenuKey">
                         <TaskLinks OnClose="CloseModuleMenu" AllowedPaths="@(VisibleModules.SelectMany(x => x.Module.GetVisibleItems(_currentUser!)).Select(x => x.Href))" />
-                            <div class="grid gap-1"><strong class="text-sm font-semibold text-ink">Tus espacios de trabajo</strong><span class="text-xs text-muted">Cambia entre las herramientas de tu empresa.</span></div>
+                            <div class="grid gap-1"><strong class="text-sm font-semibold text-ink">Soluciones de la empresa</strong><span class="text-xs text-muted">Elige un módulo o usa un acceso directo.</span></div>
                             <div class="grid gap-2 sm:grid-cols-2">
                                 @foreach (var entry in VisibleModules)
                                 {
@@ -89,11 +89,11 @@
 
     private static string ModuleCardClass(string key) => key switch
     {
-        "management" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-brand-50/40",
-        "sales" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-emerald-50/40",
-        "accounting" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-sky-50/40",
-        "reports" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-violet-50/40",
-        _ => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 transition hover:border-brand-500 hover:bg-amber-50/40"
+        "management" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-brand-50/40",
+        "sales" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-emerald-50/40",
+        "accounting" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-sky-50/40",
+        "reports" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-violet-50/40",
+        _ => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-amber-50/40"
     };
 
     private static string ModuleIconClass(string key) => key switch
@@ -105,11 +105,13 @@
         _ => "grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"
     };
 
-    private void HandleModuleMenuKey(KeyboardEventArgs args)
+    private ElementReference _moduleToggle;
+    private async Task HandleModuleMenuKey(KeyboardEventArgs args)
     {
-        if (args.Key == "Escape")
+        if (args.Key == "Escape" && _showModuleMenu)
         {
             CloseModuleMenu();
+            await _moduleToggle.FocusAsync();
         }
     }
     protected override async Task OnInitializedAsync()

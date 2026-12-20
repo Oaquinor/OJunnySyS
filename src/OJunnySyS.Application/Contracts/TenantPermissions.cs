@@ -22,6 +22,7 @@ public static class TenantPermissions
     public const string SalesRead = "sales.read";
     public const string SalesReturn = "sales.return";
     public const string SalesQuotesManage = "sales-quotes.manage";
+    public const string ReceivablesView = "receivables.view";
     public const string ReceivablesManage = "receivables.manage";
     public const string PurchasesManage = "purchases.manage";
     public const string PurchasesApprove = "purchases.approve";
@@ -54,6 +55,7 @@ public static class TenantPermissions
         new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),
         new(SalesInvoicesManage, "Facturación administrativa", "Revisar y emitir facturas a crédito sin operar el POS.", "Ventas"),
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
+        new(ReceivablesView, "Consultar cartera", "Consultar saldos y vencimientos sin registrar abonos.", "Finanzas"),
         new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
         new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),
         new(PurchasesApprove, "Aprobar solicitudes de compra", "Aprobar o rechazar solicitudes antes de emitir órdenes.", "Compras"),

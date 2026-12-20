@@ -18,6 +18,10 @@ public sealed partial class EfReceivablesRepository
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (!await OJunnySyS.Infrastructure.Identity.TenantPermissionQueries.UsersWithPermission(
+            db, tenantContext.GetRequiredTenantId(), TenantPermissions.ReceivablesManage,
+            businessClock.UtcNow).AnyAsync(x => x.Id == actorId, cancellationToken))
+            throw new DomainException("No tienes permiso para registrar abonos.");
         var sale = await CustomerReceiptRecorder.RecordAsync(db, tenantContext.GetRequiredTenantId(), saleId,
             actorId, request, businessClock, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

@@ -129,7 +129,7 @@ api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? 
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cutoff"] = [ex.Message] }); }
 })
-    .RequireAuthorization("ReceivablesRead");
+    .RequireAuthorization("ReceivablesView");
 api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
     try

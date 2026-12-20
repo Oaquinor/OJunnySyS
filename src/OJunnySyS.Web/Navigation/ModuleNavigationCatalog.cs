@@ -92,7 +92,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/sales/invoices/new", "Facturación", "document", [TenantPermissions.SalesInvoicesManage], section: "Documentos de venta"),
                 Item("/app/sales/quotes", "Cotizaciones", "quote", [TenantPermissions.SalesQuotesManage], section: "Documentos de venta"),
                 Item("/app/sales", "Historial de ventas", "document", [TenantPermissions.SalesRead], section: "Documentos de venta"),
-                Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage], section: "Cobros y anticipos"),
+                Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage, TenantPermissions.ReceivablesView], section: "Cobros y anticipos"),
                 Item("/app/customer-advances", "Anticipos de clientes", "add", [TenantPermissions.ReceivablesManage], section: "Cobros y anticipos")
             ]),
         new("accounting", "Contabilidad", "Finanzas, bancos y gastos", "document",
