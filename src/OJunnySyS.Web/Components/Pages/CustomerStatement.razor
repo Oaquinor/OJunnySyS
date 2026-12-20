@@ -37,7 +37,26 @@
             <tr class="bg-slate-50 font-bold text-ink"><td colspan="6">Saldo anterior al @_statement.From.ToString("dd/MM/yyyy")</td><td class="text-right amount">@Money(_statement.OpeningBalance)</td></tr>
             @foreach (var entry in _statement.Entries)
             {
-                <tr><td>@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@if (entry.SaleId == Guid.Empty) { <span class="font-mono text-xs text-slate-400">@entry.Reference</span> } else { <a class="font-mono text-xs text-slate-400" href="/app/receipts/@entry.SaleId">@entry.Reference</a> }</td><td>@entry.Description</td><td>@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td><td class="text-right">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td><td class="text-right">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td><td class="text-right amount">@Money(entry.Balance)</td></tr>
+                <tr><td>@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@if (entry.SaleId == Guid.Empty) { <span class="font-mono text-xs text-slate-400">@entry.Reference</span> } else { <AuthorizeView Policy="SalesRead">
+                    <Authorized><a target="_blank" rel="noopener" class="font-mono font-semibold text-brand-700 underline" href="/app/receipts/@entry.SaleId">@entry.Reference</a></Authorized>
+                    <NotAuthorized>@entry.Reference</NotAuthorized>
+                </AuthorizeView> }</td><td>
+                    @if (entry.Receipt is { } receipt)
+                    {
+                        <details>
+                            <summary class="cursor-pointer font-semibold">@entry.Description</summary>
+                            <p>@_statement.CustomerName · @entry.Reference · @Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</p>
+                            <p>@receipt.Method · @(entry.Debit > 0 ? "Reversión" : "Cobro") @Money(entry.Debit + entry.Credit) · Saldo @Money(entry.Balance)</p>
+                            @if (receipt.EntryId is Guid id && receipt.EntryDate is DateOnly day)
+                            {
+                                <AuthorizeView Policy="AccountingManage">
+                                    <a target="_blank" rel="noopener" class="font-semibold text-brand-700 underline" href="@($"/app/accounting?receiptDay={day:yyyy-MM-dd}&entry={id}#journal-{id}")">Ver asiento @receipt.Number</a>
+                                </AuthorizeView>
+                            }
+                        </details>
+                    }
+                    else { @entry.Description }
+                </td><td>@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td><td class="text-right">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td><td class="text-right">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td><td class="text-right amount">@Money(entry.Balance)</td></tr>
             }
             <tr class="border-t border-slate-200 bg-slate-50 font-bold text-ink"><td colspan="4">Totales del período</td><td class="text-right">@Money(_statement.TotalDebits)</td><td class="text-right">@Money(_statement.TotalCredits)</td><td class="text-right amount">@Money(_statement.ClosingBalance)</td></tr>
         </tbody></table></div>
@@ -46,17 +65,18 @@
 
 @code {
     [Parameter, SupplyParameterFromQuery(Name = "customerId")] public Guid? CustomerId { get; set; }
+    [SupplyParameterFromQuery(Name = "cutoff")] private DateOnly? Cutoff { get; set; }
     private CustomerStatementReport? _statement;
     private Guid? _customerId;
     private DateOnly _from, _to;
     private bool _loading;
     private string? _error;
 
-    private string ExportUrl => $"/api/v1/customers/{_statement!.CustomerId}/statement.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
+    private string ExportUrl => $"/api/v1/customers/{_statement!.CustomerId}/statement.csv?from={_statement.From:yyyy-MM-dd}&to={_statement.To:yyyy-MM-dd}";
 
     protected override async Task OnInitializedAsync()
     {
-        var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        var today = Cutoff ?? DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
         _from = new DateOnly(today.Year, today.Month, 1);
         _to = today;
         _customerId = CustomerId;

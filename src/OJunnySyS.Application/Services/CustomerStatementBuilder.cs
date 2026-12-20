@@ -17,7 +17,7 @@ public static class CustomerStatementBuilder
         {
             balance = decimal.Round(balance + transaction.Debit - transaction.Credit, 2, MidpointRounding.AwayFromZero);
             return new CustomerStatementLine(transaction.SaleId, transaction.OccurredAtUtc, transaction.Reference, transaction.Type,
-                transaction.Description, transaction.DueDate, transaction.Debit, transaction.Credit, balance);
+                transaction.Description, transaction.DueDate, transaction.Debit, transaction.Credit, balance) { Receipt = transaction.Receipt };
         }).ToArray();
         return new CustomerStatementReport(customerId, customerName, from, to, openingBalance,
             period.Where(x => x.Type == CustomerStatementEntryType.Sale).Sum(x => x.Debit),

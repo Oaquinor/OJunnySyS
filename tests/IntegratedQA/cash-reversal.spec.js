@@ -59,10 +59,12 @@ test('checkhistory',async({page})=>{
  await rev.getByRole('link',{name:/Ver asiento REV/}).click();
  await expect(page.locator('details[open][id^=journal-]')).toContainText('126.75',{timeout:7500});
  await open(page);
+ const popup=page.waitForEvent('popup');
  await row(page).getByText('Estado de cuenta').click();
- await expect(page.locator('body')).toContainText('Reversión RC-MAIN-000003',{timeout:6000});
- const dl=page.waitForEvent('download',{timeout:9000});
- await page.getByRole('link',{name:/Descargar CSV/}).click();
+ const statement=await popup;
+ await expect(statement.locator('body')).toContainText('Reversión RC-MAIN-000003',{timeout:6000});
+ const dl=statement.waitForEvent('download',{timeout:9000});
+ await statement.getByRole('link',{name:/Descargar CSV/}).click();
  await (await dl).saveAs(dir+'statement.csv');
  const csv=fs.readFileSync(dir+'statement.csv','utf8');
  for(const term of ['RC-MAIN-000003','126.75','50.25'])expect(csv).toContain(term);
