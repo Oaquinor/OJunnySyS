@@ -29,6 +29,15 @@ public sealed class TenantClaimsPrincipalFactory(
                 foreach (var permission in roleClaims.Where(x => x.Type == TenantPermissions.ClaimType && TenantPermissions.IsValid(x.Value)))
                     identity.AddClaim(new Claim(TenantPermissions.ClaimType, permission.Value));
         }
+        var type = TenantPermissionQueries.AuditOverrideType(tenantId);
+        var access = TenantPermissionQueries.ResolveAuditOverride(identity.FindAll(type).Select(c => c.Value));
+        if (access == IndividualAccess.Deny)
+        {
+            foreach (var claim in identity.FindAll(TenantPermissions.ClaimType).Where(c => c.Value == TenantPermissions.AuditRead).ToArray())
+                identity.RemoveClaim(claim);
+        }
+        if (access == IndividualAccess.Grant && !identity.HasClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead))
+            identity.AddClaim(new Claim(TenantPermissions.ClaimType, TenantPermissions.AuditRead));
         return identity;
     }
 }

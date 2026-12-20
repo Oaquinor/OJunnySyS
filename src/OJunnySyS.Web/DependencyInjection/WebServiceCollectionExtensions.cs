@@ -79,6 +79,7 @@ public static class WebServiceCollectionExtensions
         })
             .AddEntityFrameworkStores<StoreDbContext>()
             .AddDefaultTokenProviders();
+        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AuditAccessHandler>();
         services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, TenantClaimsPrincipalFactory>();
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
         services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, TenantSecurityStampRevalidatingAuthenticationStateProvider>();
@@ -167,7 +168,8 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
             options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
             options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
-            options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead));
+            options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead)
+                .AddRequirements(new CurrentAuditAccess()));
             options.AddPolicy("DocumentRetentionManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.DocumentRetentionManage));
         });
         return services;

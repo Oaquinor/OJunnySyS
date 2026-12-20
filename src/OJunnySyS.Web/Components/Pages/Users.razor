@@ -22,6 +22,24 @@
 @if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@_notice</div> }
 
+@if (_accessUser is { } account)
+{
+    <section class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Permisos individuales" @onkeydown="AccessKey">
+        <h2 class="break-words text-lg font-semibold">Permisos de @account.DisplayName</h2>
+        <label class="grid min-w-0 gap-2">Consultar auditoría
+            <select @ref="_accessSelect" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3" @bind="_access" disabled="@_saving">
+                <option value="Inherit">Heredar de los roles</option>
+                <option value="Grant">Conceder</option>
+                <option value="Deny">Denegar</option>
+            </select>
+        </label>
+        <p class="text-sm text-slate-600">Denegar prevalece sobre todos los roles. Guardar invalida las sesiones de esta cuenta.</p>
+        <div class="flex flex-wrap gap-2">
+            <button class="button button-primary" type="button" disabled="@(_saving || _access == account.AuditOverride)" @onclick="SaveAccessAsync">Guardar permiso</button>
+            <button class="button button-secondary" type="button" disabled="@_saving" @onclick="() => _accessUser = null">Cancelar</button>
+        </div>
+    </section>
+}
 <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
     <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-5 py-4"><h2 class="text-lg font-semibold text-slate-900">Equipo de trabajo</h2><p class="mt-1 text-sm text-slate-500">Una persona puede tener varios roles. Cada permiso se aplica al volver a iniciar sesión.</p></div>
@@ -34,6 +52,12 @@
                     <td class="px-4 py-3"><div class="flex max-w-64 flex-wrap gap-1">@if (user.Roles.Count == 0) { <span class="text-slate-400">Sin roles</span> } else { @foreach (var role in user.Roles) { <span class="rounded-full bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">@role</span> } }</div></td>
                     <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-medium @(user.IsActive ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")">@(!user.EmailConfirmed ? "Invitación pendiente" : user.IsActive ? "Activo" : "Desactivado")</span></td>
                     <td class="px-4 py-3"><div class="flex flex-wrap gap-2"><AuthorizeView Policy="AuditRead"><a class="button button-secondary" href="@($"/app/audit?actor={user.Id}")" aria-label="Actividad de @user.DisplayName">Actividad</a></AuthorizeView><button class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" disabled="@_saving" @onclick="() => OpenAssignment(user)"><AppIcon Name="shield" />Asignar roles</button>
+                    @if (user.IsActive && user.Id != _actor && user.AuditOverride is IndividualAccess current)
+                    {
+                        <button type="button" class="button button-secondary" disabled="@_saving" @onclick="() => EditAccess(user, current)">
+                            <AppIcon Name="shield" />Permisos individuales
+                        </button>
+                    }
                     @if (user.EmailConfirmed && user.IsActive && user.Id != _actor)
                     {
                         @if (_confirmRevoke == user.Id)
@@ -85,6 +109,43 @@
     private TenantUserDto? _targetUser;
     private TenantRoleDto? _editingRole;
     private TenantInvitationResult? _invitation;
+
+    private TenantUserDto? _accessUser;
+    private IndividualAccess _access;
+    private ElementReference _accessSelect;
+    private bool _focusAccess;
+
+    private void EditAccess(TenantUserDto user, IndividualAccess current)
+    {
+        _accessUser = user;
+        _access = current;
+        _focusAccess = true;
+        _confirmRevoke = null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusAccess || _accessUser == null) return;
+        _focusAccess = false;
+        await _accessSelect.FocusAsync();
+    }
+
+    private void AccessKey(KeyboardEventArgs e)
+    {
+        if (!_saving && e.Key == "Escape") _accessUser = null;
+    }
+
+    private async Task SaveAccessAsync()
+    {
+        if (_saving || _accessUser is not { AuditOverride: IndividualAccess current } account || current == _access) return;
+        await RunAsync(async () =>
+        {
+            await UserManagement.SetAuditAccessAsync(account.Id, current, _access);
+            _accessUser = null;
+            _notice = $"Permiso de auditoría actualizado para {account.DisplayName}.";
+            await LoadAsync();
+        });
+    }
 
     private Guid? _confirmRevoke;
     private Guid _actor;

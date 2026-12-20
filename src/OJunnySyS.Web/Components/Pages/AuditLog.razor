@@ -1,6 +1,8 @@
 @page "/app/audit"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "AuditRead")]
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService Authorization
+@inject AuthenticationStateProvider Authentication
 @inject AuditLogService Audit
 @inject ILogger<AuditLog> Logger
 
@@ -104,6 +106,13 @@
         _loading = true; _error = null;
         try
         {
+            var state = await Authentication.GetAuthenticationStateAsync();
+            if (!(await Authorization.AuthorizeAsync(state.User, null, "AuditRead")).Succeeded)
+            {
+                _page = null;
+                _error = "Ya no tienes permiso para consultar el historial.";
+                return;
+            }
             var action = int.TryParse(_action, out var value) && Enum.IsDefined(typeof(AuditAction), value) ? (AuditAction?)value : null;
             _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action, actorId));
             if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action, actorId)); }
