@@ -94,6 +94,31 @@ public sealed class EfTenantUserRepository(
         return new TenantInvitationTokenDto(await ToDtoAsync(user, tenantId), token);
     }
 
+    public async Task RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var tenantId = await AuthorizeAsync(cancellationToken);
+        if (tenantContext.CurrentUserId is not Guid actor || actor == userId)
+            throw new InvalidOperationException("Selecciona otra cuenta de la empresa.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var admin = await (from member in db.Users.AsNoTracking()
+                           join link in db.UserRoles on member.Id equals link.UserId
+                           join role in db.Roles on link.RoleId equals role.Id
+                           where member.Id == actor && member.TenantId == tenantId && role.Name == AppRoles.Administrator
+                           select member.Id).AnyAsync(cancellationToken);
+        if (!admin) throw new InvalidOperationException("Se requiere un administrador de la empresa.");
+        var user = await FindTenantUserAsync(userId, tenantId, cancellationToken);
+        if (!user.EmailConfirmed || await users.IsInRoleAsync(user, AppRoles.PlatformAdministrator))
+            throw new InvalidOperationException("Esta cuenta no admite el cierre de sesiones desde la empresa.");
+
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded) throw new InvalidOperationException("No se pudieron cerrar las sesiones. Actualiza la página.");
+        RecordUserAccessAudit(tenantId, userId, AuditAction.SecurityEvent, "TenantUserSessionsRevoked",
+            "Sesiones", null, "Revocadas");
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken cancellationToken = default)
     {
         if (!isActive && userId == actorId) throw new InvalidOperationException("No puedes desactivar tu propia cuenta.");

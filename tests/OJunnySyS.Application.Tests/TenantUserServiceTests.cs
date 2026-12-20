@@ -110,6 +110,7 @@ public sealed class TenantUserServiceTests
         }
         public Task<TenantInvitationTokenDto> GetInvitationTokenAsync(Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new TenantInvitationTokenDto(User, "a+b/c=="));
+        public Task RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken cancellationToken = default) => Task.FromResult(User);
         public Task<TenantUserDto> SetRolesAsync(Guid userId, IReadOnlyList<Guid> roleIds, CancellationToken cancellationToken = default) => Task.FromResult(User);
     }

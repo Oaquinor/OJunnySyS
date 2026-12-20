@@ -57,6 +57,9 @@ public sealed class TenantUserService(ITenantUserRepository repository, IAccount
         return $"{origin.GetLeftPart(UriPartial.Authority)}/account/accept-invitation?userId={userId:D}&token={encoded}";
     }
 
+    public Task RevokeSessionsAsync(Guid userId, CancellationToken ct = default) =>
+        repository.RevokeSessionsAsync(userId, ct);
+
     public Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken ct = default) => repository.SetActiveAsync(userId, actorId, isActive, ct);
 
     public Task<TenantUserDto> SetRolesAsync(Guid userId, IReadOnlyList<Guid> roleIds, CancellationToken ct = default)
