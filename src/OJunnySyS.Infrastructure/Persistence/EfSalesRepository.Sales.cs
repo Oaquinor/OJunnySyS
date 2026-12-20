@@ -128,7 +128,9 @@ public sealed partial class EfSalesRepository
                 !requestedLines.SequenceEqual(parkedLines))
                 throw new DomainException("La venta en espera cambió, ya se cobró o pertenece a otro terminal. Actualiza el POS.");
             if (parkedSale.IntentSchemaVersion != 1 || parkedSale.PaymentMethod is null ||
-                parkedSale.PaymentMethod != request.PaymentMethod || parkedSale.DueDate != request.DueDate ||
+                (parkedSale.PaymentMethod != request.PaymentMethod &&
+                 !(request.PaymentMethod == PaymentMethod.Other && request.Payments is { Count: > 1 } &&
+                   parkedSale.PaymentMethod != PaymentMethod.Credit)) || parkedSale.DueDate != request.DueDate ||
                 parkedSale.PriceListId != request.PriceListId || parkedSale.FiscalNcfType != fiscalNcfType)
                 throw new ConcurrencyConflictException("Las condiciones guardadas no coinciden con esta venta. Retómala y revísalas antes de cobrar.");
             if (request.Lines.Any(x => x.ExpectedUnitPrice is null || x.ExpectedTaxRate is null) ||
@@ -214,6 +216,19 @@ public sealed partial class EfSalesRepository
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
+        if (parkedSale is not null && sale.Payments.Count > 1)
+        {
+            var originalType = parkedSale.PaymentMethod switch
+            {
+                PaymentMethod.Cash => PaymentMethodType.Cash,
+                PaymentMethod.Card => PaymentMethodType.Card,
+                PaymentMethod.Transfer => PaymentMethodType.Transfer,
+                PaymentMethod.Other => PaymentMethodType.Other,
+                _ => throw new DomainException("No se puede dividir una venta a crédito.")
+            };
+            if (request.PaymentMethod != PaymentMethod.Other || !sale.Payments.Any(x => x.Type == originalType && x.Amount > 0))
+                throw new DomainException("El pago dividido debe conservar el medio de la venta en espera.");
+        }
         if (invoiceDraft is not null) invoiceDraft.MarkIssued(sale.Id, expectedDraftRevision!.Value);
         salesQuote?.MarkConverted(sale.Id);
         parkedSale?.Complete(sale.Id);

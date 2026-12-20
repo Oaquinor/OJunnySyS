@@ -91,7 +91,7 @@
     @if (_offlineDrafts.Count > 0) { <details class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4" open="@_offlineDrafts.Any(x => x.PendingCheckout is not null)"><summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 font-display text-base font-bold text-ink"><span>Borradores locales</span><span class="rounded-full bg-slate-100 px-2.5 py-1 font-sans text-xs font-semibold text-slate-600">@_offlineDrafts.Count</span></summary><div class="grid gap-3 border-t border-slate-100 pt-3"><p class="m-0 text-xs text-slate-600">Órdenes cifradas en este dispositivo. Los cobros con respuesta incierta aparecen primero y se reintentan con su misma clave para evitar duplicados.</p>@foreach (var draft in _offlineDrafts.OrderByDescending(x => x.PendingCheckout is not null).ThenByDescending(x => x.SavedAtUtc)) { <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Lines.Sum(x => x.Quantity) artículos · terminal @draft.RegisterCode</strong><small class="text-xs text-slate-500">Guardado @draft.SavedAtUtc.ToLocalTime().ToString("g")@(draft.PendingCheckout is not null ? " · cobro pendiente de confirmar" : string.Empty)</small></div><div class="flex gap-2"><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50" @onclick="() => RestoreLocalDraftAsync(draft)" disabled="@(_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null)">@(draft.PendingCheckout is null ? "Retomar" : "Resolver cobro pendiente")</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => DeleteLocalDraftAsync(draft)" disabled="@(_busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0))">Eliminar</button></div></article> }</div></details> }
     @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Al recuperar conexión se reenvía exactamente la misma orden y clave; el servidor devuelve la venta existente o la registra una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
-    @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Sus artículos y descuentos están protegidos hasta cobrar o cancelar esta espera.</div> }
+    @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Artículos y descuentos protegidos. Al confirmar una venta de contado puedes dividir el pago manteniendo el medio original.</div> }
     @if (_parkedSaleId is not null && _parkedTerms is not null)
     {
         <section class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" aria-labelledby="parked-terms-heading">
@@ -130,8 +130,12 @@
         <div class="grid min-w-0 items-start gap-4 lg:min-h-[23rem] lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:items-stretch">
             <section class="grid min-h-0 min-w-0 content-start gap-4 lg:overflow-y-auto">
                 <form class="flex flex-wrap gap-2" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-                    <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Buscar por nombre, SKU o código de barras" aria-label="Buscar productos" />
-                    <button class="min-h-11 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled="@_busy">Buscar</button>
+                    <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Nombre, SKU o código de barras" aria-label="Buscar productos" />
+                    <button class="button button-primary min-h-11" type="submit" disabled="@_busy"><AppIcon Name="search" />Buscar</button>
+                    @if (!string.IsNullOrWhiteSpace(_search))
+                    {
+                        <button type="button" class="button button-secondary min-h-11" disabled="@_busy" @onclick="ClearSearchAsync">Limpiar búsqueda</button>
+                    }
                 </form>
                 @if (!_online && _products.Count > 0) { <p role="status" class="m-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Buscando en el catálogo cifrado guardado en este dispositivo. Precios e inventario pueden haber cambiado; esta orden seguirá como borrador hasta que el servidor valide y confirme el cobro.</p> }
                 @if (_registers.Count == 0) { <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No hay terminales activas configuradas para esta empresa.</div> }
@@ -185,14 +189,14 @@
                 else
                 {
                     <div class="grid min-w-0 gap-2">
-                        <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="button button-secondary button-small" @onclick="AddTenderAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)"><AppIcon Name="add" />Dividir pago</button></div>
+                        <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="button button-secondary button-small" @onclick="AddTenderAsync" disabled="@(_busy || ParkedPaymentLocked || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)"><AppIcon Name="add" />Dividir pago</button></div>
                         @foreach (var tender in _tenders)
                         {
                             var selectedMethod = _paymentOptions.FirstOrDefault(x => x.Id == tender.PaymentMethodId);
                             <div class="grid grid-cols-[minmax(0,1fr)_minmax(6rem,.55fr)_auto] items-center gap-2">
-                                <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
-                                <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind-Value:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
-                                @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTenderAsync(tender)" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
+                                <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || ParkedPaymentLocked || (_parkedSaleId is not null && tender == _tenders[0]) || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
+                                <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind-Value:after="PersistCheckoutContextAsync" disabled="@(_busy || ParkedPaymentLocked || _pendingCheckoutRequest is not null)" />
+                                @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTenderAsync(tender)" disabled="@(_busy || ParkedPaymentLocked || (_parkedSaleId is not null && tender == _tenders[0]) || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
                             </div>
                             @if (selectedMethod?.Type == PaymentMethodType.Cash)
                             {
@@ -488,6 +492,12 @@
 
     private Guid? DefaultPriceListFor(string registerCode) =>
         _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultPriceListId is { } listId && _priceLists.Any(x => x.Id == listId) ? listId : null;
+
+    private async Task ClearSearchAsync()
+    {
+        _search = string.Empty;
+        await SearchAsync();
+    }
 
     private async Task SearchAsync()
     {
@@ -923,6 +933,9 @@
         if (method is not null) _tenders.Add(new TenderForm(method.Id, 0m));
         ResetCheckoutKey();
     }
+
+    private bool ParkedPaymentLocked => _parkedSaleId is not null &&
+        (!_parkedTermsReviewed || _parkedTermsError is not null || _isCredit);
 
     private async Task AddTenderAsync()
     {
