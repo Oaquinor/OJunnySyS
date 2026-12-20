@@ -1,0 +1,18 @@
+using OJunnySyS.Domain.Restaurant;
+
+namespace OJunnySyS.Application.Abstractions;
+
+public sealed record DiningProduct(Guid Id, string Name, string Sku, decimal Stock);
+public sealed record DiningItem(Guid ProductId, decimal Quantity, PrepStation Station);
+public sealed record DiningLine(DiningItem Item, string Name, decimal Price, decimal TaxRate, decimal Tax, decimal Total);
+public sealed record DiningTicket(DiningOrder Order, IReadOnlyList<DiningLine> Lines);
+public sealed record DiningBoard(IReadOnlyList<DiningProduct> Products, IReadOnlyList<DiningTicket> Tickets, bool ShiftOpen);
+
+public interface IDiningService
+{
+    Task<DiningBoard> GetDiningBoardAsync(string search);
+    Task SendOrderAsync(int table, IReadOnlyList<DiningItem> items);
+    Task PrepareAsync(Guid id, PrepStation station);
+    Task CancelOrderAsync(Guid id, string reason);
+    Task<Guid> PayOrderAsync(Guid id, decimal cashReceived);
+}

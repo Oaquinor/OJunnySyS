@@ -4851,6 +4851,69 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("ReportTemplates");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Restaurant.DiningOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Cancellation")
+                        .HasMaxLength(180)
+                        .HasColumnType("varchar(180)");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("OccupiedTable")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OpenedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Ready")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Stations")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TableNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "OccupiedTable")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "SaleId")
+                        .IsUnique();
+
+                    b.ToTable("DiningOrders", (string)null);
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Sales.CustomerAdvance", b =>
                 {
                     b.Property<Guid>("Id")

@@ -28,7 +28,7 @@ public sealed partial class EfSalesRepository
     private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
         string? expectedPricingVersion, CancellationToken cancellationToken, Guid? invoiceDraftId = null,
         long? expectedDraftRevision = null, string? invoiceDraftJson = null, CustomerReceiptRequest? initialReceipt = null,
-        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null)
+        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null, Guid? diningOrderId = null)
     {
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
@@ -113,6 +113,11 @@ public sealed partial class EfSalesRepository
             throw new DomainException("Este borrador ya tiene una factura emitida. Consulta el documento original.");
         if (origin == SaleOrigin.AdministrativeInvoice && request.DueDate < DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime))
             throw new DomainException("El vencimiento no puede ser anterior a hoy.");
+        var dining = diningOrderId.HasValue
+            ? await LockDiningAsync(db, diningOrderId.Value, cancellationToken)
+            : null;
+        if (dining != null && (dining.OccupiedTable == null || register.DefaultPriceListId != request.PriceListId))
+            throw new DomainException("La cuenta o tarifa cambió. Actualiza las mesas.");
         ParkedSale? parkedSale = null;
         if (request.ParkedSaleId is { } parkedSaleId)
         {
@@ -194,6 +199,9 @@ public sealed partial class EfSalesRepository
             var quoteLine = salesQuote?.Lines.SingleOrDefault(x => x.ProductId == product.Id);
             var pricing = await ResolveLinePricingAsync(db, product, quoteLine, selectedPriceList?.Id,
                 tenant.DefaultTaxRate, taxProfilesById, cancellationToken);
+            if (dining != null && (groupedLine.First().ExpectedUnitPrice != pricing.UnitPrice ||
+                groupedLine.First().ExpectedTaxRate != pricing.TaxRate))
+                throw new DomainException("Cambió un precio o impuesto. Revisa la comanda antes de cobrar.");
             if (parkedSale is not null)
             {
                 var requestedLine = groupedLine.First();
@@ -240,6 +248,7 @@ public sealed partial class EfSalesRepository
         if (invoiceDraft is not null) invoiceDraft.MarkIssued(sale.Id, expectedDraftRevision!.Value);
         salesQuote?.MarkConverted(sale.Id);
         parkedSale?.Complete(sale.Id);
+        dining?.Settle(sale.Id, cashierUserId, sale.Total);
         foreach (var movement in stockMovements)
             db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
         if (sale.Total > 0m) customer?.RecordPurchase(sale.Total);

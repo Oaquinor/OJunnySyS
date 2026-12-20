@@ -1,0 +1,144 @@
+@page "/app/restaurant"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "PosAccess")]
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Domain.Restaurant
+
+@inject IDiningService Dining
+
+<PageTitle>Restaurante · OJunnySyS</PageTitle>
+<section class="grid min-w-0 gap-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+        <div><span class="text-sm font-semibold text-emerald-700">POS · MAIN</span>
+            <h1 class="text-2xl font-bold text-slate-900">Mesas y comandas</h1></div>
+        <button class="rounded-xl border bg-white px-4 py-2" disabled="@busy" @onclick="Refresh">Actualizar mesas</button>
+    </header>
+    @if (error != null) { <p role="alert" class="rounded-xl bg-red-50 p-3 text-red-800">@error</p> }
+    @if (sale != null) { <a class="font-semibold text-emerald-700 underline" href="@($"/app/receipts/{sale}")">Venta registrada · Abrir recibo</a> }
+    @if (board is null && busy) { <p role="status">Cargando mesas…</p> }
+    @if (board is not null)
+    {
+        @if (!board.ShiftOpen) { <a href="/app/cash" class="underline">Abrir turno para cobrar en MAIN</a> }
+        <div class="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+            <fieldset disabled="@busy" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
+                <h2 class="text-lg font-bold">Nueva comanda</h2>
+                <label class="grid gap-1">Mesa<input class="@Field" type="number" min="1" max="999" @bind="table" /></label>
+                <form class="flex items-end gap-2" @onsubmit="Refresh" @onsubmit:preventDefault>
+                    <label class="grid min-w-0 flex-1 gap-1">Nombre o código<input class="@Field" @bind="search" @bind:event="oninput" /></label>
+                    <button class="rounded-xl border px-3 py-2">Buscar</button>
+                </form>
+                <label class="grid min-w-0 gap-1">Producto<select class="@Field" @bind="product">
+                    <option value="@Guid.Empty">Selecciona un producto</option>
+                    @foreach (var entry in board.Products) { <option value="@entry.Id">@entry.Sku · @entry.Name</option> }
+                </select></label>
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="grid gap-1">Cantidad<input class="@Field" type="number" min="0.0001" step="0.0001" @bind="quantity" /></label>
+                    <label class="grid gap-1">Estación<select class="@Field" @bind="station"><option value="Kitchen">Cocina</option><option value="Bar">Barra</option></select></label>
+                </div>
+                <button class="rounded-xl border px-4 py-2 font-semibold" @onclick="Add" disabled="@(product == Guid.Empty || quantity <= 0)">Agregar producto</button>
+                @foreach (var row in draft)
+                {
+                    <div class="flex items-center justify-between gap-2"><span class="break-words">@Name(row.Item.Station) · @row.Item.Quantity × @row.Title</span>
+                        <button class="underline" @onclick="() => draft.Remove(row)">Quitar</button></div>
+                }
+                <button class="@Primary" disabled="@(draft.Count == 0 || table is < 1 or > 999)" @onclick="Send">Enviar comanda</button>
+            </fieldset>
+            <div class="grid min-w-0 gap-4">
+                <h2 class="text-lg font-bold">Cuentas abiertas · @board.Tickets.Count</h2>
+                @if (board.Tickets.Count == 0) { <p class="rounded-xl border bg-white p-5">Todas las mesas están libres.</p> }
+                @foreach (var ticket in board.Tickets)
+                {
+                    var order = ticket.Order;
+                    var state = State(order.Id);
+                    <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
+                        <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
+                        @foreach (var group in ticket.Lines.GroupBy(l => l.Item.Station))
+                        {
+                            <section class="grid gap-2 border-t pt-3">
+                                <strong>@Name(group.Key)</strong>
+                                @foreach (var line in group)
+                                {
+                                    <div class="flex flex-wrap justify-between gap-2"><span>@line.Item.Quantity × @line.Name</span><span>@Money(line.Total)</span></div>
+                                }
+                                @if (order.Ready.HasFlag(group.Key)) { <span class="font-semibold text-emerald-700">Preparación lista</span> }
+                                else { <button class="rounded-xl border px-3 py-2" disabled="@busy" @onclick="() => Run(() => Dining.PrepareAsync(order.Id, group.Key))">Marcar lista · @Name(group.Key)</button> }
+                            </section>
+                        }
+                        <span class="text-sm">Impuesto incluido · @Money(ticket.Lines.Sum(l => l.Tax))</span>
+                        @if (order.Ready == order.Stations && board.ShiftOpen)
+                        {
+                            <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
+                            <output>Cambio · @Money(Math.Max(0, state.Cash - order.Total))</output>
+                            <button class="@Primary" disabled="@(busy || state.Cash < order.Total)" @onclick="() => Pay(order.Id, state)">Cobrar mesa</button>
+                        }
+                        <details><summary class="cursor-pointer text-sm">Cancelar comanda</summary>
+                            <label class="grid gap-1">Motivo<input class="@Field" @bind="state.Reason" @bind:event="oninput" /></label>
+                            <button class="py-2 text-red-700" disabled="@(busy || string.IsNullOrWhiteSpace(state.Reason))" @onclick="() => Run(() => Dining.CancelOrderAsync(order.Id, state.Reason))">Confirmar cancelación</button>
+                        </details>
+                    </article>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private const string Field = "min-w-0 w-full rounded-xl border bg-white px-3 py-2";
+    private const string Primary = "rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50";
+    private sealed class InputState { public decimal Cash { get; set; } public string Reason { get; set; } = ""; }
+    private readonly Dictionary<Guid, InputState> inputs = [];
+    private readonly List<(DiningItem Item, string Title)> draft = [];
+    private DiningBoard? board;
+    private Guid? sale;
+    private string? error;
+    private bool busy;
+    private string search = "";
+    private int table = 1;
+    private Guid product;
+    private decimal quantity = 1;
+    private PrepStation station = PrepStation.Kitchen;
+
+    private InputState State(Guid id) => inputs.TryGetValue(id, out var state) ? state : inputs[id] = new();
+    private static string Name(PrepStation station) => station == PrepStation.Bar ? "Barra" : "Cocina";
+    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(() => Task.CompletedTask);
+    private void Add()
+    {
+        if (board?.Products.FirstOrDefault(x => x.Id == product) is not { } item) return;
+        if (draft.Any(x => x.Item.ProductId == product))
+        {
+            error = "Este producto ya está en la comanda. Quítalo para cambiar la cantidad.";
+            return;
+        }
+        error = null;
+        draft.Add((new(product, quantity, station), item.Name));
+        quantity = 1;
+        product = Guid.Empty;
+    }
+    private Task Send() => Run(async () =>
+    {
+        await Dining.SendOrderAsync(table, draft.Select(x => x.Item).ToList());
+        draft.Clear();
+        sale = null;
+    });
+    private Task Pay(Guid id, InputState state) => Run(async () =>
+    {
+        sale = await Dining.PayOrderAsync(id, state.Cash);
+        inputs.Remove(id);
+    });
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            await action();
+            board = await Dining.GetDiningBoardAsync(search);
+            if (!board.Products.Any(x => x.Id == product)) product = Guid.Empty;
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

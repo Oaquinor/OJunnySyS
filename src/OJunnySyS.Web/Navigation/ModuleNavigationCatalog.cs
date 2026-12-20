@@ -95,6 +95,7 @@ public static class ModuleNavigationCatalog
             "hover:border-brand-500 hover:bg-emerald-50/40", "bg-emerald-50 text-emerald-700",
             [
                 Item("/app/pos", "Punto de venta", "pos", [TenantPermissions.PosUse], section: "Caja y terminales"),
+                Item("/app/restaurant", "Restaurante", "pos", [TenantPermissions.PosUse], section: "Caja y terminales"),
                 Item("/app/cash", "Caja y arqueo", "cash", [TenantPermissions.PosUse], section: "Caja y terminales"),
                 Item("/app/pos/registers", "Terminales POS", "pos", [TenantPermissions.PosConfigure], section: "Caja y terminales"),
                 Item("/app/settings/payments", "Medios de pago", "money", [TenantPermissions.PaymentMethodsManage], section: "Caja y terminales"),

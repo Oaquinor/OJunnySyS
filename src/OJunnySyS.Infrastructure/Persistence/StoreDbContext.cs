@@ -44,6 +44,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
+    public DbSet<OJunnySyS.Domain.Restaurant.DiningOrder> DiningOrders => Set<OJunnySyS.Domain.Restaurant.DiningOrder>();
     public DbSet<ParkedSale> ParkedSales => Set<ParkedSale>();
     public DbSet<ParkedSaleLine> ParkedSaleLines => Set<ParkedSaleLine>();
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
@@ -470,6 +471,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<CustomerSegment>(modelBuilder);
         ApplyTenantQueryFilter<Sale>(modelBuilder);
         ApplyTenantQueryFilter<SalesInvoiceDraft>(modelBuilder);
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Restaurant.DiningOrder>(modelBuilder);
         ApplyTenantQueryFilter<ParkedSale>(modelBuilder);
         ApplyTenantQueryFilter<SalesQuote>(modelBuilder);
         ApplyTenantQueryFilter<SaleReturn>(modelBuilder);
