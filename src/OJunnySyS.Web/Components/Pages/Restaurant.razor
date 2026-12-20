@@ -67,9 +67,39 @@
                         <span class="text-sm">Impuesto incluido · @Money(ticket.Lines.Sum(l => l.Tax))</span>
                         @if (order.Ready == order.Stations && board.ShiftOpen)
                         {
+                            var remaining = order.Total - state.Amount;
+                            @if (board.Tenders.Count > 0)
+                            {
+                                <label class="grid gap-1">Forma de cobro
+                                    <select class="@Field" @bind="state.Method" @bind:after="state.ResetAmounts">
+                                        <option value="">Solo efectivo</option>
+                                        @foreach (var method in board.Tenders)
+                                        {
+                                            <option value="@method.Id">Efectivo + @method.Name</option>
+                                        }
+                                    </select>
+                                </label>
+                            }
+                            @if (state.Method.HasValue)
+                            {
+                                <label class="grid gap-1">Importe del segundo medio
+                                    <input class="@Field" type="number" min="0.01" step="0.01" @bind="state.Amount" @bind:event="oninput" />
+                                </label>
+                                <label class="grid gap-1">Referencia del pago
+                                    <input class="@Field" maxlength="80" @bind="state.Reference" />
+                                </label>
+                                @if (state.Amount <= 0 || remaining <= 0 || decimal.Round(state.Amount, 2) != state.Amount)
+                                {
+                                    <span role="alert">Reserva al menos un centavo para cada medio y usa hasta dos decimales.</span>
+                                }
+                                else
+                                {
+                                    <output class="font-semibold" aria-live="polite">Por cobrar en efectivo · @Money(remaining)</output>
+                                }
+                            }
                             <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
-                            <output>Cambio · @Money(Math.Max(0, state.Cash - order.Total))</output>
-                            <button class="@Primary" disabled="@(busy || state.Cash < order.Total)" @onclick="() => Pay(order.Id, state)">Cobrar mesa</button>
+                            <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
+                            <button class="@Primary" disabled="@(busy || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, state)">Cobrar mesa</button>
                         }
                         <details><summary class="cursor-pointer text-sm">Cancelar comanda</summary>
                             <label class="grid gap-1">Motivo<input class="@Field" @bind="state.Reason" @bind:event="oninput" /></label>
@@ -85,7 +115,20 @@
 @code {
     private const string Field = "min-w-0 w-full rounded-xl border bg-white px-3 py-2";
     private const string Primary = "rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50";
-    private sealed class InputState { public decimal Cash { get; set; } public string Reason { get; set; } = ""; }
+    private sealed class InputState
+    {
+        public decimal Cash { get; set; }
+        public string Reason { get; set; } = "";
+        public Guid? Method { get; set; }
+        public decimal Amount { get; set; }
+        public string Reference { get; set; } = "";
+
+        public void ResetAmounts()
+        {
+            Amount = Cash = 0;
+            Reference = "";
+        }
+    }
     private readonly Dictionary<Guid, InputState> inputs = [];
     private readonly List<(DiningItem Item, string Title)> draft = [];
     private DiningBoard? board;
@@ -124,7 +167,7 @@
     });
     private Task Pay(Guid id, InputState state) => Run(async () =>
     {
-        sale = await Dining.PayOrderAsync(id, state.Cash);
+        sale = await Dining.PayOrderAsync(id, state.Cash, state.Method, state.Amount, state.Reference);
         inputs.Remove(id);
     });
     private async Task Run(Func<Task> action)

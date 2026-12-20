@@ -6,7 +6,8 @@ public sealed record DiningProduct(Guid Id, string Name, string Sku, decimal Sto
 public sealed record DiningItem(Guid ProductId, decimal Quantity, PrepStation Station);
 public sealed record DiningLine(DiningItem Item, string Name, decimal Price, decimal TaxRate, decimal Tax, decimal Total);
 public sealed record DiningTicket(DiningOrder Order, IReadOnlyList<DiningLine> Lines);
-public sealed record DiningBoard(IReadOnlyList<DiningProduct> Products, IReadOnlyList<DiningTicket> Tickets, bool ShiftOpen);
+public sealed record DiningTender(Guid Id, string Name);
+public sealed record DiningBoard(IReadOnlyList<DiningTender> Tenders, IReadOnlyList<DiningProduct> Products, IReadOnlyList<DiningTicket> Tickets, bool ShiftOpen);
 
 public interface IDiningService
 {
@@ -14,5 +15,5 @@ public interface IDiningService
     Task SendOrderAsync(int table, IReadOnlyList<DiningItem> items);
     Task PrepareAsync(Guid id, PrepStation station);
     Task CancelOrderAsync(Guid id, string reason);
-    Task<Guid> PayOrderAsync(Guid id, decimal cashReceived);
+    Task<Guid> PayOrderAsync(Guid id, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null);
 }
