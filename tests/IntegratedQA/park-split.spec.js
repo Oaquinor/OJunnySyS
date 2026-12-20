@@ -69,3 +69,47 @@ test('paper',async({page})=>{
  await page.pdf({path:dir+name+'.pdf',preferCSSPageSize:true,printBackground:true});
  }
 });
+test('visual',async({page})=>{
+ for(const [name,url] of [['pos','/app/pos'],['home','/app']]){
+ if(name==='home')await page.goto(url);
+ for(const width of [1366,390]){
+ await page.setViewportSize({width,height:768});await page.waitForTimeout(1200);
+ await page.screenshot({path:dir+"after"+name+width+'.png'});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+ }
+ }
+ await page.getByRole('button',{name:'Organizar tablero'}).click();
+ await expect(page.getByText('Organiza tu tablero')).toBeVisible();
+ await page.getByRole('button',{name:'Cerrar organización'}).click();
+ await expect(page.getByText('Organiza tu tablero')).not.toBeVisible();
+ await page.waitForTimeout(600);
+ await page.getByRole('link',{name:'Nueva venta',exact:true}).first().click();
+ await page.waitForURL('**/app/pos',{timeout:10000});await page.waitForTimeout(2500);await expect(page.locator('#pos-search')).toBeVisible({timeout:4000});
+ await page.waitForTimeout(1500);
+ await page.locator('#pos-search').fill('QA-C11-45'); await page.locator('#pos-search').press('Enter');
+ await page.getByRole('button',{name:'Limpiar búsqueda'}).click();
+ await expect(page.locator('#pos-search')).toHaveValue('');
+});
+test('pageconfig',async({page})=>{
+ await page.getByRole('button',{name:/Impresión rápida/}).click();
+ const panel=page.getByRole('dialog');
+ await panel.getByLabel('Ancho del papel').selectOption('78');
+ await panel.getByLabel(/Margen izquierdo/).fill('4');
+ await panel.getByLabel(/Margen derecho/).fill('2');
+ await panel.getByRole('button',{name:'Guardar opciones'}).click();
+ await expect(panel).toContainText('Opciones guardadas');
+ await page.goto(fs.readFileSync(dir+'receipt.txt','utf8'));
+ await expect(page.locator('article.receipt-paper')).toHaveAttribute('style',/width:78mm.*left:4mm.*right:2mm/);
+ await page.goto('/app/reports/designer');
+ await expect.poll(()=>page.evaluate(()=>window.ojunnyReportDesigner?.pointerDragStates.size??0)).toBe(1);
+ await page.getByRole('button',{name:'Página',exact:true}).click();
+ await page.getByRole('combobox',{name:'Tamaño de papel',exact:true}).selectOption({label:'Térmico 78 mm'},{timeout:5000});
+ await expect(page.locator('.report-designer-page')).toHaveAttribute('style',/width:78mm/);
+ await page.getByRole('button',{name:'Guardar diseño'}).click();
+ await expect.poll(()=>page.getByLabel('Plantilla guardada').inputValue()).not.toBe('');
+ const key=await page.getByLabel('Plantilla guardada').inputValue();
+ await page.reload();
+ await expect.poll(()=>page.evaluate(()=>window.ojunnyReportDesigner?.pointerDragStates.size??0)).toBe(1);
+ await page.getByLabel('Plantilla guardada').selectOption(key);
+ await expect(page.locator('.report-designer-page')).toHaveAttribute('style',/width:78mm/);
+});
