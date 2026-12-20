@@ -65,7 +65,7 @@
     {
         @foreach (var entry in _entries)
         {
-            <details class="group my-2 overflow-hidden rounded-xl border border-slate-200"><summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto_auto]"><span class="font-mono text-xs text-slate-400">@entry.Number</span><span>@entry.EntryDate.ToString("dd/MM/yyyy") · @entry.Description</span><strong>@Money(entry.TotalDebit)</strong><span class="text-muted transition group-open:rotate-180" aria-hidden="true">⌄</span></summary><div class="table-wrap px-3 pb-3"><table class="min-w-[40rem]"><thead><tr><th>CUENTA</th><th>DETALLE</th><th>CENTRO DE COSTO</th><th class="text-right">DÉBITO</th><th class="text-right">CRÉDITO</th></tr></thead><tbody>@foreach (var line in entry.Lines) { <tr><td>@line.AccountCode · @line.AccountName</td><td>@(line.Memo ?? "—")</td><td>@(line.CostCenterCode is null ? "—" : $"{line.CostCenterCode} · {line.CostCenterName}")</td><td class="text-right">@Money(line.Debit)</td><td class="text-right">@Money(line.Credit)</td></tr> }</tbody></table></div></details>
+            <details id="journal-@entry.Id" open="@(RequestedEntry == entry.Id)" class="group my-2 overflow-hidden rounded-xl border border-slate-200"><summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto_auto]"><span class="font-mono text-xs text-slate-400">@entry.Number</span><span>@entry.EntryDate.ToString("dd/MM/yyyy") · @entry.Description</span><strong>@Money(entry.TotalDebit)</strong><span class="text-muted transition group-open:rotate-180" aria-hidden="true">⌄</span></summary><div class="table-wrap px-3 pb-3"><table class="min-w-[40rem]"><thead><tr><th>CUENTA</th><th>DETALLE</th><th>CENTRO DE COSTO</th><th class="text-right">DÉBITO</th><th class="text-right">CRÉDITO</th></tr></thead><tbody>@foreach (var line in entry.Lines) { <tr><td>@line.AccountCode · @line.AccountName</td><td>@(line.Memo ?? "—")</td><td>@(line.CostCenterCode is null ? "—" : $"{line.CostCenterCode} · {line.CostCenterName}")</td><td class="text-right">@Money(line.Debit)</td><td class="text-right">@Money(line.Credit)</td></tr> }</tbody></table></div></details>
         }
     }
 </section>
@@ -84,6 +84,8 @@
     private IReadOnlyList<JournalEntryDto> _entries = [];
     private TrialBalanceDto? _trialBalance;
     private DateOnly _balanceDate;
+    [SupplyParameterFromQuery(Name = "entry")] public Guid? RequestedEntry { get; set; }
+    [SupplyParameterFromQuery(Name = "receiptDay")] public string? ReceiptDay { get; set; }
     private DateOnly _journalFrom, _journalTo;
     private string _currencyCode = "DOP";
     private string? _error, _notice;
@@ -96,6 +98,9 @@
         _balanceDate = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
         _journalTo = _balanceDate;
         _journalFrom = new DateOnly(_balanceDate.Year, _balanceDate.Month, 1);
+        if (RequestedEntry.HasValue && DateOnly.TryParseExact(ReceiptDay, "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
+            _journalFrom = _journalTo = day;
         _entry.EntryDate = _balanceDate;
         _currencyCode = (await TenantSettings.GetAsync()).CurrencyCode;
         await LoadAsync();

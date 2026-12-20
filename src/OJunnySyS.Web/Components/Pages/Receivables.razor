@@ -38,7 +38,92 @@
     </section>
 }
 
+@if (_canCollect)
+{
+    <section class="mt-5 grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4" aria-label="Historial de cobros">
+        <h2 class="text-lg font-semibold">Últimos 50 recibos</h2>
+        @if (_history.Count == 0 && !_loading) { <p>No hay recibos registrados.</p> }
+        @foreach (var row in _history)
+        {
+            <article @key="row.Id" class="grid min-w-0 gap-3 border-t border-line py-3 sm:grid-cols-2">
+                <div class="grid min-w-0 gap-1 break-words">
+                    <strong>@row.Number · @row.Customer</strong>
+                    <span>@Clock.ToBusinessTime(row.Date).ToString("dd/MM/yyyy HH:mm") · @row.Method</span>
+                    @if (row.Reverses.HasValue) { <strong>Reversión de @row.OriginalNumber</strong> }
+                    @if (!string.IsNullOrWhiteSpace(row.Reference)) { <span>@row.Reference</span> }
+                    <div class="flex flex-wrap gap-3">
+                        <AuthorizeView Policy="SalesRead"><a class="font-semibold text-brand-700 underline" href="/app/receipts/@row.SaleId">@row.Invoice</a></AuthorizeView>
+                        @if (row.EntryId.HasValue)
+                        {
+                            <AuthorizeView Policy="AccountingManage">
+                                <a class="font-semibold text-brand-700 underline" href="@JournalUrl(row)" target="_top">Ver asiento @row.EntryNumber</a>
+                            </AuthorizeView>
+                        }
+                    </div>
+                </div>
+                <div class="grid min-w-0 content-start gap-2 sm:justify-items-end">
+                    <strong class="text-lg tabular-nums">@Money(row.Amount)</strong>
+                    @if (_canReverse && row.CanReverse)
+                    {
+                        @if (_selectedReceipt != row.Id)
+                        {
+                            <button class="button button-secondary" disabled="@_saving" @onclick="() => SelectReceipt(row.Id)">Revertir cobro</button>
+                        }
+                        else
+                        {
+                            <label class="grid w-full gap-1">Motivo de la reversión
+                                <input maxlength="120" class="min-h-11 min-w-0 rounded-xl border border-line px-3" @bind="_reason" @bind:event="oninput" />
+                            </label>
+                            <p>Se retirarán @Money(row.Amount) de la caja y se restablecerá la deuda.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="button button-secondary" disabled="@_saving" @onclick="() => SelectReceipt(null)">Cancelar</button>
+                                <button class="button button-primary" disabled="@(_saving || _reason.Trim().Length < 5)" @onclick="() => ReverseAsync(row)">Confirmar reversión</button>
+                            </div>
+                        }
+                    }
+                </div>
+            </article>
+        }
+    </section>
+}
+
 @code {
+    private IReadOnlyList<OJunnySyS.Application.Abstractions.ReceiptHistoryItem> _history = [];
+    private bool _canReverse;
+    private Guid? _selectedReceipt;
+    private string _reason = "";
+
+    private string JournalUrl(OJunnySyS.Application.Abstractions.ReceiptHistoryItem row) =>
+        $"/app/accounting?receiptDay={Clock.ToBusinessTime(row.Date):yyyy-MM-dd}&entry={row.EntryId}#journal-{row.EntryId}";
+
+    private void SelectReceipt(Guid? id)
+    {
+        _selectedReceipt = id;
+        _reason = "";
+    }
+
+    private async Task ReverseAsync(OJunnySyS.Application.Abstractions.ReceiptHistoryItem row)
+    {
+        if (_saving || !_canReverse || _selectedReceipt != row.Id) return;
+        _saving = true;
+        _error = _notice = null;
+        try
+        {
+            var number = await ReceivablesData.ReverseCashAsync(row.Id, _userId, _reason);
+            _notice = $"Reversión {number} registrada para {row.Number}.";
+            _forms.Remove(row.SaleId);
+            SelectReceipt(null);
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error al revertir el recibo {Receipt}", row.Id);
+            _error = "Consulta el historial antes de volver a intentar la reversión.";
+        }
+        finally { _saving = false; }
+    }
+
     [Inject] private OJunnySyS.Application.Abstractions.IBusinessClock Clock { get; set; } = default!;
     private ReceivablesAgingReport? _report;
     private IReadOnlyList<TenantPaymentMethodDto> _methods = [];
@@ -55,6 +140,7 @@
         var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out _userId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
         _canCollect = user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage);
+        _canReverse = _canCollect && user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceiptReverse);
         if (_canCollect) _methods = await PaymentMethods.GetAsync(false);
         await LoadAsync();
     }
@@ -62,7 +148,9 @@
     private async Task LoadAsync()
     {
         _loading = true;
-        try { _report = await ReceivablesData.GetAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize); _page = _report.Page; }
+        try { _report = await ReceivablesData.GetAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize); _page = _report.Page;
+            if (_canCollect) _history = await ReceivablesData.HistoryAsync(_userId);
+        }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la cartera de clientes."); _error = "No se pudo cargar la cartera de clientes."; }
         finally { _loading = false; }
     }

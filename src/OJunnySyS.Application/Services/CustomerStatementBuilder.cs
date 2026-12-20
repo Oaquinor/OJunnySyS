@@ -21,6 +21,6 @@ public static class CustomerStatementBuilder
         }).ToArray();
         return new CustomerStatementReport(customerId, customerName, from, to, openingBalance,
             period.Where(x => x.Type == CustomerStatementEntryType.Sale).Sum(x => x.Debit),
-            period.Where(x => x.Type == CustomerStatementEntryType.Payment).Sum(x => x.Credit), balance, entries);
+            period.Where(x => x.Type == CustomerStatementEntryType.Payment).Sum(x => x.Credit - x.Debit), balance, entries);
     }
 }

@@ -80,7 +80,7 @@ public sealed class EfCustomerRepository(
         var receiptRows = await (from receipt in db.CustomerReceipts.AsNoTracking()
                                  join sale in sales on new { receipt.TenantId, SaleId = receipt.SaleId } equals new { sale.TenantId, SaleId = sale.Id }
                                  where receipt.CreatedAtUtc >= startUtc && receipt.CreatedAtUtc < endUtc
-                                 select new { SaleId = sale.Id, sale.Number, ReceiptNumber = receipt.Number, receipt.CreatedAtUtc, receipt.Amount, receipt.MethodName, receipt.Reference }).ToListAsync(cancellationToken);
+                                 select new { SaleId = sale.Id, sale.Number, ReceiptNumber = receipt.Number, receipt.ReversesReceiptId, receipt.CreatedAtUtc, receipt.Amount, receipt.MethodName, receipt.Reference }).ToListAsync(cancellationToken);
         var creditNoteRows = await (from creditNote in db.SaleReturns.AsNoTracking()
                                     join sale in sales on new { creditNote.TenantId, SaleId = creditNote.SaleId } equals new { sale.TenantId, SaleId = sale.Id }
                                     where creditNote.CreatedAtUtc >= startUtc && creditNote.CreatedAtUtc < endUtc
@@ -93,7 +93,7 @@ public sealed class EfCustomerRepository(
         movements.AddRange(salePaymentRows.Select(x => new CustomerStatementMovement(x.SaleId, x.CreatedAtUtc, x.Number,
             CustomerStatementEntryType.Payment, $"Cobro · {x.MethodName}", null, 0m, x.Amount)));
         movements.AddRange(receiptRows.Select(x => new CustomerStatementMovement(x.SaleId, x.CreatedAtUtc, x.Number,
-            CustomerStatementEntryType.Payment, $"Abono {x.ReceiptNumber} · {x.MethodName}{(string.IsNullOrWhiteSpace(x.Reference) ? "" : $" · {x.Reference}")}", null, 0m, x.Amount)));
+            CustomerStatementEntryType.Payment, $"{(x.ReversesReceiptId.HasValue ? "Reversión" : "Abono")} {x.ReceiptNumber} · {x.MethodName}{(string.IsNullOrWhiteSpace(x.Reference) ? "" : $" · {x.Reference}")}", null, Math.Max(0m, -x.Amount), Math.Max(0m, x.Amount))));
         movements.AddRange(creditNoteRows.Select(x => new CustomerStatementMovement(x.SaleId, x.CreatedAtUtc, x.Number,
             CustomerStatementEntryType.CreditNote, "Nota de crédito por devolución", null, 0m, x.Total)));
         movements.AddRange(creditNoteRows.Where(x => x.RefundAmount > 0).Select(x => new CustomerStatementMovement(x.SaleId, x.CreatedAtUtc, x.Number,

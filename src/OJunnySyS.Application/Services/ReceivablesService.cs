@@ -5,6 +5,12 @@ namespace OJunnySyS.Application.Services;
 
 public sealed class ReceivablesService(IReceivablesRepository repository, IBusinessClock clock)
 {
+    public Task<IReadOnlyList<ReceiptHistoryItem>> HistoryAsync(Guid actor, CancellationToken ct = default) =>
+        repository.HistoryAsync(actor, ct);
+
+    public Task<string> ReverseCashAsync(Guid receiptId, Guid actor, string reason, CancellationToken ct = default) =>
+        repository.ReverseCashAsync(receiptId, actor, reason, ct);
+
     public Task<ReceivablesAgingReport> GetAgingAsync(DateOnly? asOfDate = null, CancellationToken cancellationToken = default) =>
         GetAgingPageAsync(asOfDate, page: 1, pageSize: 100, cancellationToken);
 

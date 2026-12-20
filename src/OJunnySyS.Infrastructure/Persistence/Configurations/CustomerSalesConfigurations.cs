@@ -333,6 +333,7 @@ public sealed class CustomerReceiptConfiguration : IEntityTypeConfiguration<Cust
 {
     public void Configure(EntityTypeBuilder<CustomerReceipt> entity)
     {
+        entity.HasIndex(x => new { x.TenantId, x.ReversesReceiptId }).IsUnique();
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
         entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();

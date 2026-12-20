@@ -27,6 +27,22 @@ public sealed class CustomerReceipt : TenantEntity
         if (Number.Length > 64) throw new DomainException("El número del recibo no puede superar 64 caracteres.");
     }
 
+    public Guid? ReversesReceiptId { get; private set; }
+
+    public CustomerReceipt ReverseCash(Guid actor, string reason, string number)
+    {
+        if (ReversesReceiptId != null || Amount <= 0 || MethodType != PaymentMethodType.Cash || CashSessionId is null)
+            throw new DomainException("Solo se puede revertir el recibo original en efectivo.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 120)
+            throw new DomainException("Indica un motivo de 5 a 120 caracteres.");
+        return new CustomerReceipt(TenantId, SaleId, CustomerId, actor, Guid.NewGuid(), PaymentMethodId,
+            Amount, MethodName, MethodType, reason.Trim(), LedgerAccountId, CashSessionId, number)
+        {
+            ReversesReceiptId = Id,
+            Amount = -Amount
+        };
+    }
+
     public Guid SaleId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid ReceivedByUserId { get; private set; }

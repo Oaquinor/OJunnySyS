@@ -4941,6 +4941,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("varchar(120)");
 
+                    b.Property<Guid?>("ReversesReceiptId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("SaleId")
                         .HasColumnType("char(36)");
 
@@ -4965,6 +4968,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantId", "PaymentMethodId");
+
+                    b.HasIndex("TenantId", "ReversesReceiptId")
+                        .IsUnique();
 
                     b.HasIndex("TenantId", "SaleId");
 
