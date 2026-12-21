@@ -17,7 +17,7 @@
 }
 else
 {
-    <StaffingPanel Board="_board" Changed="Refresh" />
+    <StaffingPanel Board="_board" Changed="Refresh" OpenVacancy="OpenRequestedVacancy" />
     <SelectionQueue Board="_board" OnOpen="OpenFile" Busy="_busy" />
     <RecruitmentReport Board="_board" />
     <fieldset disabled="@_busy" class="grid min-w-0 gap-4 py-4 text-sm xl:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
@@ -44,7 +44,7 @@ else
         <section class="grid min-w-0 content-start gap-4 [overflow-wrap:anywhere]">
             @if (_board.Vacancies.FirstOrDefault(x => x.Id == _vacancy) is { } selected)
             {
-                <h2 class="text-xl font-bold">@selected.Title</h2>
+                <h2 tabindex="-1" @ref="_vacancyTitle" class="text-xl font-bold">@selected.Title</h2>
                 @if (_board.CanManage && _board.CanHire)
                 {
                     <WorkflowEditor @key="(selected.Id, _board.Latest(selected.Id))" Board="_board" Job="selected" Changed="Refresh" />
@@ -189,6 +189,12 @@ else
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusVacancy)
+        {
+            _focusVacancy = false;
+            await _vacancyTitle.FocusAsync();
+            return;
+        }
         if (!_focusFile) return;
         _focusFile = false;
         await _fileTitle.FocusAsync();
@@ -196,6 +202,15 @@ else
 
     protected override Task OnInitializedAsync() => Refresh();
     private Task Refresh() => Execute(() => Task.CompletedTask, null);
+    private ElementReference _vacancyTitle;
+    private bool _focusVacancy;
+    private void OpenRequestedVacancy(Guid id)
+    {
+        SelectVacancy(id);
+        _focusFile = false;
+        _focusVacancy = true;
+    }
+
     private void SelectVacancy(Guid id)
     {
         _vacancy = id;

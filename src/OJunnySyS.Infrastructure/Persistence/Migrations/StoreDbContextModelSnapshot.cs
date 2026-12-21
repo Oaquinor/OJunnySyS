@@ -3063,7 +3063,7 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("RequestedBy")
                         .HasColumnType("char(36)");
 
-                    b.Property<DateTime>("RequiredBy")
+                    b.Property<DateTime?>("RequiredBy")
                         .HasColumnType("date");
 
                     b.Property<string>("RulesJson")

@@ -29,6 +29,25 @@ public sealed partial class EfRecruitmentRepository
         await db.SaveChangesAsync();
     }
 
+    public async Task AssignAsync(Guid request, Guid expectedOwner, DateOnly? expectedDue, Guid owner, DateOnly? due)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        await AuthorizeAsync(db);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var line = await db.StaffingRequests.FromSqlInterpolated(
+            $"SELECT * FROM StaffingRequests WHERE TenantId={Tenant} AND Id={request} FOR UPDATE")
+            .SingleOrDefaultAsync() ?? throw new DomainException("Solicitud no disponible.");
+        if (line.OwnerId != expectedOwner || line.RequiredBy != expectedDue)
+            throw new DomainException("La asignación cambió. Actualiza la lista antes de editar.");
+        var person = await Interviewers(db).SingleOrDefaultAsync(x => x.Id == owner)
+            ?? throw new DomainException("Selecciona un responsable activo y autorizado de tu empresa.");
+        var zone = await db.Tenants.Where(x => x.Id == Tenant).Select(x => x.TimeZoneId).SingleAsync();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, zone).DateTime);
+        line.Reassign(person.Id, person.DisplayName, due, today);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
     public async Task DecideAsync(Guid request, bool accept, string reason)
     {
         await using var db = await factory.CreateDbContextAsync();
@@ -40,7 +59,7 @@ public sealed partial class EfRecruitmentRepository
             $"SELECT * FROM StaffingRequests WHERE TenantId={Tenant} AND Id={request} FOR UPDATE")
             .SingleOrDefaultAsync() ?? throw new DomainException("Solicitud no disponible.");
         if (accept && !await Interviewers(db).AnyAsync(x => x.Id == line.OwnerId))
-            throw new DomainException("El responsable ya no está autorizado. Rechaza y solicita una nueva asignación.");
+            throw new DomainException("El responsable ya no está autorizado. Edita la asignación antes de aprobar.");
         var vacancy = line.Decide(Actor, accept, reason);
         if (vacancy != null) db.Vacancies.Add(vacancy);
         await db.SaveChangesAsync();

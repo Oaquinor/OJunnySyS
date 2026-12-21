@@ -7,7 +7,7 @@ public sealed record InterviewCommand(Guid CandidateId, int ExpectedSequence, In
     DateTime LocalTime, Guid InterviewerId, string Reason);
 
 public sealed record RequestedPosition(string Title, int Slots);
-public sealed record StaffingCommand(Guid Group, Guid Owner, DateOnly RequiredBy, string Reason,
+public sealed record StaffingCommand(Guid Group, Guid Owner, DateOnly? RequiredBy, string Reason,
     IReadOnlyList<RequestedPosition> Positions, IReadOnlyList<StageRule> Rules);
 public sealed record EvidenceSummary(Guid Id, Guid CandidacyId, HiringStage Stage, string Comment,
     bool Fulfilled, Guid Reviewer, DateTimeOffset Recorded, bool HasFile, int WorkflowVersion, int Step, int Sequence);
@@ -38,6 +38,7 @@ public interface IRecruitmentRepository
 {
     Task<RecruitmentBoard> LoadAsync();
     Task RequestAsync(StaffingCommand request);
+    Task AssignAsync(Guid request, Guid expectedOwner, DateOnly? expectedDue, Guid owner, DateOnly? due);
     Task DecideAsync(Guid request, bool accept, string reason);
     Task PublishAsync(Guid vacancy, int current, IReadOnlyList<StageRule> steps, string reason);
     Task MigrateAsync(Guid person, HiringStage stage, int version, string note);

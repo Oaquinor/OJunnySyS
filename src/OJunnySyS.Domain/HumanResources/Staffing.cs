@@ -10,7 +10,7 @@ public sealed class StaffingRequest : TenantEntity
 {
     private StaffingRequest() { }
     public StaffingRequest(Guid tenant, Guid group, Guid creator, Guid owner, string ownerName,
-        DateOnly requiredBy, string reason, string title, int slots, IReadOnlyList<StageRule> rules) : base(tenant)
+        DateOnly? requiredBy, string reason, string title, int slots, IReadOnlyList<StageRule> rules) : base(tenant)
     {
         if (group == Guid.Empty || owner == Guid.Empty || slots is < 1 or > 500)
             throw new DomainException("Revisa las plazas y el responsable.");
@@ -31,7 +31,21 @@ public sealed class StaffingRequest : TenantEntity
     public Guid RequestedBy { get; private set; }
     public Guid OwnerId { get; private set; }
     public string OwnerName { get; private set; } = "";
-    public DateOnly RequiredBy { get; private set; }
+    public DateOnly? RequiredBy { get; private set; }
+
+    public bool IsOverdue(DateOnly today) =>
+        Status == StaffingStatus.Pendiente && RequiredBy is { } due && due != default && due < today;
+
+    public void Reassign(Guid owner, string name, DateOnly? due, DateOnly today)
+    {
+        if (Status != StaffingStatus.Pendiente) throw new DomainException("La solicitud ya fue resuelta.");
+        if (owner == Guid.Empty || (due != RequiredBy && due < today))
+            throw new DomainException("Revisa el responsable y la nueva fecha objetivo.");
+        OwnerId = owner;
+        OwnerName = Vacancy.Required(name, 200);
+        RequiredBy = due;
+        MarkUpdated();
+    }
     public string Reason { get; private set; } = "";
     public string Title { get; private set; } = "";
     public int Slots { get; private set; }

@@ -15,7 +15,7 @@
                             @foreach (var option in Board.Interviewers) { <option value="@option.Id">@option.Name</option> }
                         </select>
                     </label>
-                    <label class="grid min-w-0 gap-1">Fecha requerida<input class="@Input" type="date" @bind="requiredBy" /></label>
+                    <label class="grid min-w-0 gap-1">Fecha objetivo (opcional)<input class="@Input" type="date" @bind="requiredBy" /></label>
                 </div>
                 <label class="grid gap-1">Justificación de personal<textarea class="@Input" maxlength="500" @bind="reason"></textarea></label>
                 @foreach (var line in positions)
@@ -43,16 +43,62 @@
     }
     @if (notice != null) { <p role="status">@notice</p> }
     @if (error != null) { <p role="alert" class="text-rose-800">@error</p> }
-    @if (Board.Requests.Count == 0) { <p>Sin solicitudes registradas.</p> }
-    @foreach (var item in Board.Requests)
+    @{
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, Board.TimeZoneId).DateTime);
+        var matches = Board.Requests.Where(r => (!overdueOnly || r.IsOverdue(today)) &&
+            (!ownerFilter.HasValue || ownerFilter == r.OwnerId)).ToList();
+    }
+    <div class="grid min-w-0 items-end gap-3 sm:grid-cols-2">
+        <label class="grid min-w-0 gap-1">Filtrar por responsable
+            <select class="@Input" @bind="ownerFilter">
+                <option value="">Todos los responsables</option>
+                @foreach (var person in Board.Requests.DistinctBy(r => r.OwnerId).OrderBy(r => r.OwnerName))
+                { <option value="@person.OwnerId">@person.OwnerName</option> }
+            </select>
+        </label>
+        <label class="flex min-h-11 items-center gap-2"><input type="checkbox" @bind="overdueOnly" />Solo vencidas</label>
+    </div>
+    <p aria-live="polite">@matches.Count de @Board.Requests.Count solicitudes · @Board.Requests.Count(r => r.IsOverdue(today)) vencidas en total</p>
+    @if (matches.Count == 0) { <p>@(Board.Requests.Count == 0 ? "Sin solicitudes registradas." : "No hay solicitudes con estos filtros.")</p> }
+    @foreach (var item in matches)
     {
         <details @key="item.Id" class="min-w-0 rounded-xl border border-line p-3 [overflow-wrap:anywhere]">
-            <summary class="cursor-pointer font-semibold">@item.Title · @item.Slots plazas · @item.Status · @item.RequiredBy.ToString("dd/MM/yyyy")</summary>
+            <summary class="cursor-pointer font-semibold">@item.Title · @item.Slots plazas · @item.Status · @item.OwnerName · @(item.RequiredBy?.ToString("dd/MM/yyyy") ?? "Sin fecha")
+                @if (item.IsOverdue(today)) { <span class="rounded-lg bg-red-50 px-2 py-1 text-red-800">Vencida</span> }
+            </summary>
             <div class="mt-2 grid gap-2">
                 <p>Solicitud @(item.GroupId.ToString("N")[..8]) · @item.OwnerName · @item.Reason</p>
+                @if (item.Status == StaffingStatus.Pendiente && Board.CanManage)
+                {
+                    @if (editing?.Id == item.Id)
+                    {
+                        <fieldset disabled="@busy" class="grid min-w-0 gap-3 rounded-xl border border-line p-3 sm:grid-cols-2">
+                            <label class="grid min-w-0 gap-1">Nuevo responsable
+                                <select class="@Input" @bind="newOwner">
+                                    <option value="@Guid.Empty">Selecciona responsable</option>
+                                    @foreach (var person in Board.Interviewers)
+                                    { <option value="@person.Id">@person.Name</option> }
+                                </select>
+                            </label>
+                            <label class="grid min-w-0 gap-1">Nueva fecha objetivo (opcional)<input class="@Input" type="date" @bind="newTarget" /></label>
+                            <div class="flex flex-wrap gap-2 sm:col-span-2">
+                                <button type="button" class="button button-primary" @onclick="SaveAssignment">Guardar asignación</button>
+                                <button type="button" class="button button-secondary" @onclick="() => editing = null">Cancelar edición</button>
+                            </div>
+                        </fieldset>
+                    }
+                    else
+                    {
+                        <button type="button" class="button button-secondary justify-self-start" @onclick="() => Edit(item)">Editar asignación</button>
+                    }
+                }
+                @if (item.VacancyId is Guid vacancy && Board.Vacancies.Any(v => v.Id == vacancy))
+                {
+                    <button type="button" class="button button-secondary justify-self-start" @onclick="() => OpenVacancy.InvokeAsync(vacancy)">Ver expediente de vacante</button>
+                }
                 @foreach (var r in item.Rules()) { <p>@r.Stage · @r.Days días · @(string.IsNullOrWhiteSpace(r.Requirement) ? "Sin requisito" : r.Requirement) @(r.RequireFile ? "· PDF obligatorio" : "")</p> }
                 @if (item.Status != StaffingStatus.Pendiente) { <p>Resolución · @item.Decision</p> }
-                else if (Board.CanManage && Board.CanHire)
+                else if (Board.CanManage && Board.CanHire && editing?.Id != item.Id)
                 {
                     <label class="grid gap-1">Motivo de la decisión<input class="@Input" maxlength="500" value="@decisions.GetValueOrDefault(item.Id)" @oninput="e => decisions[item.Id] = e.Value?.ToString() ?? string.Empty" /></label>
                     <div class="flex flex-wrap gap-2">
@@ -67,6 +113,26 @@
 @code {
     [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
     [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<Guid> OpenVacancy { get; set; }
+    private StaffingRequest? editing;
+    private Guid? ownerFilter;
+    private Guid newOwner;
+    private DateOnly? newTarget;
+    private bool overdueOnly;
+    private void Edit(StaffingRequest request)
+    {
+        editing = request;
+        newOwner = Board.Interviewers.Any(x => x.Id == request.OwnerId) ? request.OwnerId : Guid.Empty;
+        newTarget = request.RequiredBy;
+        error = notice = null;
+    }
+    private Task SaveAssignment() => Execute(async () =>
+    {
+        if (editing is not { } original) return;
+        await Hiring.AssignAsync(original.Id, original.OwnerId, original.RequiredBy, newOwner, newTarget);
+        editing = null;
+        notice = "Asignación guardada.";
+    });
     private const string Input = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base";
     private sealed class Position { public string Title = ""; public int Slots = 1; }
     private sealed class Rule(HiringStage stage) { public HiringStage Stage = stage; public string Text = ""; public int Days = 5; public bool Required; }
@@ -82,7 +148,7 @@
     private void AddPosition() => positions.Add(new());
     private Task Submit() => Execute(async () =>
     {
-        await Hiring.RequestAsync(new(group, owner, requiredBy ?? default, reason,
+        await Hiring.RequestAsync(new(group, owner, requiredBy, reason,
             positions.Select(x => new RequestedPosition(x.Title, x.Slots)).ToArray(),
             rules.Select(x => new StageRule(x.Stage, x.Text.Trim(), x.Days, x.Required)).ToArray()));
         positions = [new()]; group = Guid.NewGuid(); rules = Defaults(); reason = ""; requiredBy = null;
