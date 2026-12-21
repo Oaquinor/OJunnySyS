@@ -246,7 +246,7 @@
         finally { _saving = false; }
     }
 
-    private string Money(decimal amount, string currencyCode) => DisplayFormat.Money(amount, currencyCode);
+    private string Money(decimal amount, string currencyCode) => DisplayFormat.Money(amount, currencyCode, showCents: true);
 
     private sealed class BankAccountForm
     {

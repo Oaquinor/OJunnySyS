@@ -36,7 +36,7 @@
 }
 else if (_report is not null)
 {
-    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Resumen de vencimientos">
+    <section class="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Resumen de vencimientos">
         @foreach (var band in _report.Bands)
         {
             <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4">
@@ -239,7 +239,7 @@ else if (_report is not null)
         _ => "Otro"
     };
 
-    private static string Money(decimal value) => DisplayFormat.Money(value);
+    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
 
     private sealed class SupplierPaymentForm
     {
