@@ -6888,6 +6888,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<string>("PartsReviewJson")
+                        .HasColumnType("longtext");
+
                     b.Property<Guid>("ReceivedBy")
                         .HasColumnType("char(36)");
 

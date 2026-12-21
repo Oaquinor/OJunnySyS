@@ -1,0 +1,84 @@
+@using OJunnySyS.Domain.Workshop
+@inject IWorkshopService Service
+@inject IBusinessClock Clock
+@inject ILogger<WorkshopParts> Log
+
+<section class="grid min-w-0 gap-3 rounded-xl border border-line p-3" aria-label="Uso de repuestos">
+    <h3 class="font-bold">Repuestos estimados y utilizados</h3>
+    <p class="text-sm text-muted">Control interno sin salida de inventario ni facturación. La venta descuenta las existencias.</p>
+    @{ var review = Order.Review(); }
+    @foreach (var part in Order.Parts())
+    {
+        <div class="grid min-w-0 gap-2 border-t border-line pt-2 [overflow-wrap:anywhere]">
+            <strong>@part.Label</strong>
+            <span>Estimado @part.Units.ToString("0.####")</span>
+            @if (review != null)
+            {
+                var actual = review.Used[part.ProductId];
+                <span>Utilizado @actual.ToString("0.####") · Diferencia @((actual - part.Units).ToString("+0.####;-0.####;0"))</span>
+            }
+            else if (Editable)
+            {
+                <label class="grid min-w-0 gap-1">Cantidad utilizada · @part.Label
+                    <input class="min-h-10 w-full min-w-0 rounded-xl border border-line px-3" type="number" min="0" step="0.0001"
+                           disabled="@busy" @bind="amounts[part.ProductId]" @bind:event="oninput" />
+                </label>
+            }
+        </div>
+    }
+    @if (review != null)
+    {
+        <p class="[overflow-wrap:anywhere]">Motivo · @review.Reason</p>
+        <small class="[overflow-wrap:anywhere]">Revisión registrada · @Clock.ToBusinessTime(review.Recorded).ToString("dd/MM/yyyy HH:mm") · Usuario @review.Actor</small>
+    }
+    else if (Editable)
+    {
+        <label class="grid gap-1">Motivo de la revisión
+            <textarea class="min-w-0 rounded-xl border border-line p-2" maxlength="500" disabled="@busy" @bind="reason" @bind:event="oninput"></textarea>
+        </label>
+        <small>Revisa cada cantidad antes de confirmar. Escribe 0 si no se utilizó. La revisión queda cerrada al guardarse.</small>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="Save">Confirmar uso de repuestos</button>
+    }
+    else { <p>Sin revisión registrada.</p> }
+    @if (error != null) { <p role="alert" class="text-red-800">@error</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ServiceOrder Order { get; set; } = default!;
+    [Parameter] public bool CanApprove { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private bool Editable => CanApprove && Order.Stage == ServiceStage.Authorized;
+    private Dictionary<Guid, string> amounts = [];
+    private string reason = "";
+    private bool busy;
+    private string? error;
+    protected override void OnParametersSet()
+    {
+        foreach (var part in Order.Parts()) amounts.TryAdd(part.ProductId, "");
+    }
+    private async Task Save()
+    {
+        if (busy || !Editable) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var used = new Dictionary<Guid, decimal>();
+            foreach (var pair in amounts)
+            {
+                if (!decimal.TryParse(pair.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var units))
+                    throw new DomainException("Indica cantidades válidas para todos los repuestos.");
+                used.Add(pair.Key, units);
+            }
+            await Service.ReviewPartsAsync(Order.Id, used, reason);
+            await Changed.InvokeAsync();
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Error al registrar repuestos de {Order}", Order.Id);
+            error = "Actualiza la orden para comprobar el resultado.";
+        }
+        finally { busy = false; }
+    }
+}

@@ -10,6 +10,8 @@ public sealed record ServicePart(Guid ProductId, string Label, decimal Units, de
     public decimal Total => decimal.Round(Units * Price, 2, MidpointRounding.AwayFromZero);
 }
 
+public sealed record PartsReview(Guid Actor, DateTimeOffset Recorded, string Reason, Dictionary<Guid, decimal> Used);
+
 public sealed class ServiceOrder : TenantEntity
 {
     private ServiceOrder() { }
@@ -92,6 +94,25 @@ public sealed class ServiceOrder : TenantEntity
         AuthorizedBy = actor;
         AuthorizedAt = now;
         Stage = ServiceStage.Authorized;
+        MarkUpdated();
+    }
+
+    public string? PartsReviewJson { get; private set; }
+    public PartsReview? Review() => PartsReviewJson == null ? null : JsonSerializer.Deserialize<PartsReview>(PartsReviewJson);
+
+    public void ReviewParts(Guid actor, DateTimeOffset now, string reason, IReadOnlyDictionary<Guid, decimal> used)
+    {
+        Require(ServiceStage.Authorized);
+        var parts = Parts();
+        if (PartsReviewJson != null || actor == Guid.Empty || parts.Length == 0 || used.Count != parts.Length)
+            throw new DomainException("Revisa la orden y actualiza el listado antes de continuar.");
+        foreach (var part in parts)
+        {
+            if (!used.TryGetValue(part.ProductId, out var units) || units < 0)
+                throw new DomainException("Indica la cantidad utilizada para cada repuesto.");
+            InventoryQuantity.Validate(units);
+        }
+        PartsReviewJson = JsonSerializer.Serialize(new PartsReview(actor, now, Required(reason, 500), new(used)));
         MarkUpdated();
     }
 

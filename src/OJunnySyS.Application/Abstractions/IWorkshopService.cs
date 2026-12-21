@@ -12,5 +12,6 @@ public interface IWorkshopService
     Task DiagnoseAsync(Guid id, string diagnosis);
     Task EstimateAsync(Guid id, string work, decimal labor, IReadOnlyList<ServicePart> parts);
     Task AuthorizeAsync(Guid id, string note);
+    Task ReviewPartsAsync(Guid id, IReadOnlyDictionary<Guid, decimal> used, string reason);
     Task DeliverAsync(Guid id, string note);
 }

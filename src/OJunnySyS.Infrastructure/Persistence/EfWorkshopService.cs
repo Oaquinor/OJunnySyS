@@ -102,6 +102,14 @@ public sealed class EfWorkshopService(IDbContextFactory<StoreDbContext> factory,
         order.Authorize(Actor, note, clock.UtcNow);
     });
 
+    public Task ReviewPartsAsync(Guid id, IReadOnlyDictionary<Guid, decimal> used, string reason) =>
+        Change(id, async (db, order) =>
+        {
+            if (!await Allowed(db, TenantPermissions.WorkshopApprove))
+                throw new DomainException("Necesitas autorización de taller para confirmar el uso de repuestos.");
+            order.ReviewParts(Actor, clock.UtcNow, reason, used);
+        });
+
     public Task DeliverAsync(Guid id, string note) => Change(id, (_, order) =>
     {
         order.Deliver(Actor, note, clock.UtcNow);

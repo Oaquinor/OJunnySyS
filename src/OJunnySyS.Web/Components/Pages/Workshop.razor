@@ -99,6 +99,10 @@
                         <button class="button button-primary" @onclick="() => Approve(order.Id)">Autorizar presupuesto</button>
                     }
                     @if (order.Approval != null) { <p>Autorización interna · @order.Approval</p> }
+                    @if (order.Stage >= ServiceStage.Authorized && order.Parts().Length > 0)
+                    {
+                        <WorkshopParts @key="order.Id" Order="order" CanApprove="board.CanApprove" Changed="Load" />
+                    }
                     @if (order.Stage == ServiceStage.Authorized)
                     {
                         <label class="grid gap-1">Constancia de entrega<input class="@Field" maxlength="500" @bind="note" /></label>
