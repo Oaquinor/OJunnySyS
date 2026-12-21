@@ -44,6 +44,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
+    public DbSet<OJunnySyS.Domain.RealEstate.PropertyListing> PropertyListings => Set<OJunnySyS.Domain.RealEstate.PropertyListing>();
     public DbSet<OJunnySyS.Domain.Workshop.ServiceOrder> ServiceOrders => Set<OJunnySyS.Domain.Workshop.ServiceOrder>();
     public DbSet<OJunnySyS.Domain.Inventory.ManufacturingOrder> ManufacturingOrders => Set<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
     public DbSet<OJunnySyS.Domain.Restaurant.DiningRecipe> DiningRecipes => Set<OJunnySyS.Domain.Restaurant.DiningRecipe>();
@@ -480,6 +481,14 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         workshop.Property(x => x.Labor).HasPrecision(14, 2);
         workshop.Property(x => x.Stage).IsConcurrencyToken();
         ApplyTenantQueryFilter<OJunnySyS.Domain.Workshop.ServiceOrder>(modelBuilder);
+        var listing = modelBuilder.Entity<OJunnySyS.Domain.RealEstate.PropertyListing>();
+        listing.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        listing.Property(x => x.Code).HasMaxLength(32);
+        listing.Property(x => x.Title).HasMaxLength(160);
+        listing.Property(x => x.Location).HasMaxLength(240);
+        listing.Property(x => x.AskingPrice).HasPrecision(14, 2);
+        listing.Property(x => x.Revision).IsConcurrencyToken();
+        ApplyTenantQueryFilter<OJunnySyS.Domain.RealEstate.PropertyListing>(modelBuilder);
         var manufacturing = modelBuilder.Entity<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
         manufacturing.Property(x => x.Quantity).HasPrecision(14, 4);
         manufacturing.Property(x => x.UnitCost).HasPrecision(14, 4);
