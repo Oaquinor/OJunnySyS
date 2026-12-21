@@ -111,6 +111,19 @@ public sealed partial class EfSalesRepository : IDiningService
         await db.DiningOrders.FromSqlInterpolated($"SELECT * FROM DiningOrders WHERE TenantId = {db.CurrentTenantId} AND Id = {id} FOR UPDATE")
             .SingleOrDefaultAsync(ct) ?? throw new DomainException("La comanda no está disponible.");
 
+    public async Task MoveAsync(Guid id, long revision, int destination)
+    {
+        try
+        {
+            // The unique tenant/occupied table index arbitrates simultaneous moves and openings.
+            await ChangeOrderAsync(id, revision, order => order.MoveTo(destination));
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySql.Data.MySqlClient.MySqlException { Number: 1062 })
+        {
+            throw new DomainException("La mesa de destino está ocupada. Actualiza las mesas y elige otra.");
+        }
+    }
+
     public Task PrepareAsync(Guid id, long revision, PrepStation station) => ChangeOrderAsync(id, revision, o => o.MarkReady(station));
 
     public Task CancelOrderAsync(Guid id, long revision, string reason) => ChangeOrderAsync(id, revision, o =>

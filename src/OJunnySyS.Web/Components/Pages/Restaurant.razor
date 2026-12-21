@@ -14,6 +14,7 @@
         <button class="rounded-xl border bg-white px-4 py-2" disabled="@busy" @onclick="Refresh">Actualizar mesas</button>
     </header>
     @if (error != null) { <p role="alert" class="rounded-xl bg-red-50 p-3 text-red-800">@error</p> }
+    @if (notice != null) { <p role="status" class="rounded-xl bg-emerald-50 p-3 font-semibold text-emerald-800">@notice</p> }
     @if (sale != null) { <a class="font-semibold text-emerald-700 underline" href="@($"/app/receipts/{sale}")">Venta registrada · Abrir recibo</a> }
     @if (board is null && busy) { <p role="status">Cargando mesas…</p> }
     @if (board is not null)
@@ -60,6 +61,21 @@
                     <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                         <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
                         <button class="rounded-xl border px-3 py-2 font-semibold" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
+                        <details>
+                            <summary class="cursor-pointer font-semibold text-emerald-700">Trasladar mesa</summary>
+                            <div class="grid min-w-0 gap-3 pt-3">
+                                <label class="grid gap-1">Mesa de destino
+                                    <input class="@Field" type="number" min="1" max="999" step="1" @bind="state.Destination" @bind:event="oninput" />
+                                </label>
+                                @if (state.Destination is int destination && board.Tickets.Any(t => t.Order.TableNumber == destination))
+                                {
+                                    <span class="text-sm text-red-700">Mesa ocupada. Elige otra.</span>
+                                }
+                                <p class="text-sm">Se conservan los consumos, la preparación y los recibos. No se realiza ningún cobro.</p>
+                                <button class="@Primary" disabled="@(busy || editing != null || state.Destination is not (>= 1 and <= 999) || board.Tickets.Any(t => t.Order.TableNumber == state.Destination))"
+                                        @onclick="() => Move(order, state)">Confirmar traslado</button>
+                            </div>
+                        </details>
                         @foreach (var receipt in paid)
                         {
                             <div class="grid gap-1 rounded-xl bg-emerald-50 p-3 text-sm">
@@ -159,6 +175,7 @@
     private const string Primary = "rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50";
     private sealed class InputState
     {
+        public int? Destination { get; set; }
         public bool Split { get; set; }
         public HashSet<Guid> Selected { get; } = [];
         public void ClearSelection()
@@ -236,6 +253,13 @@
         draft.Clear();
         sale = null;
     });
+    private string? notice;
+    private Task Move(DiningOrder order, InputState state) => Run(async () =>
+    {
+        if (state.Destination is not int destination) return;
+        await Dining.MoveAsync(order.Id, order.Revision, destination);
+        notice = $"Cuenta trasladada de la mesa {order.TableNumber} a la mesa {destination}.";
+    });
     private Task Pay(Guid id, long revision, InputState state) => Run(async () =>
     {
         sale = await Dining.PayOrderAsync(id, revision, state.Cash, state.Method, state.Amount, state.Reference, state.Split ? state.Selected.ToArray() : null);
@@ -245,6 +269,7 @@
     {
         if (busy) return;
         busy = true;
+        notice = null;
         error = null;
         try
         {

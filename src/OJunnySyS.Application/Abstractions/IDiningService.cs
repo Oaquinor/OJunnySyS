@@ -13,6 +13,7 @@ public interface IDiningService
 {
     Task<DiningBoard> GetDiningBoardAsync(string search);
     Task SendOrderAsync(int table, IReadOnlyList<DiningItem> items, Guid? existing = null, long revision = 0);
+    Task MoveAsync(Guid id, long revision, int destination);
     Task PrepareAsync(Guid id, long revision, PrepStation station);
     Task CancelOrderAsync(Guid id, long revision, string reason);
     Task<Guid> PayOrderAsync(Guid id, long revision, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null, IReadOnlyCollection<Guid>? products = null);

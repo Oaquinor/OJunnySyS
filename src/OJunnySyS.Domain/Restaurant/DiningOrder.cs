@@ -54,6 +54,17 @@ public sealed class DiningOrder : TenantEntity
         MarkUpdated();
     }
 
+    public void MoveTo(int destination)
+    {
+        RequireOpen();
+        if (destination is < 1 or > 999 || destination == TableNumber)
+            throw new DomainException("Elige otra mesa entre 1 y 999.");
+        TableNumber = destination;
+        OccupiedTable = destination;
+        Revision++;
+        MarkUpdated();
+    }
+
     public void MarkReady(PrepStation station)
     {
         RequireOpen();
