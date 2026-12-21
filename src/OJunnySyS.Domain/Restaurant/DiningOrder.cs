@@ -33,6 +33,27 @@ public sealed class DiningOrder : TenantEntity
     public string? Cancellation { get; private set; }
     public long Revision { get; private set; }
 
+    public void CheckRevision(long expected)
+    {
+        RequireOpen();
+        if (Revision != expected)
+            throw new DomainException("Otra sesión modificó la mesa. Actualiza las mesas y revisa la cuenta antes de continuar.");
+    }
+
+    public void Append(long expected, string lines, PrepStation pending, decimal added)
+    {
+        CheckRevision(expected);
+        if (added <= 0 || string.IsNullOrWhiteSpace(lines) || pending == PrepStation.None ||
+            (pending & ~(PrepStation.Bar | PrepStation.Kitchen)) != 0)
+            throw new DomainException("Revisa el importe y la estación de los consumos.");
+        LinesJson = lines;
+        Total += added;
+        Stations |= pending;
+        Ready &= ~pending;
+        Revision++;
+        MarkUpdated();
+    }
+
     public void MarkReady(PrepStation station)
     {
         RequireOpen();

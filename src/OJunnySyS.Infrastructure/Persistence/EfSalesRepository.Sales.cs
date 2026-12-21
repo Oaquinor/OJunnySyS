@@ -28,7 +28,7 @@ public sealed partial class EfSalesRepository
     private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
         string? expectedPricingVersion, CancellationToken cancellationToken, Guid? invoiceDraftId = null,
         long? expectedDraftRevision = null, string? invoiceDraftJson = null, CustomerReceiptRequest? initialReceipt = null,
-        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null, Guid? diningOrderId = null)
+        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null, Guid? diningOrderId = null, long diningRevision = 0)
     {
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
@@ -116,6 +116,7 @@ public sealed partial class EfSalesRepository
         var dining = diningOrderId.HasValue
             ? await LockDiningAsync(db, diningOrderId.Value, cancellationToken)
             : null;
+        dining?.CheckRevision(diningRevision);
         if (dining != null && (dining.OccupiedTable == null || register.DefaultPriceListId != request.PriceListId))
             throw new DomainException("La cuenta o tarifa cambió. Actualiza las mesas.");
         ParkedSale? parkedSale = null;

@@ -21,10 +21,15 @@
         @if (!board.ShiftOpen) { <a href="/app/cash" class="underline">Abrir turno para cobrar en MAIN</a> }
         <div class="grid min-w-0 items-start gap-5 lg:grid-cols-2">
             <fieldset disabled="@busy" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
-                <h2 class="text-lg font-bold">Nueva comanda</h2>
-                <label class="grid gap-1">Mesa<input class="@Field" type="number" min="1" max="999" @bind="table" /></label>
+                <h2 class="text-lg font-bold">@(editing == null ? "Nueva comanda" : $"Agregar a mesa {table}")</h2>
+                @if (editing != null)
+                {
+                    <p class="text-sm">Solo se enviarán los consumos nuevos.</p>
+                    <button class="underline" @onclick="Leave">Salir y descartar borrador</button>
+                }
+                <label class="grid gap-1">Mesa<input class="@Field" type="number" readonly="@(editing != null)" min="1" max="999" @bind="table" /></label>
                 <form class="flex items-end gap-2" @onsubmit="Refresh" @onsubmit:preventDefault>
-                    <label class="grid min-w-0 flex-1 gap-1">Nombre o código<input class="@Field" @bind="search" @bind:event="oninput" /></label>
+                    <label class="grid min-w-0 flex-1 gap-1">Nombre o código<input @ref="searchBox" class="@Field" @bind="search" @bind:event="oninput" /></label>
                     <button class="rounded-xl border px-3 py-2">Buscar</button>
                 </form>
                 <label class="grid min-w-0 gap-1">Producto<select class="@Field" @bind="product">
@@ -41,7 +46,7 @@
                     <div class="flex items-center justify-between gap-2"><span class="break-words">@Name(row.Item.Station) · @row.Item.Quantity × @row.Title</span>
                         <button class="underline" @onclick="() => draft.Remove(row)">Quitar</button></div>
                 }
-                <button class="@Primary" disabled="@(draft.Count == 0 || table is < 1 or > 999)" @onclick="Send">Enviar comanda</button>
+                <button class="@Primary" disabled="@(draft.Count == 0 || table is < 1 or > 999)" @onclick="Send">@(editing == null ? "Enviar comanda" : "Enviar consumos nuevos")</button>
             </fieldset>
             <div class="grid min-w-0 gap-4">
                 <h2 class="text-lg font-bold">Cuentas abiertas · @board.Tickets.Count</h2>
@@ -52,16 +57,18 @@
                     var state = State(order.Id);
                     <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                         <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
+                        <button class="rounded-xl border px-3 py-2 font-semibold" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
                         @foreach (var group in ticket.Lines.GroupBy(l => l.Item.Station))
                         {
                             <section class="grid gap-2 border-t pt-3">
                                 <strong>@Name(group.Key)</strong>
                                 @foreach (var line in group)
                                 {
-                                    <div class="flex flex-wrap justify-between gap-2"><span>@line.Item.Quantity × @line.Name</span><span>@Money(line.Total)</span></div>
+                                    <div class="flex flex-wrap justify-between gap-2"><span>@line.Item.Quantity × @line.Name</span>
+                                        <strong class="text-sm">@(line.Prepared || order.Ready.HasFlag(group.Key) ? "Listo" : "Pendiente")</strong><span>@Money(line.Total)</span></div>
                                 }
                                 @if (order.Ready.HasFlag(group.Key)) { <span class="font-semibold text-emerald-700">Preparación lista</span> }
-                                else { <button class="rounded-xl border px-3 py-2" disabled="@busy" @onclick="() => Run(() => Dining.PrepareAsync(order.Id, group.Key))">Marcar lista · @Name(group.Key)</button> }
+                                else { <button class="rounded-xl border px-3 py-2" disabled="@busy" @onclick="() => Run(() => Dining.PrepareAsync(order.Id, order.Revision, group.Key))">Marcar lista · @Name(group.Key)</button> }
                             </section>
                         }
                         <span class="text-sm">Impuesto incluido · @Money(ticket.Lines.Sum(l => l.Tax))</span>
@@ -99,11 +106,11 @@
                             }
                             <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
                             <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
-                            <button class="@Primary" disabled="@(busy || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, state)">Cobrar mesa</button>
+                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, order.Revision, state)">Cobrar mesa</button>
                         }
                         <details><summary class="cursor-pointer text-sm">Cancelar comanda</summary>
                             <label class="grid gap-1">Motivo<input class="@Field" @bind="state.Reason" @bind:event="oninput" /></label>
-                            <button class="py-2 text-red-700" disabled="@(busy || string.IsNullOrWhiteSpace(state.Reason))" @onclick="() => Run(() => Dining.CancelOrderAsync(order.Id, state.Reason))">Confirmar cancelación</button>
+                            <button class="py-2 text-red-700" disabled="@(busy || string.IsNullOrWhiteSpace(state.Reason))" @onclick="() => Run(() => Dining.CancelOrderAsync(order.Id, order.Revision, state.Reason))">Confirmar cancelación</button>
                         </details>
                     </article>
                 }
@@ -159,15 +166,31 @@
         quantity = 1;
         product = Guid.Empty;
     }
+    private ElementReference searchBox;
+    private DiningOrder? editing;
+    private async Task Begin(DiningOrder order)
+    {
+        editing = order;
+        table = order.TableNumber;
+        error = null;
+        await searchBox.FocusAsync();
+    }
+    private void Leave()
+    {
+        editing = null;
+        draft.Clear();
+        error = null;
+    }
     private Task Send() => Run(async () =>
     {
-        await Dining.SendOrderAsync(table, draft.Select(x => x.Item).ToList());
+        await Dining.SendOrderAsync(table, draft.Select(x => x.Item).ToList(), editing?.Id, editing?.Revision ?? 0);
+        editing = null;
         draft.Clear();
         sale = null;
     });
-    private Task Pay(Guid id, InputState state) => Run(async () =>
+    private Task Pay(Guid id, long revision, InputState state) => Run(async () =>
     {
-        sale = await Dining.PayOrderAsync(id, state.Cash, state.Method, state.Amount, state.Reference);
+        sale = await Dining.PayOrderAsync(id, revision, state.Cash, state.Method, state.Amount, state.Reference);
         inputs.Remove(id);
     });
     private async Task Run(Func<Task> action)
@@ -178,7 +201,11 @@
         try
         {
             await action();
-            board = await Dining.GetDiningBoardAsync(search);
+            var next = await Dining.GetDiningBoardAsync(search);
+            foreach (var ticket in next.Tickets)
+                if (board?.Tickets.Any(t => t.Order.Id == ticket.Order.Id && t.Order.Revision != ticket.Order.Revision) == true)
+                    inputs.Remove(ticket.Order.Id);
+            board = next;
             if (!board.Products.Any(x => x.Id == product)) product = Guid.Empty;
         }
         catch (DomainException ex) { error = ex.Message; }

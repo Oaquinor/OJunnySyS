@@ -51,12 +51,21 @@ public sealed partial class EfSalesRepository : IDiningService
         return new(tenders, products, orders.Select(Ticket).ToArray(), open);
     }
 
-    public async Task SendOrderAsync(int table, IReadOnlyList<DiningItem> items)
+    public async Task SendOrderAsync(int table, IReadOnlyList<DiningItem> items, Guid? existing = null, long revision = 0)
     {
         if (items.Count is < 1 or > 100 || items.Select(x => x.ProductId).Distinct().Count() != items.Count)
             throw new DomainException("Usa entre 1 y 100 artículos distintos.");
         await using var db = await CreateDbContextAsync(default);
         var register = await RequireDiningAsync(db);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var order = existing.HasValue ? await LockDiningAsync(db, existing.Value, default) : null;
+        order?.CheckRevision(revision);
+        if (order != null && order.TableNumber != table)
+            throw new DomainException("La mesa seleccionada cambió.");
+        var previous = order == null ? new List<DiningLine>() : Ticket(order).Lines.Select(l =>
+            l with { Prepared = l.Prepared || order.Ready.HasFlag(l.Item.Station) }).ToList();
+        if (previous.Count + items.Count > 100)
+            throw new DomainException("La cuenta admite hasta 100 líneas.");
         var tenantId = tenantContext.GetRequiredTenantId();
         var tenant = await db.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId);
         var profiles = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id);
@@ -74,13 +83,24 @@ public sealed partial class EfSalesRepository : IDiningService
                 throw new DomainException("Revisa los artículos, su estación y las existencias disponibles.");
             var price = await ResolveLinePricingAsync(db, product, null, register.DefaultPriceListId,
                 tenant.DefaultTaxRate, profiles, default);
-            var line = new SaleLine(product.Id, product.Sku, product.DisplayName, price.UnitPrice, item.Quantity,
+            var prior = previous.Where(l => l.Item.ProductId == item.ProductId).ToList();
+            if (prior.Any(l => l.Price != price.UnitPrice || l.TaxRate != price.TaxRate))
+                throw new DomainException("El precio o impuesto cambió para un artículo de la mesa.");
+            var quantity = SumQuantities(prior.Select(l => l.Item.Quantity).Append(item.Quantity));
+            if (balance.Quantity < quantity)
+                throw new DomainException("Existencias insuficientes para el consumo acumulado de esta mesa.");
+            var line = new SaleLine(product.Id, product.Sku, product.DisplayName, price.UnitPrice, quantity,
                 price.TaxRate, dgiiTaxIndicator: price.DgiiTaxIndicator);
-            lines.Add(new(item, product.DisplayName, price.UnitPrice, price.TaxRate, line.TaxAmount, line.LineTotal + line.TaxAmount));
+            lines.Add(new(item, product.DisplayName, price.UnitPrice, price.TaxRate,
+                line.TaxAmount - prior.Sum(l => l.Tax),
+                line.LineTotal + line.TaxAmount - prior.Sum(l => l.Total), AddedBy: DiningActor));
             stations |= item.Station;
         }
-        db.DiningOrders.Add(new DiningOrder(tenantId, table, DiningActor, JsonSerializer.Serialize(lines), stations, lines.Sum(l => l.Total)));
-        try { await db.SaveChangesAsync(); }
+        if (order == null)
+            db.DiningOrders.Add(new DiningOrder(tenantId, table, DiningActor, JsonSerializer.Serialize(lines), stations, lines.Sum(l => l.Total)));
+        else
+            order.Append(revision, JsonSerializer.Serialize(previous.Concat(lines)), stations, lines.Sum(l => l.Total));
+        try { await db.SaveChangesAsync(); await tx.CommitAsync(); }
         catch (DbUpdateException ex) when (ex.InnerException is MySql.Data.MySqlClient.MySqlException { Number: 1062 })
         {
             throw new DomainException("Esta mesa ya tiene una cuenta abierta. Actualiza las mesas.");
@@ -91,27 +111,30 @@ public sealed partial class EfSalesRepository : IDiningService
         await db.DiningOrders.FromSqlInterpolated($"SELECT * FROM DiningOrders WHERE TenantId = {db.CurrentTenantId} AND Id = {id} FOR UPDATE")
             .SingleOrDefaultAsync(ct) ?? throw new DomainException("La comanda no está disponible.");
 
-    public Task PrepareAsync(Guid id, PrepStation station) => ChangeOrderAsync(id, o => o.MarkReady(station));
+    public Task PrepareAsync(Guid id, long revision, PrepStation station) => ChangeOrderAsync(id, revision, o => o.MarkReady(station));
 
-    public Task CancelOrderAsync(Guid id, string reason) => ChangeOrderAsync(id, o => o.Cancel(DiningActor, reason));
+    public Task CancelOrderAsync(Guid id, long revision, string reason) => ChangeOrderAsync(id, revision, o => o.Cancel(DiningActor, reason));
 
-    private async Task ChangeOrderAsync(Guid id, Action<DiningOrder> update)
+    private async Task ChangeOrderAsync(Guid id, long revision, Action<DiningOrder> update)
     {
         await using var db = await CreateDbContextAsync(default);
         await RequireDiningAsync(db);
         await using var tx = await db.Database.BeginTransactionAsync();
-        update(await LockDiningAsync(db, id, default));
+        var order = await LockDiningAsync(db, id, default);
+        order.CheckRevision(revision);
+        update(order);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }
 
-    public async Task<Guid> PayOrderAsync(Guid id, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null)
+    public async Task<Guid> PayOrderAsync(Guid id, long revision, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null)
     {
         await using var db = await CreateDbContextAsync(default);
         var register = await RequireDiningAsync(db);
         var order = await db.DiningOrders.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id)
             ?? throw new DomainException("La mesa no existe.");
         if (order.SaleId.HasValue) return order.SaleId.Value;
+        order.CheckRevision(revision);
         if (secondMethod.HasValue != (secondAmount > 0) || secondAmount < 0 || secondAmount >= order.Total ||
             decimal.Round(secondAmount, 2) != secondAmount || decimal.Round(cashReceived, 2) != cashReceived)
             throw new DomainException("Usa dos importes positivos, con un máximo de dos decimales.");
@@ -131,7 +154,7 @@ public sealed partial class EfSalesRepository : IDiningService
             payments.Add(new(methodId, secondAmount, string.IsNullOrWhiteSpace(reference) ? null : reference.Trim()));
         var request = new CheckoutRequest(null, PaymentMethod.Cash, items, order.Id, DiningRegister,
             payments, PriceListId: register.DefaultPriceListId);
-        var sale = await CheckoutCoreAsync(request, DiningActor, SaleOrigin.PointOfSale, null, default, diningOrderId: id);
+        var sale = await CheckoutCoreAsync(request, DiningActor, SaleOrigin.PointOfSale, null, default, diningOrderId: id, diningRevision: revision);
         return sale.Id;
     }
 }
