@@ -1,0 +1,13 @@
+const {chromium}=require('playwright');const a=require('node:assert/strict');
+(async()=>{const b=await chromium.launch();try{
+const route='/app/workshop';const host='http://127.0.0.1:5382'; const tag='Cafetera QA '+Date.now(); const orderName=new RegExp(tag); const proof=process.env.REPORT_PROOF||'result5382';
+async function login(user,width){const p=await b.newPage({viewport:{width,height:850},reducedMotion:'reduce'});p.setDefaultTimeout(18000);await p.goto(host+'/account/login?returnUrl='+encodeURIComponent(route));await p.locator('input[type=email]').fill(user+'@ojunny.test');await p.locator('input[type=password]').fill(process.env.QA_LOGIN_5361);await p.getByRole('button',{name:/Iniciar sesi/}).click();await p.waitForURL(x=>[route,'/account/denied'].includes(x.pathname));return p}
+const p=await login('e2e-admin',1366);const q=await login('cashier',390);a.equal(new URL(q.url()).pathname,'/account/denied');await q.close();console.log('cashier denied');
+const btn=(page,n)=>page.getByRole('button',{name:n,exact:true});const msg=n=>p.getByText(n,{exact:true}).waitFor();
+await btn(p,'Nueva recepción').click();await p.getByLabel(/^Cliente/).selectOption({index:1});await p.getByLabel(/^Equipo o vehículo/).fill(tag);await p.getByLabel(/^Falla reportada/).fill('Pierde agua al encender.');await btn(p,'Registrar recepción').click();await msg('Recepción registrada.');
+await p.getByRole('button',{name:orderName}).click();await p.getByLabel('Diagnóstico técnico').fill('Filtro desgastado.');await btn(p,'Guardar diagnóstico').click();await msg('Diagnóstico guardado.');
+await p.getByLabel('Trabajo propuesto').fill('Cambiar el filtro.');await p.getByLabel('Mano de obra').fill('375.50');await btn(p,'Guardar presupuesto').click();await msg('Presupuesto guardado.');
+await p.getByLabel('Motivo de autorización interna').fill('Aprobación sintética de QA.');await btn(p,'Autorizar presupuesto').click();await msg('Presupuesto autorizado.');
+await p.getByLabel('Constancia de entrega').fill('Prueba de entrega al cliente.');await btn(p,'Registrar entrega').click();await msg('Entrega registrada.');await p.screenshot({path:proof+'/workshop1366.png',fullPage:true});await p.close();
+const m=await login('e2e-admin',390);await m.getByRole('button',{name:orderName}).click();await m.getByText(/Entrega · Prueba de entrega/).waitFor();a.equal(await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await m.screenshot({path:proof+'/workshop390.png',fullPage:true});console.log('Taller recepción→diagnóstico→presupuesto→autorización→entrega OK, persistido, 1366 y 390 px');
+}finally{await b.close()}})().catch(e=>{console.error(e.message);process.exitCode=1});
