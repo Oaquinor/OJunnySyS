@@ -84,6 +84,7 @@
                 {
                     <strong>Costo del lote · @Money(order.Usage().Sum(u => u.Cost))</strong>
                     <span>Costo unitario · @Units(order.UnitCost!.Value)</span>
+                    <ManufacturingCosts OrderId="order.Id" Product="Product" />
                     <details><summary class="cursor-pointer">Referencia de inventario</summary><p>@order.Reference</p></details>
                 }
                 else

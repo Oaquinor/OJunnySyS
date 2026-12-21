@@ -32,6 +32,21 @@ public sealed partial class EfInventoryOperationsRepository : IManufacturingServ
                 .ThenByDescending(x => x.CreatedAtUtc).ToListAsync());
     }
 
+    public async Task<ManufacturingReconciliation> ReconcileAsync(Guid orderId)
+    {
+        await using var db = await CreateDbContextAsync(default);
+        await ManufacturingActorAsync(db);
+        var tenant = tenantContext.GetRequiredTenantId();
+        var order = await db.ManufacturingOrders.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenant && x.Id == orderId)
+            ?? throw new DomainException("Orden no disponible.");
+        var reference = order.Reference;
+        var movements = await db.InventoryMovements.AsNoTracking()
+            .Where(x => x.TenantId == tenant && x.Reference == reference)
+            .OrderBy(x => x.CreatedAtUtc).ToListAsync();
+        return ManufacturingReconciliation.Compare(order, movements);
+    }
+
     public async Task DraftAsync(Guid key, Guid warehouse, Guid output, decimal quantity, IReadOnlyList<MaterialRequirement> materials)
     {
         await using var db = await CreateDbContextAsync(default);

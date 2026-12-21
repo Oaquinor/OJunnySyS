@@ -7,6 +7,7 @@ public sealed record ManufacturingBoard(IReadOnlyList<ManufacturingOption> Produ
     IReadOnlyList<ManufacturingOption> Warehouses, IReadOnlyList<ManufacturingOrder> Orders);
 public interface IManufacturingService
 {
+    Task<ManufacturingReconciliation> ReconcileAsync(Guid orderId);
     Task<ManufacturingBoard> GetManufacturingAsync();
     Task DraftAsync(Guid key, Guid warehouse, Guid output, decimal quantity, IReadOnlyList<MaterialRequirement> materials);
     Task<bool> ManufactureAsync(Guid orderId);
