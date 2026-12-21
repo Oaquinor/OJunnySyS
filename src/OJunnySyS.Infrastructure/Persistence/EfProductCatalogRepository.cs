@@ -15,6 +15,26 @@ public sealed class EfProductCatalogRepository(
     ITenantAccessGuard tenantAccess,
     ILogger<EfProductCatalogRepository> logger) : IProductCatalogRepository
 {
+    public async Task<IReadOnlyList<ProductStockSnapshot>> GetReplenishmentCandidatesAsync(Guid warehouseId, int target, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
+            throw new DomainException("Selecciona un almacén activo de esta empresa.");
+
+        var requestedProducts = db.PurchaseRequests.Where(x => x.WarehouseId == warehouseId
+            && (x.Status == PurchaseRequestStatus.Draft || x.Status == PurchaseRequestStatus.PendingApproval
+                || x.Status == PurchaseRequestStatus.Approved)).SelectMany(x => x.Lines).Select(x => x.ProductId);
+        var candidates = from stock in db.WarehouseStocks.AsNoTracking()
+                         join product in db.Products.AsNoTracking()
+                           on new { stock.TenantId, stock.ProductId } equals new { product.TenantId, ProductId = product.Id }
+                         where stock.WarehouseId == warehouseId && stock.Quantity < target && product.IsActive
+                           && !requestedProducts.Contains(product.Id)
+                         orderby stock.Quantity, product.Name, product.Id
+                         select new { Product = product, stock.Quantity };
+        var rows = await candidates.Take(20).ToListAsync(cancellationToken);
+        return rows.Select(x => new ProductStockSnapshot(x.Product, x.Quantity)).ToArray();
+    }
+
     public async Task<IReadOnlyList<Product>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);

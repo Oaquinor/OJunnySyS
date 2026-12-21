@@ -26,10 +26,27 @@
         <EditForm Model="_form" OnValidSubmit="CreateAsync" class="grid gap-4 p-4">
             <DataAnnotationsValidator />
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Almacén destino
-                <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.WarehouseId"><option value="">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect>
+                <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.WarehouseId" @bind-Value:after="ResetSuggestions"><option value="">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect>
             </label>
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha requerida<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.NeededBy" /></label>
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Justificación <span class="font-normal text-muted">Opcional</span><InputTextArea class="min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink" @bind-Value="_form.Justification" maxlength="1000" /></label>
+            <section class="grid min-w-0 gap-2 rounded-xl border border-line p-3" aria-labelledby="replenishment-heading">
+                <h3 id="replenishment-heading" class="m-0 font-semibold">Sugerencias por existencias bajas</h3>
+                <p class="m-0 text-sm text-muted">Hasta 20 productos con saldo registrado bajo el mínimo de @ProductCatalogPolicy.LowStockThreshold unidades en este almacén, sin solicitudes abiertas. Se sugieren unidades enteras. Revisa antes de guardar.</p>
+                <button type="button" class="button button-secondary justify-self-start" @onclick="LoadSuggestionsAsync" disabled="@(_form.WarehouseId == Guid.Empty || _suggestionsLoading || _saving)">Calcular reposición</button>
+                @if (_suggestionsLoading) { <p class="m-0 text-sm" role="status">Consultando existencias…</p> }
+                else if (_suggestions is { Count: 0 }) { <p class="m-0 text-sm" role="status">No hay productos para sugerir.</p> }
+                else if (_suggestions is not null)
+                {
+                    @foreach (var suggestion in _suggestions)
+                    {
+                        <div @key="suggestion.ProductId" class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-2 [overflow-wrap:anywhere]">
+                            <span class="text-sm"><strong>@suggestion.ProductName</strong><small class="block text-muted">@suggestion.Sku · Saldo @suggestion.OnHand.ToString("0.####") · Sugerido @suggestion.Quantity</small></span>
+                            <button type="button" class="button button-secondary button-small" @onclick="() => AddSuggestion(suggestion)" disabled="@(_saving || _form.Lines.Any(x => x.ProductId == suggestion.ProductId))" aria-label="Agregar sugerencia para @suggestion.ProductName">Agregar sugerencia</button>
+                        </div>
+                    }
+                }
+            </section>
             <PagedSearchLookup TItem="ProductDto" InputId="request-product-search" EntityName="productos" SelectionLabel="Producto" Placeholder="Nombre, SKU o código de barras…" LoadPageAsync="LoadProductsAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Name} · {x.Sku}")" SelectedItemChanged="SelectProduct" @bind-SelectedId="_selectedProductId" PageSize="25" />
             <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
                 <label class="grid gap-1 text-xs font-semibold text-slate-600">Cantidad<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="_quantity" min="1" step="1" /></label>
@@ -104,6 +121,10 @@
     private IReadOnlyList<WarehouseDto> _warehouses = [];
     private IReadOnlyList<PurchaseRequestDto> _items = [];
     private ProductDto? _product;
+    private IReadOnlyList<ReplenishmentSuggestion>? _suggestions;
+    private readonly HashSet<Guid> _suggestedLines = [];
+    private bool _suggestionsLoading;
+    private int _suggestionVersion;
     private PurchaseRequestDto? _conversion;
     private Guid _actorId, _selectedProductId, _supplierId;
     private string _search = string.Empty, _reference = string.Empty, _decisionNote = string.Empty;
@@ -138,7 +159,7 @@
     private async Task CreateAsync()
     {
         if (_form.NeededBy is null || _form.WarehouseId == Guid.Empty || _form.Lines.Count == 0) { _error = "Indica almacén, fecha requerida y al menos un producto."; return; }
-        await RunAsync(async () => { await Requests.CreateAsync(new(_form.WarehouseId, _form.NeededBy.Value, _form.Justification, _form.Lines.Select(x => new PurchaseRequestLineRequest(x.ProductId, x.Quantity, x.EstimatedUnitCost)).ToArray()), _actorId); _form.ClearLines(); _form.Justification = null; _notice = "Borrador de solicitud guardado."; _page = 1; await LoadAsync(); });
+        await RunAsync(async () => { await Requests.CreateAsync(new(_form.WarehouseId, _form.NeededBy.Value, _form.Justification, _form.Lines.Select(x => new PurchaseRequestLineRequest(x.ProductId, x.Quantity, x.EstimatedUnitCost)).ToArray()), _actorId); _form.ClearLines(); ResetSuggestions(); _form.Justification = null; _notice = "Borrador de solicitud guardado."; _page = 1; await LoadAsync(); });
     }
 
     private void AddLine()
@@ -149,7 +170,46 @@
         _form.Lines.Add(new(_product.Id, _product.Sku, _product.Name, _quantity, _estimatedCost)); _product = null; _selectedProductId = Guid.Empty; _quantity = 1; _estimatedCost = 0; _error = null;
     }
 
-    private void RemoveLine(Guid productId) => _form.Lines.RemoveAll(x => x.ProductId == productId);
+    private void ResetSuggestions()
+    {
+        _suggestionVersion++;
+        _suggestions = null;
+        _form.Lines.RemoveAll(x => _suggestedLines.Contains(x.ProductId));
+        _suggestedLines.Clear();
+    }
+
+    private async Task LoadSuggestionsAsync()
+    {
+        if (_suggestionsLoading || _saving || _form.WarehouseId == Guid.Empty) return;
+        var version = _suggestionVersion;
+        _suggestionsLoading = true;
+        _suggestions = null;
+        _error = null;
+        try
+        {
+            var result = await ProductCatalog.GetReplenishmentSuggestionsAsync(_form.WarehouseId);
+            if (version == _suggestionVersion) _suggestions = result;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "No se pudo calcular la reposición.");
+            if (version == _suggestionVersion) _error = "No se pudo consultar la reposición del almacén.";
+        }
+        finally { _suggestionsLoading = false; }
+    }
+
+    private void AddSuggestion(ReplenishmentSuggestion suggestion)
+    {
+        if (_saving || _suggestions?.Contains(suggestion) != true || _form.Lines.Any(x => x.ProductId == suggestion.ProductId)) return;
+        _suggestedLines.Add(suggestion.ProductId);
+        _form.Lines.Add(new(suggestion.ProductId, suggestion.Sku, suggestion.ProductName, suggestion.Quantity, suggestion.EstimatedCost));
+    }
+
+    private void RemoveLine(Guid productId)
+    {
+        _suggestedLines.Remove(productId);
+        _form.Lines.RemoveAll(x => x.ProductId == productId);
+    }
     private Task SelectProduct(ProductDto? product) { _product = product; _estimatedCost = 0m; return Task.CompletedTask; }
     private Task<PagedResult<ProductDto>> LoadProductsAsync(string? search, int page, int size, CancellationToken ct) => ProductCatalog.GetPageAsync(search, false, page, size, ct);
     private Task<PagedResult<SupplierDto>> LoadSuppliersAsync(string? search, int page, int size, CancellationToken ct) => SuppliersService.GetPageAsync(search, false, page, size, ct);

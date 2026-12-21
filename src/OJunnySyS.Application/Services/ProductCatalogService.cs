@@ -28,6 +28,15 @@ public sealed class ProductCatalogService(IProductCatalogRepository repository)
     public Task<ProductCatalogSummaryDto> GetSummaryAsync(CancellationToken cancellationToken = default) =>
         repository.GetProductCatalogSummaryAsync(ProductCatalogPolicy.LowStockThreshold, cancellationToken);
 
+    public async Task<IReadOnlyList<ReplenishmentSuggestion>> GetReplenishmentSuggestionsAsync(Guid warehouseId, CancellationToken cancellationToken = default)
+    {
+        const int target = ProductCatalogPolicy.LowStockThreshold;
+        return (await repository.GetReplenishmentCandidatesAsync(warehouseId, target, cancellationToken))
+            .Select(item => new ReplenishmentSuggestion(item.Product.Id, item.Product.Sku, item.Product.DisplayName,
+                item.WarehouseStock, (int)Math.Ceiling(Math.Clamp(target - item.WarehouseStock, 1m, 100000m)),
+                decimal.Round(item.Product.UnitCost, 2, MidpointRounding.AwayFromZero))).ToArray();
+    }
+
     public Task<InventoryValuationDto> GetValuationAsync(CancellationToken cancellationToken = default) =>
         repository.GetInventoryValuationAsync(cancellationToken);
 
