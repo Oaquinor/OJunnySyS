@@ -17,6 +17,10 @@
     <label class="grid gap-1 text-sm">Fecha de corte<InputDate class="min-h-10 rounded-xl border border-line px-3" @bind-Value="_selectedCutoff" max="@Today.ToString("yyyy-MM-dd")" /></label>
     <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ApplyCutoff">Consultar corte</button>
     <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ResetCutoff">Volver a hoy</button>
+    @if (_report is not null && !_loading && !_saving)
+    {
+        <AgingDownload Route="payables-aging" Cutoff="_report.AsOfDate" Count="_report.OpenItems" Page="_report.Page" Pages="_report.TotalPages" />
+    }
     @if (_report is not null && !IsCurrent) { <p class="m-0 text-sm text-muted" role="status">Corte histórico de solo consulta.</p> }
 </section>
 
@@ -112,7 +116,7 @@ else if (_report is not null)
 }
 
 @code {
-    private const int PageSize = 25;
+    private const int PageSize = OJunnySyS.Web.Presentation.AgingCsv.PageSize;
     private PayablesAgingReport? _report;
     private IReadOnlyList<PosRegisterDto> _registers = [];
     private PayableAgingLineDto? _paymentItem;

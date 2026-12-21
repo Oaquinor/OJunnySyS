@@ -17,6 +17,10 @@
     <label class="grid gap-1 text-sm">Fecha de corte<InputDate class="min-h-10 rounded-xl border border-line px-3" @bind-Value="_selectedCutoff" max="@Today.ToString("yyyy-MM-dd")" /></label>
     <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ApplyCutoff">Consultar corte</button>
     <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ResetCutoff">Volver a hoy</button>
+    @if (_report is not null && !_loading && !_saving)
+    {
+        <AgingDownload Route="receivables-aging" Cutoff="_report.AsOfDate" Count="_report.OpenInvoices" Page="_report.Page" Pages="_report.TotalPages" />
+    }
     @if (_report is not null && !IsCurrent) { <p class="m-0 text-sm text-muted" role="status">Corte histórico de solo consulta.</p> }
 </section>
 
@@ -138,7 +142,7 @@
     private readonly Dictionary<Guid, ReceiptForm> _forms = [];
     private bool _canCollect;
     private Guid _userId;
-    private const int PageSize = 25;
+    private const int PageSize = OJunnySyS.Web.Presentation.AgingCsv.PageSize;
     private int _page = 1;
     private bool _saving, _loading;
     private string? _error, _notice;
