@@ -94,10 +94,12 @@ public sealed class SelectionWorkflow : TenantEntity
     public IReadOnlyList<StageRule> Steps() => JsonSerializer.Deserialize<StageRule[]>(StepsJson)!;
 }
 
+public enum EvidenceKind { Curriculum = 1, Certificate, Portfolio, Other }
+
 public sealed class SelectionEvidence : TenantEntity
 {
     private SelectionEvidence() { }
-    public SelectionEvidence(Candidacy person, Guid reviewer, string comment, bool fulfilled, byte[]? file, int step, int sequence) : base(person.TenantId)
+    public SelectionEvidence(Candidacy person, Guid reviewer, string comment, bool fulfilled, byte[]? file, int step, int sequence, EvidenceKind? kind = null) : base(person.TenantId)
     {
         CandidacyId = person.Id;
         Reviewer = reviewer;
@@ -107,6 +109,9 @@ public sealed class SelectionEvidence : TenantEntity
         Stage = person.Stage;
         Comment = Vacancy.Required(comment, 800);
         Fulfilled = fulfilled;
+        if (kind.HasValue && (file is null || !Enum.IsDefined(kind.Value)))
+            throw new DomainException("Selecciona un tipo de documento válido.");
+        Kind = kind;
         ProtectedFile = file;
     }
     public Guid CandidacyId { get; private set; }
@@ -117,5 +122,6 @@ public sealed class SelectionEvidence : TenantEntity
     public HiringStage Stage { get; private set; }
     public string Comment { get; private set; } = "";
     public bool Fulfilled { get; private set; }
+    public EvidenceKind? Kind { get; private set; }
     public byte[]? ProtectedFile { get; private set; }
 }

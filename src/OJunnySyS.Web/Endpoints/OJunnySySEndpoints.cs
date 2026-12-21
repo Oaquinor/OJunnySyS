@@ -41,7 +41,7 @@ api.MapGet("/hr/evidence/{id:guid}", async (Guid id, IRecruitmentRepository hiri
 {
     response.Headers.CacheControl = "private, no-store";
     response.Headers["X-Content-Type-Options"] = "nosniff";
-    try { return Results.File(await hiring.DownloadAsync(id), "application/octet-stream", "evidencia.pdf"); }
+    try { return Results.File(await hiring.DownloadAsync(id), "application/octet-stream", $"evidencia-{id:N}.pdf"); }
     catch (DomainException) { return Results.NotFound(); }
 }).RequireAuthorization("RecruitmentRead");
 app.MapPosClientEndpoints();

@@ -138,7 +138,7 @@ public sealed partial class EfRecruitmentRepository
 
     private IDataProtector FileKey(Guid id) => protection.CreateProtector("OJunnySyS.Recruitment.Evidence.v1", Tenant.ToString("N"), id.ToString("N"));
 
-    public async Task RecordAsync(Guid person, HiringStage stage, int version, int step, string comment, bool fulfilled, byte[]? pdf)
+    public async Task RecordAsync(Guid person, HiringStage stage, int version, int step, string comment, bool fulfilled, byte[]? pdf, EvidenceKind? kind = null)
     {
         await using var db = await factory.CreateDbContextAsync();
         await AuthorizeAsync(db);
@@ -148,8 +148,7 @@ public sealed partial class EfRecruitmentRepository
             .SingleOrDefaultAsync() ?? throw new DomainException("Candidatura no disponible.");
         if (candidate.Stage != stage || stage >= HiringStage.Contratación)
             throw new DomainException("Etapa cerrada o modificada. Actualiza el expediente.");
-        if (pdf != null && (pdf.Length > 2097152 || !pdf.AsSpan().StartsWith("%PDF-"u8)))
-            throw new DomainException("Adjunta un PDF de hasta 2 MB.");
+        if (pdf != null) EvidencePdf.Validate(pdf);
         var rules = await RulesAsync(db, candidate);
         if (candidate.WorkflowVersion != version || step < 0 || step >= Math.Max(1, rules.Length))
             throw new DomainException("El flujo cambió. Actualiza la candidatura.");
@@ -162,7 +161,7 @@ public sealed partial class EfRecruitmentRepository
         if (fulfilled && pdf == null && rules.ElementAtOrDefault(step)?.RequireFile == true)
             throw new DomainException("Este requisito exige un documento.");
         db.SelectionEvidence.Add(new SelectionEvidence(candidate, Actor, comment, fulfilled,
-            pdf == null ? null : FileKey(person).Protect(pdf), step, history.Count + 1));
+            pdf == null ? null : FileKey(person).Protect(pdf), step, history.Count + 1, kind));
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }

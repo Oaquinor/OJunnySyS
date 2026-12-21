@@ -44,7 +44,7 @@ public sealed partial class EfRecruitmentRepository(IDbContextFactory<StoreDbCon
             await db.StaffingRequests.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc).ToListAsync(),
             manage ? await db.SelectionEvidence.AsNoTracking().OrderByDescending(x => x.Sequence).ThenByDescending(x => x.CreatedAtUtc)
                 .Select(x => new EvidenceSummary(x.Id, x.CandidacyId, x.Stage, x.Comment, x.Fulfilled,
-                    x.Reviewer, x.CreatedAtUtc, x.ProtectedFile != null, x.WorkflowVersion, x.Step, x.Sequence)).ToListAsync() : [],
+                    x.Reviewer, x.CreatedAtUtc, x.ProtectedFile != null, x.WorkflowVersion, x.Step, x.Sequence, x.Kind)).ToListAsync() : [],
             await db.SelectionWorkflows.AsNoTracking().OrderByDescending(x => x.Version).ToListAsync());
     }
 

@@ -2,6 +2,9 @@
 @using OJunnySyS.Domain.HumanResources
 @inject IRecruitmentRepository Hiring
 @{
+    var history = Board.Evidence.Where(x => x.CandidacyId == Person.Id).ToArray();
+    var documents = history.Count(x => x.HasFile);
+    var matches = history.Where(Matches).ToArray();
     var step = Board.NextStep(Person);
     var rules = Board.RulesFor(Person.VacancyId, Person.WorkflowVersion).Where(x => x.Stage == Person.Stage).ToArray();
     var rule = rules.ElementAtOrDefault(step);
@@ -28,14 +31,41 @@
         <label class="grid gap-1">Comentario de revisión<textarea class="rounded-xl border border-line p-2" maxlength="800" @bind="comment"></textarea></label>
         <label class="flex min-h-10 items-center gap-2"><input type="checkbox" @bind="fulfilled" />Requisito comprobado</label>
         <label class="grid min-w-0 gap-1">Documento privado · PDF hasta 2 MB
-            <InputFile @key="revision" class="min-w-0 max-w-full" accept="application/pdf" OnChange="Choose" />
+            <InputFile @key="revision" class="min-w-0 max-w-full" accept=".pdf,application/pdf" disabled="@busy" OnChange="Choose" />
         </label>
-        <button type="button" class="button button-secondary" disabled="@busy" @onclick="Save">Guardar revisión</button>
+        @if (file != null)
+        {
+            <label class="grid min-w-0 gap-1 text-sm">Tipo de documento
+                <select class="min-h-10 w-full rounded-xl border border-line px-3" @bind="kind" disabled="@busy">
+                    @foreach (var type in Enum.GetValues<EvidenceKind>())
+                    {
+                        <option value="@type">@Label(type)</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="RemoveFile">Quitar archivo</button>
+        }
+        <button type="button" class="button button-secondary" disabled="@(busy || invalidFile)" @onclick="Save">Guardar revisión</button>
     }
     @if (error != null) { <p role="alert" class="text-rose-800">@error</p> }
-    @foreach (var entry in Board.Evidence.Where(x => x.CandidacyId == Person.Id))
+    @if (documents > 0)
     {
-        <div class="grid gap-1 border-t border-line pt-2">
+        <label class="grid min-w-0 gap-1 text-sm">Filtrar expediente
+            <select class="min-h-10 w-full rounded-xl border border-line px-3" @bind="filter">
+                <option value="">Historial completo (@history.Length)</option>
+                <option value="files">Documentos privados (@documents)</option>
+                @foreach (var type in Enum.GetValues<EvidenceKind>())
+                {
+                    <option value="@type">@Label(type) (@history.Count(x => x.HasFile && x.Kind == type))</option>
+                }
+                <option value="legacy">Sin clasificar (@history.Count(x => x.HasFile && x.Kind == null))</option>
+            </select>
+        </label>
+        @if (matches.Length == 0) { <p role="status">Sin documentos para este filtro.</p> }
+    }
+    @foreach (var entry in matches)
+    {
+        <div class="grid min-w-0 gap-1 border-t border-line pt-2 [overflow-wrap:anywhere]">
             <strong>@entry.Stage · v@(entry.WorkflowVersion) · @(entry.Step < 0 ? "Cambio de versión" : entry.Fulfilled ? "Comprobado" : "Pendiente")</strong>
             @if (entry.Step >= 0)
             {
@@ -43,7 +73,7 @@
             }
             <span>@entry.Comment</span>
             <small>@(Board.Interviewers.FirstOrDefault(x => x.Id == entry.Reviewer)?.Name ?? "Revisor registrado") · @TimeZoneInfo.ConvertTime(entry.Recorded, TimeZoneInfo.FindSystemTimeZoneById(Board.TimeZoneId)).ToString("dd/MM/yyyy HH:mm")</small>
-            @if (entry.HasFile) { <a class="font-semibold text-emerald-700 underline" data-enhance-nav="false" download href="@($"/api/v1/hr/evidence/{entry.Id:D}")">Descargar evidencia</a> }
+            @if (entry.HasFile) { <strong>@Label(entry.Kind)</strong><a class="font-semibold text-emerald-700 underline" data-enhance-nav="false" download href="@($"/api/v1/hr/evidence/{entry.Id:D}")">Descargar evidencia · PDF #@entry.Sequence</a> }
         </div>
     }
 </section>
@@ -65,22 +95,55 @@
     private IBrowserFile? file;
     private int revision;
     private bool fulfilled, busy;
-    private void Choose(InputFileChangeEventArgs e) => file = e.File;
+    private EvidenceKind kind = EvidenceKind.Other;
+    private string filter = "";
+    private bool invalidFile;
+
+    private static string Label(EvidenceKind? type) => type switch
+    {
+        EvidenceKind.Curriculum => "Currículum (CV)",
+        EvidenceKind.Certificate => "Certificado",
+        EvidenceKind.Portfolio => "Portafolio",
+        EvidenceKind.Other => "Otro documento",
+        _ => "Sin clasificar"
+    };
+
+    private bool Matches(EvidenceSummary entry) => filter == "" ||
+        (entry.HasFile && (filter == "files" || filter == (entry.Kind?.ToString() ?? "legacy")));
+
+    private void RemoveFile()
+    {
+        file = null;
+        error = null;
+        invalidFile = false;
+        revision++;
+        kind = EvidenceKind.Other;
+    }
+
+    private void Choose(InputFileChangeEventArgs e)
+    {
+        file = e.File;
+        kind = EvidenceKind.Other;
+        error = file.Size > EvidencePdf.MaxBytes ? "El PDF supera 2 MB."
+            : file.Size == 0 || !file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+            ? "Selecciona un archivo PDF válido." : null;
+        invalidFile = error != null;
+    }
     private async Task Save()
     {
-        if (busy) return;
+        if (busy || invalidFile) return;
         busy = true; error = null;
         try
         {
             using var buffer = new MemoryStream();
             if (file != null)
             {
-                if (file.Size > 2097152) throw new DomainException("El PDF supera 2 MB.");
-                await using var stream = file.OpenReadStream(2097152);
+                await using var stream = file.OpenReadStream(EvidencePdf.MaxBytes);
                 await stream.CopyToAsync(buffer);
             }
-            await Hiring.RecordAsync(Person.Id, Person.Stage, Person.WorkflowVersion, Board.NextStep(Person), comment, fulfilled, file == null ? null : buffer.ToArray());
-            file = null; revision++; comment = ""; fulfilled = false;
+            await Hiring.RecordAsync(Person.Id, Person.Stage, Person.WorkflowVersion, Board.NextStep(Person), comment, fulfilled, file == null ? null : buffer.ToArray(), file == null ? null : kind);
+            RemoveFile(); filter = ""; comment = ""; fulfilled = false;
             await Changed.InvokeAsync();
         }
         catch (DomainException ex) { error = ex.Message; }

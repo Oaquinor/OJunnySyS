@@ -10,7 +10,7 @@ public sealed record RequestedPosition(string Title, int Slots);
 public sealed record StaffingCommand(Guid Group, Guid Owner, DateOnly? RequiredBy, string Reason,
     IReadOnlyList<RequestedPosition> Positions, IReadOnlyList<StageRule> Rules);
 public sealed record EvidenceSummary(Guid Id, Guid CandidacyId, HiringStage Stage, string Comment,
-    bool Fulfilled, Guid Reviewer, DateTimeOffset Recorded, bool HasFile, int WorkflowVersion, int Step, int Sequence);
+    bool Fulfilled, Guid Reviewer, DateTimeOffset Recorded, bool HasFile, int WorkflowVersion, int Step, int Sequence, EvidenceKind? Kind = null);
 public sealed record RecruitmentBoard(IReadOnlyList<Vacancy> Vacancies, IReadOnlyList<Candidacy> Candidates,
     IReadOnlyList<HiringEvent> History, IReadOnlyList<EmployeeDraft> Drafts, bool CanHire, bool CanManage, bool CanReadDrafts, string TimeZoneId,
     IReadOnlyList<Interviewer> Interviewers, IReadOnlyList<InterviewRevision> Agenda,
@@ -42,7 +42,7 @@ public interface IRecruitmentRepository
     Task DecideAsync(Guid request, bool accept, string reason);
     Task PublishAsync(Guid vacancy, int current, IReadOnlyList<StageRule> steps, string reason);
     Task MigrateAsync(Guid person, HiringStage stage, int version, string note);
-    Task RecordAsync(Guid person, HiringStage stage, int version, int step, string comment, bool fulfilled, byte[]? pdf);
+    Task RecordAsync(Guid person, HiringStage stage, int version, int step, string comment, bool fulfilled, byte[]? pdf, EvidenceKind? kind = null);
     Task<byte[]> DownloadAsync(Guid evidence);
     Task<Guid> OpenAsync(string title, int slots);
     Task<Guid> ApplyAsync(Guid vacancyId, string name, string email);

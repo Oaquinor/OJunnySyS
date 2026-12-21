@@ -3066,6 +3066,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Fulfilled")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<int?>("Kind")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("ProtectedFile")
                         .HasColumnType("longblob");
 
