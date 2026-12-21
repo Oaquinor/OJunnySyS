@@ -6569,6 +6569,82 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantSubscriptionPayments");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Workshop.ServiceOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Approval")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset?>("AuthorizedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("AuthorizedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("DeliveredBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Delivery")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Diagnosis")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Equipment")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Issue")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("Labor")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<string>("PartsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("ReceivedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Stage")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Work")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("ServiceOrders");
+                });
+
             modelBuilder.Entity("OJunnySyS.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")

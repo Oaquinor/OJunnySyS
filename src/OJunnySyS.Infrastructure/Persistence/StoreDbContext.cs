@@ -44,6 +44,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
+    public DbSet<OJunnySyS.Domain.Workshop.ServiceOrder> ServiceOrders => Set<OJunnySyS.Domain.Workshop.ServiceOrder>();
     public DbSet<OJunnySyS.Domain.Inventory.ManufacturingOrder> ManufacturingOrders => Set<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
     public DbSet<OJunnySyS.Domain.Restaurant.DiningRecipe> DiningRecipes => Set<OJunnySyS.Domain.Restaurant.DiningRecipe>();
     public DbSet<OJunnySyS.Domain.Restaurant.DiningOrder> DiningOrders => Set<OJunnySyS.Domain.Restaurant.DiningOrder>();
@@ -474,6 +475,11 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<Sale>(modelBuilder);
         ApplyTenantQueryFilter<SalesInvoiceDraft>(modelBuilder);
         modelBuilder.Entity<OJunnySyS.Domain.Restaurant.DiningRecipe>().HasIndex(x => new { x.TenantId, x.ActiveDishId }).IsUnique();
+        var workshop = modelBuilder.Entity<OJunnySyS.Domain.Workshop.ServiceOrder>();
+        workshop.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+        workshop.Property(x => x.Labor).HasPrecision(14, 2);
+        workshop.Property(x => x.Stage).IsConcurrencyToken();
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Workshop.ServiceOrder>(modelBuilder);
         var manufacturing = modelBuilder.Entity<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
         manufacturing.Property(x => x.Quantity).HasPrecision(14, 4);
         manufacturing.Property(x => x.UnitCost).HasPrecision(14, 4);

@@ -1,0 +1,183 @@
+@page "/app/workshop"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "WorkshopManage")]
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Domain.Workshop
+@inject IWorkshopService Service
+@inject ILogger<Workshop> Log
+
+<PageTitle>Taller · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="GESTIÓN COMERCIAL / SERVICIO" Title="Taller" Description="Registra la recepción, presupuesta el trabajo y deja constancia de la entrega. Este flujo interno no factura, cobra ni mueve inventario." />
+<section class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+    @if (error != null) { <p class="rounded-xl bg-red-50 p-3 text-red-800" role="alert">@error</p> }
+    @if (notice != null) { <p class="rounded-xl bg-emerald-50 p-3 text-emerald-800" role="status">@notice</p> }
+    @if (busy) { <p role="status">Cargando taller…</p> }
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <button class="button button-primary" @onclick="() => receiving = !receiving" disabled="@(busy || board == null)"><AppIcon Name="add" />@(receiving ? "Ocultar recepción" : "Nueva recepción")</button>
+        <button class="button button-secondary" @onclick="Load" disabled="@busy"><AppIcon Name="refresh" />Actualizar</button>
+    </div>
+    @if (board != null)
+    {
+        @if (receiving)
+        {
+            <fieldset class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2" disabled="@busy">
+                <label class="grid min-w-0 gap-1">Cliente
+                    <select class="@Field" @bind="customer">
+                        <option value="@Guid.Empty">Selecciona un cliente</option>
+                        @foreach (var person in board.Customers) { <option value="@person.Id">@person.Label</option> }
+                    </select>
+                </label>
+                <label class="grid min-w-0 gap-1">Equipo o vehículo · serie o placa<input class="@Field" maxlength="180" @bind="equipment" /></label>
+                <label class="grid gap-1 sm:col-span-2">Falla reportada y estado de recepción<textarea class="@Field" maxlength="500" @bind="issue"></textarea></label>
+                @if (board.Customers.Count == 0) { <p>No hay clientes activos en esta empresa.</p> }
+                <button class="button button-primary justify-self-start" disabled="@(customer == Guid.Empty)" @onclick="Receive">Registrar recepción</button>
+            </fieldset>
+        }
+        <div class="grid min-w-0 items-start gap-4 lg:grid-cols-3">
+            <section class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
+                <h2 class="text-lg font-bold">Órdenes de servicio · @board.Orders.Count</h2>
+                <label class="grid gap-1">Buscar orden, cliente o equipo<input class="@Field" type="search" @bind="search" @bind:event="oninput" /></label>
+                @if (!Matches.Any()) { <p>Sin órdenes para mostrar.</p> }
+                @foreach (var item in Matches)
+                {
+                    <button class="grid min-w-0 gap-1 rounded-xl border border-line p-3 text-left aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50" aria-pressed="@(selected == item.Id ? "true" : "false")" disabled="@busy" @onclick="() => Choose(item.Id)">
+                        <strong>@item.Number · @Stage(item.Stage)</strong><span>@item.CustomerName</span><span class="text-sm">@item.Equipment</span>
+                    </button>
+                }
+            </section>
+            @if (board.Orders.FirstOrDefault(x => x.Id == selected) is { } order)
+            {
+                <fieldset @key="order.Id" disabled="@busy" class="grid min-w-0 gap-4 rounded-2xl border border-line bg-white p-4 lg:col-span-2">
+                    <h2 class="text-xl font-bold">@order.Number · @Stage(order.Stage)</h2>
+                    <p><strong>@order.CustomerName</strong> · @order.Equipment</p>
+                    <p>Recepción · @order.Issue</p>
+                    @if (order.Diagnosis != null) { <p>Diagnóstico · @order.Diagnosis</p> }
+                    @if (order.Stage == ServiceStage.Received)
+                    {
+                        <label class="grid gap-1">Diagnóstico técnico<textarea class="@Field" maxlength="1000" @bind="note"></textarea></label>
+                        <button class="button button-primary" @onclick="() => Diagnose(order.Id)">Guardar diagnóstico</button>
+                    }
+                    @if (order.Stage == ServiceStage.Diagnosed)
+                    {
+                        <label class="grid gap-1">Trabajo propuesto<input class="@Field" maxlength="500" @bind="work" /></label>
+                        <label class="grid gap-1">Mano de obra<input class="@Field" type="number" min="0" step="0.01" @bind="labor" @bind:event="oninput" /></label>
+                        <label class="grid min-w-0 gap-1">Repuesto
+                            <select class="@Field" @bind="product">
+                                <option value="@Guid.Empty">Selecciona un repuesto</option>
+                                @foreach (var p in board.Products.Where(x => parts.All(l => l.ProductId != x.Id)))
+                                { <option value="@p.Id">@p.Label · @Money(p.Price)</option> }
+                            </select>
+                        </label>
+                        <div class="flex flex-wrap items-end gap-2">
+                            <label class="grid min-w-0 flex-1 gap-1">Cantidad<input class="@Field" type="number" step="0.0001" min="0.0001" @bind="quantity" /></label>
+                            <button class="button button-secondary" disabled="@(product == Guid.Empty || quantity <= 0 || quantity > int.MaxValue)" @onclick="Add">Añadir repuesto</button>
+                        </div>
+                    }
+                    @if (order.Stage >= ServiceStage.Diagnosed)
+                    {
+                        <section class="grid gap-2 rounded-xl bg-slate-50 p-3">
+                            <h3 class="font-bold">Presupuesto no fiscal · Sin impuestos</h3>
+                            @if (order.Work != null) { <p>@order.Work</p> }
+                            <p>Mano de obra · @Money(order.Stage == ServiceStage.Diagnosed ? labor : order.Labor)</p>
+                            @foreach (var part in order.Stage == ServiceStage.Diagnosed ? parts.ToArray() : order.Parts())
+                            {
+                                <div class="flex flex-wrap justify-between gap-2 border-t border-line pt-2">
+                                    <span>@part.Label · @part.Units × @Money(part.Price)</span><strong>@Money(part.Total)</strong>
+                                    @if (order.Stage == ServiceStage.Diagnosed) { <button class="underline" @onclick="() => parts.Remove(part)">Quitar</button> }
+                                </div>
+                            }
+                            <strong>Total estimado · @Money(order.Stage == ServiceStage.Diagnosed ? labor + parts.Sum(x => x.Total) : order.Total)</strong>
+                        </section>
+                    }
+                    @if (order.Stage == ServiceStage.Diagnosed)
+                    {
+                        <button class="button button-primary" disabled="@(product != Guid.Empty)" @onclick="() => Estimate(order.Id)">Guardar presupuesto</button>
+                    }
+                    @if (order.Stage == ServiceStage.Estimated && board.CanApprove)
+                    {
+                        <label class="grid gap-1">Motivo de autorización interna<input class="@Field" maxlength="500" @bind="note" /></label>
+                        <button class="button button-primary" @onclick="() => Approve(order.Id)">Autorizar presupuesto</button>
+                    }
+                    @if (order.Approval != null) { <p>Autorización interna · @order.Approval</p> }
+                    @if (order.Stage == ServiceStage.Authorized)
+                    {
+                        <label class="grid gap-1">Constancia de entrega<input class="@Field" maxlength="500" @bind="note" /></label>
+                        <button class="button button-primary" @onclick="() => Deliver(order.Id)">Registrar entrega</button>
+                    }
+                    @if (order.Delivery != null) { <p>Entrega · @order.Delivery</p> }
+                </fieldset>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private const string Field = "min-w-0 w-full rounded-xl border border-line bg-white px-3 py-2";
+    private WorkshopBoard? board;
+    private bool busy, receiving;
+    private Guid key = Guid.NewGuid(), customer, selected, product;
+    private string equipment = "", issue = "", note = "", work = "", search = "";
+    private string? notice, error;
+    private decimal labor, quantity = 1;
+    private readonly List<ServicePart> parts = [];
+    private IEnumerable<ServiceOrder> Matches => board!.Orders.Where(o =>
+        $"{o.Number} {o.CustomerName} {o.Equipment}".Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+    private string Money(decimal amount) => DisplayFormat.Money(amount, board!.Currency, showCents: true);
+    private static string Stage(ServiceStage value) => value switch
+    {
+        ServiceStage.Received => "Recibida", ServiceStage.Diagnosed => "Diagnosticada",
+        ServiceStage.Estimated => "Presupuestada", ServiceStage.Authorized => "Autorizada", _ => "Entregada"
+    };
+
+    protected override Task OnInitializedAsync() => Load();
+    private Task Load() => Run(() => Task.CompletedTask, null);
+    private void Choose(Guid id)
+    {
+        selected = id;
+        note = work = "";
+        labor = 0;
+        quantity = 1;
+        product = Guid.Empty;
+        parts.Clear();
+    }
+    private void Add()
+    {
+        if (board?.Products.FirstOrDefault(x => x.Id == product) is not { } p) return;
+        parts.Add(new(p.Id, p.Label, quantity, p.Price));
+        product = Guid.Empty;
+        quantity = 1;
+    }
+    private Task Receive() => Run(async () =>
+    {
+        await Service.ReceiveAsync(key, customer, equipment, issue);
+        selected = key;
+        key = Guid.NewGuid();
+        customer = Guid.Empty;
+        search = equipment = issue = "";
+        receiving = false;
+    }, "Recepción registrada.");
+    private Task Diagnose(Guid id) => Run(() => Service.DiagnoseAsync(id, note), "Diagnóstico guardado.");
+    private Task Estimate(Guid id) => Run(() => Service.EstimateAsync(id, work, labor, parts.ToArray()), "Presupuesto guardado.");
+    private Task Approve(Guid id) => Run(() => Service.AuthorizeAsync(id, note), "Presupuesto autorizado.");
+    private Task Deliver(Guid id) => Run(() => Service.DeliverAsync(id, note), "Entrega registrada.");
+    private async Task Run(Func<Task> action, string? message)
+    {
+        if (busy) return;
+        busy = true;
+        notice = error = null;
+        try
+        {
+            await action();
+            board = await Service.LoadAsync();
+            Choose(selected == Guid.Empty ? board.Orders.FirstOrDefault()?.Id ?? Guid.Empty : selected);
+            notice = message;
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "No se pudo actualizar Taller");
+            error = "Actualiza el listado para comprobar el estado de la orden.";
+        }
+        finally { busy = false; }
+    }
+}

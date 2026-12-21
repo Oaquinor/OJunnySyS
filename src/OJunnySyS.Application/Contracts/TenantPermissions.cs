@@ -21,6 +21,8 @@ public static class TenantPermissions
     public const string SalesInvoicesManage = "sales-invoices.manage";
     public const string SalesRead = "sales.read";
     public const string SalesReturn = "sales.return";
+    public const string WorkshopManage = "workshop.manage";
+    public const string WorkshopApprove = "workshop.approve";
     public const string SalesQuotesManage = "sales-quotes.manage";
     public const string PayrollManage = "payroll.manage";
     public const string PayrollPost = "payroll.post";
@@ -57,6 +59,8 @@ public static class TenantPermissions
         new(SalesRead, "Historial de ventas", "Consultar ventas, comprobantes y reportes comerciales.", "Ventas"),
         new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),
         new(SalesInvoicesManage, "Facturación administrativa", "Revisar y emitir facturas a crédito sin operar el POS.", "Ventas"),
+        new(WorkshopManage, "Taller", "Registrar, diagnosticar, presupuestar y entregar equipos.", "Taller"),
+        new(WorkshopApprove, "Autorizar presupuestos", "Autorizar internamente órdenes de taller. Requiere acceso a Taller.", "Taller"),
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
         new(PayrollManage, "Preparar nómina", "Gestionar empleados, calcular y revisar períodos.", "Recursos humanos"),
         new(PayrollPost, "Contabilizar nómina", "Registrar nómina revisada. Requiere preparar nómina.", "Recursos humanos"),
