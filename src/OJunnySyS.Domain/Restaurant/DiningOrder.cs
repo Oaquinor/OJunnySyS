@@ -65,7 +65,24 @@ public sealed class DiningOrder : TenantEntity
         MarkUpdated();
     }
 
-    public void Settle(Guid sale, Guid actor, decimal total)
+    public void RecordPayment(Guid sale, Guid actor, decimal amount, string updatedLines)
+    {
+        RequireOpen();
+        if (Ready != Stations || sale == Guid.Empty || actor == Guid.Empty ||
+            amount <= 0 || amount > Total || string.IsNullOrWhiteSpace(updatedLines))
+            throw new DomainException("Revisa los artículos listos y el importe pendiente.");
+        LinesJson = updatedLines;
+        if (amount == Total)
+        {
+            Settle(sale, actor, amount);
+            return;
+        }
+        Total -= amount;
+        Revision++;
+        MarkUpdated();
+    }
+
+    private void Settle(Guid sale, Guid actor, decimal total)
     {
         RequireOpen();
         if (Ready != Stations || sale == Guid.Empty || total != Total)

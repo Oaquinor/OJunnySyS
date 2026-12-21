@@ -55,10 +55,19 @@
                 {
                     var order = ticket.Order;
                     var state = State(order.Id);
+                    var pending = ticket.Lines.Where(l => !l.PaidSaleId.HasValue).ToList();
+                    var paid = ticket.Lines.Where(l => l.PaidSaleId.HasValue).GroupBy(l => l.PaidSaleId).ToList();
                     <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                         <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
                         <button class="rounded-xl border px-3 py-2 font-semibold" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
-                        @foreach (var group in ticket.Lines.GroupBy(l => l.Item.Station))
+                        @foreach (var receipt in paid)
+                        {
+                            <div class="grid gap-1 rounded-xl bg-emerald-50 p-3 text-sm">
+                                <a class="font-semibold underline" href="@($"/app/receipts/{receipt.Key}")">Cobrado · @Money(receipt.Sum(l => l.Total)) · Ver recibo</a>
+                                @foreach (var item in receipt) { <span>@item.Item.Quantity × @item.Name</span> }
+                            </div>
+                        }
+                        @foreach (var group in pending.GroupBy(l => l.Item.Station))
                         {
                             <section class="grid gap-2 border-t pt-3">
                                 <strong>@Name(group.Key)</strong>
@@ -71,10 +80,33 @@
                                 else { <button class="rounded-xl border px-3 py-2" disabled="@busy" @onclick="() => Run(() => Dining.PrepareAsync(order.Id, order.Revision, group.Key))">Marcar lista · @Name(group.Key)</button> }
                             </section>
                         }
-                        <span class="text-sm">Impuesto incluido · @Money(ticket.Lines.Sum(l => l.Tax))</span>
+                        <span class="text-sm">Impuesto incluido · @Money(pending.Sum(l => l.Tax))</span>
                         @if (order.Ready == order.Stations && board.ShiftOpen)
                         {
-                            var remaining = order.Total - state.Amount;
+                            var due = state.Split ? pending.Where(l => state.Selected.Contains(l.Item.ProductId)).Sum(l => l.Total) : order.Total;
+                            var remaining = due - state.Amount;
+                            @if (pending.Select(l => l.Item.ProductId).Distinct().Count() > 1)
+                            {
+                                <label class="flex items-center gap-2 font-semibold">
+                                    <input type="checkbox" @bind="state.Split" @bind:after="state.ClearSelection" />Dividir por artículos
+                                </label>
+                            }
+                            @if (state.Split)
+                            {
+                                <fieldset class="grid min-w-0 gap-3 rounded-xl border p-3">
+                                    <legend class="text-sm">Artículos de este recibo</legend>
+                                    @foreach (var group in pending.GroupBy(l => l.Item.ProductId))
+                                    {
+                                        <label class="flex flex-wrap items-center gap-2">
+                                            <input type="checkbox" checked="@state.Selected.Contains(group.Key)" @onchange="e => state.SelectProduct(group.Key, e.Value is true)" />
+                                            <span>@group.Sum(l => l.Item.Quantity) × @group.First().Name</span>
+                                            <strong>@Money(group.Sum(l => l.Total))</strong>
+                                        </label>
+                                    }
+                                    <output aria-live="polite">Este recibo · @Money(due)</output>
+                                    <output>Saldo de la mesa · @Money(order.Total - due)</output>
+                                </fieldset>
+                            }
                             @if (board.Tenders.Count > 0)
                             {
                                 <label class="grid gap-1">Forma de cobro
@@ -106,12 +138,15 @@
                             }
                             <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
                             <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
-                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, order.Revision, state)">Cobrar mesa</button>
+                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, order.Revision, state)">@(state.Split ? "Cobrar selección" : "Cobrar mesa")</button>
                         }
+                        @if (paid.Count == 0)
+                        {
                         <details><summary class="cursor-pointer text-sm">Cancelar comanda</summary>
                             <label class="grid gap-1">Motivo<input class="@Field" @bind="state.Reason" @bind:event="oninput" /></label>
                             <button class="py-2 text-red-700" disabled="@(busy || string.IsNullOrWhiteSpace(state.Reason))" @onclick="() => Run(() => Dining.CancelOrderAsync(order.Id, order.Revision, state.Reason))">Confirmar cancelación</button>
                         </details>
+                        }
                     </article>
                 }
             </div>
@@ -124,6 +159,19 @@
     private const string Primary = "rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50";
     private sealed class InputState
     {
+        public bool Split { get; set; }
+        public HashSet<Guid> Selected { get; } = [];
+        public void ClearSelection()
+        {
+            Selected.Clear();
+            ResetAmounts();
+        }
+        public void SelectProduct(Guid product, bool selected)
+        {
+            if (selected) Selected.Add(product);
+            else Selected.Remove(product);
+            ResetAmounts();
+        }
         public decimal Cash { get; set; }
         public string Reason { get; set; } = "";
         public Guid? Method { get; set; }
@@ -190,7 +238,7 @@
     });
     private Task Pay(Guid id, long revision, InputState state) => Run(async () =>
     {
-        sale = await Dining.PayOrderAsync(id, revision, state.Cash, state.Method, state.Amount, state.Reference);
+        sale = await Dining.PayOrderAsync(id, revision, state.Cash, state.Method, state.Amount, state.Reference, state.Split ? state.Selected.ToArray() : null);
         inputs.Remove(id);
     });
     private async Task Run(Func<Task> action)

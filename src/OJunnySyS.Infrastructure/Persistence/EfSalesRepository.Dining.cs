@@ -83,7 +83,7 @@ public sealed partial class EfSalesRepository : IDiningService
                 throw new DomainException("Revisa los artículos, su estación y las existencias disponibles.");
             var price = await ResolveLinePricingAsync(db, product, null, register.DefaultPriceListId,
                 tenant.DefaultTaxRate, profiles, default);
-            var prior = previous.Where(l => l.Item.ProductId == item.ProductId).ToList();
+            var prior = previous.Where(l => !l.PaidSaleId.HasValue && l.Item.ProductId == item.ProductId).ToList();
             if (prior.Any(l => l.Price != price.UnitPrice || l.TaxRate != price.TaxRate))
                 throw new DomainException("El precio o impuesto cambió para un artículo de la mesa.");
             var quantity = SumQuantities(prior.Select(l => l.Item.Quantity).Append(item.Quantity));
@@ -113,7 +113,12 @@ public sealed partial class EfSalesRepository : IDiningService
 
     public Task PrepareAsync(Guid id, long revision, PrepStation station) => ChangeOrderAsync(id, revision, o => o.MarkReady(station));
 
-    public Task CancelOrderAsync(Guid id, long revision, string reason) => ChangeOrderAsync(id, revision, o => o.Cancel(DiningActor, reason));
+    public Task CancelOrderAsync(Guid id, long revision, string reason) => ChangeOrderAsync(id, revision, o =>
+    {
+        if (Ticket(o).Lines.Any(l => l.PaidSaleId.HasValue))
+            throw new DomainException("La mesa tiene cobros registrados. Liquida los artículos pendientes.");
+        o.Cancel(DiningActor, reason);
+    });
 
     private async Task ChangeOrderAsync(Guid id, long revision, Action<DiningOrder> update)
     {
@@ -127,18 +132,37 @@ public sealed partial class EfSalesRepository : IDiningService
         await tx.CommitAsync();
     }
 
-    public async Task<Guid> PayOrderAsync(Guid id, long revision, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null)
+    private static void ApplyDiningPayment(DiningOrder order, Sale sale, Guid actor)
+    {
+        var lines = Ticket(order).Lines;
+        var quantities = sale.Lines.ToDictionary(l => l.ProductId, l => l.Quantity);
+        var selected = lines.Where(l => !l.PaidSaleId.HasValue && quantities.ContainsKey(l.Item.ProductId)).ToList();
+        if (selected.Sum(l => l.Total) != sale.Total || quantities.Any(q =>
+                selected.Where(l => l.Item.ProductId == q.Key).Sum(l => l.Item.Quantity) != q.Value))
+            throw new DomainException("La cuenta cambió. Actualiza las mesas antes de cobrar.");
+        var updated = lines.Select(l => !l.PaidSaleId.HasValue && quantities.ContainsKey(l.Item.ProductId)
+            ? l with { PaidSaleId = sale.Id, Prepared = true } : l);
+        order.RecordPayment(sale.Id, actor, sale.Total, JsonSerializer.Serialize(updated));
+    }
+
+    public async Task<Guid> PayOrderAsync(Guid id, long revision, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null, IReadOnlyCollection<Guid>? products = null)
     {
         await using var db = await CreateDbContextAsync(default);
         var register = await RequireDiningAsync(db);
         var order = await db.DiningOrders.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id)
             ?? throw new DomainException("La mesa no existe.");
-        if (order.SaleId.HasValue) return order.SaleId.Value;
+        if (order.SaleId.HasValue) throw new DomainException("La mesa ya se cobró. Actualiza las mesas.");
         order.CheckRevision(revision);
-        if (secondMethod.HasValue != (secondAmount > 0) || secondAmount < 0 || secondAmount >= order.Total ||
+        var pending = Ticket(order).Lines.Where(l => l.PaidSaleId == null).ToList();
+        var selection = pending.Where(l => products == null || products.Contains(l.Item.ProductId)).ToList();
+        var due = selection.Sum(l => l.Total);
+        if (order.Ready != order.Stations || due <= 0 || pending.Sum(l => l.Total) != order.Total ||
+            (products != null && selection.Select(l => l.Item.ProductId).Distinct().Count() != products.Count))
+            throw new DomainException("Selecciona artículos pendientes de esta mesa.");
+        if (secondMethod.HasValue != (secondAmount > 0) || secondAmount < 0 || secondAmount >= due ||
             decimal.Round(secondAmount, 2) != secondAmount || decimal.Round(cashReceived, 2) != cashReceived)
             throw new DomainException("Usa dos importes positivos, con un máximo de dos decimales.");
-        var cashAmount = order.Total - secondAmount;
+        var cashAmount = due - secondAmount;
         if (secondMethod.HasValue && !await db.TenantPaymentMethods.AsNoTracking().AnyAsync(m =>
                 m.Id == secondMethod && m.IsActive && m.Type != PaymentMethodType.Cash))
             throw new DomainException("Selecciona un segundo medio activo distinto de efectivo.");
@@ -147,12 +171,12 @@ public sealed partial class EfSalesRepository : IDiningService
         var cash = await db.TenantPaymentMethods.AsNoTracking().Where(x => x.Type == PaymentMethodType.Cash && x.IsActive)
             .OrderByDescending(x => x.Code == "cash").ThenBy(x => x.Name).FirstOrDefaultAsync()
             ?? throw new DomainException("Activa un medio de pago en efectivo.");
-        var items = Ticket(order).Lines.Select(l => new CheckoutLine(l.Item.ProductId, l.Item.Quantity,
+        var items = selection.Select(l => new CheckoutLine(l.Item.ProductId, l.Item.Quantity,
             ExpectedUnitPrice: l.Price, ExpectedTaxRate: l.TaxRate)).ToArray();
         var payments = new List<CheckoutPaymentLine> { new(cash.Id, cashAmount, CashReceived: cashReceived) };
         if (secondMethod is Guid methodId)
             payments.Add(new(methodId, secondAmount, string.IsNullOrWhiteSpace(reference) ? null : reference.Trim()));
-        var request = new CheckoutRequest(null, PaymentMethod.Cash, items, order.Id, DiningRegister,
+        var request = new CheckoutRequest(null, PaymentMethod.Cash, items, Guid.NewGuid(), DiningRegister,
             payments, PriceListId: register.DefaultPriceListId);
         var sale = await CheckoutCoreAsync(request, DiningActor, SaleOrigin.PointOfSale, null, default, diningOrderId: id, diningRevision: revision);
         return sale.Id;

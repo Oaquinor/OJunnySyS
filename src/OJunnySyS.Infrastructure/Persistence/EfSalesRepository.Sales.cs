@@ -249,7 +249,7 @@ public sealed partial class EfSalesRepository
         if (invoiceDraft is not null) invoiceDraft.MarkIssued(sale.Id, expectedDraftRevision!.Value);
         salesQuote?.MarkConverted(sale.Id);
         parkedSale?.Complete(sale.Id);
-        dining?.Settle(sale.Id, cashierUserId, sale.Total);
+        if (dining != null) ApplyDiningPayment(dining, sale, cashierUserId);
         foreach (var movement in stockMovements)
             db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
         if (sale.Total > 0m) customer?.RecordPurchase(sale.Total);
