@@ -160,6 +160,7 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("PosConfigure", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosConfigure));
             options.AddPolicy("SalesQuoteAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
             options.AddPolicy("PropertyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PropertyManage));
+            options.AddPolicy("TrainingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.TrainingManage));
             options.AddPolicy("WorkshopManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.WorkshopManage));
             options.AddPolicy("AccountingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AccountingManage));
             options.AddPolicy("ExpensesWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesManage));

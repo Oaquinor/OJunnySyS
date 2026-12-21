@@ -1,0 +1,160 @@
+@page "/app/training"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "TrainingManage")]
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Domain.Education
+@inject ITrainingService TrainingApp
+@inject ILogger<Training> Logger
+
+<PageTitle>Escuela e instituto · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="GESTIÓN COMERCIAL / CAPACITACIÓN" Title="Escuela e instituto" Description="Cursos para adultos e inscripciones internas de clientes. Sin pagos, correos ni matrícula externa." />
+<section class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-bold">Catálogo de cursos</h2>
+        <button class="button button-secondary" disabled="@busy" @onclick="Refresh"><AppIcon Name="refresh" />Actualizar</button>
+    </div>
+    @if (busy) { <p role="status">Consultando capacitación…</p> }
+    @if (error != null) { <p role="alert" class="rounded-xl bg-red-50 p-3 text-red-800">@error</p> }
+    @if (notice != null) { <p role="status" class="rounded-xl bg-emerald-50 p-3 text-emerald-800">@notice</p> }
+    @if (board != null)
+    {
+        <div class="grid min-w-0 items-start gap-4 lg:grid-cols-3">
+            <fieldset disabled="@busy" class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
+                <label class="grid min-w-0 gap-1">Nombre del curso
+                    <input class="@Field" maxlength="120" @bind="title" @bind:event="oninput" />
+                </label>
+                <button class="button button-primary" disabled="@(title.Trim().Length < 2)" @onclick="CreateCourse"><AppIcon Name="add" />Crear curso</button>
+                @if (board.Courses.Count == 0) { <p>Registra el primer curso para abrir una cohorte.</p> }
+                @foreach (var course in board.Courses)
+                {
+                    <button class="grid min-w-0 gap-1 rounded-xl border border-line p-3 text-left aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50"
+                            aria-pressed="@(course.Id == courseId ? "true" : "false")" @onclick="() => Choose(course.Id)">
+                        <strong>@course.Title</strong><span class="text-sm">@board.Cohorts.Count(c => c.CourseId == course.Id) cohortes</span>
+                    </button>
+                }
+            </fieldset>
+            @if (board.Courses.SingleOrDefault(c => c.Id == courseId) is { } selected)
+            {
+                <section @key="courseId" class="grid min-w-0 gap-4 lg:col-span-2">
+                    <h2 class="text-xl font-bold">@selected.Title</h2>
+                    <details class="min-w-0 rounded-2xl border border-line bg-white p-4">
+                        <summary class="cursor-pointer font-semibold text-emerald-700">Nueva cohorte</summary>
+                        <fieldset disabled="@busy" class="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
+                            <label class="grid min-w-0 gap-1">Grupo<input class="@Field" maxlength="80" @bind="group" /></label>
+                            <label class="grid min-w-0 gap-1">Cupo<input class="@Field" type="number" min="1" max="10000" @bind="capacity" /></label>
+                            <label class="grid min-w-0 gap-1">Fecha de inicio<input class="@Field" type="date" @bind="start" /></label>
+                            <label class="grid min-w-0 gap-1">Fecha de fin<input class="@Field" type="date" @bind="end" /></label>
+                            <button class="button button-primary" @onclick="CreateCohort">Abrir cohorte</button>
+                        </fieldset>
+                    </details>
+                    @if (!board.Cohorts.Any(c => c.CourseId == courseId)) { <p>Este curso aún no tiene grupos.</p> }
+                    @foreach (var cohort in board.Cohorts.Where(c => c.CourseId == courseId))
+                    {
+                        var roster = board.Enrollments.Where(e => e.CohortId == cohort.Id).ToList();
+                        var available = cohort.Capacity - roster.Count;
+                        var candidates = board.Customers.Where(c => c.Active && roster.All(e => e.CustomerId != c.Id)).ToList();
+                        var state = Input(cohort.Id);
+                        <article @key="cohort.Id" class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
+                            <header class="flex flex-wrap items-start justify-between gap-2">
+                                <div><h3 class="text-lg font-bold">@cohort.Name</h3>
+                                    <span>@cohort.Start.ToString("dd/MM/yyyy") – @cohort.End.ToString("dd/MM/yyyy")</span></div>
+                                <span class="rounded-xl bg-slate-100 px-3 py-2 font-semibold">@roster.Count de @cohort.Capacity plazas ocupadas</span>
+                            </header>
+                            @if (cohort.End < board.Today) { <p>Período finalizado.</p> }
+                            else if (available == 0) { <p class="font-bold text-amber-800">Cupo completo</p> }
+                            else if (candidates.Count == 0) { <p>No quedan clientes activos disponibles para inscribir.</p> }
+                            else
+                            {
+                                <fieldset disabled="@busy" class="grid min-w-0 gap-3">
+                                    <label class="grid min-w-0 gap-1">Cliente participante
+                                        <select class="@Field" @bind="state.Person" @bind:after="state.Reset">
+                                            <option value="@Guid.Empty">Selecciona cliente</option>
+                                            @foreach (var person in candidates) { <option value="@person.Id">@person.Name</option> }
+                                        </select>
+                                    </label>
+                                    <label class="flex items-center gap-2"><input type="checkbox" @bind="state.Adult" />Confirmo que la persona tiene 18 años o más.</label>
+                                    <button class="button button-primary justify-self-start" disabled="@(state.Person == Guid.Empty || !state.Adult)" @onclick="() => Enroll(cohort.Id, state)">Inscribir cliente</button>
+                                </fieldset>
+                            }
+                            <h4 class="border-t border-line pt-3 font-semibold">Participantes</h4>
+                            @if (roster.Count == 0) { <p>Sin inscripciones.</p> }
+                            @foreach (var entry in roster)
+                            {
+                                <p>@(board.Customers.FirstOrDefault(c => c.Id == entry.CustomerId)?.Name ?? "Cliente no disponible")</p>
+                            }
+                        </article>
+                    }
+                </section>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private const string Field = "min-w-0 w-full rounded-xl border border-line bg-white px-3 py-2";
+    private sealed class EnrollmentInput
+    {
+        public Guid Person { get; set; }
+        public bool Adult { get; set; }
+        public void Reset() => Adult = false;
+    }
+    private readonly Dictionary<Guid, EnrollmentInput> forms = [];
+    private EnrollmentInput Input(Guid id) => forms.TryGetValue(id, out var form) ? form : forms[id] = new();
+    private TrainingBoard? board;
+    private Guid courseId;
+    private string title = "", group = "";
+    private int capacity = 10;
+    private DateOnly? start, end;
+    private bool busy;
+    private string? error, notice;
+    protected override Task OnInitializedAsync() => Refresh();
+    private Task Refresh() => Run(() => Task.CompletedTask);
+    private void Choose(Guid id)
+    {
+        courseId = id;
+        group = "";
+        start = end = null;
+        capacity = 10;
+        forms.Clear();
+        error = notice = null;
+    }
+    private Task CreateCourse() => Run(async () =>
+    {
+        Choose(await TrainingApp.AddCourseAsync(title));
+        title = "";
+        notice = "Curso registrado.";
+    });
+    private Task CreateCohort() => Run(async () =>
+    {
+        await TrainingApp.AddCohortAsync(courseId, group, start ?? default, end ?? default, capacity);
+        group = "";
+        start = end = null;
+        notice = "Cohorte abierta.";
+    });
+    private Task Enroll(Guid id, EnrollmentInput form) => Run(async () =>
+    {
+        var added = await TrainingApp.EnrollAsync(id, form.Person, form.Adult);
+        forms.Remove(id);
+        notice = added ? "Inscripción interna registrada." : "El cliente ya estaba inscrito. Se conservó una sola plaza.";
+    });
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        notice = error = null;
+        try
+        {
+            try { await action(); }
+            catch (DomainException ex) { error = ex.Message; }
+            board = await TrainingApp.LoadAsync();
+            if (courseId == Guid.Empty) courseId = board.Courses.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error de capacitación");
+            board = null;
+            error = "No se pudo cargar el catálogo. Verifica el acceso y actualiza.";
+        }
+        finally { busy = false; }
+    }
+}

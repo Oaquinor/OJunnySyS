@@ -43,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<ISalesQuoteRepository, EfSalesQuoteRepository>();
         services.AddScoped<IWorkshopService, EfWorkshopService>();
         services.AddScoped<IPropertyService, EfPropertyService>();
+        services.AddScoped<ITrainingService, EfTrainingService>();
         services.AddScoped<IPurchaseRequestRepository, EfPurchaseRequestRepository>();
         services.AddScoped<ISupplierInvoiceRepository, EfSupplierInvoiceRepository>();
         services.AddScoped<ISupplierCreditNoteRepository, EfSupplierCreditNoteRepository>();
