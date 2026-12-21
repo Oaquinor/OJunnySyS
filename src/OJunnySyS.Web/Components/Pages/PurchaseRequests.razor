@@ -32,7 +32,17 @@
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Justificación <span class="font-normal text-muted">Opcional</span><InputTextArea class="min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink" @bind-Value="_form.Justification" maxlength="1000" /></label>
             <section class="grid min-w-0 gap-2 rounded-xl border border-line p-3" aria-labelledby="replenishment-heading">
                 <h3 id="replenishment-heading" class="m-0 font-semibold">Sugerencias por existencias bajas</h3>
-                <p class="m-0 text-sm text-muted">Hasta 20 productos con saldo registrado bajo el mínimo de @ProductCatalogPolicy.LowStockThreshold unidades en este almacén, sin solicitudes abiertas. Se sugieren unidades enteras. Revisa antes de guardar.</p>
+                <p class="m-0 text-sm text-muted">Hasta 20 productos con saldo o mínimo registrado y sin solicitud abierta. El borrador redondea el faltante hacia arriba a unidades enteras.</p>
+                <details class="grid min-w-0 gap-2 rounded-lg border border-line p-3">
+                    <summary class="cursor-pointer text-sm font-semibold">Configurar mínimo por producto</summary>
+                    <div class="mt-3 grid min-w-0 gap-2">
+                        <PagedSearchLookup TItem="ProductDto" InputId="minimum-product" EntityName="productos" SelectionLabel="Producto para reposición" Placeholder="Nombre o SKU" LoadPageAsync="LoadProductsAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Name} · {x.Sku}")" @bind-SelectedId="_minimumProduct" PageSize="25" />
+                        @if (_minimumProduct != Guid.Empty && _form.WarehouseId != Guid.Empty)
+                        {
+                            <ReplenishmentEditor @key="(_form.WarehouseId, _minimumProduct)" Warehouse="_form.WarehouseId" Product="_minimumProduct" Changed="MinimumChanged" />
+                        }
+                    </div>
+                </details>
                 <button type="button" class="button button-secondary justify-self-start" @onclick="LoadSuggestionsAsync" disabled="@(_form.WarehouseId == Guid.Empty || _suggestionsLoading || _saving)">Calcular reposición</button>
                 @if (_suggestionsLoading) { <p class="m-0 text-sm" role="status">Consultando existencias…</p> }
                 else if (_suggestions is { Count: 0 }) { <p class="m-0 text-sm" role="status">No hay productos para sugerir.</p> }
@@ -41,7 +51,7 @@
                     @foreach (var suggestion in _suggestions)
                     {
                         <div @key="suggestion.ProductId" class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-2 [overflow-wrap:anywhere]">
-                            <span class="text-sm"><strong>@suggestion.ProductName</strong><small class="block text-muted">@suggestion.Sku · Saldo @suggestion.OnHand.ToString("0.####") · Sugerido @suggestion.Quantity</small></span>
+                            <span class="text-sm"><strong>@suggestion.ProductName</strong><small class="block text-muted">@suggestion.Sku · Saldo @suggestion.OnHand.ToString("0.####") · Mínimo @suggestion.Minimum.ToString("0.####") · Faltante @((suggestion.Minimum - suggestion.OnHand).ToString("0.####")) · Sugerido @suggestion.Quantity</small></span>
                             <button type="button" class="button button-secondary button-small" @onclick="() => AddSuggestion(suggestion)" disabled="@(_saving || _form.Lines.Any(x => x.ProductId == suggestion.ProductId))" aria-label="Agregar sugerencia para @suggestion.ProductName">Agregar sugerencia</button>
                         </div>
                     }
@@ -168,6 +178,17 @@
         if (_quantity <= 0 || _estimatedCost < 0) { _error = "La cantidad y el costo estimado no son válidos."; return; }
         if (_form.Lines.Any(x => x.ProductId == _product.Id)) { _error = "Ese producto ya está en la solicitud; ajusta su cantidad en la línea existente."; return; }
         _form.Lines.Add(new(_product.Id, _product.Sku, _product.Name, _quantity, _estimatedCost)); _product = null; _selectedProductId = Guid.Empty; _quantity = 1; _estimatedCost = 0; _error = null;
+    }
+
+    private Guid _minimumProduct;
+
+    private async Task MinimumChanged(Guid productId)
+    {
+        _suggestionVersion++;
+        _suggestions = null;
+        if (_suggestedLines.Remove(productId))
+            _form.Lines.RemoveAll(x => x.ProductId == productId);
+        await LoadSuggestionsAsync();
     }
 
     private void ResetSuggestions()

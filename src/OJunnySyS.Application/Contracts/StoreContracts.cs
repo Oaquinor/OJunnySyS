@@ -9,7 +9,7 @@ public sealed record ProductDto(Guid Id, string Sku, string Name, string Categor
 {
     public string DisplayName => string.IsNullOrWhiteSpace(VariantLabel) ? Name : $"{Name} · {VariantLabel}";
 }
-public sealed record ReplenishmentSuggestion(Guid ProductId, string Sku, string ProductName, decimal OnHand, int Quantity, decimal EstimatedCost);
+public sealed record ReplenishmentSuggestion(Guid ProductId, string Sku, string ProductName, decimal OnHand, int Quantity, decimal EstimatedCost, decimal Minimum);
 public sealed record ProductCatalogSummaryDto(int ActiveProducts, int LowStockProducts, decimal AvailableUnits);
 public static class ProductCatalogPolicy
 {

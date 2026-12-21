@@ -24,15 +24,21 @@ public sealed class EfProductCatalogRepository(
         var requestedProducts = db.PurchaseRequests.Where(x => x.WarehouseId == warehouseId
             && (x.Status == PurchaseRequestStatus.Draft || x.Status == PurchaseRequestStatus.PendingApproval
                 || x.Status == PurchaseRequestStatus.Approved)).SelectMany(x => x.Lines).Select(x => x.ProductId);
-        var candidates = from stock in db.WarehouseStocks.AsNoTracking()
-                         join product in db.Products.AsNoTracking()
-                           on new { stock.TenantId, stock.ProductId } equals new { product.TenantId, ProductId = product.Id }
-                         where stock.WarehouseId == warehouseId && stock.Quantity < target && product.IsActive
-                           && !requestedProducts.Contains(product.Id)
-                         orderby stock.Quantity, product.Name, product.Id
-                         select new { Product = product, stock.Quantity };
+        var candidates = from product in db.Products.AsNoTracking()
+                         join stock in db.WarehouseStocks.Where(x => x.WarehouseId == warehouseId)
+                            on product.Id equals stock.ProductId into balances
+                         from stock in balances.DefaultIfEmpty()
+                         join rule in db.ReplenishmentMinimums.Where(x => x.WarehouseId == warehouseId)
+                            on product.Id equals rule.ProductId into rules
+                         from rule in rules.DefaultIfEmpty()
+                         let threshold = (decimal?)rule.Minimum ?? target
+                         let quantity = (decimal?)stock.Quantity ?? 0m
+                         where product.IsActive && (stock != null || rule != null)
+                             && threshold > 0 && quantity < threshold && !requestedProducts.Contains(product.Id)
+                         orderby quantity, product.Name, product.Id
+                         select new { Product = product, Quantity = quantity, Minimum = threshold };
         var rows = await candidates.Take(20).ToListAsync(cancellationToken);
-        return rows.Select(x => new ProductStockSnapshot(x.Product, x.Quantity)).ToArray();
+        return rows.Select(x => new ProductStockSnapshot(x.Product, x.Quantity) { Minimum = x.Minimum }).ToArray();
     }
 
     public async Task<IReadOnlyList<Product>> SearchProductsAsync(string? query, bool includeInactive = false, CancellationToken cancellationToken = default)

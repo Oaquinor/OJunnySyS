@@ -1,0 +1,86 @@
+@inject OJunnySyS.Application.Abstractions.IReplenishmentSettings Settings
+@inject ILogger<ReplenishmentEditor> Logger
+
+@if (_ready)
+{
+    <p class="m-0 text-sm text-muted">
+        @(_saved.HasValue ? $"Mínimo propio: {_saved:0.####}" : $"Sin configurar · mínimo general: {ProductCatalogPolicy.LowStockThreshold}")
+    </p>
+    <label class="grid min-w-0 gap-1 text-sm">Mínimo en unidad base
+        <input class="min-h-10 w-full min-w-0 rounded-xl border border-line px-3" type="number" step="0.0001" min="0" max="100000"
+               @bind="_value" @bind:event="oninput" disabled="@_busy" />
+    </label>
+    <small>Usa 0 para desactivar la sugerencia. Al guardar se recalcula y se retira la sugerencia de este producto si ya la agregaste al formulario.</small>
+    <div class="flex flex-wrap gap-2">
+        <button type="button" class="button button-secondary" disabled="@(_busy || string.IsNullOrWhiteSpace(_value))" @onclick="SaveValue">Guardar mínimo</button>
+        <button type="button" class="button button-secondary" disabled="@(_busy || !_saved.HasValue)" @onclick="() => Save(null)">Usar general</button>
+    </div>
+}
+@if (_notice != null) { <p role="status" class="m-0 text-sm">@_notice</p> }
+@if (_error != null)
+{
+    <p role="alert" class="m-0 text-sm text-red-800">@_error</p>
+    <button type="button" class="button button-secondary" disabled="@_busy" @onclick="Load">Actualizar mínimo</button>
+}
+
+@code {
+    [Parameter] public Guid Warehouse { get; set; }
+    [Parameter] public Guid Product { get; set; }
+    [Parameter] public EventCallback<Guid> Changed { get; set; }
+    private decimal? _saved;
+    private string _value = "";
+    private static string Format(decimal? minimum) =>
+        minimum?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    private Task SaveValue()
+    {
+        if (decimal.TryParse(_value, System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out var value))
+            return Save(value);
+        _notice = null;
+        _error = "Escribe una cantidad válida mayor o igual a cero.";
+        return Task.CompletedTask;
+    }
+    private bool _ready, _busy;
+    private string? _notice, _error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        _busy = true;
+        _notice = "Consultando mínimo…";
+        _error = null;
+        try
+        {
+            _saved = await Settings.GetAsync(Warehouse, Product);
+            _value = Format(_saved);
+            _ready = true;
+        }
+        catch (Exception ex) { Fail(ex); }
+        finally { _busy = false; _notice = null; }
+    }
+
+    private async Task Save(decimal? value)
+    {
+        if (_busy || !_ready) return;
+        _busy = true;
+        _error = _notice = null;
+        try
+        {
+            await Settings.SaveAsync(Warehouse, Product, _saved, value);
+            _saved = value;
+            _value = Format(value);
+            _notice = value.HasValue ? "Mínimo guardado." : "Mínimo general restablecido.";
+            await Changed.InvokeAsync(Product);
+        }
+        catch (Exception ex) { Fail(ex); }
+        finally { _busy = false; }
+    }
+
+    private void Fail(Exception ex)
+    {
+        Logger.LogWarning(ex, "Error al consultar o cambiar el mínimo de reposición");
+        _error = ex is OJunnySyS.Domain.Common.DomainException ? ex.Message : "No se pudo confirmar el mínimo. Actualiza para comprobarlo.";
+    }
+}

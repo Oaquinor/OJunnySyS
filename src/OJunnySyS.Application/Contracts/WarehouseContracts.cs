@@ -7,7 +7,10 @@ public sealed record WarehouseDto(Guid Id, string Code, string Name, bool IsActi
 public sealed record CreateWarehouseRequest(string Code, string Name);
 public sealed record UpdateWarehouseRequest(string Name, long ExpectedRevision);
 public sealed record SetWarehouseActiveRequest(bool IsActive, long ExpectedRevision);
-public sealed record ProductStockSnapshot(Product Product, decimal WarehouseStock, decimal? EffectivePrice = null);
+public sealed record ProductStockSnapshot(Product Product, decimal WarehouseStock, decimal? EffectivePrice = null)
+{
+    public decimal? Minimum { get; init; }
+}
 
 public static class WarehouseMappings
 {

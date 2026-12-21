@@ -92,6 +92,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<PosRegisterPaymentDestination> PosRegisterPaymentDestinations => Set<PosRegisterPaymentDestination>();
     public DbSet<PosOfflineDevice> PosOfflineDevices => Set<PosOfflineDevice>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<ReplenishmentMinimum> ReplenishmentMinimums => Set<ReplenishmentMinimum>();
     public DbSet<WarehouseStock> WarehouseStocks => Set<WarehouseStock>();
     public DbSet<InventoryAdjustment> InventoryAdjustments => Set<InventoryAdjustment>();
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
@@ -540,6 +541,14 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<AccountingPeriodControl>(modelBuilder);
         ApplyTenantQueryFilter<InventoryAdjustment>(modelBuilder);
         ApplyTenantQueryFilter<InventoryTransfer>(modelBuilder);
+        var minimum = modelBuilder.Entity<ReplenishmentMinimum>();
+        minimum.HasIndex(x => new { x.TenantId, x.WarehouseId, x.ProductId }).IsUnique();
+        minimum.Property(x => x.Minimum).HasPrecision(10, 4).IsConcurrencyToken();
+        minimum.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        minimum.HasOne<OJunnySyS.Domain.Catalog.Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<ReplenishmentMinimum>(modelBuilder);
         ApplyTenantQueryFilter<WarehouseStock>(modelBuilder);
         ApplyTenantQueryFilter<Warehouse>(modelBuilder);
         ApplyTenantQueryFilter<PosOfflineDevice>(modelBuilder);
