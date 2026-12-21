@@ -1,0 +1,135 @@
+@page "/app/accounting/annual-close"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "AccountingManage")]
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Application.Services
+@inject IAnnualClosingReader Reader
+@inject IBusinessClock Clock
+@inject ILogger<YearEnd> Logger
+
+<PageTitle>Cierre anual · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONTABILIDAD / LIBROS Y CIERRES" Title="Cierre anual" Description="Vista previa de enero a diciembre. Consultar y seleccionar cuentas no registra asientos ni cierra períodos." />
+<section class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+    <fieldset class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 lg:grid-cols-3" disabled="@busy">
+        <label class="grid min-w-0 gap-1">Ejercicio
+            <select class="@Field" @bind="year" @bind:after="ChangeYear">
+                @for (var n = currentYear; n >= 2000; n--) { <option value="@n">@n</option> }
+            </select>
+        </label>
+        <label class="grid min-w-0 gap-1">Cuenta de resultados acumulados
+            <select class="@Field" @bind="destination" @bind:after="Calculate">
+                <option value="">Seleccionar cuenta</option>
+                @if (ledger != null)
+                {
+                    @foreach (var account in ledger.Accounts.Where(AnnualClosing.IsDestination))
+                    { <option value="@account.Id">@account.Code · @account.Name</option> }
+                }
+            </select>
+        </label>
+        <button class="button button-primary" @onclick="Load"><AppIcon Name="refresh" />Actualizar vista previa</button>
+    </fieldset>
+    @if (busy) { <p role="status">Consultando el mayor…</p> }
+    @if (error != null) { <p role="alert" class="rounded-xl bg-red-50 p-3 text-red-800">@error</p> }
+    @if (preview is { } report && ledger is { } data)
+    {
+        <div class="grid gap-3 sm:grid-cols-3" aria-live="polite">
+            <div class="grid gap-1 rounded-xl border border-line bg-white p-4">Ingresos netos<strong>@Money(report.Revenue)</strong></div>
+            <div class="grid gap-1 rounded-xl border border-line bg-white p-4">Gastos netos<strong>@Money(report.Expenses)</strong></div>
+            <div class="grid gap-1 rounded-xl bg-slate-900 p-4 text-white">Resultado del ejercicio<strong>@Money(report.Result)</strong></div>
+        </div>
+        <section class="grid gap-2 rounded-2xl border border-line bg-white p-4">
+            <h2 class="text-lg font-bold">Revisión del ejercicio @data.Year</h2>
+            @foreach (var issue in report.Blocks) { <p class="font-semibold text-amber-800">@issue</p> }
+            @if (report.Blocks.Count == 0) { <p>Sin bloqueos detectados en esta revisión.</p> }
+            @if (report.OpenMonths.Count > 0)
+            {
+                <p>Meses abiertos · @string.Join(", ", report.OpenMonths.Select(m => Spanish.GetMonthName(m)))</p>
+            }
+            <div class="flex flex-wrap gap-4 text-emerald-700 underline">
+                <a href="/app/accounting/periods">Revisar cierres mensuales</a>
+                <a href="/app/accounting#catalogo">Consultar catálogo de cuentas</a>
+            </div>
+        </section>
+        <section class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
+            <h2 class="text-lg font-bold">Asiento propuesto · @data.Currency</h2>
+            @if (report.Rows.Count == 0) { <p>Sin líneas para este ejercicio.</p> }
+            @foreach (var line in report.Rows)
+            {
+                <div class="grid min-w-0 grid-cols-2 gap-3 border-t border-line pt-3 tabular-nums lg:grid-cols-4">
+                    <div class="col-span-2 grid gap-1">
+                        <strong>@line.Account.Code · @line.Account.Name</strong>
+                        @if (line.Account.Type == AccountType.Equity)
+                        { <span>Traslado a patrimonio</span> }
+                        else
+                        { <span class="text-sm">Saldo del mayor · @(line.Account.Debit > line.Account.Credit ? "Deudor" : "Acreedor") @Money(Math.Abs(line.Account.Debit - line.Account.Credit))</span> }
+                    </div>
+                    <span class="grid text-right">Cargo<strong>@Money(line.Debit)</strong></span>
+                    <span class="grid text-right">Abono<strong>@Money(line.Credit)</strong></span>
+                </div>
+            }
+            <div class="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-right font-bold tabular-nums">
+                <span>Total cargos · @Money(report.Debit)</span>
+                <span>Total abonos · @Money(report.Credit)</span>
+            </div>
+            <p role="status">Diferencia del asiento · @Money(report.Debit - report.Credit)</p>
+        </section>
+        <section class="grid gap-2 rounded-2xl border border-line bg-white p-4">
+            <h2 class="text-lg font-bold">Conciliación con el mayor</h2>
+            <p>Movimientos del mayor · Cargos @Money(report.LedgerDebit) · Abonos @Money(report.LedgerCredit)</p>
+            <p>Diario · Cargos @Money(data.JournalDebit) · Abonos @Money(data.JournalCredit)</p>
+            <p>Diferencias · Cargos @Money(report.LedgerDebit - data.JournalDebit) · Abonos @Money(report.LedgerCredit - data.JournalCredit)</p>
+        </section>
+    }
+</section>
+@code {
+    private const string Field = "min-w-0 w-full rounded-xl border border-line bg-white px-3 py-2";
+    private static readonly System.Globalization.DateTimeFormatInfo Spanish = System.Globalization.CultureInfo.GetCultureInfo("es-DO").DateTimeFormat;
+    private int year, currentYear;
+    private Guid? destination;
+    private AnnualLedger? ledger;
+    private AnnualClosing? preview;
+    private bool busy;
+    private string? error;
+    private string Money(decimal amount) => DisplayFormat.Money(amount, ledger!.Currency, showCents: true);
+
+    protected override Task OnInitializedAsync()
+    {
+        currentYear = year = Clock.ToBusinessTime(Clock.UtcNow).Year;
+        return Load();
+    }
+
+    private Task ChangeYear()
+    {
+        destination = null;
+        return Load();
+    }
+
+    private void Calculate()
+    {
+        preview = null;
+        error = null;
+        try { if (ledger != null) preview = AnnualClosing.Preview(ledger, destination); }
+        catch (DomainException ex) { error = ex.Message; destination = null; }
+    }
+
+    private async Task Load()
+    {
+        if (busy) return;
+        busy = true;
+        preview = null;
+        ledger = null;
+        error = null;
+        try
+        {
+            ledger = await Reader.ReadYearAsync(year);
+            Calculate();
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error de vista previa anual");
+            error = "No se pudo consultar el mayor. Actualiza la vista previa.";
+        }
+        finally { busy = false; }
+    }
+}

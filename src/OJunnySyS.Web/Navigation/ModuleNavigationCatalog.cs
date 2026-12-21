@@ -113,6 +113,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/accounting", "Contabilidad", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/cost-centers", "Centros de costo", "cost-center", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/periods", "Cierres contables", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/annual-close", "Cierre anual", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/budgets", "Presupuestos", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/expenses", "Gastos", "minus", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
                 Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),

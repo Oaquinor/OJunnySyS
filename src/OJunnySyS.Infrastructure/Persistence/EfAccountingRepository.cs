@@ -7,7 +7,7 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed class EfAccountingRepository(
+public sealed partial class EfAccountingRepository(
     IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext) : IAccountingRepository
 {
