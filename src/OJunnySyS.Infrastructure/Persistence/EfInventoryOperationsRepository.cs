@@ -12,7 +12,7 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed class EfInventoryOperationsRepository(
+public sealed partial class EfInventoryOperationsRepository(
     IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext,
     ITenantAccessGuard tenantAccess,

@@ -44,6 +44,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
+    public DbSet<OJunnySyS.Domain.Inventory.ManufacturingOrder> ManufacturingOrders => Set<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
     public DbSet<OJunnySyS.Domain.Restaurant.DiningRecipe> DiningRecipes => Set<OJunnySyS.Domain.Restaurant.DiningRecipe>();
     public DbSet<OJunnySyS.Domain.Restaurant.DiningOrder> DiningOrders => Set<OJunnySyS.Domain.Restaurant.DiningOrder>();
     public DbSet<ParkedSale> ParkedSales => Set<ParkedSale>();
@@ -473,6 +474,11 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<Sale>(modelBuilder);
         ApplyTenantQueryFilter<SalesInvoiceDraft>(modelBuilder);
         modelBuilder.Entity<OJunnySyS.Domain.Restaurant.DiningRecipe>().HasIndex(x => new { x.TenantId, x.ActiveDishId }).IsUnique();
+        var manufacturing = modelBuilder.Entity<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
+        manufacturing.Property(x => x.Quantity).HasPrecision(14, 4);
+        manufacturing.Property(x => x.UnitCost).HasPrecision(14, 4);
+        manufacturing.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Inventory.ManufacturingOrder>(modelBuilder);
         ApplyTenantQueryFilter<OJunnySyS.Domain.Restaurant.DiningRecipe>(modelBuilder);
         ApplyTenantQueryFilter<OJunnySyS.Domain.Restaurant.DiningOrder>(modelBuilder);
         ApplyTenantQueryFilter<ParkedSale>(modelBuilder);

@@ -76,6 +76,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/crm", "Oportunidades y tareas", "trend", [TenantPermissions.CrmManage], section: "Clientes y CRM"),
                 Item("/app/crm/segments", "Segmentos CRM", "target", [TenantPermissions.CrmSegmentsManage], section: "Clientes y CRM"),
                 Item("/app/inventory/adjustments", "Ajustes de inventario", "inventory", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
+                Item("/app/inventory/production", "Producción", "inventory", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
                 Item("/app/inventory/warehouses", "Almacenes", "warehouse", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
                 Item("/app/suppliers", "Proveedores", "people", [TenantPermissions.PurchasesManage], section: "Compras"),
                 Item("/app/purchase-invoices", "Facturas de proveedores", "document", [TenantPermissions.PurchasesManage], section: "Compras"),
