@@ -1,0 +1,124 @@
+@page "/app/sales/{SaleId:guid}/delivery"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "SalesRead")]
+@inject IDeliveryService Service
+@inject IBusinessClock Clock
+@inject IJSRuntime JS
+@inject ILogger<Delivery> Logger
+
+<PageTitle>Conduce de entrega · OJunnySyS</PageTitle>
+<section class="mx-auto grid min-w-0 max-w-5xl gap-4 [overflow-wrap:anywhere]">
+    <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <a class="button button-secondary" href="/app/sales">Volver a ventas</a>
+        @if (view?.Note != null && view.Blocked == null)
+        {
+            <button class="button button-primary" disabled="@busy" @onclick="Print"><AppIcon Name="print" />Imprimir conduce</button>
+        }
+    </div>
+    @if (busy) { <p role="status">Consultando despacho…</p> }
+    @if (error != null) { <p role="alert" class="text-red-800">@error</p> }
+    @if (view is { } data)
+    {
+        var note = data.Note;
+        <article class="quote-printable grid grid-cols-1 min-w-0 gap-5 rounded-2xl border border-line bg-white p-4 sm:p-8 print:border-0 print:p-0">
+            <header class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+                <div class="grid min-w-0 gap-1">
+                    <strong>@data.Company</strong>
+                    <h1 class="text-xl font-bold">Conduce de entrega</h1>
+                    <p class="text-sm">Documento interno no fiscal · No es factura ni comprobante de pago.</p>
+                </div>
+                <strong class="rounded-xl bg-slate-100 px-3 py-2">@(note == null ? "Vista previa · sin emitir" : note.ReceivedAtUtc.HasValue ? "Recibido" : "Pendiente de recepción")</strong>
+            </header>
+            @if (data.Blocked != null) { <p role="alert" class="font-semibold text-red-800">@data.Blocked</p> }
+            <dl class="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div><dt>Venta de origen</dt><dd class="font-semibold">@data.SaleNumber</dd></div>
+                <div><dt>Cliente</dt><dd class="font-semibold">@data.Customer</dd></div>
+                @if (note != null)
+                {
+                    <div><dt>Conduce</dt><dd class="font-semibold">@note.Number</dd></div>
+                    <div><dt>Emitido</dt><dd>@Local(note.IssuedAtUtc)</dd></div>
+                    <div class="sm:col-span-2"><dt>Destino</dt><dd class="font-semibold">@note.Destination</dd></div>
+                }
+            </dl>
+            <table class="w-full min-w-0 table-fixed text-left text-sm">
+                <thead><tr class="border-b border-line"><th class="w-1/4 px-1 py-2">Código</th><th class="px-1">Producto</th><th class="w-1/4 px-1 text-right">Cantidad</th></tr></thead>
+                <tbody>
+                    @foreach (var item in data.Items)
+                    {
+                        <tr class="break-inside-avoid border-b border-line"><td class="whitespace-normal break-words py-3 px-1">@item.Sku</td><td class="whitespace-normal break-words px-1">@item.Name</td><td class="whitespace-normal break-words px-1 text-right">@item.Quantity.ToString("0.####")</td></tr>
+                    }
+                </tbody>
+            </table>
+            @if (note?.ReceivedAtUtc is { } time)
+            {
+                <p class="break-inside-avoid"><strong>Recibido por @note.Recipient</strong> · @Local(time)</p>
+            }
+            @if (note != null)
+            {
+                <div class="grid break-inside-avoid grid-cols-2 gap-4 pt-8 text-sm">
+                    <span class="border-t border-line pt-2">Firma de entrega</span>
+                    <span class="border-t border-line pt-2">Firma de recepción</span>
+                </div>
+            }
+        </article>
+        @if (data.Blocked == null && note?.ReceivedAtUtc == null && data.CanManage)
+        {
+            <div class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 print:hidden">
+                <label class="grid min-w-0 gap-2">@(note == null ? "Destino de entrega" : "Nombre de quien recibe")
+                    <input @key="note?.Id" class="min-h-11 w-full min-w-0 rounded-xl border border-line px-3" maxlength="@(note == null ? 300 : 120)" disabled="@busy" @bind="value" @bind:event="oninput" />
+                </label>
+                <p class="text-sm text-muted">Entrega completa de los artículos indicados. No modifica inventario ni registra cobros.</p>
+                <button class="button button-primary justify-self-start" disabled="@(busy || string.IsNullOrWhiteSpace(value))" @onclick="Save">@(note == null ? "Emitir conduce" : "Confirmar recepción")</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public Guid SaleId { get; set; }
+    private DeliveryView? view;
+    private bool busy;
+    private string? error;
+    private string value = "";
+    private string Local(DateTimeOffset time) => Clock.ToBusinessTime(time).ToString("dd/MM/yyyy HH:mm");
+    private Task Print() => JS.InvokeVoidAsync("window.print").AsTask();
+    protected override Task OnParametersSetAsync()
+    {
+        value = "";
+        view = null;
+        return Run(false);
+    }
+
+    private Task Save() => busy || view == null ? Task.CompletedTask : Run(true);
+
+    private async Task Run(bool save)
+    {
+        var id = SaleId;
+        busy = true;
+        error = null;
+        try
+        {
+            if (save)
+            {
+                try
+                {
+                    if (view?.Note == null) await Service.IssueAsync(id, value);
+                    else await Service.ReceiveAsync(id, value);
+                }
+                catch (DomainException ex) { if (id == SaleId) error = ex.Message; }
+            }
+            var current = await Service.LoadAsync(id);
+            if (id != SaleId) return;
+            if (error == null || view?.Note?.Id != current.Note?.Id) value = "";
+            view = current;
+        }
+        catch (Exception ex)
+        {
+            if (id != SaleId) return;
+            Logger.LogWarning(ex, "Error al consultar el despacho de {SaleId}", id);
+            view = null;
+            error = "Venta no disponible. Comprueba el acceso y vuelve a ventas.";
+        }
+        finally { if (id == SaleId) busy = false; }
+    }
+}

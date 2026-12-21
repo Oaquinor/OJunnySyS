@@ -41,6 +41,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<CustomerTagAssignment> CustomerTagAssignments => Set<CustomerTagAssignment>();
     public DbSet<CustomerSegment> CustomerSegments => Set<CustomerSegment>();
     public DbSet<SalesInvoiceDraft> SalesInvoiceDrafts => Set<SalesInvoiceDraft>();
+    public DbSet<DeliveryNote> DeliveryNotes => Set<DeliveryNote>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
@@ -477,6 +478,14 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<CustomerTag>(modelBuilder);
         ApplyTenantQueryFilter<CustomerTagAssignment>(modelBuilder);
         ApplyTenantQueryFilter<CustomerSegment>(modelBuilder);
+        var delivery = modelBuilder.Entity<DeliveryNote>();
+        delivery.HasIndex(x => new { x.TenantId, x.SaleId }).IsUnique();
+        delivery.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        delivery.Property(x => x.ReceivedAtUtc).IsConcurrencyToken();
+        delivery.Property(x => x.Destination).HasMaxLength(300);
+        delivery.Property(x => x.Recipient).HasMaxLength(120);
+        ApplyTenantQueryFilter<DeliveryNote>(modelBuilder);
         ApplyTenantQueryFilter<Sale>(modelBuilder);
         ApplyTenantQueryFilter<SalesInvoiceDraft>(modelBuilder);
         modelBuilder.Entity<OJunnySyS.Domain.Restaurant.DiningRecipe>().HasIndex(x => new { x.TenantId, x.ActiveDishId }).IsUnique();
