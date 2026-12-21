@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "SupplierPayments")]
 @inject StoreService Store
 @inject PayablesService PayablesData
+@inject IBusinessClock Clock
 @inject PosRegisterService PosRegisters
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<Payables> Logger
@@ -11,6 +12,13 @@
 <PageHeader Eyebrow="ABASTECIMIENTO / CARTERA" Title="Cuentas por pagar" Description="Controla facturas de proveedores, vencimientos y pagos conciliados con caja, bancos y contabilidad.">
     <Actions><AuthorizeView Policy="PurchasingWrite"><a class="button button-secondary" href="/app/purchases">Órdenes de compra</a><a class="button button-secondary" href="/app/suppliers">Proveedores</a></AuthorizeView></Actions>
 </PageHeader>
+
+<section class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-white p-4" aria-label="Corte de cartera">
+    <label class="grid gap-1 text-sm">Fecha de corte<InputDate class="min-h-10 rounded-xl border border-line px-3" @bind-Value="_selectedCutoff" max="@Today.ToString("yyyy-MM-dd")" /></label>
+    <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ApplyCutoff">Consultar corte</button>
+    <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ResetCutoff">Volver a hoy</button>
+    @if (_report is not null && !IsCurrent) { <p class="m-0 text-sm text-muted" role="status">Corte histórico de solo consulta.</p> }
+</section>
 
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">@_notice</div> }
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
@@ -50,11 +58,11 @@ else if (_report is not null)
         }
         @if (_report.Items.Count == 0)
         {
-            <EmptyState Icon="✓" Title="Cartera al día" Description="Las órdenes de compra con saldo pendiente aparecerán aquí." />
+            <EmptyState Icon="✓" Title="Cartera al día" Description="Las facturas de proveedores con saldo al corte aparecerán aquí." />
         }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>DOCUMENTO</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="text-right">SALDO PENDIENTE</th><th>ACCIÓN</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>DOCUMENTO</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="text-right">SALDO PENDIENTE</th>@if (IsCurrent) { <th>ACCIÓN</th> }</tr></thead><tbody>
                 @foreach (var item in _report.Items)
                 {
                     <tr>
@@ -62,8 +70,8 @@ else if (_report is not null)
                         <td class="whitespace-normal">@item.SupplierName</td>
                         <td class="whitespace-nowrap">@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td>
                         <td><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td>
-                        <td class="text-right amount whitespace-nowrap">@Money(item.BalanceDue)</td>
-                        <td><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@_saving"><AppIcon Name="cash" />Registrar pago</button></td>
+                        <td class="text-right amount whitespace-nowrap">@Money(item.BalanceDue)<small class="block text-muted">Total @Money(item.Total) · Pagado @Money(item.AmountPaid)<br />Créditos y anticipos @Money(item.CreditAmount)</small></td>
+                        @if (IsCurrent) { <td><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@_saving"><AppIcon Name="cash" />Registrar pago</button></td> }
                     </tr>
                 }
             </tbody></table></div>
@@ -121,13 +129,28 @@ else if (_report is not null)
         await LoadAsync();
     }
 
+    private DateOnly Today => DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+    private DateOnly? _selectedCutoff;
+    private DateOnly? _appliedCutoff;
+    private bool IsCurrent => _report?.AsOfDate == Today && (_appliedCutoff is null || _appliedCutoff == Today);
+    private async Task ApplyCutoff()
+    {
+        if (_saving || _loading) return;
+        if (_selectedCutoff > Today) { _error = "El corte no puede ser posterior a hoy."; return; }
+        _appliedCutoff = _selectedCutoff;
+        _report = null; _page = 1; _notice = null;
+        _paymentItem = null;
+        await LoadAsync();
+    }
+    private Task ResetCutoff() { _selectedCutoff = null; return ApplyCutoff(); }
+
     private async Task LoadAsync()
     {
         _loading = true;
         _error = null;
         try
         {
-            _report = await PayablesData.GetAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize);
+            _report = await PayablesData.GetAgingPageAsync(asOfDate: _appliedCutoff, page: _page, pageSize: PageSize);
             _page = _report.Page;
         }
         catch (Exception ex)
@@ -154,6 +177,7 @@ else if (_report is not null)
 
     private void OpenPayment(PayableAgingLineDto item)
     {
+        if (!IsCurrent) return;
         _paymentItem = item;
         _form = new SupplierPaymentForm
         {
@@ -171,7 +195,7 @@ else if (_report is not null)
 
     private async Task SavePaymentAsync()
     {
-        if (_paymentItem is not { } item) return;
+        if (!IsCurrent || _paymentItem is not { } item) return;
         _saving = true;
         _error = null;
         try

@@ -68,7 +68,7 @@ public sealed record CheckoutRequest(Guid? CustomerId, PaymentMethod PaymentMeth
 public sealed record CustomerReceiptRequest(Guid IdempotencyKey, decimal Amount, Guid PaymentMethodId, string? Reference = null, string RegisterCode = "MAIN");
 public sealed record SaleReturnLineRequest(Guid SaleLineId, decimal Quantity, bool IsDamaged = false);
 public sealed record CreateSaleReturnRequest(Guid IdempotencyKey, IReadOnlyCollection<SaleReturnLineRequest> Lines, Guid? RefundPaymentMethodId = null, string RegisterCode = "MAIN");
-public sealed record ReceivableDto(Guid SaleId, string Number, Guid CustomerId, string CustomerName, DateOnly? DueDate, DateTimeOffset IssuedAtUtc, decimal Total, decimal AmountPaid, decimal BalanceDue);
+public sealed record ReceivableDto(Guid SaleId, string Number, Guid CustomerId, string CustomerName, DateOnly? DueDate, DateTimeOffset IssuedAtUtc, decimal Total, decimal AmountPaid, decimal BalanceDue, decimal AdvanceApplied = 0m, decimal ReturnedTotal = 0m);
 public sealed record ReceivableAgingBucketDto(string Bucket, int Count, decimal Balance);
 public sealed record ReceivablesAgingSummary(int OpenInvoices, decimal TotalBalance, IReadOnlyList<ReceivableAgingBucketDto> Bands);
 public sealed record ReceivablesAgingPageData(ReceivablesAgingSummary Summary, IReadOnlyList<ReceivableDto> Items, int Page, int PageSize);
