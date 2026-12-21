@@ -1,0 +1,21 @@
+const { chromium }=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{const b=await chromium.launch();try{
+ const p=await b.newPage({baseURL:'http://127.0.0.1:5384',viewport:{width:1366,height:880},acceptDownloads:true});
+ const route='/app/banking/reconciliations/'+process.env.QA_STATEMENT_ID; p.setDefaultTimeout(40000);
+ await p.goto('/account/login?returnUrl='+encodeURIComponent(route));
+ await p.locator('input[type=email]').fill('e2e-admin@ojunny.test');
+ await p.locator('input[type=password]').fill(process.env.QA_LOGIN_5361);
+ await p.getByRole('button',{name:/Iniciar sesi/}).click();await p.waitForURL('**'+route);
+ await p.getByText('La conciliación aún presenta diferencia.',{exact:true}).waitFor();await p.waitForTimeout(1400);
+ assert(await p.getByRole('button',{name:'Cerrar conciliación',exact:true}).isDisabled());
+ const [file]=await Promise.all([p.waitForEvent('download'),p.getByRole('button',{name:'Exportar conciliación CSV',exact:true}).click()]);
+ await file.saveAs('result5384/conciliacion-qa.csv');const csv=fs.readFileSync('result5384/conciliacion-qa.csv','utf-8');
+ for(const v of ['QA-DIF-5384','Comisión bancaria ficticia','Diferencia (libros menos ajustado)','97.60','-2.40']) assert(csv.includes(v),v);
+ assert(/"'\s*=SUM\(A1\)"/.test(csv));
+ await p.screenshot({path:'result5384/conciliacion1366.png',fullPage:true});
+ await p.setViewportSize({width:390,height:880});await p.screenshot({path:'result5384/conciliacion390.png',fullPage:true});
+ console.log(csv.split('\r\n').filter(x=>x.includes('Diferencia (libros menos ajustado)')).join(' '));
+ console.log('PASS: cierre deshabilitado y CSV descargado desde navegador, con estado y cargo ficticios.');
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});
