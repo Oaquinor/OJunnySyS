@@ -4914,6 +4914,39 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("DiningOrders", (string)null);
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Restaurant.DiningRecipe", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("ActiveDishId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("DishId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("PartsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ActiveDishId")
+                        .IsUnique();
+
+                    b.ToTable("DiningRecipes");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Sales.CustomerAdvance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5447,6 +5480,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("DgiiTaxIndicator")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("DiningRecipeId")
+                        .HasColumnType("char(36)");
 
                     b.Property<decimal>("DiscountAmount")
                         .ValueGeneratedOnAdd()

@@ -38,7 +38,7 @@ public sealed partial class EfSalesRepository : IDiningService
         var term = search.Trim();
         var products = await (from p in db.Products.AsNoTracking()
             join stock in db.WarehouseStocks on p.Id equals stock.ProductId
-            where p.IsActive && stock.WarehouseId == register.WarehouseId && stock.Quantity > 0 &&
+            where p.IsActive && stock.WarehouseId == register.WarehouseId && (stock.Quantity > 0 || db.DiningRecipes.Any(r => r.ActiveDishId == p.Id)) &&
                 (term == "" || p.Name.Contains(term) || p.Sku.Contains(term))
             orderby p.Name, p.Id
             select new DiningProduct(p.Id, p.DisplayName, p.Sku, stock.Quantity)).Take(50).ToListAsync();
@@ -70,6 +70,8 @@ public sealed partial class EfSalesRepository : IDiningService
         var tenant = await db.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId);
         var profiles = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id);
         var ids = items.Select(x => x.ProductId).ToArray();
+        var versions = await db.DiningRecipes.AsNoTracking().Where(r => r.ActiveDishId != null && ids.Contains(r.DishId))
+            .ToDictionaryAsync(r => r.DishId, r => r.Id);
         var catalog = await db.Products.AsNoTracking().Where(x => x.IsActive && ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
         var stock = await db.WarehouseStocks.AsNoTracking().Where(x => x.WarehouseId == register.WarehouseId &&
             ids.Contains(x.ProductId)).ToDictionaryAsync(x => x.ProductId);
@@ -77,23 +79,24 @@ public sealed partial class EfSalesRepository : IDiningService
         var stations = PrepStation.None;
         foreach (var item in items)
         {
+            var prior = previous.Where(l => !l.PaidSaleId.HasValue && l.Item.ProductId == item.ProductId).ToList();
+            Guid? recipeId = prior.Count != 0 ? prior[0].RecipeId : versions.TryGetValue(item.ProductId, out var version) ? version : null;
             if (item.Station is not (PrepStation.Kitchen or PrepStation.Bar) ||
                 !catalog.TryGetValue(item.ProductId, out var product) ||
-                !stock.TryGetValue(item.ProductId, out var balance) || balance.Quantity < item.Quantity)
+                !stock.TryGetValue(item.ProductId, out var balance))
                 throw new DomainException("Revisa los artículos, su estación y las existencias disponibles.");
             var price = await ResolveLinePricingAsync(db, product, null, register.DefaultPriceListId,
                 tenant.DefaultTaxRate, profiles, default);
-            var prior = previous.Where(l => !l.PaidSaleId.HasValue && l.Item.ProductId == item.ProductId).ToList();
             if (prior.Any(l => l.Price != price.UnitPrice || l.TaxRate != price.TaxRate))
                 throw new DomainException("El precio o impuesto cambió para un artículo de la mesa.");
             var quantity = SumQuantities(prior.Select(l => l.Item.Quantity).Append(item.Quantity));
-            if (balance.Quantity < quantity)
+            if (recipeId == null && balance.Quantity < quantity)
                 throw new DomainException("Existencias insuficientes para el consumo acumulado de esta mesa.");
             var line = new SaleLine(product.Id, product.Sku, product.DisplayName, price.UnitPrice, quantity,
                 price.TaxRate, dgiiTaxIndicator: price.DgiiTaxIndicator);
             lines.Add(new(item, product.DisplayName, price.UnitPrice, price.TaxRate,
                 line.TaxAmount - prior.Sum(l => l.Tax),
-                line.LineTotal + line.TaxAmount - prior.Sum(l => l.Total), AddedBy: DiningActor));
+                line.LineTotal + line.TaxAmount - prior.Sum(l => l.Total), AddedBy: DiningActor, RecipeId: recipeId));
             stations |= item.Station;
         }
         if (order == null)

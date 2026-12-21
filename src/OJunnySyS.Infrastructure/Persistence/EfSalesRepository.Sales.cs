@@ -182,6 +182,12 @@ public sealed partial class EfSalesRepository
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("No se encontró la empresa activa.");
         var lines = new List<SaleLine>();
+        var recipeVersions = dining == null ? new Dictionary<Guid, Guid>() : Ticket(dining).Lines
+            .Where(l => l.PaidSaleId == null && l.RecipeId.HasValue)
+            .GroupBy(l => l.Item.ProductId).ToDictionary(g => g.Key, g => g.First().RecipeId!.Value);
+        var versionIds = recipeVersions.Values.ToArray();
+        var recipes = await db.DiningRecipes.AsNoTracking().Where(r => versionIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
         var stockMovements = new List<(Product Product, decimal Quantity, decimal WarehouseBalance)>();
         var taxProfilesById = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, cancellationToken);
         foreach (var groupedLine in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
@@ -192,11 +198,38 @@ public sealed partial class EfSalesRepository
             if (discounts.Length != 1) throw new DomainException("Un mismo producto no puede tener descuentos distintos dentro de una sola venta.");
             var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {groupedLine.Key} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("Uno de los productos ya no está disponible.");
-            var warehouseStock = await db.WarehouseStocks.FromSqlInterpolated($"SELECT * FROM WarehouseStocks WHERE TenantId = {tenantId} AND WarehouseId = {warehouseId} AND ProductId = {product.Id} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
-                ?? throw new DomainException("No hay un saldo inicializado para este producto en el almacén del terminal.");
-            warehouseStock.Adjust(-quantity);
-            var costSnapshot = product.ConsumeInventory(quantity);
-            stockMovements.Add((product, quantity, warehouseStock.Quantity));
+            async Task<InventoryCostSnapshot> ConsumeAsync(Product input, decimal units)
+            {
+                var stock = await db.WarehouseStocks.FromSqlInterpolated($"SELECT * FROM WarehouseStocks WHERE TenantId = {tenantId} AND WarehouseId = {warehouseId} AND ProductId = {input.Id} FOR UPDATE").SingleOrDefaultAsync(cancellationToken);
+                if (stock == null || stock.Quantity < units)
+                    throw new DomainException($"Existencias insuficientes de {input.Sku} en el almacén de la terminal.");
+                stock.Adjust(-units);
+                var snapshot = input.ConsumeInventory(units);
+                stockMovements.Add((input, units, stock.Quantity));
+                return snapshot;
+            }
+
+            InventoryCostSnapshot costSnapshot;
+            if (recipeVersions.TryGetValue(product.Id, out var recipeId))
+            {
+                if (!recipes.TryGetValue(recipeId, out var recipe) || recipe.DishId != product.Id)
+                    throw new DomainException("No se encontró la versión de la receta de la comanda.");
+                decimal ingredientCost = 0;
+                foreach (var part in recipe.Parts().OrderBy(x => x.ProductId))
+                {
+                    var ingredient = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {part.ProductId} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                        ?? throw new DomainException("Un insumo de la receta ya no está activo.");
+                    var units = part.Required(quantity);
+                    var consumed = await ConsumeAsync(ingredient, units);
+                    if (consumed.UncostedQuantity > 0)
+                        throw new DomainException($"Completa el costo de {ingredient.Sku} antes de vender el plato.");
+                    ingredientCost += decimal.Round(consumed.UnitCost * units, 2, MidpointRounding.AwayFromZero);
+                }
+                costSnapshot = new InventoryCostSnapshot(decimal.Round(ingredientCost / quantity, 4, MidpointRounding.AwayFromZero), 0);
+                if (decimal.Round(costSnapshot.UnitCost * quantity, 2, MidpointRounding.AwayFromZero) != ingredientCost)
+                    throw new DomainException("Divide la cantidad para conservar el costo exacto de la receta.");
+            }
+            else costSnapshot = await ConsumeAsync(product, quantity);
             var quoteLine = salesQuote?.Lines.SingleOrDefault(x => x.ProductId == product.Id);
             var pricing = await ResolveLinePricingAsync(db, product, quoteLine, selectedPriceList?.Id,
                 tenant.DefaultTaxRate, taxProfilesById, cancellationToken);
@@ -214,6 +247,7 @@ public sealed partial class EfSalesRepository
             }
             lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, pricing.UnitPrice, quantity,
                 pricing.TaxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], pricing.DgiiTaxIndicator));
+            if (recipeId != Guid.Empty) lines[^1].LinkRecipe(recipeId);
         }
 
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");

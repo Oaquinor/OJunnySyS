@@ -200,6 +200,13 @@ public sealed class Sale : TenantEntity
 
 public sealed class SaleLine
 {
+    public Guid? DiningRecipeId { get; private set; }
+    public void LinkRecipe(Guid recipeId)
+    {
+        if (recipeId == Guid.Empty || DiningRecipeId.HasValue) throw new DomainException("Receta de venta no válida.");
+        DiningRecipeId = recipeId;
+    }
+
     private SaleLine() { }
     public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, decimal quantity, decimal taxRate = 0m, decimal unitCost = 0m, decimal uncostedQuantity = 0, decimal discountPercent = 0m, DgiiTaxIndicator? dgiiTaxIndicator = null)
     {

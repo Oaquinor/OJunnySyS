@@ -99,6 +99,8 @@ public sealed partial class EfSalesRepository
                     ?? throw new DomainException("Abre el turno de caja del terminal antes de devolver efectivo.");
         }
 
+        if (returnLines.Any(r => !r.IsDamaged && sale.Lines.Any(l => l.ProductId == r.ProductId && l.DiningRecipeId != null)))
+            throw new DomainException("Un plato preparado no puede reingresar como producto vendible. Revisa el destino de la devolución.");
         foreach (var line in returnLines.Where(x => !x.IsDamaged))
         {
             var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE TenantId = {tenantId} AND Id = {line.ProductId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
