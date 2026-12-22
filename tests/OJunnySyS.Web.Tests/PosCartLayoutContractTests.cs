@@ -16,9 +16,20 @@ public sealed class PosCartLayoutContractTests
 
         Assert.IsTrue(markup.Contains("lg:overflow-hidden", StringComparison.Ordinal), "Desktop POS must constrain page overflow.");
         Assert.IsTrue(markup.Contains("lg:min-h-0 lg:overflow-y-auto", StringComparison.Ordinal), "Catalog must own its desktop scroll area.");
-        Assert.IsTrue(markup.Contains("sticky bottom-0 z-10", StringComparison.Ordinal), "Narrow POS must keep the order panel anchored while browsing.");
-        Assert.IsTrue(markup.Contains("max-h-[min(70dvh,38rem)]", StringComparison.Ordinal), "Order panel must stay within a viewport-relative height.");
+        Assert.IsTrue(markup.Contains("fixed inset-x-0 bottom-0 z-30", StringComparison.Ordinal), "Narrow POS must keep checkout controls visible over the catalog.");
+        Assert.IsTrue(markup.Contains("max-h-[70dvh]", StringComparison.Ordinal), "Order panel must stay within a viewport-relative height.");
+        Assert.IsTrue(markup.Contains("lg:static", StringComparison.Ordinal), "Desktop order panel must remain in the two-column layout.");
+        Assert.IsTrue(markup.Contains("grid-cols-[auto_minmax(0,1fr)_auto]", StringComparison.Ordinal), "Product cards must use a compact three-part layout.");
+        Assert.IsTrue(markup.Contains("<AppIcon Name=\"catalog\"", StringComparison.Ordinal), "Products without a photo must use the shared SVG icon component.");
+        Assert.IsTrue(markup.Contains("aria-label=\"Resumen de la orden\"", StringComparison.Ordinal) && markup.Contains("Ver orden</button>", StringComparison.Ordinal), "Mobile must keep a compact order summary and an explicit open action available.");
+        Assert.IsTrue(markup.Contains("alt=\"Imagen de @product.Name\"", StringComparison.Ordinal), "The POS must render a product photo when one is configured.");
+        Assert.IsTrue(markup.Contains("<AppIcon Name=\"add\" CssClass=\"size-4\"", StringComparison.Ordinal), "Product cards must show an SVG add affordance.");
+        Assert.IsTrue(markup.Contains("<AppIcon Name=\"minus\" CssClass=\"size-4\"", StringComparison.Ordinal), "Cart quantity controls must use the shared SVG icon set.");
         Assert.IsTrue(markup.Contains("aria-label=\"Artículos y opciones de la venta\" tabindex=\"0\"", StringComparison.Ordinal), "Order details must be keyboard focusable.");
+
+        var cssPath = Path.Combine(root.FullName, "src", "OJunnySyS.Web", "wwwroot", "tailwind.css");
+        var css = File.ReadAllText(cssPath);
+        Assert.IsTrue(css.Contains("max-height:70dvh", StringComparison.Ordinal), "Tailwind must emit the narrow checkout height utility.");
 
         var scrollRegion = markup.IndexOf("aria-label=\"Artículos y opciones de la venta\"", StringComparison.Ordinal);
         var checkout = scrollRegion < 0 ? -1 : markup.IndexOf("id=\"pos-checkout\"", scrollRegion, StringComparison.Ordinal);

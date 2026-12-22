@@ -146,18 +146,23 @@
                         @foreach (var product in _products)
                         {
                             var quantity = _cart.GetValueOrDefault(product.Id);
-                            <button type="button" class="grid min-w-0 content-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 sm:p-4" @onclick="() => AddAsync(product)" disabled="@(quantity >= product.StockOnHand || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">
-                                <span class="flex min-h-20 items-center justify-between gap-2 overflow-hidden rounded-xl bg-brand-50 p-3">@if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <img class="h-16 min-w-0 max-w-[75%] object-contain" src="@product.ImageUrl" alt="Imagen de @product.Name" loading="lazy" /> } else { <span class="grid size-14 shrink-0 place-items-center rounded-xl bg-white/80 text-3xl text-brand-600" aria-hidden="true">▦</span> }<span class="grid size-8 shrink-0 place-items-center rounded-full bg-white text-sm text-brand-700">＋</span></span>
-                                <span class="grid gap-1"><strong class="text-sm text-ink">@product.Name</strong><small class="text-xs text-slate-500">@product.Sku · @_cart.GetValueOrDefault(product.Id) en orden</small></span>
-                                <span class="flex items-end justify-between gap-3"><strong class="text-lg font-bold text-brand-700">@Money(product.UnitPrice)</strong><small class="text-xs text-slate-500">Disponible: @product.StockOnHand</small></span>
+                            <button type="button" class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50" @onclick="() => AddAsync(product)" disabled="@(quantity >= product.StockOnHand || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">
+                                @if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <img class="size-12 shrink-0 rounded-lg object-cover" src="@product.ImageUrl" alt="Imagen de @product.Name" loading="lazy" /> } else { <span class="grid size-12 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700" aria-hidden="true"><AppIcon Name="catalog" CssClass="size-6" /></span> }
+                                <span class="grid min-w-0 gap-1"><strong class="truncate text-sm text-ink">@product.Name</strong><small class="truncate text-xs text-slate-500">@product.Sku · @_cart.GetValueOrDefault(product.Id) en orden</small></span>
+                                <span class="grid grid-cols-[auto_auto] items-center gap-x-2"><span class="grid justify-items-end gap-1"><strong class="text-sm font-bold text-brand-700">@Money(product.UnitPrice)</strong><small class="text-right text-xs text-slate-500">Disp. @product.StockOnHand</small></span><span class="grid size-8 place-items-center rounded-full bg-brand-50 text-brand-700"><AppIcon Name="add" CssClass="size-4" /></span></span>
                             </button>
                         }
                     </div>
                 }
             </section>
 
-            <aside class="sticky bottom-0 z-10 grid max-h-[min(70dvh,38rem)] min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:static lg:min-h-0 lg:h-full lg:max-h-none lg:grid-rows-[auto_minmax(0,1fr)_auto]">
-                <div class="flex flex-wrap items-center justify-between gap-3"><div><span class="text-xs font-bold tracking-widest text-slate-400">VENTA ACTUAL</span><h2 class="font-display text-xl font-bold text-ink">Orden</h2><span class="text-xs font-semibold @(_cashSession?.Status == CashSessionStatus.Open ? "text-emerald-700" : "text-amber-800")">@(_cashSession?.Status == CashSessionStatus.Open ? "Turno abierto" : "Turno cerrado") · @_registerCode</span></div><div class="flex items-center gap-2"><a class="text-xs font-semibold text-brand-700 underline" href="/app/cash">Administrar caja</a><span class="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">@_cart.Values.Sum()</span></div></div>
+            @if (_mobileOrderOpen) { <button type="button" class="fixed inset-0 z-20 bg-slate-950/30 lg:hidden" aria-label="Cerrar orden" @onclick="CloseMobileOrderAsync"></button> }
+            <div class="@(_mobileOrderOpen ? "hidden" : "fixed inset-x-0 bottom-0 z-30") flex items-center justify-between gap-3 border-t border-slate-200 bg-white p-3 shadow-lg lg:hidden" aria-label="Resumen de la orden">
+                <span class="grid min-w-0 gap-0.5"><strong class="truncate text-sm text-ink">@_cart.Values.Sum() artículos · @Money(EstimatedTotal)</strong><small class="text-xs text-slate-500">Total estimado</small></span>
+                <button type="button" class="button button-primary shrink-0" aria-controls="pos-order-panel" aria-expanded="@_mobileOrderOpen" @onclick="OpenMobileOrderAsync"><AppIcon Name="cash" />Ver orden</button>
+            </div>
+            <aside id="pos-order-panel" aria-label="Orden actual" class="@(_mobileOrderOpen ? "fixed inset-x-0 bottom-0 z-40 grid" : "hidden") max-h-[70dvh] min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden rounded-t-2xl border border-slate-200 bg-white p-4 shadow-lg lg:static lg:grid lg:min-h-0 lg:h-full lg:max-h-none lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:rounded-2xl lg:shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3"><div><span class="text-xs font-bold tracking-widest text-slate-400">VENTA ACTUAL</span><h2 class="font-display text-xl font-bold text-ink">Orden</h2><span class="text-xs font-semibold @(_cashSession?.Status == CashSessionStatus.Open ? "text-emerald-700" : "text-amber-800")">@(_cashSession?.Status == CashSessionStatus.Open ? "Turno abierto" : "Turno cerrado") · @_registerCode</span></div><div class="flex items-center gap-2"><a class="text-xs font-semibold text-brand-700 underline" href="/app/cash">Administrar caja</a><span class="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">@_cart.Values.Sum()</span><button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700 lg:hidden" aria-label="Cerrar orden" @onclick="CloseMobileOrderAsync"><AppIcon Name="close" /></button></div></div>
                 <div class="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain pr-2" role="region" aria-label="Artículos y opciones de la venta" tabindex="0">
                 @if (_cart.Count == 0) { <p class="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Agrega productos para iniciar una venta.</p> }
                 else
@@ -167,7 +172,7 @@
                         {
                             var product = _cartProducts.GetValueOrDefault(entry.Key);
                             if (product is null) { continue; }
-                            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-slate-100 py-2"><span class="grid min-w-0 gap-1"><strong class="truncate text-sm text-ink">@product.Name</strong><small class="text-xs text-slate-500">@entry.Value × @Money(product.UnitPrice)</small>@if (_canApplyDiscount) { <label class="grid max-w-32 gap-1 text-xs font-semibold text-slate-600">Descuento (%)<input type="number" min="0" max="100" step="0.01" class="min-h-9 rounded-lg border border-slate-200 px-2 text-xs" value="@DiscountPercent(product.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => SetDiscount(product.Id, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label> }<small class="text-xs font-semibold text-brand-700">Importe: @Money(LineTotal(product, entry.Value))</small></span><span class="flex items-center gap-1"><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, -1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar uno">−</button><input type="number" class="min-h-9 w-24 min-w-0 rounded-lg border border-slate-300 px-1 text-center text-sm" min="0.0001" step="0.0001" @key="_quantityRevision" aria-label="Cantidad de @product.Name" value="@entry.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => EditUnitsAsync(product, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, 1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null || entry.Value >= product.StockOnHand)" aria-label="Agregar uno">+</button></span></div>
+                            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-slate-100 py-2"><span class="grid min-w-0 gap-1"><strong class="truncate text-sm text-ink">@product.Name</strong><small class="text-xs text-slate-500">@entry.Value × @Money(product.UnitPrice)</small>@if (_canApplyDiscount) { <label class="grid max-w-32 gap-1 text-xs font-semibold text-slate-600">Descuento (%)<input type="number" min="0" max="100" step="0.01" class="min-h-9 rounded-lg border border-slate-200 px-2 text-xs" value="@DiscountPercent(product.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => SetDiscount(product.Id, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label> }<small class="text-xs font-semibold text-brand-700">Importe: @Money(LineTotal(product, entry.Value))</small></span><span class="flex items-center gap-1"><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, -1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar uno"><AppIcon Name="minus" CssClass="size-4" /></button><input type="number" class="min-h-9 w-24 min-w-0 rounded-lg border border-slate-300 px-1 text-center text-sm" min="0.0001" step="0.0001" @key="_quantityRevision" aria-label="Cantidad de @product.Name" value="@entry.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => EditUnitsAsync(product, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, 1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null || entry.Value >= product.StockOnHand)" aria-label="Agregar uno"><AppIcon Name="add" CssClass="size-4" /></button></span></div>
                         }
                     </div>
                 }
@@ -276,6 +281,7 @@
     private Guid? _customerId, _sellerId, _parkedSaleId, _priceListId;
     private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
     private bool _loading = true, _busy, _online = true, _isCredit, _canApplyDiscount, _showOpeningPrompt, _showModuleMenu;
+    private bool _mobileOrderOpen;
     private decimal _openingFloat;
     private string? _error, _notice, _customerName, _openingError;
     private Guid _checkoutKey = Guid.NewGuid();
@@ -809,6 +815,18 @@
     private void CloseOpeningPrompt() { if (!_busy) _showOpeningPrompt = false; }
 
     private void ToggleModuleMenu() => _showModuleMenu = !_showModuleMenu;
+
+    private Task OpenMobileOrderAsync()
+    {
+        _mobileOrderOpen = true;
+        return Task.CompletedTask;
+    }
+
+    private Task CloseMobileOrderAsync()
+    {
+        _mobileOrderOpen = false;
+        return Task.CompletedTask;
+    }
 
     private void OpenModuleAsync(TenantNavigationModuleDto module)
     {
