@@ -1,6 +1,7 @@
 @page "/app/reports"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ReportsRead")]
+@using OJunnySyS.Web.Presentation
 @inject StoreService Store
 @inject TenantSettingsService TenantSettings
 @inject WarehouseService Warehouses
@@ -136,6 +137,11 @@
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? QueryFrom { get; set; }
+    [SupplyParameterFromQuery(Name = "to")]
+    public string? QueryTo { get; set; }
+
     private DateOnly _from, _to;
     private SalesReport? _report;
     private CashSessionReport? _cashReport;
@@ -175,6 +181,11 @@
     {
         _to = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
         _from = _to.AddDays(-29);
+        if (DashboardReportLinks.TryParseSalesPeriod(QueryFrom, QueryTo, out var queryFrom, out var queryTo))
+        {
+            _from = queryFrom;
+            _to = queryTo;
+        }
         _currencyCode = (await TenantSettings.GetAsync()).CurrencyCode;
         _warehouses = await Warehouses.GetAsync(includeInactive: false);
         _sellers = await TenantUsers.GetActiveSalespeopleAsync();
