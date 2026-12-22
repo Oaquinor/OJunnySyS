@@ -45,7 +45,7 @@
             }
         }
     </nav>
-    <main class="mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 px-4 py-3 sm:px-6 lg:overflow-y-auto">
+    <main class="mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 sm:px-6 lg:overflow-hidden">
     <header class="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-2xl font-bold tracking-tight text-ink">Punto de venta</h1></div>
         <PosPrintQuickSettings />
@@ -127,8 +127,8 @@
     }
     else
     {
-        <div class="grid min-w-0 items-start gap-4 lg:min-h-[23rem] lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:items-stretch">
-            <section class="grid min-h-0 min-w-0 content-start gap-4 lg:overflow-y-auto">
+        <div class="grid min-w-0 items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-hidden">
+            <section class="grid min-h-0 min-w-0 content-start gap-4 lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
                 <form class="flex flex-wrap gap-2" @onsubmit="SearchAsync" @onsubmit:preventDefault>
                     <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Nombre, SKU o código de barras" aria-label="Buscar productos" />
                     <button class="button button-primary min-h-11" type="submit" disabled="@_busy"><AppIcon Name="search" />Buscar</button>
@@ -142,7 +142,7 @@
                 else if (_products.Count == 0) { <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No encontramos productos disponibles para esta terminal.</div> }
                 else
                 {
-                    <div class="grid max-h-[45dvh] grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2 lg:max-h-none lg:overflow-visible 2xl:grid-cols-3">
+                    <div class="grid max-h-[45dvh] grid-cols-1 gap-3 overflow-y-auto overscroll-contain sm:grid-cols-2 lg:max-h-none lg:min-h-0 lg:overflow-y-auto lg:pr-2 2xl:grid-cols-3">
                         @foreach (var product in _products)
                         {
                             var quantity = _cart.GetValueOrDefault(product.Id);
@@ -156,9 +156,9 @@
                 }
             </section>
 
-            <aside class="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:min-h-0 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)_auto]">
+            <aside class="sticky bottom-0 z-10 grid max-h-[min(70dvh,38rem)] min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:static lg:min-h-0 lg:h-full lg:max-h-none lg:grid-rows-[auto_minmax(0,1fr)_auto]">
                 <div class="flex flex-wrap items-center justify-between gap-3"><div><span class="text-xs font-bold tracking-widest text-slate-400">VENTA ACTUAL</span><h2 class="font-display text-xl font-bold text-ink">Orden</h2><span class="text-xs font-semibold @(_cashSession?.Status == CashSessionStatus.Open ? "text-emerald-700" : "text-amber-800")">@(_cashSession?.Status == CashSessionStatus.Open ? "Turno abierto" : "Turno cerrado") · @_registerCode</span></div><div class="flex items-center gap-2"><a class="text-xs font-semibold text-brand-700 underline" href="/app/cash">Administrar caja</a><span class="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">@_cart.Values.Sum()</span></div></div>
-                <div class="grid min-h-0 min-w-0 content-start gap-3 lg:overflow-y-auto lg:pr-2" role="region" aria-label="Artículos y opciones de la venta" tabindex="0">
+                <div class="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain pr-2" role="region" aria-label="Artículos y opciones de la venta" tabindex="0">
                 @if (_cart.Count == 0) { <p class="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Agrega productos para iniciar una venta.</p> }
                 else
                 {
