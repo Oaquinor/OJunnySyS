@@ -39,6 +39,6 @@ public sealed partial class EfAccountingRepository : IAnnualClosingReader
         return new(year, company.CurrencyCode, today, months.Select(x => x.Month).ToArray(),
             accounts.Select(x => new ClosingBalance(x.Id, x.Code, x.Name, x.Type, x.IsActive,
                 balances.GetValueOrDefault(x.Id)?.Debit ?? 0, balances.GetValueOrDefault(x.Id)?.Credit ?? 0)).ToArray(),
-            debit, credit);
+            debit, credit, company.Name);
     }
 }

@@ -6,11 +6,13 @@
 @inject IAnnualClosingReader Reader
 @inject IBusinessClock Clock
 @inject ILogger<YearEnd> Logger
+@inject IJSRuntime JS
+@inject ITenantContext Tenant
 
 <PageTitle>Cierre anual · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="CONTABILIDAD / LIBROS Y CIERRES" Title="Cierre anual" Description="Vista previa de enero a diciembre. Consultar y seleccionar cuentas no registra asientos ni cierra períodos." />
 <section class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
-    <fieldset class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 lg:grid-cols-3" disabled="@busy">
+    <fieldset class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 lg:grid-cols-3" disabled="@(busy || exporting)">
         <label class="grid min-w-0 gap-1">Ejercicio
             <select class="@Field" @bind="year" @bind:after="ChangeYear">
                 @for (var n = currentYear; n >= 2000; n--) { <option value="@n">@n</option> }
@@ -52,6 +54,13 @@
         </section>
         <section class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
             <h2 class="text-lg font-bold">Asiento propuesto · @data.Currency</h2>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <button type="button" class="button button-secondary" disabled="@(exporting || busy || report.Rows.Count > 200)" @onclick="ExportAsync">
+                    @(exporting ? "Verificando vista previa…" : "Descargar propuesta CSV")
+                </button>
+                <span class="text-sm">Solo para revisión. No registra asientos.</span>
+            </div>
+            @if (report.Rows.Count > 200) { <p>La descarga no está disponible para propuestas de más de 200 líneas.</p> }
             @if (report.Rows.Count == 0) { <p>Sin líneas para este ejercicio.</p> }
             @foreach (var line in report.Rows)
             {
@@ -89,6 +98,33 @@
     private AnnualLedger? ledger;
     private AnnualClosing? preview;
     private bool busy;
+    private bool exporting;
+    private Guid? loadedTenant;
+
+    private async Task ExportAsync()
+    {
+        if (busy || exporting || preview is not { } report || ledger is not { } current ||
+            report.Rows.Count > 200) return;
+        exporting = true;
+        error = null;
+        try
+        {
+            if (loadedTenant != Tenant.GetRequiredTenantId())
+                throw new DomainException("Cambió la empresa. Actualiza la vista previa.");
+            var refreshed = await Reader.ReadYearAsync(current.Year);
+            if (loadedTenant != Tenant.GetRequiredTenantId() || !AnnualClosingCsvWriter.SameLedger(current, refreshed))
+                throw new DomainException("Los datos del ejercicio cambiaron. Actualiza la vista previa antes de descargar.");
+            await JS.InvokeVoidAsync("ojunny.downloadText", $"propuesta-cierre-anual-{current.Year}.csv",
+                AnnualClosingCsvWriter.Write(current, report, current.Accounts.SingleOrDefault(x => x.Id == destination)), "text/csv;charset=utf-8");
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error de descarga de propuesta anual");
+            error = "No se pudo descargar la propuesta. Actualiza la vista previa e intenta nuevamente.";
+        }
+        finally { exporting = false; }
+    }
     private string? error;
     private string Money(decimal amount) => DisplayFormat.Money(amount, ledger!.Currency, showCents: true);
 
@@ -121,7 +157,9 @@
         error = null;
         try
         {
+            loadedTenant = Tenant.GetRequiredTenantId();
             ledger = await Reader.ReadYearAsync(year);
+            if (loadedTenant != Tenant.GetRequiredTenantId()) { ledger = null; destination = null; }
             Calculate();
         }
         catch (DomainException ex) { error = ex.Message; }
