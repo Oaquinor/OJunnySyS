@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Cash;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Pos;
@@ -161,13 +162,36 @@ public sealed partial class EfSalesRepository : IDiningService
         order.RecordPayment(sale.Id, actor, sale.Total, JsonSerializer.Serialize(updated));
     }
 
-    public async Task<Guid> PayOrderAsync(Guid id, long revision, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null, IReadOnlyCollection<Guid>? products = null)
+    public async Task<Guid> PayOrderAsync(Guid id, long revision, Guid idempotencyKey, decimal cashReceived, Guid? secondMethod = null, decimal secondAmount = 0, string? reference = null, IReadOnlyCollection<Guid>? products = null)
     {
+        if (idempotencyKey == Guid.Empty)
+            throw new DomainException("La clave de idempotencia del cobro es obligatoria.");
+
         await using var db = await CreateDbContextAsync(default);
         var register = await RequireDiningAsync(db);
         var order = await db.DiningOrders.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id)
             ?? throw new DomainException("La mesa no existe.");
-        if (order.SaleId.HasValue) throw new DomainException("La mesa ya se cobró. Actualiza las mesas.");
+
+        var previousSale = await db.Sales.AsNoTracking().AsSplitQuery()
+            .Include(x => x.Lines).Include(x => x.Payments)
+            .SingleOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey);
+        if (previousSale is not null)
+        {
+            var linkedToOrder = order.SaleId == previousSale.Id || Ticket(order).Lines.Any(line => line.PaidSaleId == previousSale.Id);
+            if (!linkedToOrder)
+                throw new DomainException("La clave de cobro ya pertenece a otra operación.");
+
+            var replay = new CheckoutRequest(previousSale.CustomerId, previousSale.PaymentMethod,
+                previousSale.Lines.Select(line => new CheckoutLine(line.ProductId, line.Quantity, line.DiscountPercent,
+                    line.UnitPrice, line.TaxRate)).ToArray(), idempotencyKey, previousSale.RegisterCode,
+                previousSale.Payments.Select(payment => new CheckoutPaymentLine(payment.PaymentMethodId, payment.Amount,
+                    payment.Reference, payment.CashReceived)).ToArray(), previousSale.SellerUserId, previousSale.DueDate,
+                PriceListId: previousSale.PriceListId, FiscalNcfType: previousSale.FiscalNcfType);
+            var replayedSale = await CheckoutCoreAsync(replay, DiningActor, SaleOrigin.PointOfSale, null, default,
+                diningOrderId: id, diningRevision: revision);
+            return replayedSale.Id;
+        }
+
         order.CheckRevision(revision);
         var pending = Ticket(order).Lines.Where(l => l.PaidSaleId == null).ToList();
         var selection = pending.Where(l => products == null || products.Contains(l.Item.ProductId)).ToList();
@@ -175,24 +199,27 @@ public sealed partial class EfSalesRepository : IDiningService
         if (order.Ready != order.Stations || due <= 0 || pending.Sum(l => l.Total) != order.Total ||
             (products != null && selection.Select(l => l.Item.ProductId).Distinct().Count() != products.Count))
             throw new DomainException("Selecciona artículos pendientes de esta mesa.");
-        if (secondMethod.HasValue != (secondAmount > 0) || secondAmount < 0 || secondAmount >= due ||
-            decimal.Round(secondAmount, 2) != secondAmount || decimal.Round(cashReceived, 2) != cashReceived)
-            throw new DomainException("Usa dos importes positivos, con un máximo de dos decimales.");
-        var cashAmount = due - secondAmount;
-        if (secondMethod.HasValue && !await db.TenantPaymentMethods.AsNoTracking().AnyAsync(m =>
-                m.Id == secondMethod && m.IsActive && m.Type != PaymentMethodType.Cash))
-            throw new DomainException("Selecciona un segundo medio activo distinto de efectivo.");
-        if (order.OccupiedTable == null || order.Ready != order.Stations || cashReceived < cashAmount)
-            throw new DomainException("Confirma la preparación y el efectivo recibido.");
-        var cash = await db.TenantPaymentMethods.AsNoTracking().Where(x => x.Type == PaymentMethodType.Cash && x.IsActive)
-            .OrderByDescending(x => x.Code == "cash").ThenBy(x => x.Name).FirstOrDefaultAsync()
-            ?? throw new DomainException("Activa un medio de pago en efectivo.");
+        if (order.OccupiedTable == null || order.Ready != order.Stations)
+            throw new DomainException("Confirma la preparación antes de cobrar.");
+
+        var nonCash = secondMethod is Guid methodId
+            ? await db.TenantPaymentMethods.AsNoTracking().SingleOrDefaultAsync(method => method.Id == methodId && method.IsActive && method.Type != PaymentMethodType.Cash)
+                ?? throw new DomainException("Selecciona un segundo medio activo distinto de efectivo.")
+            : null;
+        var plan = DiningPaymentPlanRules.Create(due, cashReceived, nonCash?.Type, secondAmount);
         var items = selection.Select(l => new CheckoutLine(l.Item.ProductId, l.Item.Quantity,
             ExpectedUnitPrice: l.Price, ExpectedTaxRate: l.TaxRate)).ToArray();
-        var payments = new List<CheckoutPaymentLine> { new(cash.Id, cashAmount, CashReceived: cashReceived) };
-        if (secondMethod is Guid methodId)
-            payments.Add(new(methodId, secondAmount, string.IsNullOrWhiteSpace(reference) ? null : reference.Trim()));
-        var request = new CheckoutRequest(null, PaymentMethod.Cash, items, Guid.NewGuid(), DiningRegister,
+        var payments = new List<CheckoutPaymentLine>();
+        if (plan.CashAmount > 0)
+        {
+            var cash = await db.TenantPaymentMethods.AsNoTracking().Where(method => method.Type == PaymentMethodType.Cash && method.IsActive)
+                .OrderByDescending(method => method.Code == "cash").ThenBy(method => method.Name).FirstOrDefaultAsync()
+                ?? throw new DomainException("Activa un medio de pago en efectivo.");
+            payments.Add(new(cash.Id, plan.CashAmount, CashReceived: plan.CashReceived));
+        }
+        if (secondMethod is Guid selectedMethodId)
+            payments.Add(new(selectedMethodId, secondAmount, string.IsNullOrWhiteSpace(reference) ? null : reference.Trim()));
+        var request = new CheckoutRequest(null, plan.CheckoutMethod, items, idempotencyKey, DiningRegister,
             payments, PriceListId: register.DefaultPriceListId);
         var sale = await CheckoutCoreAsync(request, DiningActor, SaleOrigin.PointOfSale, null, default, diningOrderId: id, diningRevision: revision);
         return sale.Id;

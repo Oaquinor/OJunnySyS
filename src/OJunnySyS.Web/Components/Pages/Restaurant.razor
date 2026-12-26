@@ -123,12 +123,13 @@
                             }
                             @if (board.Tenders.Count > 0)
                             {
+                                <p class="text-sm text-slate-600">Confirma la tarjeta o transferencia en su terminal o banco antes de registrarla aquí. Esta pantalla no procesa pagos externos.</p>
                                 <label class="grid gap-1">Forma de cobro
                                     <select class="@Field" @bind="state.Method" @bind:after="state.ResetAmounts">
                                         <option value="">Solo efectivo</option>
                                         @foreach (var method in board.Tenders)
                                         {
-                                            <option value="@method.Id">Efectivo + @method.Name</option>
+                                            <option value="@method.Id">@method.Name o combinado con efectivo</option>
                                         }
                                     </select>
                                 </label>
@@ -141,18 +142,26 @@
                                 <label class="grid gap-1">Referencia del pago
                                     <input class="@Field" maxlength="80" @bind="state.Reference" />
                                 </label>
-                                @if (state.Amount <= 0 || remaining <= 0 || decimal.Round(state.Amount, 2) != state.Amount)
+                                @if (state.Amount <= 0 || state.Amount > due || decimal.Round(state.Amount, 2) != state.Amount)
                                 {
-                                    <span role="alert">Reserva al menos un centavo para cada medio y usa hasta dos decimales.</span>
+                                    <span role="alert">Indica un importe positivo, no mayor que el saldo, con hasta dos decimales.</span>
+                                }
+                                else if (remaining == 0)
+                                {
+                                    var methodName = board.Tenders.FirstOrDefault(x => x.Id == state.Method)?.Name ?? "el medio seleccionado";
+                                    <output class="font-semibold" aria-live="polite">Total a cobrar con @methodName · @Money(due). No se requiere efectivo.</output>
                                 }
                                 else
                                 {
-                                    <output class="font-semibold" aria-live="polite">Por cobrar en efectivo · @Money(remaining)</output>
+                                    <output class="font-semibold" aria-live="polite">Saldo en efectivo · @Money(remaining)</output>
                                 }
                             }
-                            <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
-                            <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
-                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, order.Revision, state)">@(state.Split ? "Cobrar selección" : "Cobrar mesa")</button>
+                            @if (remaining > 0)
+                            {
+                                <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
+                                <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
+                            }
+                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || !CanPay(state, due))" @onclick="() => Pay(order.Id, order.Revision, state)">@(state.Split ? "Cobrar selección" : "Cobrar mesa")</button>
                         }
                         @if (paid.Count == 0)
                         {
@@ -190,6 +199,7 @@
         public decimal Cash { get; set; }
         public string Reason { get; set; } = "";
         public Guid? Method { get; set; }
+        public Guid IdempotencyKey { get; private set; } = Guid.NewGuid();
         public decimal Amount { get; set; }
         public string Reference { get; set; } = "";
 
@@ -197,6 +207,7 @@
         {
             Amount = Cash = 0;
             Reference = "";
+            IdempotencyKey = Guid.NewGuid();
         }
     }
     private readonly Dictionary<Guid, InputState> inputs = [];
@@ -214,6 +225,17 @@
     private InputState State(Guid id) => inputs.TryGetValue(id, out var state) ? state : inputs[id] = new();
     private static string Name(PrepStation station) => station == PrepStation.Bar ? "Barra" : "Cocina";
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+    private static bool CanPay(InputState state, decimal due)
+    {
+        if (due <= 0 || decimal.Round(due, 2) != due || state.Cash < 0 || decimal.Round(state.Cash, 2) != state.Cash)
+            return false;
+        if (!state.Method.HasValue)
+            return state.Amount == 0 && state.Cash >= due;
+        if (state.Amount <= 0 || state.Amount > due || decimal.Round(state.Amount, 2) != state.Amount)
+            return false;
+        var cashDue = due - state.Amount;
+        return cashDue == 0 ? state.Cash == 0 : state.Cash >= cashDue;
+    }
     protected override Task OnInitializedAsync() => Refresh();
     private Task Refresh() => Run(() => Task.CompletedTask);
     private void Add()
@@ -260,7 +282,7 @@
     });
     private Task Pay(Guid id, long revision, InputState state) => Run(async () =>
     {
-        sale = await Dining.PayOrderAsync(id, revision, state.Cash, state.Method, state.Amount, state.Reference, state.Split ? state.Selected.ToArray() : null);
+        sale = await Dining.PayOrderAsync(id, revision, state.IdempotencyKey, state.Cash, state.Method, state.Amount, state.Reference, state.Split ? state.Selected.ToArray() : null);
         inputs.Remove(id);
     });
     private async Task Run(Func<Task> action)
