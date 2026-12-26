@@ -2037,7 +2037,7 @@ test('nómina enseña una vista previa real y bloquea neto no positivo', async (
   await page.getByLabel('Nombre completo').fill(employeeName);
   await page.getByLabel('Tarifa diaria').fill('100');
   await page.getByRole('button', { name: 'Guardar empleado' }).click();
-  await expect(page.getByRole('status')).toContainText('Empleado registrado.');
+  await expect(page.locator('[role="status"]').filter({ hasText: 'Empleado registrado.' })).toBeVisible();
 
   await page.getByLabel('Empleado', { exact: true }).selectOption({ label: `${employeeCode} · ${employeeName}` });
   await page.getByLabel('Desde').fill('2026-12-01');
@@ -2057,7 +2057,7 @@ test('nómina enseña una vista previa real y bloquea neto no positivo', async (
   await expect(preview).toContainText('RD$419.25');
   await expect(calculate).toBeEnabled();
   await calculate.click();
-  await expect(page.getByRole('status')).toContainText('Cálculo preparado para revisión.');
+  await expect(page.locator('[role="status"]').filter({ hasText: 'Cálculo preparado para revisión.' })).toBeVisible();
   const period = page.locator('article').filter({ hasText: employeeName });
   await expect(period).toContainText('RD$419.25');
 });
