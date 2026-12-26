@@ -1674,6 +1674,7 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
 
   await page.goto('/app/reports/product-profitability');
   await expect(page.getByRole('heading', { name: 'Rentabilidad por producto' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Margen y costos históricos' })).toBeVisible();
   const productRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: product.sku, exact: true }) });
   await expect(productRow).toBeVisible();
   await expect(productRow).toContainText(product.name);
@@ -1984,6 +1985,7 @@ test('flujo de efectivo mantiene el CSV sincronizado con el período realmente a
   await page.goto('/app/reports/cash-flow');
   await interactive;
 
+  await expect(page.getByRole('heading', { name: 'Movimiento neto del período' })).toBeVisible();
   const exportLink = page.getByRole('link', { name: /Descargar CSV/ });
   await expect(exportLink).toBeVisible({ timeout: 60_000 });
   const appliedHref = await exportLink.getAttribute('href');
@@ -2004,3 +2006,18 @@ test('flujo de efectivo mantiene el CSV sincronizado con el período realmente a
   await expect(unappliedNotice).toHaveCount(0);
 });
 
+
+test('reportes gerenciales muestran análisis específico y mantienen el ancho móvil', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  for (const [path, heading] of [
+    ['/app/reports/cash-flow', 'Movimiento neto del período'],
+    ['/app/reports/cost-centers', 'Resultado por centro'],
+    ['/app/reports/product-profitability', 'Margen y costos históricos']
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible({ timeout: 60_000 });
+    const sizes = await page.evaluate(() => ({ width: window.innerWidth, content: document.documentElement.scrollWidth }));
+    expect(sizes.content, path).toBeLessThanOrEqual(sizes.width);
+  }
+});

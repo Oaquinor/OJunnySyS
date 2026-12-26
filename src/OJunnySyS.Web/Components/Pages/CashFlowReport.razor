@@ -36,6 +36,23 @@
         <MetricCard Label="SALIDAS" Value="@Money(_report.TotalOutflows)" Icon="↘" Tone="amber" />
         <MetricCard Label="SALDO FINAL" Value="@Money(_report.ClosingBalance)" Icon="▤" Tone="lilac" />
     </div>
+    <section class="panel mb-4 grid min-w-0 gap-4 p-4 sm:p-5" aria-labelledby="cash-movement-title">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div><span class="eyebrow">LIQUIDEZ</span><h2 id="cash-movement-title" class="mt-1 font-display text-lg font-bold text-ink">Movimiento neto del período</h2><p class="mt-1 text-sm text-muted">@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</p></div>
+            <div class="rounded-xl bg-slate-50 px-4 py-3"><span class="text-xs font-semibold text-muted">Variación de saldo</span><strong class="block text-lg tabular-nums text-ink">@Money(_report.ClosingBalance - _report.OpeningBalance)</strong></div>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div class="min-w-0 rounded-xl border border-slate-200 p-3">
+                <p class="m-0 flex flex-wrap items-center justify-between gap-1 text-sm"><strong>Entradas</strong><span class="tabular-nums">@Money(_report.TotalInflows)</span></p>
+                <div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-emerald-600" style="width:@MovementWidth(_report.TotalInflows)%"></div></div>
+            </div>
+            <div class="min-w-0 rounded-xl border border-slate-200 p-3">
+                <p class="m-0 flex flex-wrap items-center justify-between gap-1 text-sm"><strong>Salidas</strong><span class="tabular-nums">@Money(_report.TotalOutflows)</span></p>
+                <div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-amber-500" style="width:@MovementWidth(_report.TotalOutflows)%"></div></div>
+            </div>
+        </div>
+        <p class="m-0 text-xs text-muted">Las barras comparan entradas y salidas en una escala común; el movimiento neto no equivale a utilidad contable.</p>
+    </section>
     <section class="panel mb-5 grid min-w-0 gap-4 p-4 sm:p-6">
         <div><span class="eyebrow">SALDOS POR CUENTA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Caja y bancos</h2></div>
         @if (_report.Accounts.Count == 0) { <EmptyState Icon="＄" Title="Sin cuentas de caja o banco" Description="El plan contable no tiene cuentas de activo con código iniciado en 10." /> }
@@ -92,6 +109,12 @@
         catch (DomainException ex) { _report = null; _error = ex.Message; }
         catch (Exception) { _report = null; _error = "No se pudo completar ni registrar la consulta del flujo de efectivo."; }
         finally { _loading = false; }
+    }
+
+    private string MovementWidth(decimal value)
+    {
+        var maximum = Math.Max(Math.Abs(_report!.TotalInflows), Math.Abs(_report.TotalOutflows));
+        return (maximum == 0 ? 0 : Math.Abs(value) / maximum * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
