@@ -3035,7 +3035,6 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("PayrollAccruals");
 
-                    b.Navigation("Adjustments");
                 });
 
                         modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAdjustment", b =>
@@ -9181,6 +9180,11 @@ modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollEmployee", b =>
                 {
                     b.Navigation("Lines");
                 });
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAccrual", b =>
+                {
+                    b.Navigation("Adjustments");
+                });
+
 #pragma warning restore 612, 618
         }
     }
