@@ -5,7 +5,7 @@
 @using OJunnySyS.Application.Contracts
 @using OJunnySyS.Application.Services
 @using OJunnySyS.Domain.Common
-@inject FixedAssetService Assets
+@inject FixedAssetService AssetManager
 
 <PageTitle>Activos fijos · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="CONTABILIDAD / CONTROL DE BIENES" Title="Activos fijos"
@@ -117,7 +117,7 @@
     {
         _loading = true;
         _error = null;
-        try { _assets = await Assets.SearchAsync(_search); }
+        try { _assets = await AssetManager.SearchAsync(_search); }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
     }
@@ -131,7 +131,7 @@
         {
             if (_editing is { } id)
             {
-                var updated = await Assets.UpdateAsync(id, new UpdateFixedAssetRequest(_form.Code, _form.Name, _form.Category,
+                var updated = await AssetManager.UpdateAsync(id, new UpdateFixedAssetRequest(_form.Code, _form.Name, _form.Category,
                     _form.AcquiredOn, _form.AcquisitionCost, _form.ResidualValue, _form.UsefulLifeMonths, _form.Location,
                     _form.SourceReference, _revision));
                 if (updated is null) { _error = "El activo ya no existe en esta empresa."; return; }
@@ -139,7 +139,7 @@
             }
             else
             {
-                await Assets.CreateAsync(new CreateFixedAssetRequest(_form.Code, _form.Name, _form.Category, _form.AcquiredOn,
+                await AssetManager.CreateAsync(new CreateFixedAssetRequest(_form.Code, _form.Name, _form.Category, _form.AcquiredOn,
                     _form.AcquisitionCost, _form.ResidualValue, _form.UsefulLifeMonths, _form.Location, _form.SourceReference));
                 _notice = "Activo registrado.";
             }
@@ -171,7 +171,7 @@
         _notice = null;
         try
         {
-            await Assets.SetActiveAsync(asset.Id, new SetFixedAssetActiveRequest(!asset.IsActive, asset.Revision));
+            await AssetManager.SetActiveAsync(asset.Id, new SetFixedAssetActiveRequest(!asset.IsActive, asset.Revision));
             _notice = asset.IsActive ? "Activo desactivado; el registro se conserva." : "Activo reactivado.";
             await LoadAsync();
         }
@@ -181,7 +181,7 @@
     private async Task PreviewAsync(Guid id)
     {
         _error = null;
-        _preview = await Assets.PreviewAsync(id);
+        _preview = await AssetManager.PreviewAsync(id);
         if (_preview is null) _error = "El activo ya no existe en esta empresa.";
     }
 

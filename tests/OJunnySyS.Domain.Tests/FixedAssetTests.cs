@@ -40,10 +40,10 @@ public sealed class FixedAssetTests
     [TestMethod]
     public void Constructor_RejectsInvalidFinancialValuesAndLife()
     {
-        Assert.ThrowsException<DomainException>(() => NewAsset(cost: 0m));
-        Assert.ThrowsException<DomainException>(() => NewAsset(cost: 100m, residual: 101m));
-        Assert.ThrowsException<DomainException>(() => NewAsset(life: 0));
-        Assert.ThrowsException<DomainException>(() => new FixedAsset(Guid.NewGuid(), "A", "Equipo", "IT",
+        Assert.ThrowsExactly<DomainException>(() => NewAsset(cost: 0m));
+        Assert.ThrowsExactly<DomainException>(() => NewAsset(cost: 100m, residual: 101m));
+        Assert.ThrowsExactly<DomainException>(() => NewAsset(life: 0));
+        Assert.ThrowsExactly<DomainException>(() => new FixedAsset(Guid.NewGuid(), "A", "Equipo", "IT",
             new DateOnly(2026, 1, 1), 1.001m, 0m, 1, "Oficina"));
     }
 
@@ -54,7 +54,7 @@ public sealed class FixedAssetTests
         asset.Revise("EQ-002", "Servidor", "IT", new DateOnly(2026, 2, 18), 1000m, 100m, 12,
             "Oficina", null, expectedRevision: 0);
         Assert.AreEqual(1L, asset.Revision);
-        Assert.ThrowsException<ConcurrencyConflictException>(() =>
+        Assert.ThrowsExactly<ConcurrencyConflictException>(() =>
             asset.Revise("EQ-003", "Servidor", "IT", new DateOnly(2026, 2, 18), 1000m, 100m, 12,
                 "Oficina", null, expectedRevision: 0));
     }
