@@ -1674,6 +1674,7 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
 
   await page.goto('/app/reports/product-profitability');
   await expect(page.getByRole('heading', { name: 'Rentabilidad por producto' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Margen y costos históricos' })).toBeVisible();
   const productRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: product.sku, exact: true }) });
   await expect(productRow).toBeVisible();
   await expect(productRow).toContainText(product.name);
@@ -1976,4 +1977,47 @@ test('C-10 el buscador de traslados filtra existencias por SKU en el almacén de
   await expect(products.locator('option', { hasText: target.sku })).toHaveCount(1);
   await expect(form.getByRole('status')).toContainText('Solo se incluyen productos con existencias');
   await expect(search).toBeVisible();
+});
+
+test('flujo de efectivo mantiene el CSV sincronizado con el período realmente aplicado', async ({ page }) => {
+  await signIn(page);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/reports/cash-flow');
+  await interactive;
+
+  await expect(page.getByRole('heading', { name: 'Movimiento neto del período' })).toBeVisible();
+  const exportLink = page.getByRole('link', { name: /Descargar CSV/ });
+  await expect(exportLink).toBeVisible({ timeout: 60_000 });
+  const appliedHref = await exportLink.getAttribute('href');
+  const from = page.getByLabel('Desde');
+  const to = page.getByLabel('Hasta');
+  const toValue = await to.inputValue();
+  const previousDay = new Date(`${toValue}T00:00:00Z`);
+  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+  const newFromValue = previousDay.toISOString().slice(0, 10);
+
+  await from.fill(newFromValue);
+  const unappliedNotice = page.locator('[role="status"]').filter({ hasText: 'Filtros sin aplicar' });
+  await expect(unappliedNotice).toBeVisible();
+  await expect(exportLink).toHaveAttribute('href', appliedHref);
+
+  await page.getByRole('button', { name: /Actualizar flujo/ }).click();
+  await expect(exportLink).toHaveAttribute('href', new RegExp(`from=${newFromValue}.*to=${toValue}`), { timeout: 60_000 });
+  await expect(unappliedNotice).toHaveCount(0);
+});
+
+
+test('reportes gerenciales muestran análisis específico y mantienen el ancho móvil', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  for (const [path, heading] of [
+    ['/app/reports/cash-flow', 'Movimiento neto del período'],
+    ['/app/reports/cost-centers', 'Resultado por centro'],
+    ['/app/reports/product-profitability', 'Margen y costos históricos']
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible({ timeout: 60_000 });
+    const sizes = await page.evaluate(() => ({ width: window.innerWidth, content: document.documentElement.scrollWidth }));
+    expect(sizes.content, path).toBeLessThanOrEqual(sizes.width);
+  }
 });
