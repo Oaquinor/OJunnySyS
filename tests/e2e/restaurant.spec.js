@@ -36,20 +36,11 @@ test('restaurante prepara por estación y por artículo antes de cobrar sin efec
     await expect(page.getByLabel('Efectivo contado')).toBeVisible();
   }
 
-  const registers = await (await page.request.get('/api/v1/pos/client/terminals')).json();
-  const register = registers.find(item => item.code === 'MAIN');
-  expect(register).toBeTruthy();
+  // The platform-plan test intentionally caps product creation. Use the seeded
+  // synthetic demonstration catalogue rather than bypassing that restriction.
   const suffix = randomUUID().slice(0,8);
-  const names = ['Plato A','Plato B','Bebida'].map(name => name + ' ' + suffix);
-  const products = [];
-  for (const [index,name] of names.entries()) {
-    const response = await page.request.post('/api/v1/products', {data: {
-      sku: 'REST-' + suffix + '-' + index, name, category: 'Pruebas E2E', unitPrice: 100,
-      stockOnHand: 10, initialUnitCost: 25, taxRateOverride: 0, initialWarehouseId: register.warehouseId
-    }});
-    expect(response.status()).toBe(201);
-    products.push(await response.json());
-  }
+  const names = ['Café de origen · 250 g', 'Cold brew clásico', 'Filtro reutilizable'];
+  const skus = ['CAF-001', 'CAF-002', 'ACC-002'];
 
   rendered = interactive(page);
   await page.goto('/app/restaurant');
@@ -59,12 +50,13 @@ test('restaurante prepara por estación y por artículo antes de cobrar sin efec
   const number = 800 + Math.floor(Math.random() * 200);
   const table = page.locator('article').filter({has: page.getByRole('heading', {name: 'Mesa ' + number, exact: true})});
   await page.getByLabel('Mesa', {exact: true}).fill(String(number));
-  await page.getByLabel('Nombre o código').fill(suffix);
-  await page.getByRole('button', {name:'Buscar', exact:true}).click();
   for (const [index, station] of [[0,'Kitchen'], [1,'Kitchen'], [2,'Bar']]) {
+    await page.getByLabel('Nombre o código').fill(skus[index]);
+    await page.getByRole('button', {name:'Buscar', exact:true}).click();
     const label = page.locator('select').filter({hasText:'Selecciona un producto'});
-    await expect(label.locator('option', {hasText:names[index]})).toBeAttached();
-    await label.selectOption(products[index].id);
+    const option = label.locator('option').filter({hasText:skus[index]});
+    await expect(option).toBeAttached();
+    await label.selectOption(await option.getAttribute('value'));
     await page.locator('select').filter({has:page.locator('option[value="Kitchen"]')}).selectOption(station);
     await page.getByRole('button', {name:'Agregar producto'}).click();
   }
