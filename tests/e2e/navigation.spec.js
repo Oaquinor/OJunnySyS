@@ -1198,6 +1198,7 @@ test('payroll itemized manual adjustments preview once and persist by period', a
   await page.goto('/app/hr/payroll');
   await payrollInteractive;
   await expect(page.getByRole('heading', { name: 'Nómina', exact: true })).toBeVisible();
+  await page.getByText('Nuevo empleado', { exact: true }).click();
 
   await page.getByLabel('Código', { exact: true }).fill(employeeCode);
   await page.getByLabel('Nombre completo', { exact: true }).fill(employeeName);
