@@ -1214,12 +1214,12 @@ test('payroll itemized manual adjustments preview once and persist by period', a
 
   const conceptSection = page.getByRole('region', { name: 'Conceptos manuales adicionales' });
   await conceptSection.getByRole('button', { name: 'Añadir concepto' }).click();
-  const firstLine = conceptSection.locator('div.grid').nth(1);
+  const firstLine = conceptSection.locator('div.grid').nth(0);
   await firstLine.getByLabel('Tipo').selectOption('Earning');
   await firstLine.getByLabel('Descripción').fill('Turno extra');
   await firstLine.getByLabel('Importe').fill('10');
   await conceptSection.getByRole('button', { name: 'Añadir concepto' }).click();
-  const secondLine = conceptSection.locator('div.grid').nth(2);
+  const secondLine = conceptSection.locator('div.grid').nth(1);
   await secondLine.getByLabel('Tipo').selectOption('Deduction');
   await secondLine.getByLabel('Descripción').fill('Anticipo manual');
   await secondLine.getByLabel('Importe').fill('5');
