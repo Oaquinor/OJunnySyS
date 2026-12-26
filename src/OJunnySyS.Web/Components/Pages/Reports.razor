@@ -11,7 +11,11 @@
 
 <PageTitle>Reportes · OjunnySyS</PageTitle>
 <PageHeader Eyebrow="ANÁLISIS / VENTAS" Title="Reportes" Description="Entiende el rendimiento de las ventas en el período que elijas.">
-    <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null) { <a class="button button-secondary" href="@(_applied?.Url)">↓ Descargar CSV</a> }</Actions>
+    <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null)
+        {
+            if (_loading) { <button type="button" class="button button-secondary" disabled aria-busy="true">↓ Descargar CSV</button> }
+            else if (_applied is not null) { <a class="button button-secondary" href="@_applied.Url">↓ Descargar CSV</a> }
+        }</Actions>
 </PageHeader>
 @if (_favoriteError is not null) { <div class="inline-error" role="alert">@_favoriteError</div> }
 <details class="panel mb-3 p-3 sm:p-4"><summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold text-ink"><span><AppIcon Name="trend" /> Biblioteca de informes y favoritos</span><span class="result-count">@_favoriteKeys.Count favorito(s)</span></summary><div class="mt-3 grid gap-3"><section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">

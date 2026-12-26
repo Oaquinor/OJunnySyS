@@ -1399,12 +1399,20 @@ async function selectModule(page, moduleName) {
   if (!(await moduleMenu.isVisible().catch(() => false))) {
     await page.getByRole('button', { name: 'Módulos' }).click();
   }
-  await moduleMenu.getByRole('link', { name: new RegExp(moduleName) }).click();
-  await expect(page.getByRole('navigation', { name: 'Cambiar de módulo' })).toBeHidden();
-  await expect(page).toHaveURL(/\/app(?:\/|$)/);
-  if (await page.evaluate(() => window.innerWidth < 768))
-    await page.locator('label[for="primary-navigation-toggle"]').click();
-  await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toContainText(moduleName.toUpperCase());
+  const moduleLink = moduleMenu.getByRole('link', { name: new RegExp(moduleName) });
+  const destination = new URL(await moduleLink.getAttribute('href'), page.url()).href;
+  await moduleLink.click();
+  await expect(page).toHaveURL(destination);
+  await expect(moduleMenu).toBeHidden();
+  // The mobile navigation is initially collapsed on a new route. Wait for
+  // the destination module before deciding whether its menu needs opening.
+  const navigation = page.locator('#primary-navigation');
+  await expect(navigation).toContainText(moduleName.toUpperCase());
+  const toggle = page.locator('label[for="primary-navigation-toggle"]');
+  if (await toggle.isVisible() && !(await navigation.isVisible()))
+    await toggle.click();
+  await expect(navigation).toBeVisible();
+  await expect(navigation).toContainText(moduleName.toUpperCase());
 }
 
 function waitForInteractiveRender(page) {
@@ -1750,21 +1758,32 @@ test('reporte de ventas distingue venta neta de cobro y exporta los filtros visi
 
   const from = page.getByLabel('Desde');
   const to = page.getByLabel('Hasta');
+  const periodEnd = await to.inputValue();
+  const periodStart = new Date(`${periodEnd}T00:00:00Z`);
+  periodStart.setUTCDate(periodStart.getUTCDate() - 6);
   await page.getByRole('button', { name: 'Últimos 7 días' }).click();
+  await expect(from).toHaveValue(periodStart.toISOString().slice(0, 10));
+  await expect(to).toHaveValue(periodEnd);
+  await expect(page.getByRole('button', { name: 'Generar reporte', exact: true })).toBeEnabled();
   const warehouse = page.getByRole('combobox', { name: /^Almacén/ });
   await warehouse.selectOption(register.warehouseId);
   await page.getByLabel('Número de venta o nota').fill(sale.number);
+  const expectedHref = `/api/v1/reports/sales.csv?from=${await from.inputValue()}&to=${await to.inputValue()}&warehouseId=${register.warehouseId}&documentNumber=${encodeURIComponent(sale.number)}`;
   await page.getByRole('button', { name: 'Generar reporte' }).click();
+  const csv = page.getByRole('link', { name: /Descargar CSV/ });
+  // The selected row may already be visible in the previous, broader report.
+  // The export URL changes only when the new report and filters are applied.
+  await expect(csv).toHaveAttribute('href', expectedHref);
   const saleRow = page.getByRole('row').filter({ hasText: sale.number });
   await expect(saleRow.locator('td').nth(8)).toContainText('RD$100');
   await expect(saleRow.locator('td').nth(9)).toContainText('RD$0');
 
-  const csv = page.getByRole('link', { name: /Descargar CSV/ });
   const exportUrl = new URL(await csv.getAttribute('href'), page.url());
   expect(exportUrl.searchParams.get('from')).toBe(await from.inputValue());
   expect(exportUrl.searchParams.get('to')).toBe(await to.inputValue());
   expect(exportUrl.searchParams.get('documentNumber')).toBe(sale.number);
-  if (await warehouse.inputValue()) expect(exportUrl.searchParams.get('warehouseId')).toBe(await warehouse.inputValue());
+  expect(exportUrl.searchParams.get('warehouseId')).toBe(register.warehouseId);
+  expect(await warehouse.inputValue()).toBe(register.warehouseId);
   const downloadPromise = page.waitForEvent('download');
   await csv.click();
   expect((await downloadPromise).suggestedFilename()).toMatch(/ojunny-ventas-.*\.csv$/);
