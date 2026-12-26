@@ -176,8 +176,7 @@ public sealed class PurchaseAccountingIntegrationTests
             db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = quoteRoleId });
             db.RoleClaims.AddRange(
                 new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" },
-                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesQuotesManage },
-                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.ReceivablesManage });
+                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesQuotesManage });
             db.Customers.Add(customer); db.Warehouses.Add(warehouse);
             db.PosRegisters.Add(register); db.Products.Add(product); db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.TenantPaymentMethods.Add(transferMethod);

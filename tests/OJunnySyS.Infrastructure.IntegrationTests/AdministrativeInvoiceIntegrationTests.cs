@@ -145,6 +145,14 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(141.16m, issued.BalanceDue);
         Assert.AreEqual(50m, issued.AmountPaid);
         Assert.AreEqual("B0200000001", issued.FiscalNcf);
+        await using (var persisted = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            var stored = await persisted.Sales.AsNoTracking().Include(x => x.Lines).SingleAsync(x => x.Id == issued.Id);
+            var storedPricingVersion = SalesInvoicePricing.Version(stored.Lines);
+            Assert.AreEqual(command.ExpectedPricingVersion, storedPricingVersion,
+                "El precio calculado en la vista previa debe coincidir con el snapshot persistido; " +
+                $"líneas: {string.Join(" | ", stored.Lines.Select(x => $"{x.ProductId}:{x.UnitPrice}/{x.TaxRate}/{x.Quantity}/{x.DgiiTaxIndicator}/{x.DiscountPercent}"))}");
+        }
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         { (await db.ProductPrices.SingleAsync()).SetUnitPrice(82m); await db.SaveChangesAsync(); }
         Assert.AreEqual(issued.Id, (await service.IssueAsync(command, user.Id)).Id, "El reintento conserva el documento aunque cambie el catálogo.");
