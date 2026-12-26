@@ -1995,11 +1995,12 @@ test('flujo de efectivo mantiene el CSV sincronizado con el período realmente a
   const newFromValue = previousDay.toISOString().slice(0, 10);
 
   await from.fill(newFromValue);
-  await expect(page.getByRole('status')).toContainText('Filtros sin aplicar');
+  const unappliedNotice = page.locator('[role="status"]').filter({ hasText: 'Filtros sin aplicar' });
+  await expect(unappliedNotice).toBeVisible();
   await expect(exportLink).toHaveAttribute('href', appliedHref);
 
   await page.getByRole('button', { name: /Actualizar flujo/ }).click();
   await expect(exportLink).toHaveAttribute('href', new RegExp(`from=${newFromValue}.*to=${toValue}`), { timeout: 60_000 });
-  await expect(page.getByRole('status')).not.toContainText('Filtros sin aplicar');
+  await expect(unappliedNotice).toHaveCount(0);
 });
 
