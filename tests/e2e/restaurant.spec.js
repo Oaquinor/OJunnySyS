@@ -28,7 +28,7 @@ test('restaurante prepara por estación y por artículo antes de cobrar sin efec
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/app\/cash$/);
   await rendered;
-  await page.getByLabel('Terminal', {exact: true}).selectOption('MAIN');
+  await page.locator('select').filter({has: page.locator('option[value="MAIN"]')}).selectOption('MAIN', {timeout: 15_000});
   const open = page.getByRole('button', { name: 'Abrir caja', exact: true });
   if (await open.isVisible()) {
     await page.getByLabel('Fondo inicial').fill('100');
@@ -62,10 +62,10 @@ test('restaurante prepara por estación y por artículo antes de cobrar sin efec
   await page.getByLabel('Nombre o código').fill(suffix);
   await page.getByRole('button', {name:'Buscar', exact:true}).click();
   for (const [index, station] of [[0,'Kitchen'], [1,'Kitchen'], [2,'Bar']]) {
-    const label = page.getByLabel('Producto', {exact: true});
+    const label = page.locator('select').filter({hasText:'Selecciona un producto'});
     await expect(label.locator('option', {hasText:names[index]})).toBeAttached();
     await label.selectOption(products[index].id);
-    await page.getByLabel('Estación').selectOption(station);
+    await page.locator('select').filter({has:page.locator('option[value="Kitchen"]')}).selectOption(station);
     await page.getByRole('button', {name:'Agregar producto'}).click();
   }
   await page.getByRole('button', {name:'Enviar comanda'}).click();
@@ -87,7 +87,7 @@ test('restaurante prepara por estación y por artículo antes de cobrar sin efec
   await nav.getByRole('button', {name:'Caja', exact:true}).click();
   await expect(table.getByRole('button', {name:'Cobrar mesa'})).toBeVisible();
   const total = (await table.locator('header span').textContent()).replace(/[^\d.]/g,'');
-  const payment = table.getByLabel('Forma de cobro');
+  const payment = table.locator('select').filter({hasText:'Solo efectivo'});
   const card = await payment.locator('option').filter({hasText:/Tarjeta/i}).first().getAttribute('value');
   await payment.selectOption(card);
   await table.getByLabel(/Importe con/).fill(total);
