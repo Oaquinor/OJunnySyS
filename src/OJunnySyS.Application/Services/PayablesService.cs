@@ -1,6 +1,7 @@
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Purchasing;
+using OJunnySyS.Domain.Common;
 
 namespace OJunnySyS.Application.Services;
 
@@ -8,6 +9,15 @@ public sealed class PayablesService(IPayablesRepository repository, IBusinessClo
 {
     public Task<PayablesAgingReport> GetAgingAsync(DateOnly? asOfDate = null, CancellationToken cancellationToken = default) =>
         GetAgingPageAsync(asOfDate, page: 1, pageSize: 100, cancellationToken);
+
+    public async Task<SupplierStatementReport> GetSupplierStatementAsync(Guid supplierId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        if (supplierId == Guid.Empty) throw new DomainException("Selecciona un proveedor para generar su estado de cuenta.");
+        if (from > to) throw new DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");
+        var (startUtc, endUtc) = clock.GetUtcRange(from, to);
+        var data = await repository.GetSupplierStatementDataAsync(supplierId, startUtc, endUtc, cancellationToken);
+        return SupplierStatementBuilder.Build(supplierId, data.SupplierName, from, to, data);
+    }
 
     public async Task<PayablesAgingReport> GetAgingPageAsync(DateOnly? asOfDate, int page, int pageSize = 25,
         CancellationToken cancellationToken = default)

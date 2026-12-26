@@ -245,3 +245,19 @@ public sealed record CrmActivityDto(Guid Id, Guid CustomerId, string CustomerNam
 public sealed record CreateCrmActivityRequest(Guid CustomerId, Guid? OpportunityId, CrmActivityKind Kind, string Subject, string? Details, DateTimeOffset? DueAtUtc, Guid? AssignedToUserId = null);
 
 public sealed record UpdateCrmTaskRequest(string Subject, string? Details, DateTimeOffset? DueAtUtc, Guid? AssignedToUserId, string ExpectedVersion);
+
+public sealed record InventoryKardexMovement(Guid Id, DateTimeOffset OccurredAtUtc, InventoryMovementType Type,
+    decimal QuantityDelta, decimal BalanceAfter, string Reference);
+public sealed record InventoryKardexPageData(Guid ProductId, string ProductSku, string ProductName, Guid WarehouseId,
+    string WarehouseName, DateOnly From, DateOnly To, decimal OpeningBalance, decimal ClosingBalance,
+    IReadOnlyList<InventoryKardexMovement> Entries, int Page, int PageSize, int TotalEntries);
+public enum SupplierStatementEntryType { Invoice, Payment, CreditNote, CreditApplication, AdvanceApplication }
+public sealed record SupplierStatementMovement(Guid Id, DateTimeOffset OccurredAtUtc, string Reference,
+    SupplierStatementEntryType Type, string Description, decimal Debit, decimal Credit);
+public sealed record SupplierStatementData(string SupplierName, decimal OpeningBalance,
+    IReadOnlyList<SupplierStatementMovement> Movements);
+public sealed record SupplierStatementLine(Guid Id, DateTimeOffset OccurredAtUtc, string Reference,
+    SupplierStatementEntryType Type, string Description, decimal Debit, decimal Credit, decimal Balance);
+public sealed record SupplierStatementReport(Guid SupplierId, string SupplierName, DateOnly From, DateOnly To,
+    decimal OpeningBalance, decimal Invoiced, decimal Paid, decimal Credited, decimal ClosingBalance,
+    IReadOnlyList<SupplierStatementLine> Entries);

@@ -77,6 +77,71 @@ public sealed class EfPayablesRepository(
         return new PayablesAgingPageData(summary, items, resolvedPage, size);
     }
 
+
+    public async Task<SupplierStatementData> GetSupplierStatementDataAsync(Guid supplierId, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken = default)
+    {
+        if (supplierId == Guid.Empty || endUtc <= startUtc) throw new DomainException("Indica un proveedor y un período válido.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+
+        var supplier = await db.Suppliers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == supplierId)
+            .Select(x => new { x.Name })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El proveedor no existe en la empresa activa.");
+
+        var invoices = db.SupplierInvoices.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId);
+        var openingDebits = await invoices.Where(x => x.CreatedAtUtc < startUtc)
+            .SumAsync(x => (decimal?)x.Total, cancellationToken) ?? 0m;
+        var openingPayments = await (from payment in db.SupplierPayments.AsNoTracking()
+                                     join invoice in invoices on payment.SupplierInvoiceId equals (Guid?)invoice.Id
+                                     where payment.TenantId == tenantId && payment.CreatedAtUtc < startUtc
+                                     select (decimal?)payment.Amount).SumAsync(cancellationToken) ?? 0m;
+        var openingNotes = await db.SupplierCreditNotes.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId && x.CreatedAtUtc < startUtc)
+            .SumAsync(x => (decimal?)x.AppliedToInvoiceAmount, cancellationToken) ?? 0m;
+        var openingCreditApplications = await db.SupplierCreditApplications.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId && x.CreatedAtUtc < startUtc)
+            .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+        var openingAdvanceApplications = await db.SupplierAdvanceApplications.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId && x.CreatedAtUtc < startUtc)
+            .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+        var opening = decimal.Round(openingDebits - openingPayments - openingNotes - openingCreditApplications - openingAdvanceApplications,
+            2, MidpointRounding.AwayFromZero);
+
+        var movements = new List<SupplierStatementMovement>();
+        movements.AddRange(await invoices.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc)
+            .Select(x => new SupplierStatementMovement(x.Id, x.CreatedAtUtc, x.InvoiceNumber, SupplierStatementEntryType.Invoice,
+                $"Factura {x.InvoiceNumber} · orden {x.PurchaseOrderNumber}", x.Total, 0m)).ToListAsync(cancellationToken));
+        movements.AddRange(await (from payment in db.SupplierPayments.AsNoTracking()
+                                  join invoice in invoices on payment.SupplierInvoiceId equals (Guid?)invoice.Id
+                                  where payment.TenantId == tenantId && payment.CreatedAtUtc >= startUtc && payment.CreatedAtUtc < endUtc
+                                  select new SupplierStatementMovement(payment.Id, payment.CreatedAtUtc,
+                                      payment.Reference ?? "Pago a proveedor",
+                                      SupplierStatementEntryType.Payment, $"Pago a factura {invoice.InvoiceNumber}", 0m, payment.Amount))
+                                  .ToListAsync(cancellationToken));
+        movements.AddRange(await db.SupplierCreditNotes.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc && x.AppliedToInvoiceAmount > 0)
+            .Select(x => new SupplierStatementMovement(x.Id, x.CreatedAtUtc, x.CreditNoteNumber,
+                SupplierStatementEntryType.CreditNote, $"Nota de crédito aplicada a factura {x.InvoiceNumber}",
+                0m, x.AppliedToInvoiceAmount)).ToListAsync(cancellationToken));
+        movements.AddRange(await db.SupplierCreditApplications.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc)
+            .Select(x => new SupplierStatementMovement(x.Id, x.CreatedAtUtc, "Aplicación de crédito",
+                SupplierStatementEntryType.CreditApplication, "Aplicación de saldo a favor", 0m, x.Amount))
+            .ToListAsync(cancellationToken));
+        movements.AddRange(await db.SupplierAdvanceApplications.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SupplierId == supplierId && x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc)
+            .Select(x => new SupplierStatementMovement(x.Id, x.CreatedAtUtc, "Aplicación de anticipo",
+                SupplierStatementEntryType.AdvanceApplication, "Aplicación de anticipo a factura", 0m, x.Amount))
+            .ToListAsync(cancellationToken));
+
+        await transaction.CommitAsync(cancellationToken);
+        return new SupplierStatementData(supplier.Name, opening, movements.OrderBy(x => x.OccurredAtUtc).ThenBy(x => x.Id).ToArray());
+    }
+
     internal static IQueryable<InvoiceBalanceSnapshot> QueryInvoiceBalances(StoreDbContext db, DateOnly date, DateTimeOffset endUtc)
     {
         var invoices = db.SupplierInvoices.AsNoTracking().ThroughAccountingCutoff(db, "SUPPLIERINVOICE", date, endUtc);
