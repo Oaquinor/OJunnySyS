@@ -93,9 +93,12 @@
                     <strong>Vista previa · importe interno, sin cálculo fiscal</strong>
                     <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                         <span>Base (@days × tarifa diaria): @Money(previewBase)</span>
-                        <span>Bonificación general: @Money(bonus)</span>\n                        <span>Ingresos adicionales: @Money(extraEarnings)</span>
+                        <span>Bonificación general: @Money(bonus)</span>
+                        <span>Ingresos adicionales: @Money(extraEarnings)</span>
                         <span>Bruto: @Money(previewGross)</span>
-                        <span>Deducción general: @Money(deduction)</span>\n                        <span>Deducciones adicionales: @Money(extraDeductions)</span>\n                        <span>Deducciones totales: @Money(previewTotalDeduction)</span>
+                        <span>Deducción general: @Money(deduction)</span>
+                        <span>Deducciones adicionales: @Money(extraDeductions)</span>
+                        <span>Deducciones totales: @Money(previewTotalDeduction)</span>
                     </div>
                     <strong>Neto estimado: @Money(previewNet)</strong>
                     @if (!validDraft)
@@ -139,7 +142,11 @@
                     <span>@item.Days días × @Money(item.DailyRate)</span><span>Bonificación @Money(item.Bonus)</span>
                     <span>Bruto @Money(item.Gross)</span><span>Deducciones @Money(item.TotalDeduction)</span>
                 </div>
-                @if (item.Adjustments.Count > 0)\n                {\n                    <ul class="grid gap-1 text-sm text-slate-700">@foreach (var adjustment in item.Adjustments) { <li>@(adjustment.Type == PayrollAdjustmentType.Earning ? "Ingreso" : "Deducción") · @adjustment.Description · @Money(adjustment.Amount)</li> }</ul>\n                }\n                <div class="flex flex-wrap items-center justify-between gap-3">
+                @if (item.Adjustments.Count > 0)
+                {
+                    <ul class="grid gap-1 text-sm text-slate-700">@foreach (var adjustment in item.Adjustments) { <li>@(adjustment.Type == PayrollAdjustmentType.Earning ? "Ingreso" : "Deducción") · @adjustment.Description · @Money(adjustment.Amount)</li> }</ul>
+                }
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <strong>Neto @Money(item.Net)</strong>
                     @if (item.Stage == PayrollStage.Calculated)
                     {
@@ -192,7 +199,11 @@
     private Guid employee;
     private DateOnly fromDate, toDate;
     private decimal rate, bonus, deduction;
-    private int days = 1;\n    private readonly List<PayrollAdjustmentDraft> adjustments = [];\n    private sealed class PayrollAdjustmentDraft { public Guid Id { get; } = Guid.NewGuid(); public PayrollAdjustmentType Type { get; set; } public string Description { get; set; } = ""; public decimal Amount { get; set; } }\n    private void AddAdjustment() => adjustments.Add(new());\n    private void RemoveAdjustment(Guid id) => adjustments.RemoveAll(x => x.Id == id);
+    private int days = 1;
+    private readonly List<PayrollAdjustmentDraft> adjustments = [];
+    private sealed class PayrollAdjustmentDraft { public Guid Id { get; } = Guid.NewGuid(); public PayrollAdjustmentType Type { get; set; } public string Description { get; set; } = ""; public decimal Amount { get; set; } }
+    private void AddAdjustment() => adjustments.Add(new());
+    private void RemoveAdjustment(Guid id) => adjustments.RemoveAll(x => x.Id == id);
     private bool busy;
     private string? error, notice;
     private static string Journal(PayrollAccrual p) => $"/app/accounting?receiptDay={p.EndsOn:yyyy-MM-dd}&entry={p.JournalId}#journal-{p.JournalId}";
