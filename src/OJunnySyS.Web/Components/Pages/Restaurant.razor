@@ -129,14 +129,15 @@
                                         <option value="">Solo efectivo</option>
                                         @foreach (var method in board.Tenders)
                                         {
-                                            <option value="@method.Id">@method.Name o combinado con efectivo</option>
+                                            <option value="@method.Id">@method.Name (solo o combinado con efectivo)</option>
                                         }
                                     </select>
                                 </label>
                             }
                             @if (state.Method.HasValue)
                             {
-                                <label class="grid gap-1">Importe del segundo medio
+                                var methodName = board.Tenders.FirstOrDefault(x => x.Id == state.Method)?.Name ?? "el medio seleccionado";
+                                <label class="grid gap-1">Importe con @methodName
                                     <input class="@Field" type="number" min="0.01" step="0.01" @bind="state.Amount" @bind:event="oninput" />
                                 </label>
                                 <label class="grid gap-1">Referencia del pago
@@ -148,7 +149,6 @@
                                 }
                                 else if (remaining == 0)
                                 {
-                                    var methodName = board.Tenders.FirstOrDefault(x => x.Id == state.Method)?.Name ?? "el medio seleccionado";
                                     <output class="font-semibold" aria-live="polite">Total a cobrar con @methodName · @Money(due). No se requiere efectivo.</output>
                                 }
                                 else
