@@ -3028,13 +3028,54 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("TenantId", "Id");
+
                     b.HasIndex("TenantId", "EmployeeId", "StartsOn")
                         .IsUnique();
 
                     b.ToTable("PayrollAccruals");
+
+                    b.Navigation("Adjustments");
                 });
 
-            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollEmployee", b =>
+                        modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<Guid>("PayrollAccrualId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "PayrollAccrualId");
+
+                    b.ToTable("PayrollAdjustments");
+                });
+
+modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollEmployee", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -7891,6 +7932,16 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasOne("OJunnySyS.Domain.HumanResources.PayrollEmployee", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAdjustment", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.PayrollAccrual", null)
+                        .WithMany("Adjustments")
+                        .HasForeignKey("TenantId", "PayrollAccrualId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
