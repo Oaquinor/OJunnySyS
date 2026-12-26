@@ -52,6 +52,43 @@
         <MetricCard Label="COBRO INICIAL NETO" Value="@Money(InitialNetCollected)" Icon="▤" Tone="blue"><span class="text-slate-400">Pagos al emitir menos reembolsos</span></MetricCard>
         <MetricCard Label="VENTA NETA PROMEDIO" Value="@Money(Average)" Icon="◷" Tone="amber"><span class="text-slate-400">Promedio con impuestos</span></MetricCard>
     </div>
+    @if (_report.Documents is { } summaryDocuments)
+    {
+        var invoiceDocuments = summaryDocuments.Where(x => x.Type == "Venta").ToArray();
+        var invoicedTotal = invoiceDocuments.Sum(x => x.Total);
+        var collectedTotal = invoiceDocuments.Sum(x => x.Collected);
+        var outstandingTotal = invoiceDocuments.Sum(x => x.Balance);
+        var comparisonMaximum = Math.Max(invoicedTotal, Math.Max(collectedTotal, outstandingTotal));
+        int BarWidth(decimal value) => comparisonMaximum <= 0 ? 0 : (int)Math.Clamp(decimal.Round(value / comparisonMaximum * 100m), 0m, 100m);
+        <section class="panel mb-4 grid gap-3 p-4 sm:p-5" aria-labelledby="sales-collection-title">
+            <div class="flex flex-wrap items-end justify-between gap-2">
+                <div><span class="eyebrow">LECTURA GERENCIAL</span><h2 id="sales-collection-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Facturado, cobrado y saldo vigente</h2><p class="m-0 mt-1 text-sm text-muted">Ventas emitidas dentro del período; cobros y saldos actuales provienen de cada documento.</p></div>
+                <span class="result-count">@invoiceDocuments.Length venta(s)</span>
+            </div>
+            @if (invoiceDocuments.Length == 0)
+            {
+                <p class="m-0 rounded-xl bg-slate-50 p-3 text-sm text-muted">Este período no contiene ventas emitidas para comparar. Las notas de crédito se muestran aparte en el detalle.</p>
+            }
+            else
+            {
+                <div class="grid gap-3" aria-label="Comparación de ventas facturadas, cobros aplicados y saldos actuales">
+                    <div class="grid gap-1.5" aria-label="Facturado @Money(invoicedTotal)">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Facturado</span><strong class="tabular-nums text-ink">@Money(invoicedTotal)</strong></div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Facturado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@BarWidth(invoicedTotal)"><div class="h-full rounded-full bg-brand-600" style="width:@(BarWidth(invoicedTotal))%"></div></div>
+                    </div>
+                    <div class="grid gap-1.5" aria-label="Cobrado @Money(collectedTotal)">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Cobrado</span><strong class="tabular-nums text-ink">@Money(collectedTotal)</strong></div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Cobrado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@BarWidth(collectedTotal)"><div class="h-full rounded-full bg-emerald-500" style="width:@(BarWidth(collectedTotal))%"></div></div>
+                    </div>
+                    <div class="grid gap-1.5" aria-label="Saldo vigente @Money(outstandingTotal)">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Saldo vigente</span><strong class="tabular-nums text-ink">@Money(outstandingTotal)</strong></div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Saldo vigente" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@BarWidth(outstandingTotal)"><div class="h-full rounded-full bg-amber-500" style="width:@(BarWidth(outstandingTotal))%"></div></div>
+                    </div>
+                </div>
+                <p class="m-0 text-xs leading-5 text-muted">Se calcula desde los documentos de venta incluidos abajo; notas de crédito permanecen separadas. El CSV conserva el mismo corte, empresa y filtros aplicados.</p>
+            }
+        </section>
+    }
     @if (_report.Documents is { Count: > 0 })
     {
         <section class="panel report-document-panel">
