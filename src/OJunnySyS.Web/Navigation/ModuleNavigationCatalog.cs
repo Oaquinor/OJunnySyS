@@ -118,6 +118,7 @@ public static class ModuleNavigationCatalog
                 Item("/app/accounting/periods", "Cierres contables", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/annual-close", "Cierre anual", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/budgets", "Presupuestos", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/fixed-assets", "Activos fijos", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/expenses", "Gastos", "minus", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
                 Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
                 Item("/app/banking", "Bancos y conciliaciones", "bank", [TenantPermissions.BankingManage], section: "Bancos y gastos"),
