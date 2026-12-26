@@ -91,6 +91,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountingRepository, EfAccountingRepository>();
         services.AddScoped<IAnnualClosingReader, EfAccountingRepository>();
         services.AddScoped<IBudgetRepository, EfBudgetRepository>();
+        services.AddScoped<IFixedAssetRepository, EfFixedAssetRepository>();
         services.AddScoped<IAccountingPeriodRepository, EfAccountingPeriodRepository>();
         services.AddScoped<ICostCenterRepository, EfCostCenterRepository>();
         services.AddScoped<IBankingRepository, EfBankingRepository>();

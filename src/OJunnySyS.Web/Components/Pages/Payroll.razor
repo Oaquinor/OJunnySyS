@@ -28,6 +28,17 @@
             (!reportStart.HasValue || x.EndsOn >= reportStart.Value) &&
             (!reportEnd.HasValue || x.EndsOn <= reportEnd.Value) && (!stage.HasValue || x.Stage == stage) &&
             (!reportEmployee.HasValue || x.EmployeeId == reportEmployee)).ToList();
+        var selectedEmployee = board.Employees.SingleOrDefault(x => x.Id == employee);
+        var periodDayCount = fromDate == default || toDate == default ? 0 : toDate.DayNumber - fromDate.DayNumber + 1;
+        var previewBase = selectedEmployee is null || days < 1 ? 0m : selectedEmployee.DailyRate * days;
+        var previewGross = bonus <= 999999999999.99m ? previewBase + bonus : 0m;
+        var previewNet = deduction <= 999999999999.99m ? previewGross - deduction : 0m;
+        var validDraft = selectedEmployee is not null && fromDate != default && toDate >= fromDate &&
+            days >= 1 && days <= periodDayCount &&
+            bonus >= 0 && bonus <= 999999999999.99m &&
+            deduction >= 0 && deduction <= 999999999999.99m &&
+            decimal.Round(bonus, 2) == bonus && decimal.Round(deduction, 2) == deduction &&
+            previewGross <= 999999999999.99m && decimal.Round(previewGross, 2) == previewGross && previewNet > 0;
     <fieldset disabled="@busy" class="grid min-w-0 gap-4">
         <details class="rounded-xl border border-line bg-white p-4" open="@(board.Employees.Count == 0)">
             <summary class="cursor-pointer font-semibold">Nuevo empleado</summary>
@@ -46,10 +57,25 @@
                 </select></label>
                 <label class="grid gap-1">Desde<input class="@Input" type="date" @bind="fromDate" /></label>
                 <label class="grid gap-1">Hasta<input class="@Input" type="date" @bind="toDate" /></label>
-                <label class="grid gap-1">Días trabajados<input class="@Input" type="number" min="1" @bind="days" /></label>
-                <label class="grid gap-1">Bonificación<input class="@Input" type="number" min="0" step="0.01" @bind="bonus" /></label>
-                <label class="grid gap-1">Deducción<input class="@Input" type="number" min="0" step="0.01" @bind="deduction" /></label>
-                <button class="button button-primary" @onclick="Calculate">Calcular período</button>
+                <label class="grid gap-1">Días trabajados<input class="@Input" type="number" min="1" @bind="days" @bind:event="oninput" /></label>
+                <label class="grid gap-1">Bonificación manual<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="bonus" @bind:event="oninput" /></label>
+                <label class="grid gap-1">Deducción manual<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="deduction" @bind:event="oninput" /></label>
+                <section aria-label="Vista previa del cálculo" aria-live="polite" class="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm tabular-nums sm:col-span-2 xl:col-span-3">
+                    <strong>Vista previa · importe interno, sin cálculo fiscal</strong>
+                    <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                        <span>Base (@days × tarifa diaria): @Money(previewBase)</span>
+                        <span>Bonificación: @Money(bonus)</span>
+                        <span>Bruto: @Money(previewGross)</span>
+                        <span>Deducción: @Money(deduction)</span>
+                    </div>
+                    <strong>Neto estimado: @Money(previewNet)</strong>
+                    @if (!validDraft)
+                    {
+                        <span role="alert" class="text-rose-700">Revisa el empleado, las fechas, los días y los importes. El neto debe ser mayor que cero.</span>
+                    }
+                    <span class="text-slate-600">Bonificación y deducción son ajustes manuales no clasificados. Aquí no se calculan retenciones, aportes legales ni pagos.</span>
+                </section>
+                <button class="button button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled="@(!validDraft)" @onclick="Calculate">Calcular período</button>
             </section>
         }
         <h2 class="text-lg font-semibold">Últimos 100 cálculos</h2>

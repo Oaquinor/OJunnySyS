@@ -1057,7 +1057,7 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await expect(page.locator('table tbody tr').filter({ hasText: issuedSale.number })).toHaveCount(0, { timeout: 20_000 });
 });
 
-test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page }) => {
+test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page, request: anonymousRequest }) => {
   test.setTimeout(120_000);
   await signIn(page);
   const suffix = randomUUID().slice(0, 8);
@@ -1076,6 +1076,7 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   await navigateMenu(page, 'Solicitudes de compra', /\/app\/purchase-requests$/);
   const product = page.getByRole('combobox', { name: 'Producto' });
   await product.selectOption({ label: 'Café de origen · 250 g · CAF-001' });
+  const kardexProductId = await product.inputValue();
   await page.getByLabel('Cantidad').fill('2');
   await page.getByLabel('Costo estimado').fill('240');
   await page.getByRole('button', { name: 'Agregar', exact: true }).click();
@@ -1099,6 +1100,7 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   await navigateMenu(page, 'Órdenes de compra', /\/app\/purchases$/);
   const order = page.locator('table tbody tr').filter({ hasText: supplierName });
   await expect(order).toContainText('Café de origen');
+  const kardexOrderNumber = await order.locator('td').first().locator('strong').innerText();
   const printedPage = page.waitForEvent('popup');
   await order.getByRole('link', { name: 'Imprimir orden' }).click();
   const document = await printedPage;
@@ -1135,6 +1137,56 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   await payment.getByRole('button', { name: 'Confirmar pago' }).click();
   await expect(page.getByText(`Pago aplicado a la factura ${invoiceNumber}.`)).toBeVisible();
   await expect(payable).toHaveCount(0);
+
+  // Validate both new read-only reports against the real records just persisted.
+  const statementReady = waitForInteractiveRender(page);
+  await page.goto('/app/reports/supplier-statement');
+  await statementReady;
+  const supplierFilters = page.getByRole('region', { name: 'Filtros del estado de proveedor' });
+  await supplierFilters.getByPlaceholder('Buscar por nombre o RNC').fill(supplierName);
+  await supplierFilters.getByRole('button', { name: 'Buscar', exact: true }).click();
+  const supplierSelect = supplierFilters.getByRole('combobox');
+  await expect(supplierSelect.locator('option').filter({ hasText: supplierName })).toHaveCount(1);
+  await supplierSelect.selectOption({ label: supplierName });
+  await supplierFilters.getByRole('button', { name: 'Generar estado' }).click();
+  const statementRows = page.locator('table tbody tr');
+  await expect(statementRows.filter({ hasText: invoiceNumber }).first()).toContainText('566.40');
+  await expect(statementRows.filter({ hasText: 'E2E-TRANSFERENCIA' })).toContainText('566.40');
+  const closing = page.getByRole('region', { name: 'Resumen del proveedor' }).locator('article').filter({ hasText: 'SALDO AL CORTE' });
+  await expect(closing).toContainText('0.00');
+  const statementExport = page.getByRole('link', { name: /Descargar CSV/ });
+  const appliedStatementUrl = await statementExport.getAttribute('href');
+  await expect(statementExport).toBeVisible();
+  await supplierFilters.getByLabel('Desde').fill('2000-01-01');
+  await expect(statementExport).toHaveAttribute('href', appliedStatementUrl);
+  const statementCsv = await page.request.get(appliedStatementUrl);
+  expect(statementCsv.ok()).toBe(true);
+  expect(await statementCsv.text()).toContain(invoiceNumber);
+
+  const kardexReady = waitForInteractiveRender(page);
+  await page.goto('/app/inventory/kardex');
+  await kardexReady;
+  const kardexFilters = page.getByRole('region', { name: 'Filtros del Kardex' });
+  const kardexProduct = kardexFilters.getByLabel('Producto');
+  await expect(kardexProduct.locator('option[value="' + kardexProductId + '"]')).toHaveCount(1);
+  await kardexProduct.selectOption(kardexProductId);
+  await kardexFilters.getByRole('button', { name: 'Consultar', exact: true }).click();
+  const receipt = page.locator('table tbody tr').filter({ hasText: kardexOrderNumber });
+  await expect(receipt).toContainText('Recepción de compra');
+  await expect(receipt.locator('td').nth(3)).toHaveText('2');
+  await expect(receipt.locator('td').nth(5)).toHaveText(/^[0-9]+/);
+  const kardexExport = page.getByRole('link', { name: /Exportar página/ });
+  const appliedKardexUrl = await kardexExport.getAttribute('href');
+  await kardexFilters.getByLabel('Desde').fill('2000-01-01');
+  await expect(kardexExport).toHaveAttribute('href', appliedKardexUrl);
+  const kardexCsv = await page.request.get(appliedKardexUrl);
+  expect(kardexCsv.ok()).toBe(true);
+  expect(await kardexCsv.text()).toContain(kardexOrderNumber);
+  // `request` has a separate unauthenticated cookie jar from page.request.
+  for (const url of [appliedStatementUrl, appliedKardexUrl]) {
+    const unauthorized = await anonymousRequest.get(url, { maxRedirects: 0 });
+    expect([302, 401, 403]).toContain(unauthorized.status());
+  }
 });
 
 async function signIn(page) {

@@ -17,8 +17,52 @@
     @if (board is null && busy) { <p role="status">Cargando mesas…</p> }
     @if (board is not null)
     {
-        @if (!board.ShiftOpen) { <a href="/app/cash" class="underline">Abrir turno para cobrar en MAIN</a> }
-        <div class="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+        <nav aria-label="Vistas de restaurante" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            @foreach (var workspace in Enum.GetValues<Workspace>())
+            {
+                <button class="button @(view == workspace ? "button-primary" : "button-secondary")"
+                        aria-pressed="@(view == workspace)" disabled="@busy" @onclick="() => view = workspace">@WorkspaceName(workspace)</button>
+            }
+        </nav>
+        @if (view is Workspace.Kitchen or Workspace.Bar)
+        {
+            var selectedStation = view == Workspace.Kitchen ? PrepStation.Kitchen : PrepStation.Bar;
+            var waiting = board.Tickets.Where(t => t.Order.Stations.HasFlag(selectedStation) && !t.Order.Ready.HasFlag(selectedStation)).ToList();
+            <h2 class="text-xl font-bold">@Name(selectedStation) · @waiting.Count comandas pendientes</h2>
+            @if (waiting.Count == 0) { <p role="status" class="rounded-xl border bg-white p-5">No hay preparaciones pendientes.</p> }
+            <div class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                @foreach (var ticket in waiting)
+                {
+                    var order = ticket.Order;
+                    var items = ticket.Lines.Select((line, index) => (Line: line, Index: index))
+                        .Where(x => x.Line.Item.Station == selectedStation && !x.Line.PaidSaleId.HasValue).ToList();
+                    <article @key="order.Id" class="grid min-w-0 gap-3 rounded-2xl border bg-white p-4">
+                        <header class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-xl font-bold">Mesa @order.TableNumber</h3>
+                            <span class="text-sm font-semibold">@items.Count(x => x.Line.Prepared) de @items.Count listos</span>
+                        </header>
+                        @foreach (var item in items)
+                        {
+                            <div class="grid gap-2 border-t pt-3">
+                                <span class="break-words font-semibold">@item.Line.Item.Quantity × @item.Line.Name</span>
+                                @if (item.Line.Prepared) { <span class="font-semibold text-emerald-700">Listo</span> }
+                                else
+                                {
+                                    <button class="button button-secondary min-h-12" disabled="@busy"
+                                            @onclick="() => Run(() => Dining.PrepareLineAsync(order.Id, order.Revision, selectedStation, item.Index))">Marcar listo · @item.Line.Name</button>
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        }
+        else
+        {
+        @if (view == Workspace.Cash && !board.ShiftOpen) { <a href="/app/cash" class="underline">Abrir turno para cobrar en MAIN</a> }
+        <div class="grid min-w-0 items-start gap-5 @(view == Workspace.Waiter ? "lg:grid-cols-2" : "")">
+            @if (view == Workspace.Waiter)
+            {
             <fieldset disabled="@busy" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                 <h2 class="text-lg font-bold">@(editing == null ? "Nueva comanda" : $"Agregar a mesa {table}")</h2>
                 @if (editing != null)
@@ -47,6 +91,7 @@
                 }
                 <button class="@Primary" disabled="@(draft.Count == 0 || table is < 1 or > 999)" @onclick="Send">@(editing == null ? "Enviar comanda" : "Enviar consumos nuevos")</button>
             </fieldset>
+            }
             <div class="grid min-w-0 gap-4">
                 <h2 class="text-lg font-bold">Cuentas abiertas · @board.Tickets.Count</h2>
                 @if (board.Tickets.Count == 0) { <p class="rounded-xl border bg-white p-5">Todas las mesas están libres.</p> }
@@ -58,6 +103,8 @@
                     var paid = ticket.Lines.Where(l => l.PaidSaleId.HasValue).GroupBy(l => l.PaidSaleId).ToList();
                     <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                         <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
+                        @if (view == Workspace.Waiter)
+                        {
                         <button class="button button-secondary" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
                         <details>
                             <summary class="cursor-pointer font-semibold text-emerald-700">Trasladar mesa</summary>
@@ -74,6 +121,7 @@
                                         @onclick="() => Move(order, state)">Confirmar traslado</button>
                             </div>
                         </details>
+                        }
                         @foreach (var receipt in paid)
                         {
                             <div class="grid gap-1 rounded-xl bg-emerald-50 p-3 text-sm">
@@ -91,11 +139,11 @@
                                         <strong class="text-sm">@(line.Prepared || order.Ready.HasFlag(group.Key) ? "Listo" : "Pendiente")</strong><span>@Money(line.Total)</span></div>
                                 }
                                 @if (order.Ready.HasFlag(group.Key)) { <span class="font-semibold text-emerald-700">Preparación lista</span> }
-                                else { <button class="rounded-xl border px-3 py-2" disabled="@busy" @onclick="() => Run(() => Dining.PrepareAsync(order.Id, order.Revision, group.Key))">Marcar lista · @Name(group.Key)</button> }
+                                else { <span class="font-semibold text-amber-700">Preparación pendiente</span> }
                             </section>
                         }
                         <span class="text-sm">Impuesto incluido · @Money(pending.Sum(l => l.Tax))</span>
-                        @if (order.Ready == order.Stations && board.ShiftOpen)
+                        @if (view == Workspace.Cash && order.Ready == order.Stations && board.ShiftOpen)
                         {
                             var due = state.Split ? pending.Where(l => state.Selected.Contains(l.Item.ProductId)).Sum(l => l.Total) : order.Total;
                             var remaining = due - state.Amount;
@@ -123,38 +171,47 @@
                             }
                             @if (board.Tenders.Count > 0)
                             {
+                                <p class="text-sm text-slate-600">Confirma la tarjeta o transferencia en su terminal o banco antes de registrarla aquí. Esta pantalla no procesa pagos externos.</p>
                                 <label class="grid gap-1">Forma de cobro
                                     <select class="@Field" @bind="state.Method" @bind:after="state.ResetAmounts">
                                         <option value="">Solo efectivo</option>
                                         @foreach (var method in board.Tenders)
                                         {
-                                            <option value="@method.Id">Efectivo + @method.Name</option>
+                                            <option value="@method.Id">@method.Name (solo o combinado con efectivo)</option>
                                         }
                                     </select>
                                 </label>
                             }
                             @if (state.Method.HasValue)
                             {
-                                <label class="grid gap-1">Importe del segundo medio
+                                var methodName = board.Tenders.FirstOrDefault(x => x.Id == state.Method)?.Name ?? "el medio seleccionado";
+                                <label class="grid gap-1">Importe con @methodName
                                     <input class="@Field" type="number" min="0.01" step="0.01" @bind="state.Amount" @bind:event="oninput" />
                                 </label>
                                 <label class="grid gap-1">Referencia del pago
                                     <input class="@Field" maxlength="80" @bind="state.Reference" />
                                 </label>
-                                @if (state.Amount <= 0 || remaining <= 0 || decimal.Round(state.Amount, 2) != state.Amount)
+                                @if (state.Amount <= 0 || state.Amount > due || decimal.Round(state.Amount, 2) != state.Amount)
                                 {
-                                    <span role="alert">Reserva al menos un centavo para cada medio y usa hasta dos decimales.</span>
+                                    <span role="alert">Indica un importe positivo, no mayor que el saldo, con hasta dos decimales.</span>
+                                }
+                                else if (remaining == 0)
+                                {
+                                    <output class="font-semibold" aria-live="polite">Total a cobrar con @methodName · @Money(due). No se requiere efectivo.</output>
                                 }
                                 else
                                 {
-                                    <output class="font-semibold" aria-live="polite">Por cobrar en efectivo · @Money(remaining)</output>
+                                    <output class="font-semibold" aria-live="polite">Saldo en efectivo · @Money(remaining)</output>
                                 }
                             }
-                            <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
-                            <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
-                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || state.Cash < remaining || remaining <= 0 || (state.Method.HasValue && state.Amount <= 0) || decimal.Round(state.Amount, 2) != state.Amount)" @onclick="() => Pay(order.Id, order.Revision, state)">@(state.Split ? "Cobrar selección" : "Cobrar mesa")</button>
+                            @if (remaining > 0)
+                            {
+                                <label class="grid gap-1">Efectivo recibido<input class="@Field" type="number" min="0" step="0.01" @bind="state.Cash" @bind:event="oninput" /></label>
+                                <output>Cambio · @Money(Math.Max(0, state.Cash - remaining))</output>
+                            }
+                            <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || !CanPay(state, due))" @onclick="() => Pay(order.Id, order.Revision, state)">@(state.Split ? "Cobrar selección" : "Cobrar mesa")</button>
                         }
-                        @if (paid.Count == 0)
+                        @if (view == Workspace.Waiter && paid.Count == 0)
                         {
                         <details><summary class="cursor-pointer text-sm">Cancelar comanda</summary>
                             <label class="grid gap-1">Motivo<input class="@Field" @bind="state.Reason" @bind:event="oninput" /></label>
@@ -165,10 +222,20 @@
                 }
             </div>
         </div>
+        }
     }
 </section>
 
 @code {
+    private enum Workspace { Waiter, Kitchen, Bar, Cash }
+    private Workspace view = Workspace.Waiter;
+    private static string WorkspaceName(Workspace workspace) => workspace switch
+    {
+        Workspace.Waiter => "Mesero / mesas",
+        Workspace.Kitchen => "Cocina",
+        Workspace.Bar => "Barra",
+        _ => "Caja"
+    };
     private const string Field = "min-w-0 w-full rounded-xl border bg-white px-3 py-2";
     private const string Primary = "button button-primary";
     private sealed class InputState
@@ -190,6 +257,7 @@
         public decimal Cash { get; set; }
         public string Reason { get; set; } = "";
         public Guid? Method { get; set; }
+        public Guid IdempotencyKey { get; private set; } = Guid.NewGuid();
         public decimal Amount { get; set; }
         public string Reference { get; set; } = "";
 
@@ -197,6 +265,7 @@
         {
             Amount = Cash = 0;
             Reference = "";
+            IdempotencyKey = Guid.NewGuid();
         }
     }
     private readonly Dictionary<Guid, InputState> inputs = [];
@@ -214,6 +283,17 @@
     private InputState State(Guid id) => inputs.TryGetValue(id, out var state) ? state : inputs[id] = new();
     private static string Name(PrepStation station) => station == PrepStation.Bar ? "Barra" : "Cocina";
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+    private static bool CanPay(InputState state, decimal due)
+    {
+        if (due <= 0 || decimal.Round(due, 2) != due || state.Cash < 0 || decimal.Round(state.Cash, 2) != state.Cash)
+            return false;
+        if (!state.Method.HasValue)
+            return state.Amount == 0 && state.Cash >= due;
+        if (state.Amount <= 0 || state.Amount > due || decimal.Round(state.Amount, 2) != state.Amount)
+            return false;
+        var cashDue = due - state.Amount;
+        return cashDue == 0 ? state.Cash == 0 : state.Cash >= cashDue;
+    }
     protected override Task OnInitializedAsync() => Refresh();
     private Task Refresh() => Run(() => Task.CompletedTask);
     private void Add()
@@ -260,7 +340,7 @@
     });
     private Task Pay(Guid id, long revision, InputState state) => Run(async () =>
     {
-        sale = await Dining.PayOrderAsync(id, revision, state.Cash, state.Method, state.Amount, state.Reference, state.Split ? state.Selected.ToArray() : null);
+        sale = await Dining.PayOrderAsync(id, revision, state.IdempotencyKey, state.Cash, state.Method, state.Amount, state.Reference, state.Split ? state.Selected.ToArray() : null);
         inputs.Remove(id);
     });
     private async Task Run(Func<Task> action)

@@ -269,6 +269,30 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("AttachmentLegalHoldEvents");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAsset", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("char(36)");
+                    b.Property<DateTime>("AcquiredOn").HasColumnType("date");
+                    b.Property<decimal>("AcquisitionCost").HasPrecision(14, 2).HasColumnType("decimal(14,2)");
+                    b.Property<string>("Category").IsRequired().HasMaxLength(60).HasColumnType("varchar(60)");
+                    b.Property<string>("Code").IsRequired().HasMaxLength(32).HasColumnType("varchar(32)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("datetime");
+                    b.Property<bool>("IsActive").HasColumnType("tinyint(1)");
+                    b.Property<string>("Location").IsRequired().HasMaxLength(120).HasColumnType("varchar(120)");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("varchar(120)");
+                    b.Property<decimal>("ResidualValue").HasPrecision(14, 2).HasColumnType("decimal(14,2)");
+                    b.Property<long>("Revision").IsConcurrencyToken().ValueGeneratedOnAdd().HasColumnType("bigint").HasDefaultValue(0L);
+                    b.Property<string>("SourceReference").HasMaxLength(160).HasColumnType("varchar(160)");
+                    b.Property<Guid>("TenantId").HasColumnType("char(36)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("datetime");
+                    b.Property<int>("UsefulLifeMonths").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("TenantId", "Id");
+                    b.HasIndex("TenantId", "Code").IsUnique();
+                    b.HasIndex("TenantId", "IsActive", "AcquiredOn");
+                    b.ToTable("FixedAssets");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Accounting.BudgetAllocation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7060,6 +7084,15 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAsset", b =>
+                {
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")

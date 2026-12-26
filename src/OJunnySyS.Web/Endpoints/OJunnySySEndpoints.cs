@@ -47,6 +47,7 @@ api.MapGet("/hr/evidence/{id:guid}", async (Guid id, IRecruitmentRepository hiri
 app.MapPosClientEndpoints();
 app.MapTenantAdministrationEndpoints();
 app.MapInventoryEndpoints();
+app.MapFixedAssetEndpoints();
 api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrincipal principal, ProductCatalogService catalog, CancellationToken ct) =>
 {
     var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);

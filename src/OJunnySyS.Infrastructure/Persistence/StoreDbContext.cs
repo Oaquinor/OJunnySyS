@@ -99,6 +99,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
     public DbSet<ChartAccount> ChartAccounts => Set<ChartAccount>();
     public DbSet<BudgetAllocation> BudgetAllocations => Set<BudgetAllocation>();
+    public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
     public DbSet<AccountingPeriodControl> AccountingPeriodControls => Set<AccountingPeriodControl>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
@@ -546,6 +547,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<BankAccount>(modelBuilder);
         ApplyTenantQueryFilter<CostCenter>(modelBuilder);
         ApplyTenantQueryFilter<BudgetAllocation>(modelBuilder);
+        ApplyTenantQueryFilter<FixedAsset>(modelBuilder);
         ApplyTenantQueryFilter<ChartAccount>(modelBuilder);
         ApplyTenantQueryFilter<AccountingPeriodControl>(modelBuilder);
         ApplyTenantQueryFilter<InventoryAdjustment>(modelBuilder);
