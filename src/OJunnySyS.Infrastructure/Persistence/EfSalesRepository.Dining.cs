@@ -177,9 +177,30 @@ public sealed partial class EfSalesRepository : IDiningService
             .SingleOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey);
         if (previousSale is not null)
         {
-            var linkedToOrder = order.SaleId == previousSale.Id || Ticket(order).Lines.Any(line => line.PaidSaleId == previousSale.Id);
+            var ticketLines = Ticket(order).Lines;
+            var linkedLines = ticketLines.Where(line => line.PaidSaleId == previousSale.Id).ToArray();
+            var linkedToOrder = order.SaleId == previousSale.Id || linkedLines.Length > 0;
             if (!linkedToOrder)
                 throw new DomainException("La clave de cobro ya pertenece a otra operación.");
+
+            var linkedQuantities = linkedLines.GroupBy(line => line.Item.ProductId)
+                .ToDictionary(group => group.Key, group => group.Sum(line => line.Item.Quantity));
+            var saleQuantities = previousSale.Lines.GroupBy(line => line.ProductId)
+                .ToDictionary(group => group.Key, group => group.Sum(line => line.Quantity));
+            var selectedProducts = products?.ToHashSet();
+            var cashPayment = previousSale.Payments.SingleOrDefault(payment => payment.Type == PaymentMethodType.Cash);
+            var nonCashPayment = previousSale.Payments.SingleOrDefault(payment => payment.Type != PaymentMethodType.Cash);
+            var normalizedReference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
+            if (linkedQuantities.Count != saleQuantities.Count || linkedQuantities.Any(pair =>
+                    !saleQuantities.TryGetValue(pair.Key, out var quantity) || quantity != pair.Value) ||
+                (selectedProducts is not null && (selectedProducts.Count != products!.Count ||
+                    !selectedProducts.SetEquals(saleQuantities.Keys))) ||
+                (selectedProducts is null && ticketLines.Any(line => line.PaidSaleId is null)) ||
+                cashReceived != (cashPayment?.CashReceived ?? 0m) ||
+                secondMethod != nonCashPayment?.PaymentMethodId ||
+                secondAmount != (nonCashPayment?.Amount ?? 0m) ||
+                !string.Equals(normalizedReference, nonCashPayment?.Reference, StringComparison.Ordinal))
+                throw new DomainException("La clave de cobro ya se usó con otros artículos o importes. Actualiza la mesa antes de intentar otro cobro.");
 
             var replay = new CheckoutRequest(previousSale.CustomerId, previousSale.PaymentMethod,
                 previousSale.Lines.Select(line => new CheckoutLine(line.ProductId, line.Quantity, line.DiscountPercent,
