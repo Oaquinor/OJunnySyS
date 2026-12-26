@@ -151,7 +151,8 @@ public sealed class AdministrativeInvoiceIntegrationTests
             var storedPricingVersion = SalesInvoicePricing.Version(stored.Lines);
             Assert.AreEqual(command.ExpectedPricingVersion, storedPricingVersion,
                 "El precio calculado en la vista previa debe coincidir con el snapshot persistido; " +
-                $"líneas: {string.Join(" | ", stored.Lines.Select(x => $"{x.ProductId}:{x.UnitPrice}/{x.TaxRate}/{x.Quantity}/{x.DgiiTaxIndicator}/{x.DiscountPercent}"))}");
+                $"preview: {string.Join(" | ", preview.Lines.Select(x => $"{x.ProductId}:{x.Sku}/{x.Name}/{x.UnitPrice}/{x.TaxRate}/{x.Quantity}/{x.DiscountPercent}"))}; " +
+                $"stored: {string.Join(" | ", stored.Lines.Select(x => $"{x.ProductId}:{x.Sku}/{x.ProductName}/{x.UnitPrice}/{x.TaxRate}/{x.Quantity}/{x.DgiiTaxIndicator}/{x.DiscountPercent}"))}");
         }
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         { (await db.ProductPrices.SingleAsync()).SetUnitPrice(82m); await db.SaveChangesAsync(); }
