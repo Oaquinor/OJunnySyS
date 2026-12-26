@@ -20,7 +20,7 @@ public sealed class PosCartLayoutContractTests
         Assert.IsTrue(markup.Contains("max-h-[70dvh]", StringComparison.Ordinal), "Order panel must stay within a viewport-relative height.");
         Assert.IsTrue(markup.Contains("lg:static", StringComparison.Ordinal), "Desktop order panel must remain in the two-column layout.");
         Assert.IsTrue(markup.Contains("grid-cols-[auto_minmax(0,1fr)_auto]", StringComparison.Ordinal), "Product cards must use a compact three-part layout.");
-        Assert.IsTrue(markup.Contains("<AppIcon Name=\"catalog\"", StringComparison.Ordinal), "Products without a photo must use the shared SVG icon component.");
+        Assert.IsTrue(markup.Contains("<ProductCategoryIcon Category=\"@product.Category\" />", StringComparison.Ordinal), "Products without a photo must use a category-specific shared SVG icon.");
         Assert.IsTrue(markup.Contains("aria-label=\"Resumen de la orden\"", StringComparison.Ordinal) && markup.Contains("Ver orden</button>", StringComparison.Ordinal), "Mobile must keep a compact order summary and an explicit open action available.");
         Assert.IsTrue(markup.Contains("alt=\"Imagen de @product.Name\"", StringComparison.Ordinal), "The POS must render a product photo when one is configured.");
         Assert.IsTrue(markup.Contains("<AppIcon Name=\"add\" CssClass=\"size-4\"", StringComparison.Ordinal), "Product cards must show an SVG add affordance.");

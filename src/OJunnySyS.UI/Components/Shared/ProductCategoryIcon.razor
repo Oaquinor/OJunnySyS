@@ -1,0 +1,22 @@
+<span class="@ContainerClass" aria-hidden="true">
+    <AppIcon Name="@IconName" CssClass="@IconClass" />
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Category { get; set; } = "";
+    [Parameter] public string ContainerClass { get; set; } = "grid size-12 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700";
+    [Parameter] public string IconClass { get; set; } = "size-6";
+
+    private string IconName
+    {
+        get
+        {
+            var category = Category.Split(" / ", 2)[0].Trim();
+            if (category.Contains("café", StringComparison.OrdinalIgnoreCase) || category.Contains("coffee", StringComparison.OrdinalIgnoreCase)) return "coffee";
+            if (category.Contains("bebida", StringComparison.OrdinalIgnoreCase) || category.Contains("drink", StringComparison.OrdinalIgnoreCase)) return "drink";
+            if (category.Contains("regalo", StringComparison.OrdinalIgnoreCase) || category.Contains("gift", StringComparison.OrdinalIgnoreCase)) return "gift";
+            if (category.Contains("accesorio", StringComparison.OrdinalIgnoreCase) || category.Contains("repuesto", StringComparison.OrdinalIgnoreCase)) return "tools";
+            return "box";
+        }
+    }
+}

@@ -4,6 +4,10 @@ namespace OJunnySyS.Domain.Catalog;
 
 public sealed class Product : TenantEntity
 {
+    private static readonly System.Text.RegularExpressions.Regex UploadedImagePathPattern = new(
+        @"\A/media/products/[a-fA-F0-9]{32}\.(?:jpg|png|webp)\z",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private Product() { }
 
     public Product(Guid tenantId, string sku, string name, string category, decimal unitPrice, int stockOnHand, string? barcode = null, decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null, string? variantFamily = null, string? variantLabel = null) : base(tenantId)
@@ -55,8 +59,8 @@ public sealed class Product : TenantEntity
         if ((variantFamily is null) != (variantLabel is null)) throw new DomainException("La familia y la descripción de variante deben indicarse juntas.");
         if (variantFamily?.Length > 120 || variantLabel?.Length > 160) throw new DomainException("La familia admite hasta 120 caracteres y la variante hasta 160.");
         if (imageUrl?.Trim() is { Length: > 500 }) throw new DomainException("La dirección de imagen no puede superar 500 caracteres.");
-        if (!string.IsNullOrWhiteSpace(imageUrl) && (!Uri.TryCreate(imageUrl.Trim(), UriKind.Absolute, out var imageUri) || imageUri.Scheme is not ("http" or "https")))
-            throw new DomainException("La imagen debe usar una dirección HTTPS o HTTP válida.");
+        if (!string.IsNullOrWhiteSpace(imageUrl) && !IsValidImageAddress(imageUrl.Trim()))
+            throw new DomainException("La imagen debe usar una URL HTTP(S) válida o una imagen cargada en el sistema.");
         Name = name.Trim(); Category = category.Trim(); UnitPrice = decimal.Round(unitPrice, 2);
         ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
         TaxRateOverride = taxRateOverride;
@@ -65,6 +69,10 @@ public sealed class Product : TenantEntity
         VariantLabel = variantLabel;
         Barcode = string.IsNullOrWhiteSpace(barcode) ? null : barcode.Trim(); MarkChanged();
     }
+
+    private static bool IsValidImageAddress(string value) =>
+        (Uri.TryCreate(value, UriKind.Absolute, out var imageUri) && imageUri.Scheme is "http" or "https") ||
+        UploadedImagePathPattern.IsMatch(value);
 
     public void UpdateCatalog(string sku, string name, string category, decimal unitPrice, string? barcode, decimal? taxRateOverride = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null, string? variantFamily = null, string? variantLabel = null)
     {
