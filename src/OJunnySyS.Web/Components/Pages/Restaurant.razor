@@ -17,8 +17,52 @@
     @if (board is null && busy) { <p role="status">Cargando mesas…</p> }
     @if (board is not null)
     {
-        @if (!board.ShiftOpen) { <a href="/app/cash" class="underline">Abrir turno para cobrar en MAIN</a> }
-        <div class="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+        <nav aria-label="Vistas de restaurante" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            @foreach (var workspace in Enum.GetValues<Workspace>())
+            {
+                <button class="button @(view == workspace ? "button-primary" : "button-secondary")"
+                        aria-pressed="@(view == workspace)" disabled="@busy" @onclick="() => view = workspace">@WorkspaceName(workspace)</button>
+            }
+        </nav>
+        @if (view is Workspace.Kitchen or Workspace.Bar)
+        {
+            var selectedStation = view == Workspace.Kitchen ? PrepStation.Kitchen : PrepStation.Bar;
+            var waiting = board.Tickets.Where(t => t.Order.Stations.HasFlag(selectedStation) && !t.Order.Ready.HasFlag(selectedStation)).ToList();
+            <h2 class="text-xl font-bold">@Name(selectedStation) · @waiting.Count comandas pendientes</h2>
+            @if (waiting.Count == 0) { <p role="status" class="rounded-xl border bg-white p-5">No hay preparaciones pendientes.</p> }
+            <div class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                @foreach (var ticket in waiting)
+                {
+                    var order = ticket.Order;
+                    var items = ticket.Lines.Select((line, index) => (Line: line, Index: index))
+                        .Where(x => x.Line.Item.Station == selectedStation && !x.Line.PaidSaleId.HasValue).ToList();
+                    <article @key="order.Id" class="grid min-w-0 gap-3 rounded-2xl border bg-white p-4">
+                        <header class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-xl font-bold">Mesa @order.TableNumber</h3>
+                            <span class="text-sm font-semibold">@items.Count(x => x.Line.Prepared) de @items.Count listos</span>
+                        </header>
+                        @foreach (var item in items)
+                        {
+                            <div class="grid gap-2 border-t pt-3">
+                                <span class="break-words font-semibold">@item.Line.Item.Quantity × @item.Line.Name</span>
+                                @if (item.Line.Prepared) { <span class="font-semibold text-emerald-700">Listo</span> }
+                                else
+                                {
+                                    <button class="button button-secondary min-h-12" disabled="@busy"
+                                            @onclick="() => Run(() => Dining.PrepareLineAsync(order.Id, order.Revision, selectedStation, item.Index))">Marcar listo · @item.Line.Name</button>
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        }
+        else
+        {
+        @if (view == Workspace.Cash && !board.ShiftOpen) { <a href="/app/cash" class="underline">Abrir turno para cobrar en MAIN</a> }
+        <div class="grid min-w-0 items-start gap-5 @(view == Workspace.Waiter ? "lg:grid-cols-2" : "")">
+            @if (view == Workspace.Waiter)
+            {
             <fieldset disabled="@busy" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                 <h2 class="text-lg font-bold">@(editing == null ? "Nueva comanda" : $"Agregar a mesa {table}")</h2>
                 @if (editing != null)
@@ -47,6 +91,7 @@
                 }
                 <button class="@Primary" disabled="@(draft.Count == 0 || table is < 1 or > 999)" @onclick="Send">@(editing == null ? "Enviar comanda" : "Enviar consumos nuevos")</button>
             </fieldset>
+            }
             <div class="grid min-w-0 gap-4">
                 <h2 class="text-lg font-bold">Cuentas abiertas · @board.Tickets.Count</h2>
                 @if (board.Tickets.Count == 0) { <p class="rounded-xl border bg-white p-5">Todas las mesas están libres.</p> }
@@ -58,6 +103,8 @@
                     var paid = ticket.Lines.Where(l => l.PaidSaleId.HasValue).GroupBy(l => l.PaidSaleId).ToList();
                     <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                         <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
+                        @if (view == Workspace.Waiter)
+                        {
                         <button class="button button-secondary" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
                         <details>
                             <summary class="cursor-pointer font-semibold text-emerald-700">Trasladar mesa</summary>
@@ -74,6 +121,7 @@
                                         @onclick="() => Move(order, state)">Confirmar traslado</button>
                             </div>
                         </details>
+                        }
                         @foreach (var receipt in paid)
                         {
                             <div class="grid gap-1 rounded-xl bg-emerald-50 p-3 text-sm">
@@ -91,11 +139,11 @@
                                         <strong class="text-sm">@(line.Prepared || order.Ready.HasFlag(group.Key) ? "Listo" : "Pendiente")</strong><span>@Money(line.Total)</span></div>
                                 }
                                 @if (order.Ready.HasFlag(group.Key)) { <span class="font-semibold text-emerald-700">Preparación lista</span> }
-                                else { <button class="rounded-xl border px-3 py-2" disabled="@busy" @onclick="() => Run(() => Dining.PrepareAsync(order.Id, order.Revision, group.Key))">Marcar lista · @Name(group.Key)</button> }
+                                else { <span class="font-semibold text-amber-700">Preparación pendiente</span> }
                             </section>
                         }
                         <span class="text-sm">Impuesto incluido · @Money(pending.Sum(l => l.Tax))</span>
-                        @if (order.Ready == order.Stations && board.ShiftOpen)
+                        @if (view == Workspace.Cash && order.Ready == order.Stations && board.ShiftOpen)
                         {
                             var due = state.Split ? pending.Where(l => state.Selected.Contains(l.Item.ProductId)).Sum(l => l.Total) : order.Total;
                             var remaining = due - state.Amount;
@@ -163,7 +211,7 @@
                             }
                             <button class="@Primary" disabled="@(busy || editing?.Id == order.Id || !CanPay(state, due))" @onclick="() => Pay(order.Id, order.Revision, state)">@(state.Split ? "Cobrar selección" : "Cobrar mesa")</button>
                         }
-                        @if (paid.Count == 0)
+                        @if (view == Workspace.Waiter && paid.Count == 0)
                         {
                         <details><summary class="cursor-pointer text-sm">Cancelar comanda</summary>
                             <label class="grid gap-1">Motivo<input class="@Field" @bind="state.Reason" @bind:event="oninput" /></label>
@@ -174,10 +222,20 @@
                 }
             </div>
         </div>
+        }
     }
 </section>
 
 @code {
+    private enum Workspace { Waiter, Kitchen, Bar, Cash }
+    private Workspace view = Workspace.Waiter;
+    private static string WorkspaceName(Workspace workspace) => workspace switch
+    {
+        Workspace.Waiter => "Mesero / mesas",
+        Workspace.Kitchen => "Cocina",
+        Workspace.Bar => "Barra",
+        _ => "Caja"
+    };
     private const string Field = "min-w-0 w-full rounded-xl border bg-white px-3 py-2";
     private const string Primary = "button button-primary";
     private sealed class InputState
