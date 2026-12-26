@@ -14,12 +14,13 @@
     <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null) { <a class="button button-secondary" href="@(_applied?.Url)">↓ Descargar CSV</a> }</Actions>
 </PageHeader>
 @if (_favoriteError is not null) { <div class="inline-error" role="alert">@_favoriteError</div> }
-<section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
+<details class="panel mb-3 p-3 sm:p-4"><summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold text-ink"><span><AppIcon Name="trend" /> Biblioteca de informes y favoritos</span><span class="result-count">@_favoriteKeys.Count favorito(s)</span></summary><div class="mt-3 grid gap-3"><section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
     <div class="flex flex-wrap items-end justify-between gap-3"><div><span class="eyebrow">ACCESO PERSONAL</span><h2 id="saved-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Mis informes favoritos</h2><p class="m-0 mt-1 text-sm leading-5 text-muted">Se guardan para tu usuario dentro de esta empresa y aparecen en cualquier dispositivo.</p></div><span class="result-count">@_favoriteKeys.Count guardado(s)</span></div>
     @if (_favoriteKeys.Count == 0) { <p class="m-0 rounded-xl bg-slate-50 p-4 text-sm text-muted">Todavía no guardas informes. Usa la estrella en los informes disponibles para fijarlos aquí.</p> }
     else { <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog.Where(x => _favoriteKeys.Contains(x.Key))) { <a class="grid min-w-0 gap-1 rounded-xl border border-brand-100 bg-brand-50/60 p-3 transition hover:border-brand-300 hover:bg-brand-50" href="@report.Href"><span class="text-xs font-bold uppercase tracking-wide text-brand-700">★ Favorito</span><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a> }</div> }
 </section>
 <section class="grid gap-3" aria-labelledby="available-reports-title"><div class="flex items-end justify-between gap-3"><div><span class="eyebrow">CENTRO DE REPORTES</span><h2 id="available-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Informes disponibles</h2></div></div><div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog) { <article class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-xl border border-line bg-white p-3"><a class="grid min-w-0 gap-1" href="@report.Href"><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a><button type="button" class="grid size-9 place-items-center rounded-lg border border-line text-amber-500 transition hover:bg-amber-50" aria-label="@(_favoriteKeys.Contains(report.Key) ? "Quitar" : "Guardar") favorito: @report.Name" aria-pressed="@(_favoriteKeys.Contains(report.Key) ? "true" : "false")" title="@(_favoriteKeys.Contains(report.Key) ? "Quitar de favoritos" : "Guardar en favoritos")" @onclick="() => ToggleFavoriteAsync(report.Key)"><AppIcon Name="star" CssClass="size-4" Filled="@_favoriteKeys.Contains(report.Key)" /></button></article> }</div></section>
+</div></details>
 <div class="report-presets" aria-label="Períodos rápidos">
     <span>Período rápido</span>
     <button class="button button-secondary" @onclick="() => SetPeriodAsync(Today.AddDays(-6), Today)"><AppIcon Name="calendar" />Últimos 7 días</button>
@@ -74,18 +75,18 @@
                 <div class="grid gap-3" aria-label="Comparación de ventas facturadas, cobros aplicados y saldos actuales">
                     <div class="grid gap-1.5" aria-label="Facturado @Money(invoicedTotal)">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Facturado</span><strong class="tabular-nums text-ink">@Money(invoicedTotal)</strong></div>
-                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Facturado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@BarWidth(invoicedTotal)"><div class="h-full rounded-full bg-brand-600" style="width:@(BarWidth(invoicedTotal))%"></div></div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-brand-600" style="width:@(BarWidth(invoicedTotal))%"></div></div>
                     </div>
                     <div class="grid gap-1.5" aria-label="Cobrado @Money(collectedTotal)">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Cobrado</span><strong class="tabular-nums text-ink">@Money(collectedTotal)</strong></div>
-                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Cobrado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@BarWidth(collectedTotal)"><div class="h-full rounded-full bg-emerald-500" style="width:@(BarWidth(collectedTotal))%"></div></div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-emerald-500" style="width:@(BarWidth(collectedTotal))%"></div></div>
                     </div>
                     <div class="grid gap-1.5" aria-label="Saldo vigente @Money(outstandingTotal)">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Saldo vigente</span><strong class="tabular-nums text-ink">@Money(outstandingTotal)</strong></div>
-                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Saldo vigente" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@BarWidth(outstandingTotal)"><div class="h-full rounded-full bg-amber-500" style="width:@(BarWidth(outstandingTotal))%"></div></div>
+                        <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-amber-500" style="width:@(BarWidth(outstandingTotal))%"></div></div>
                     </div>
                 </div>
-                <p class="m-0 text-xs leading-5 text-muted">Se calcula desde los documentos de venta incluidos abajo; notas de crédito permanecen separadas. El CSV conserva el mismo corte, empresa y filtros aplicados.</p>
+                <p class="m-0 text-xs leading-5 text-muted">Escala común: el mayor importe ocupa toda la barra. Las notas de crédito se presentan por separado y el CSV conserva empresa, período y filtros.</p>
             }
         </section>
     }
