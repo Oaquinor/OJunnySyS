@@ -17,7 +17,8 @@ public static class SalesInvoicePricing
 {
     public static string Version(IEnumerable<SaleLine> lines) => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(lines.OrderBy(line => line.ProductId).Select(line => new {
-            line.ProductId, line.Sku, line.ProductName, line.Quantity, line.DgiiTaxIndicator,
+            line.ProductId, line.Sku, line.ProductName,
+            Quantity = line.Quantity.ToString("G29", CultureInfo.InvariantCulture), line.DgiiTaxIndicator,
             Price = line.UnitPrice.ToString("G29", CultureInfo.InvariantCulture),
             Tax = line.TaxRate.ToString("G29", CultureInfo.InvariantCulture),
             Discount = line.DiscountPercent.ToString("G29", CultureInfo.InvariantCulture)
