@@ -1,0 +1,209 @@
+@page "/app/accounting/fixed-assets"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "AccountingManage")]
+@using System.ComponentModel.DataAnnotations
+@using OJunnySyS.Application.Contracts
+@using OJunnySyS.Application.Services
+@using OJunnySyS.Domain.Common
+@inject FixedAssetService Assets
+
+<PageTitle>Activos fijos · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CONTABILIDAD / CONTROL DE BIENES" Title="Activos fijos"
+    Description="Registra bienes de la empresa y consulta una estimación lineal. Esta vista previa no contabiliza ni determina el tratamiento fiscal.">
+    <Actions><a class="button button-secondary" href="/app/accounting">Volver a contabilidad</a></Actions>
+</PageHeader>
+
+@if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+@if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
+
+<section class="mt-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen de activos">
+    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos registrados</span><strong class="font-display text-2xl font-bold text-ink">@_assets.Count</strong></article>
+    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos vigentes</span><strong class="font-display text-2xl font-bold text-emerald-800">@_assets.Count(x => x.IsActive)</strong></article>
+    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Costo registrado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_assets.Where(x => x.IsActive).Sum(x => x.AcquisitionCost))</strong></article>
+</section>
+
+<div class="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(18rem,.78fr)_minmax(0,1.5fr)]">
+    <section class="panel grid gap-4 p-4 sm:p-5" aria-label="Ficha de activo">
+        <div>
+            <span class="eyebrow">REGISTRO OPERATIVO</span>
+            <h2 class="mt-1 font-display text-xl font-bold text-ink">@(_editing is null ? "Añadir activo" : "Editar activo")</h2>
+            <p class="mt-1 text-sm leading-6 text-muted">Los datos de compra son declarativos; aún no existe enlace validado con una factura.</p>
+        </div>
+        <EditForm Model="_form" OnValidSubmit="SaveAsync">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Código<InputText @bind-Value="_form.Code" maxlength="32" autocomplete="off" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Categoría<InputText @bind-Value="_form.Category" maxlength="60" placeholder="Equipo, mobiliario…" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Nombre<InputText @bind-Value="_form.Name" maxlength="120" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha de adquisición<InputDate TValue="DateOnly" @bind-Value="_form.AcquiredOn" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vida útil estimada (meses)<InputNumber @bind-Value="_form.UsefulLifeMonths" min="1" max="600" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Costo registrado<InputNumber @bind-Value="_form.AcquisitionCost" min="0.01" step="0.01" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Valor residual estimado<InputNumber @bind-Value="_form.ResidualValue" min="0" step="0.01" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Ubicación<InputText @bind-Value="_form.Location" maxlength="120" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Referencia documental (texto, sin vínculo validado)<InputText @bind-Value="_form.SourceReference" maxlength="160" /></label>
+            </div>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="submit" class="button button-primary" disabled="@_saving">@(_saving ? "Guardando…" : _editing is null ? "Guardar activo" : "Guardar cambios")</button>
+                @if (_editing is not null) { <button type="button" class="button button-secondary" @onclick="ResetForm">Cancelar edición</button> }
+            </div>
+        </EditForm>
+    </section>
+
+    <section class="panel overflow-hidden" aria-label="Listado de activos">
+        <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between">
+            <div><span class="eyebrow">REGISTRO POR EMPRESA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Bienes registrados</h2></div>
+            <div class="flex gap-2">
+                <InputText @bind-Value="_search" placeholder="Buscar código, nombre, ubicación" aria-label="Buscar activos" />
+                <button class="button button-secondary" type="button" @onclick="LoadAsync" disabled="@_loading">Buscar</button>
+            </div>
+        </div>
+        @if (_loading) { <p class="p-5 text-sm text-muted">Cargando activos…</p> }
+        else if (_assets.Count == 0) { <div class="p-6 text-center"><p class="font-semibold text-ink">Aún no hay activos</p><p class="mt-1 text-sm text-muted">Registra el primero desde la ficha. No se crean bienes de ejemplo.</p></div> }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase tracking-wide text-muted"><tr><th class="px-4 py-3">Activo</th><th class="px-4 py-3">Adquisición</th><th class="px-4 py-3">Costo / residual</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Acciones</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach (var asset in _assets)
+                        {
+                            <tr class="align-top">
+                                <td class="px-4 py-3"><strong class="block text-ink">@asset.Code · @asset.Name</strong><span class="text-xs text-muted">@asset.Category · @asset.Location</span></td>
+                                <td class="whitespace-nowrap px-4 py-3">@asset.AcquiredOn.ToString("dd/MM/yyyy")<span class="block text-xs text-muted">@asset.UsefulLifeMonths meses</span></td>
+                                <td class="whitespace-nowrap px-4 py-3">@Money(asset.AcquisitionCost)<span class="block text-xs text-muted">Residual @Money(asset.ResidualValue)</span></td>
+                                <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @(asset.IsActive ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")">@(asset.IsActive ? "Vigente" : "Inactivo")</span></td>
+                                <td class="px-4 py-3"><div class="flex justify-end gap-2"><button type="button" class="button button-secondary" @onclick="() => Edit(asset)">Editar</button><button type="button" class="button button-secondary" @onclick="() => PreviewAsync(asset.Id)">Ver cálculo</button><button type="button" class="button button-secondary" @onclick="() => ToggleAsync(asset)">@(asset.IsActive ? "Desactivar" : "Activar")</button></div></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <p class="border-t border-slate-100 px-4 py-3 text-xs text-muted">Se muestran hasta 250 resultados. La activación no borra el registro ni su historial de cambios.</p>
+    </section>
+</div>
+
+@if (_preview is not null)
+{
+    <section class="panel mt-4 overflow-hidden" aria-label="Vista previa de depreciación">
+        <div class="flex flex-col gap-2 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><span class="eyebrow">SIMULACIÓN · NO CONTABILIZADA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">@_preview.AssetCode · @_preview.AssetName</h2></div>
+            <p class="text-sm text-muted">Base depreciable @Money(_preview.AcquisitionCost - _preview.ResidualValue) · @_preview.UsefulLifeMonths meses</p>
+        </div>
+        <p class="px-4 pt-3 text-sm text-amber-800">@_preview.Disclaimer</p>
+        <div class="max-h-80 overflow-auto p-4">
+            <table class="min-w-full text-left text-sm">
+                <thead class="sticky top-0 bg-white text-xs uppercase text-muted"><tr><th class="py-2">Período</th><th class="py-2">No.</th><th class="py-2 text-right">Depreciación estimada</th><th class="py-2 text-right">Valor neto estimado</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">@foreach (var period in _preview.Periods) { <tr><td class="py-2">@period.PeriodStart.ToString("yyyy-MM")</td><td class="py-2">@period.Sequence</td><td class="py-2 text-right">@Money(period.DepreciationAmount)</td><td class="py-2 text-right">@Money(period.ClosingBookValue)</td></tr> }</tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<FixedAssetDto> _assets = [];
+    private string _search = "";
+    private AssetForm _form = new();
+    private Guid? _editing;
+    private long _revision;
+    private FixedAssetDepreciationPreviewDto? _preview;
+    private string? _error;
+    private string? _notice;
+    private bool _loading;
+    private bool _saving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try { _assets = await Assets.SearchAsync(_search); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _error = null;
+        _notice = null;
+        try
+        {
+            if (_editing is { } id)
+            {
+                var updated = await Assets.UpdateAsync(id, new UpdateFixedAssetRequest(_form.Code, _form.Name, _form.Category,
+                    _form.AcquiredOn, _form.AcquisitionCost, _form.ResidualValue, _form.UsefulLifeMonths, _form.Location,
+                    _form.SourceReference, _revision));
+                if (updated is null) { _error = "El activo ya no existe en esta empresa."; return; }
+                _notice = "Cambios guardados.";
+            }
+            else
+            {
+                await Assets.CreateAsync(new CreateFixedAssetRequest(_form.Code, _form.Name, _form.Category, _form.AcquiredOn,
+                    _form.AcquisitionCost, _form.ResidualValue, _form.UsefulLifeMonths, _form.Location, _form.SourceReference));
+                _notice = "Activo registrado.";
+            }
+
+            ResetForm();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private void Edit(FixedAssetDto asset)
+    {
+        _editing = asset.Id;
+        _revision = asset.Revision;
+        _form = new AssetForm
+        {
+            Code = asset.Code, Name = asset.Name, Category = asset.Category, AcquiredOn = asset.AcquiredOn,
+            AcquisitionCost = asset.AcquisitionCost, ResidualValue = asset.ResidualValue,
+            UsefulLifeMonths = asset.UsefulLifeMonths, Location = asset.Location, SourceReference = asset.SourceReference
+        };
+        _preview = null;
+        _notice = null;
+    }
+
+    private async Task ToggleAsync(FixedAssetDto asset)
+    {
+        _error = null;
+        _notice = null;
+        try
+        {
+            await Assets.SetActiveAsync(asset.Id, new SetFixedAssetActiveRequest(!asset.IsActive, asset.Revision));
+            _notice = asset.IsActive ? "Activo desactivado; el registro se conserva." : "Activo reactivado.";
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; }
+    }
+
+    private async Task PreviewAsync(Guid id)
+    {
+        _error = null;
+        _preview = await Assets.PreviewAsync(id);
+        if (_preview is null) _error = "El activo ya no existe en esta empresa.";
+    }
+
+    private void ResetForm()
+    {
+        _editing = null;
+        _revision = 0;
+        _form = new AssetForm();
+    }
+
+    private static string Money(decimal value) => value.ToString("N2");
+
+    private sealed class AssetForm
+    {
+        [Required, StringLength(32)] public string Code { get; set; } = "";
+        [Required, StringLength(120)] public string Name { get; set; } = "";
+        [Required, StringLength(60)] public string Category { get; set; } = "";
+        public DateOnly AcquiredOn { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public decimal AcquisitionCost { get; set; }
+        public decimal ResidualValue { get; set; }
+        [Range(1, 600)] public int UsefulLifeMonths { get; set; } = 36;
+        [Required, StringLength(120)] public string Location { get; set; } = "";
+        [StringLength(160)] public string? SourceReference { get; set; }
+    }
+}
