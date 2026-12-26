@@ -217,4 +217,44 @@ public sealed partial class EfInventoryOperationsRepository(
         x.ProductId, x.ProductSku, x.ProductName, x.WarehouseId, x.WarehouseName, x.ActorUserId, x.ActorName,
         x.QuantityDelta, x.BalanceBefore, x.BalanceAfter, x.UnitCost, x.ValuationAmount, x.Reason,
         x.CounterAccountId, x.CounterAccountCode, x.CounterAccountName, x.JournalEntryNumber, x.CountedQuantity);
+
+    public async Task<InventoryKardexPageData> GetKardexPageAsync(Guid productId, Guid warehouseId, DateOnly from, DateOnly to, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        if (from > to) throw new DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var (startUtc, endUtc) = businessClock.GetUtcRange(from, to);
+        await using var db = await CreateDbContextAsync(cancellationToken);
+
+        var product = await db.Products.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == productId)
+            .Select(x => new { x.Sku, x.Name })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El producto no existe en la empresa activa.");
+        var warehouseName = await db.Warehouses.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == warehouseId)
+            .Select(x => x.Name)
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El almacén no existe en la empresa activa.");
+
+        var ledger = db.InventoryMovements.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.WarehouseId == warehouseId);
+        var opening = await ledger.Where(x => x.CreatedAtUtc < startUtc)
+            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
+        var closing = await ledger.Where(x => x.CreatedAtUtc < endUtc)
+            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
+        var inPeriod = ledger.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc);
+        var total = await inPeriod.CountAsync(cancellationToken);
+        var size = Math.Clamp(pageSize, 1, 100);
+        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        var resolvedPage = Math.Clamp(page, 1, pages);
+        var entries = await inPeriod.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+            .Skip((resolvedPage - 1) * size).Take(size)
+            .Select(x => new InventoryKardexMovement(x.Id, x.CreatedAtUtc, x.Type, x.QuantityDelta, x.BalanceAfter, x.Reference))
+            .ToListAsync(cancellationToken);
+
+        return new InventoryKardexPageData(productId, product.Sku, product.Name, warehouseId, warehouseName,
+            from, to, opening, closing, entries, resolvedPage, size, total);
+    }
 }

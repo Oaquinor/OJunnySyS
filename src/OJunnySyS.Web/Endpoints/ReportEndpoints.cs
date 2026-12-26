@@ -11,6 +11,23 @@ public static class ReportEndpoints
     public static void MapReportEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGet("/suppliers/{supplierId:guid}/statement", async (Guid supplierId, DateOnly from, DateOnly to, PayablesService payables, CancellationToken ct) =>
+{
+    try { return Results.Ok(await payables.GetSupplierStatementAsync(supplierId, from, to, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
+}).RequireAuthorization("SupplierPayments");
+api.MapGet("/suppliers/{supplierId:guid}/statement.csv", async (Guid supplierId, DateOnly from, DateOnly to,
+    PayablesService payables, IBusinessClock clock, CancellationToken ct) =>
+{
+    try
+    {
+        var report = await payables.GetSupplierStatementAsync(supplierId, from, to, ct);
+        return Results.File(SupplierStatementCsvWriter.Write(report, clock), "text/csv; charset=utf-8",
+            $"ojunny-estado-proveedor-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
+}).RequireAuthorization("SupplierPayments");
+
 api.MapGet("/reports/exports", async (int? page, int? pageSize, AuditLogService audit, CancellationToken ct) =>
     Results.Ok(await audit.GetReportExportPageAsync(page ?? 1, pageSize ?? 50, ct))).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/financial-statements.csv", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, CancellationToken ct) =>

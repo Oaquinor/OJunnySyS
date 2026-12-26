@@ -1,0 +1,122 @@
+@page "/app/inventory/kardex"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "InventoryManage")]
+@using OJunnySyS.Domain.Purchasing
+@inject InventoryOperationsService InventoryOperations
+@inject ProductCatalogService ProductCatalog
+@inject WarehouseService Warehouses
+@inject IBusinessClock Clock
+@inject ILogger<InventoryKardex> Logger
+
+<PageTitle>Kardex de inventario · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="INVENTARIO / TRAZABILIDAD" Title="Kardex de inventario" Description="Sigue entradas y salidas por producto y almacén, con saldo real de cada movimiento.">
+    <Actions><a class="button button-secondary" href="/app/inventory/adjustments">Ajustes</a><a class="button button-secondary" href="/app/inventory/warehouses">Almacenes</a></Actions>
+</PageHeader>
+
+@if (_loadingInitial)
+{
+    <div class="loading-panel" role="status">Cargando productos y almacenes…</div>
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
+    <section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(15rem,1.4fr)_minmax(12rem,1fr)_repeat(2,minmax(10rem,.75fr))_auto] print:hidden" aria-label="Filtros del Kardex">
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Producto
+            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_productId">
+                <option value="@Guid.Empty">Selecciona un producto</option>
+                @foreach (var product in _products) { <option value="@product.Id">@product.Sku · @product.Name</option> }
+            </InputSelect>
+        </label>
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Almacén
+            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_warehouseId" @bind:after="LoadProductsAsync">
+                <option value="@Guid.Empty">Selecciona almacén</option>
+                @foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name · @warehouse.Code</option> }
+            </InputSelect>
+        </label>
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
+        <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _productId == Guid.Empty || _warehouseId == Guid.Empty)"><AppIcon Name="search" />@(_loading ? "Consultando…" : "Consultar")</button>
+    </section>
+
+    @if (_report is not null)
+    {
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div><span class="eyebrow">TRAZABILIDAD DE EXISTENCIAS</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_report.ProductName</h2><p class="m-0 text-sm text-muted">SKU @_report.ProductSku · @_report.WarehouseName · @_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</p></div>
+            <a class="button button-secondary" href="@ExportUrl">↓ Exportar página</a>
+        </div>
+        <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Resumen del Kardex">
+            <article class="grid gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="font-display text-lg font-bold text-ink">@Quantity(_report.OpeningBalance)</strong><small class="text-xs text-muted">Antes del período consultado</small></article>
+            <article class="grid gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">MOVIMIENTOS</span><strong class="font-display text-lg font-bold text-ink">@_report.TotalEntries</strong><small class="text-xs text-muted">Filtrados por fecha, producto y almacén</small></article>
+            <article class="grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-xs font-bold tracking-wider text-emerald-800">SALDO AL CORTE</span><strong class="font-display text-lg font-bold text-emerald-950">@Quantity(_report.ClosingBalance)</strong><small class="text-xs text-emerald-800">Al cierre de @_report.To.ToString("dd/MM/yyyy")</small></article>
+        </section>
+        <section class="panel min-w-0 overflow-hidden rounded-2xl">
+            @if (_report.Entries.Count == 0) { <EmptyState Icon="↗" Title="Sin movimientos en este período" Description="El saldo de apertura se conserva; amplía las fechas para consultar el historial." /> }
+            else
+            {
+                <div class="overflow-x-auto"><table class="min-w-[48rem]"><thead><tr><th>FECHA</th><th>MOVIMIENTO</th><th>REFERENCIA</th><th class="text-right">ENTRADA</th><th class="text-right">SALIDA</th><th class="text-right">SALDO</th></tr></thead><tbody>
+                    @foreach (var entry in _report.Entries)
+                    {
+                        <tr><td class="whitespace-nowrap">@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</td><td>@MovementLabel(entry.Type)</td><td class="font-mono text-xs">@entry.Reference</td><td class="text-right tabular-nums text-emerald-700">@(entry.QuantityDelta > 0 ? Quantity(entry.QuantityDelta) : "—")</td><td class="text-right tabular-nums text-rose-700">@(entry.QuantityDelta < 0 ? Quantity(-entry.QuantityDelta) : "—")</td><td class="text-right amount">@Quantity(entry.BalanceAfter)</td></tr>
+                    }
+                </tbody></table></div>
+                @if (PageCount > 1) { <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Páginas del Kardex"><span class="text-sm text-muted">Página @_report.Page de @PageCount</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="() => ChangePageAsync(_report.Page - 1)" disabled="@(_loading || _report.Page <= 1)">Anterior</button><button class="button button-secondary button-small" @onclick="() => ChangePageAsync(_report.Page + 1)" disabled="@(_loading || _report.Page >= PageCount)">Siguiente</button></div></nav> }
+            }
+        </section>
+        <p class="mt-3 rounded-lg border-l-[3px] border-sky-500 bg-sky-50 p-3 text-sm leading-6 text-sky-950">Este Kardex presenta cantidades y saldos persistidos. Los movimientos no guardan costo unitario histórico; por eso no se presenta una valorización “a la fecha” que no pueda verificarse.</p>
+    }
+}
+
+@code {
+    private IReadOnlyList<WarehouseDto> _warehouses = [];
+    private IReadOnlyList<ProductDto> _products = [];
+    private Guid _warehouseId, _productId;
+    private DateOnly _from, _to;
+    private InventoryKardexPageData? _report;
+    private bool _loadingInitial = true, _loading;
+    private string? _error;
+    private int PageCount => _report is null ? 1 : Math.Max(1, (int)Math.Ceiling(_report.TotalEntries / (double)_report.PageSize));
+    private string ExportUrl => $"/api/v1/inventory/kardex/export.csv?productId={_productId}&warehouseId={_warehouseId}&from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}&page={_report?.Page ?? 1}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        _from = new DateOnly(today.Year, today.Month, 1);
+        _to = today;
+        try
+        {
+            _warehouses = await Warehouses.GetAsync(includeInactive: true);
+            _warehouseId = _warehouses.FirstOrDefault(x => x.IsActive && x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault(x => x.IsActive)?.Id ?? Guid.Empty;
+            await LoadProductsAsync();
+        }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar el Kardex."); _error = "No se pudieron cargar los almacenes y productos."; }
+        finally { _loadingInitial = false; }
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        _products = _warehouseId == Guid.Empty ? [] : await ProductCatalog.SearchInWarehouseAsync(null, _warehouseId);
+        if (!_products.Any(x => x.Id == _productId)) _productId = Guid.Empty;
+        _report = null;
+    }
+
+    private async Task LoadAsync() => await LoadPageAsync(1);
+    private async Task ChangePageAsync(int page) => await LoadPageAsync(page);
+    private async Task LoadPageAsync(int page)
+    {
+        _loading = true; _error = null;
+        try { _report = await InventoryOperations.GetKardexPageAsync(_productId, _warehouseId, _from, _to, page, 50); }
+        catch (DomainException ex) { _report = null; _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar Kardex de {ProductId} en {WarehouseId}.", _productId, _warehouseId); _report = null; _error = "No se pudo consultar el Kardex. Intenta de nuevo."; }
+        finally { _loading = false; }
+    }
+
+    private static string MovementLabel(InventoryMovementType type) => type switch
+    {
+        InventoryMovementType.PurchaseReceipt => "Recepción de compra", InventoryMovementType.Sale => "Venta",
+        InventoryMovementType.SaleReturn => "Devolución de venta", InventoryMovementType.StockAdjustment => "Ajuste de inventario",
+        InventoryMovementType.TransferOut => "Traslado de salida", InventoryMovementType.TransferIn => "Traslado de entrada",
+        InventoryMovementType.SupplierReturn => "Devolución a proveedor", InventoryMovementType.ManufacturingIssue => "Consumo de producción",
+        InventoryMovementType.ManufacturingReceipt => "Entrada de producción", _ => "Movimiento"
+    };
+    private static string Quantity(decimal value) => value.ToString("0.####");
+}
