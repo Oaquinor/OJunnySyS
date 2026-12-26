@@ -1977,3 +1977,29 @@ test('C-10 el buscador de traslados filtra existencias por SKU en el almacén de
   await expect(form.getByRole('status')).toContainText('Solo se incluyen productos con existencias');
   await expect(search).toBeVisible();
 });
+
+test('flujo de efectivo mantiene el CSV sincronizado con el período realmente aplicado', async ({ page }) => {
+  await signIn(page);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/reports/cash-flow');
+  await interactive;
+
+  const exportLink = page.getByRole('link', { name: /Descargar CSV/ });
+  await expect(exportLink).toBeVisible({ timeout: 60_000 });
+  const appliedHref = await exportLink.getAttribute('href');
+  const from = page.getByLabel('Desde');
+  const to = page.getByLabel('Hasta');
+  const toValue = await to.inputValue();
+  const previousDay = new Date(`${toValue}T00:00:00Z`);
+  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+  const newFromValue = previousDay.toISOString().slice(0, 10);
+
+  await from.fill(newFromValue);
+  await expect(page.getByRole('status')).toContainText('Filtros sin aplicar');
+  await expect(exportLink).toHaveAttribute('href', appliedHref);
+
+  await page.getByRole('button', { name: /Actualizar flujo/ }).click();
+  await expect(exportLink).toHaveAttribute('href', new RegExp(`from=${newFromValue}.*to=${toValue}`), { timeout: 60_000 });
+  await expect(page.getByRole('status')).not.toContainText('Filtros sin aplicar');
+});
+
