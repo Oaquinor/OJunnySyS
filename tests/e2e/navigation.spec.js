@@ -1192,7 +1192,8 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
 test('payroll itemized manual adjustments preview once and persist by period', async ({ page }) => {
   await signIn(page);
   const suffix = randomUUID().slice(0, 8);
-  const employeeName = `Persona nómina ${suffix}`;\n  const employeeCode = `PAY-${suffix.toUpperCase()}`;
+  const employeeName = `Persona nómina ${suffix}`;
+  const employeeCode = `PAY-${suffix.toUpperCase()}`;
   const payrollInteractive = waitForInteractiveRender(page);
   await page.goto('/app/hr/payroll');
   await payrollInteractive;
