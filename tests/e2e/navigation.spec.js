@@ -1199,7 +1199,9 @@ test('payroll itemized manual adjustments preview once and persist by period', a
   await payrollInteractive;
   await expect(page.getByRole('heading', { name: 'Nómina', exact: true })).toBeVisible();
   const employeeDetails = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Nuevo empleado' }) });
-  await employeeDetails.locator('summary').click();
+  if (!(await employeeDetails.evaluate(element => element.open))) {
+    await employeeDetails.locator('summary').click();
+  }
   await expect(employeeDetails.getByLabel('Código', { exact: true })).toBeVisible();
 
   await employeeDetails.getByLabel('Código', { exact: true }).fill(employeeCode);
