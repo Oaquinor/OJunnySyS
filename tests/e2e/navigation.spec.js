@@ -1192,19 +1192,19 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
 test('payroll itemized manual adjustments preview once and persist by period', async ({ page }) => {
   await signIn(page);
   const suffix = randomUUID().slice(0, 8);
-  const employeeName = `Persona nómina ${suffix}`;
+  const employeeName = `Persona nómina ${suffix}`;\n  const employeeCode = `PAY-${suffix.toUpperCase()}`;
   const payrollInteractive = waitForInteractiveRender(page);
   await page.goto('/app/hr/payroll');
   await payrollInteractive;
   await expect(page.getByRole('heading', { name: 'Nómina', exact: true })).toBeVisible();
 
-  await page.getByLabel('Código', { exact: true }).fill(`PAY-${suffix}`);
+  await page.getByLabel('Código', { exact: true }).fill(employeeCode);
   await page.getByLabel('Nombre completo', { exact: true }).fill(employeeName);
   await page.getByLabel('Tarifa diaria', { exact: true }).fill('100');
   await page.getByRole('button', { name: 'Guardar empleado' }).click();
   await expect(page.getByText('Empleado registrado.')).toBeVisible();
 
-  await page.getByLabel('Empleado', { exact: true }).selectOption({ label: new RegExp(`PAY-${suffix} · ${employeeName}`) });
+  await page.getByLabel('Empleado', { exact: true }).selectOption({ label: `${employeeCode} · ${employeeName}` });
   const dates = page.locator('input[type="date"]');
   await dates.nth(0).fill('2026-12-01');
   await dates.nth(1).fill('2026-12-01');
