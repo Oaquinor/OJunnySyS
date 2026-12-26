@@ -72,7 +72,7 @@ else
             var returns = (_salesReport.Documents ?? []).Where(x => x.Type == "Nota de crédito").Sum(x => Math.Abs(x.Total));
             var returnedCount = (_salesReport.Documents ?? []).Count(x => x.Type == "Nota de crédito");
             <section class="@WidgetOrderClass(DashboardWidgetKeys.PeriodSummary) grid min-w-0 gap-3" data-dashboard-widget="@DashboardWidgetKeys.PeriodSummary" aria-label="Ventas y cartera del período">
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
                     <MetricCard Label="VENTAS BRUTAS" Value="@DisplayFormat.Money(grossSales)" Icon="trend" Tone="green"><span>@_salesReport.SalesCount ventas registradas</span></MetricCard>
                     <MetricCard Label="DEVOLUCIONES" Value="@DisplayFormat.Money(returns)" Icon="return" Tone="amber"><span>@returnedCount notas de crédito emitidas</span></MetricCard>
                     <MetricCard Label="VENTAS NETAS" Value="@DisplayFormat.Money(_salesReport.Total)" Icon="quote" Tone="lilac"><span>Después de devoluciones</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="@SalesPeriodReportHref">Ver detalle de ventas →</a></MetricCard>
@@ -106,7 +106,7 @@ else
         @if (IsWidgetVisible(DashboardWidgetKeys.TodayOperations))
         {
             <section class="@WidgetOrderClass(DashboardWidgetKeys.TodayOperations)" data-dashboard-widget="@DashboardWidgetKeys.TodayOperations" aria-label="Indicadores de hoy e inventario">
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
                     <MetricCard Label="VENTAS DE HOY" Value="@DisplayFormat.Money(_summary.SalesToday)" Icon="trend" Tone="green"><span class="font-bold text-emerald-700">En el día</span><AuthorizeView Policy="ReportsRead"><a class="font-semibold text-brand-600 hover:underline" href="/app/reports">Ver reportes →</a></AuthorizeView></MetricCard>
                     <MetricCard Label="ÓRDENES" Value="@_summary.OrdersToday.ToString("00")" Icon="pos" Tone="lilac"><span>Completadas hoy</span><AuthorizeView Policy="CashManagement"><a class="font-semibold text-brand-600 hover:underline" href="/app/cash">Revisar caja →</a></AuthorizeView></MetricCard>
                     <MetricCard Label="CLIENTES ACTIVOS" Value="@_summary.ActiveCustomers.ToString("00")" Icon="people" Tone="blue"><span>En tu cartera</span><AuthorizeView Policy="CustomerManage"><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/customers">Ver clientes <span>→</span></a></AuthorizeView></MetricCard>
