@@ -28,7 +28,7 @@ public sealed class SupplierStatementBuilderTests
         Assert.AreEqual(40m, report.Paid);
         Assert.AreEqual(15m, report.Credited);
         Assert.AreEqual(295m, report.ClosingBalance);
-        Assert.AreEqual(200m, report.Entries[0].Balance);
+        Assert.AreEqual(350m, report.Entries[0].Balance);
         Assert.AreEqual(310m, report.Entries[1].Balance);
         Assert.AreEqual(295m, report.Entries[2].Balance);
     }
@@ -50,9 +50,9 @@ public sealed class SupplierStatementBuilderTests
     public void Build_RejectsInvalidSupplierOrPeriod()
     {
         var data = new SupplierStatementData("Proveedor Demo", 0m, []);
-        Assert.ThrowsException<ArgumentException>(() => SupplierStatementBuilder.Build(Guid.Empty, "Proveedor Demo",
+        Assert.Throws<ArgumentException>(() => SupplierStatementBuilder.Build(Guid.Empty, "Proveedor Demo",
             new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31), data));
-        Assert.ThrowsException<ArgumentException>(() => SupplierStatementBuilder.Build(Guid.NewGuid(), "Proveedor Demo",
+        Assert.Throws<ArgumentException>(() => SupplierStatementBuilder.Build(Guid.NewGuid(), "Proveedor Demo",
             new DateOnly(2026, 12, 31), new DateOnly(2026, 12, 1), data));
     }
 }

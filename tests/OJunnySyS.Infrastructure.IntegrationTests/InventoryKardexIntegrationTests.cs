@@ -62,7 +62,7 @@ public sealed class InventoryKardexIntegrationTests
         Assert.AreEqual(0, empty.TotalEntries);
         Assert.AreEqual(13m, empty.OpeningBalance);
         Assert.AreEqual(13m, empty.ClosingBalance);
-        await Assert.ThrowsExceptionAsync<OJunnySyS.Domain.Common.DomainException>(() =>
+        await Assert.ThrowsAsync<OJunnySyS.Domain.Common.DomainException>(() =>
             repository.GetKardexPageAsync(otherProduct.Id, otherWarehouse.Id, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 10), 1, 50));
     }
 
@@ -77,6 +77,10 @@ public sealed class InventoryKardexIntegrationTests
         public Guid? CurrentUserId => actor;
         public Guid GetRequiredTenantId() => CurrentTenantId!.Value;
         public void SetTenantId(Guid? id) => CurrentTenantId = id;
+    }
+    private sealed class TestTenantGuard : ITenantAccessGuard
+    {
+        public Task EnsureCanOperateAsync(Guid tenantId, Guid? userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
     private sealed class TestClock : IBusinessClock
     {
