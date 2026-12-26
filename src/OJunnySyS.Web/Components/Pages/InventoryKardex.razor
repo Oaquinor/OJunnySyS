@@ -42,7 +42,7 @@ else
     {
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div><span class="eyebrow">TRAZABILIDAD DE EXISTENCIAS</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_report.ProductName</h2><p class="m-0 text-sm text-muted">SKU @_report.ProductSku · @_report.WarehouseName · @_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</p></div>
-            <a class="button button-secondary" href="@ExportUrl">↓ Exportar página</a>
+            @if (!_loading) { <a class="button button-secondary" href="@ExportUrl">↓ Exportar página</a> }
         </div>
         <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Resumen del Kardex">
             <article class="grid gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="font-display text-lg font-bold text-ink">@Quantity(_report.OpeningBalance)</strong><small class="text-xs text-muted">Antes del período consultado</small></article>
@@ -75,7 +75,7 @@ else
     private bool _loadingInitial = true, _loading;
     private string? _error;
     private int PageCount => _report is null ? 1 : Math.Max(1, (int)Math.Ceiling(_report.TotalEntries / (double)_report.PageSize));
-    private string ExportUrl => $"/api/v1/inventory/kardex/export.csv?productId={_productId}&warehouseId={_warehouseId}&from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}&page={_report?.Page ?? 1}";
+    private string ExportUrl => _report is null ? string.Empty : $"/api/v1/inventory/kardex/export.csv?productId={_report.ProductId}&warehouseId={_report.WarehouseId}&from={_report.From:yyyy-MM-dd}&to={_report.To:yyyy-MM-dd}&page={_report.Page}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -99,12 +99,15 @@ else
         _report = null;
     }
 
-    private async Task LoadAsync() => await LoadPageAsync(1);
-    private async Task ChangePageAsync(int page) => await LoadPageAsync(page);
-    private async Task LoadPageAsync(int page)
+    private async Task LoadAsync() => await LoadPageAsync(1, _productId, _warehouseId, _from, _to);
+    private async Task ChangePageAsync(int page)
+    {
+        if (_report is { } applied) await LoadPageAsync(page, applied.ProductId, applied.WarehouseId, applied.From, applied.To);
+    }
+    private async Task LoadPageAsync(int page, Guid productId, Guid warehouseId, DateOnly from, DateOnly to)
     {
         _loading = true; _error = null;
-        try { _report = await InventoryOperations.GetKardexPageAsync(_productId, _warehouseId, _from, _to, page, 50); }
+        try { _report = await InventoryOperations.GetKardexPageAsync(productId, warehouseId, from, to, page, 50); }
         catch (DomainException ex) { _report = null; _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar Kardex de {ProductId} en {WarehouseId}.", _productId, _warehouseId); _report = null; _error = "No se pudo consultar el Kardex. Intenta de nuevo."; }
         finally { _loading = false; }

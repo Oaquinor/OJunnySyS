@@ -22,7 +22,7 @@
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _supplierId == Guid.Empty)"><AppIcon Name="search" />@(_loading ? "Generando…" : "Generar estado")</button>
-    @if (_statement is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }
+    @if (!_loading && _statement is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }
 </section>
 
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
@@ -58,7 +58,7 @@
     private SupplierStatementReport? _statement;
     private bool _loading;
     private string? _error;
-    private string ExportUrl => $"/api/v1/suppliers/{_supplierId}/statement.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
+    private string ExportUrl => _statement is null ? string.Empty : $"/api/v1/suppliers/{_statement.SupplierId}/statement.csv?from={_statement.From:yyyy-MM-dd}&to={_statement.To:yyyy-MM-dd}";
 
     protected override async Task OnInitializedAsync()
     {
