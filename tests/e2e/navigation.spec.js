@@ -1057,7 +1057,7 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await expect(page.locator('table tbody tr').filter({ hasText: issuedSale.number })).toHaveCount(0, { timeout: 20_000 });
 });
 
-test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page, request }) => {
+test('compras conecta solicitud, aprobación, recepción, factura y pago', async ({ page, request: anonymousRequest }) => {
   test.setTimeout(120_000);
   await signIn(page);
   const suffix = randomUUID().slice(0, 8);
@@ -1184,7 +1184,7 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   expect(await kardexCsv.text()).toContain(kardexOrderNumber);
   // `request` has a separate unauthenticated cookie jar from page.request.
   for (const url of [appliedStatementUrl, appliedKardexUrl]) {
-    const unauthorized = await request.get(url, { maxRedirects: 0 });
+    const unauthorized = await anonymousRequest.get(url, { maxRedirects: 0 });
     expect([302, 401, 403]).toContain(unauthorized.status());
   }
 });
