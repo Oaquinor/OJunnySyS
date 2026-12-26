@@ -2021,3 +2021,43 @@ test('reportes gerenciales muestran análisis específico y mantienen el ancho m
     expect(sizes.content, path).toBeLessThanOrEqual(sizes.width);
   }
 });
+
+
+test('nómina enseña una vista previa real y bloquea neto no positivo', async ({ page }) => {
+  await signIn(page);
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/hr/payroll');
+  await interactive;
+  await expect(page.getByRole('heading', { name: 'Nómina' })).toBeVisible();
+
+  const suffix = randomUUID().slice(0, 8).toUpperCase();
+  const employeeCode = `E2E-PAY-${suffix}`;
+  const employeeName = `Empleado Nómina ${suffix}`;
+  await page.getByLabel('Código', { exact: true }).fill(employeeCode);
+  await page.getByLabel('Nombre completo').fill(employeeName);
+  await page.getByLabel('Tarifa diaria').fill('100');
+  await page.getByRole('button', { name: 'Guardar empleado' }).click();
+  await expect(page.getByRole('status')).toContainText('Empleado registrado.');
+
+  await page.getByLabel('Empleado', { exact: true }).selectOption({ label: `${employeeCode} · ${employeeName}` });
+  await page.getByLabel('Desde').fill('2026-12-01');
+  await page.getByLabel('Hasta').fill('2026-12-10');
+  await page.getByLabel('Días trabajados').fill('4');
+  await page.getByLabel('Bonificación manual').fill('20.50');
+  await page.getByLabel('Deducción manual').fill('420.50');
+
+  const preview = page.locator('section[aria-label="Vista previa del cálculo"]');
+  await expect(preview).toContainText('RD$400.00');
+  await expect(preview).toContainText('RD$420.50');
+  await expect(preview).toContainText('RD$0.00');
+  const calculate = page.getByRole('button', { name: 'Calcular período' });
+  await expect(calculate).toBeDisabled();
+
+  await page.getByLabel('Deducción manual').fill('1.25');
+  await expect(preview).toContainText('RD$419.25');
+  await expect(calculate).toBeEnabled();
+  await calculate.click();
+  await expect(page.getByRole('status')).toContainText('Cálculo preparado para revisión.');
+  const period = page.locator('article').filter({ hasText: employeeName });
+  await expect(period).toContainText('RD$419.25');
+});
