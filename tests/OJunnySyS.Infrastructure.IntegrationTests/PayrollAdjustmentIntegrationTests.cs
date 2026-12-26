@@ -40,9 +40,10 @@ public sealed class PayrollAdjustmentIntegrationTests
         {
             db.CurrentTenantId = tenant.Id;
             var saved = await db.PayrollAccruals.AsNoTracking().Include(x => x.Adjustments).SingleAsync(x => x.Id == period.Id);
-            Assert.AreEqual(535m, saved.Gross);
+            // 100 × 10 días + bono legacy 25 + ingreso detallado 10; deducciones 20 + 5.
+            Assert.AreEqual(1035m, saved.Gross);
             Assert.AreEqual(25m, saved.TotalDeduction);
-            Assert.AreEqual(510m, saved.Net);
+            Assert.AreEqual(1010m, saved.Net);
             Assert.AreEqual(2, saved.Adjustments.Count);
             CollectionAssert.AreEquivalent(new[] { "Turno extra", "Anticipo manual" }, saved.Adjustments.Select(x => x.Description).ToArray());
         }
