@@ -22,6 +22,10 @@
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Actualizar flujo")</button>
     <small class="text-xs leading-5 text-muted sm:col-span-3">El flujo se calcula con las cuentas de activo cuyo código empieza por 10 (caja, bancos y medios por liquidar). El saldo inicial incluye asientos anteriores al período y el saldo final cuadra con el movimiento neto del período.</small>
+    @if (_report is not null && (_from != _report.From || _to != _report.To))
+    {
+        <div class="inline-info sm:col-span-3" role="status">Filtros sin aplicar. El reporte y el CSV siguen usando el período aplicado hasta que actualices el flujo.</div>
+    }
 </section>
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
 @if (_report is not null)
