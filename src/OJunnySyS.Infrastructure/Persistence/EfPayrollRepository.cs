@@ -74,9 +74,9 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
             throw new DomainException("No tienes permiso para contabilizar nómina.");
         await using var tx = await db.Database.BeginTransactionAsync();
         var period = await db.PayrollAccruals.FromSqlInterpolated(
-            $"SELECT * FROM PayrollAccruals WHERE TenantId={Tenant} AND Id={id} FOR UPDATE")
-            .Include(p => p.Adjustments).SingleOrDefaultAsync()
+            $"SELECT * FROM PayrollAccruals WHERE TenantId={Tenant} AND Id={id} FOR UPDATE").SingleOrDefaultAsync()
             ?? throw new DomainException("No se encontró el período.");
+        await db.Entry(period).Collection(p => p.Adjustments).LoadAsync();
         if (!post) period.Review(Actor, clock.UtcNow);
         else
         {
