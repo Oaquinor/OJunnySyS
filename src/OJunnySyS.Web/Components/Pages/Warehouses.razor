@@ -14,7 +14,7 @@
 @if (_loading) { <div class="loading-panel">Cargando almacenes…</div> }
 else
 {
-    @if (_notice is not null) { <div class="success-banner">✓ @_notice</div> }
+    @if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
     @if (_error is not null) { <div class="inline-error">@_error</div> }
     <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section class="panel pos-register-list"><div class="panel-heading"><div><span class="eyebrow">UBICACIONES</span><h2>Almacenes configurados</h2><p>Las existencias se guardan por almacén. El saldo del catálogo muestra el total de la empresa.</p></div></div>
@@ -157,7 +157,7 @@ else
             _pendingTransfer ??= new InventoryTransferRequest(_transfer.ProductId, _transfer.SourceWarehouseId, _transfer.DestinationWarehouseId, _transfer.Quantity, _transfer.Reference, Guid.NewGuid());
             var result = await InventoryOperations.TransferAsync(_pendingTransfer);
             _pendingTransfer = null;
-            _notice = $"Traslado {result.Reference}: origen {result.SourceBalance}, destino {result.DestinationBalance} unidades.";
+            _notice = $"Traslado {result.Reference}: origen {DisplayFormat.Quantity(result.SourceBalance)}, destino {DisplayFormat.Quantity(result.DestinationBalance)} unidades.";
             _transfer.ProductId = Guid.Empty; _transfer.Quantity = 1; _transfer.Reference = null;
             await LoadSourceProductsAsync();
         }

@@ -21,8 +21,6 @@ public sealed class ModuleNavigationCatalogTests
             modules[0].Module.GetVisibleItems(user).Select(x => x.Href).ToArray());
         Assert.IsFalse(modules[0].Module.GetVisibleItems(user).Any(x =>
             x.Href is "/app/restaurant/recipes" or "/app/pos/registers"));
-        Assert.IsFalse(modules[0].Module.GetVisibleItems(user).Any(x =>
-            x.Href is "/app/restaurant/recipes" or "/app/pos/registers"));
     }
 
     [TestMethod]

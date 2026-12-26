@@ -7,9 +7,9 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Punto de venta · OJunnySyS</PageTitle>
-<div class="flex min-h-screen flex-col bg-canvas lg:h-dvh">
+<div class="flex min-h-screen flex-col bg-canvas lg:h-dvh lg:min-h-0">
     <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" />
-    <header class="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#102a42] px-4 py-2 sm:px-6">
+    <header class="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#102a42] px-4 py-2 sm:px-6">
         <a class="flex min-w-0 items-center gap-3 text-ink no-underline" href="/app" aria-label="Volver al resumen de OJunnySyS">
             <img src="/images/branding/ojunnysy-logo.png" alt="" aria-hidden="true" class="h-auto w-28 max-w-full rounded-lg bg-white p-1 object-contain sm:w-32" />
         </a>
@@ -35,7 +35,7 @@
         </div>
         <label for="primary-navigation-toggle" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink md:hidden"><AppIcon Name="menu" />Menú</label>
     </header>
-    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-nowrap md:items-center md:overflow-x-auto md:overflow-y-hidden md:px-6 md:whitespace-nowrap" aria-label="Navegación principal">
+    <nav id="primary-navigation" class="hidden max-h-[32dvh] shrink-0 grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-nowrap md:items-center md:overflow-x-auto md:overflow-y-hidden md:px-6 md:whitespace-nowrap" aria-label="Navegación principal">
         <span class="col-span-2 px-2 text-xs font-bold tracking-wide text-muted">@(_activeModule?.Label.ToUpperInvariant() ?? "VENTAS Y CAJA")</span>
         @if (_activeModule is not null)
         {
@@ -45,11 +45,11 @@
             }
         }
     </nav>
-    <main class="mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 sm:px-6 lg:overflow-hidden">
+    <main class="pos-workspace-main mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 overflow-y-auto px-4 pb-24 pt-3 sm:px-6 lg:pb-3">
     <header class="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-2xl font-bold tracking-tight text-ink">Punto de venta</h1></div>
         <PosPrintQuickSettings />
-        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select id="pos-register" class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
@@ -111,7 +111,7 @@
             <div class="grid gap-3 border-t border-slate-100 pt-3">
             @foreach (var parked in _parkedSales)
             {
-                <article class="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <article data-parked-sale-id="@parked.Id" class="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                     <div class="grid min-w-0 gap-1"><strong class="text-sm text-ink">@parked.CustomerName</strong><span class="text-xs text-slate-600">@parked.Lines.Sum(x => x.Quantity) artículos · @string.Join(" · ", parked.Lines.Select(x => $"{x.Quantity} {x.ProductName}"))</span><small class="text-xs text-slate-500">Guardada @parked.CreatedAtUtc.ToLocalTime().ToString("g")</small>@if (parked.IntentSchemaVersion == 1) { <small class="text-xs font-semibold text-slate-600">@(parked.PaymentMethod == PaymentMethod.Credit ? $"Crédito · vence {parked.DueDate:dd/MM/yyyy}" : "Cobro inmediato") · @(parked.PriceListName ?? "Precio general") · @(parked.FiscalNcfType ?? "Sin NCF") · Total guardado @Money(parked.EstimatedTotal ?? 0m)</small> } else { <small class="text-xs font-semibold text-amber-800">Venta antigua sin condiciones comerciales guardadas</small> }</div>
                     @if (!_canApplyDiscount && parked.Lines.Any(x => x.DiscountPercent > 0m)) { <small class="text-xs text-amber-800">Esta venta tiene descuentos; solo un administrador o gerente puede retomarla con sus descuentos.</small> }
                     <div class="flex flex-wrap gap-2"><button type="button" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" @onclick="() => ResumeParkedSaleAsync(parked, false)" disabled="@(!_online || _busy || _cart.Count > 0 || _parkedSaleId is not null || (!_canApplyDiscount && parked.Lines.Any(x => x.DiscountPercent > 0m)) )">Retomar</button><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50" @onclick="() => ResumeParkedSaleAsync(parked, true)" disabled="@(!_online || _busy || _cart.Count > 0 || _parkedSaleId is not null)">Editar</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => CancelParkedSaleAsync(parked)" disabled="@(!_online || _busy)">Cancelar</button></div>
@@ -127,7 +127,7 @@
     }
     else
     {
-        <div class="grid min-w-0 items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-hidden">
+        <div class="pos-workspace-grid grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
             <section class="grid min-h-0 min-w-0 content-start gap-4 lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
                 <form class="flex flex-wrap gap-2" @onsubmit="SearchAsync" @onsubmit:preventDefault>
                     <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Nombre, SKU o código de barras" aria-label="Buscar productos" />
