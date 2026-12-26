@@ -176,7 +176,8 @@ public sealed class PurchaseAccountingIntegrationTests
             db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = quoteRoleId });
             db.RoleClaims.AddRange(
                 new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" },
-                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesQuotesManage });
+                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesQuotesManage },
+                new IdentityRoleClaim<Guid> { RoleId = quoteRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.ReceivablesManage });
             db.Customers.Add(customer); db.Warehouses.Add(warehouse);
             db.PosRegisters.Add(register); db.Products.Add(product); db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
             db.TenantPaymentMethods.Add(transferMethod);
@@ -229,6 +230,18 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(sale.Id, receivablesPage.Items.Single().SaleId);
 
         var receiptRequest = new CustomerReceiptRequest(Guid.NewGuid(), 50m, transferMethod.Id, "TR-REC-IT-001");
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.RecordCustomerReceiptAsync(sale.Id, user.Id, receiptRequest),
+            "SalesQuotesManage no debe conceder por sí solo permiso para registrar abonos.");
+        await using (var grant = new StoreDbContext(options))
+        {
+            grant.RoleClaims.Add(new IdentityRoleClaim<Guid>
+            {
+                RoleId = quoteRoleId,
+                ClaimType = TenantPermissions.ClaimType,
+                ClaimValue = TenantPermissions.ReceivablesManage
+            });
+            await grant.SaveChangesAsync();
+        }
         sale = await receivables.RecordCustomerReceiptAsync(sale.Id, user.Id, receiptRequest);
         Assert.AreEqual(162.40m, sale.BalanceDue, "El abono reduce el saldo de la factura a crédito.");
         var receiptReplay = await receivables.RecordCustomerReceiptAsync(sale.Id, user.Id, receiptRequest);

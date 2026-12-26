@@ -17,8 +17,12 @@ public sealed class ModuleNavigationCatalogTests
 
         CollectionAssert.AreEqual(new[] { "sales" }, modules.Select(x => x.Module.Key).ToArray());
         Assert.AreEqual("/app/pos", modules[0].EntryPath);
-        CollectionAssert.AreEqual(new[] { "/app/pos", "/app/cash" },
+        CollectionAssert.AreEqual(new[] { "/app/pos", "/app/restaurant", "/app/cash" },
             modules[0].Module.GetVisibleItems(user).Select(x => x.Href).ToArray());
+        Assert.IsFalse(modules[0].Module.GetVisibleItems(user).Any(x =>
+            x.Href is "/app/restaurant/recipes" or "/app/pos/registers"));
+        Assert.IsFalse(modules[0].Module.GetVisibleItems(user).Any(x =>
+            x.Href is "/app/restaurant/recipes" or "/app/pos/registers"));
     }
 
     [TestMethod]
@@ -90,7 +94,7 @@ public sealed class ModuleNavigationCatalogTests
         var section = sidebar.Single();
         Assert.AreEqual(string.Empty, section.Label);
         Assert.AreEqual("/app/cash", section.ActiveHref);
-        CollectionAssert.AreEqual(new[] { "/app/pos", "/app/cash" },
+        CollectionAssert.AreEqual(new[] { "/app/pos", "/app/restaurant", "/app/cash" },
             section.Items.Select(item => item.Href).ToArray());
         Assert.IsEmpty(ModuleNavigationCatalog.GetSidebarSections(user, "management", "/app"));
     }
