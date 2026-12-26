@@ -40,12 +40,12 @@ public sealed class DiningPaymentPlanRulesTests
     [TestMethod]
     public void RejectsInvalidNonCashAndCashRemainders()
     {
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125m, 0m, PaymentMethodType.Card, 0m));
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125m, 0m, PaymentMethodType.Card, 126m));
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125m, 0m, PaymentMethodType.Card, 75m));
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125m, 1m, PaymentMethodType.Transfer, 125m));
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125m, 125m, PaymentMethodType.Cash, 50m));
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125.001m, 125.01m, null, 0m));
-        Assert.ThrowsException<DomainException>(() => DiningPaymentPlanRules.Create(125m, 125m, null, 1m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125m, 0m, PaymentMethodType.Card, 0m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125m, 0m, PaymentMethodType.Card, 126m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125m, 0m, PaymentMethodType.Card, 75m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125m, 1m, PaymentMethodType.Transfer, 125m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125m, 125m, PaymentMethodType.Cash, 50m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125.001m, 125.01m, null, 0m));
+        Assert.ThrowsExactly<DomainException>(() => DiningPaymentPlanRules.Create(125m, 125m, null, 1m));
     }
 }
