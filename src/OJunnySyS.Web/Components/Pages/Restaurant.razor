@@ -8,11 +8,9 @@
 
 <PageTitle>Restaurante · OJunnySyS</PageTitle>
 <section class="grid min-w-0 gap-5">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-        <div><span class="text-sm font-semibold text-emerald-700">POS · MAIN</span>
-            <h1 class="text-2xl font-bold text-slate-900">Mesas y comandas</h1></div>
-        <button class="rounded-xl border bg-white px-4 py-2" disabled="@busy" @onclick="Refresh">Actualizar mesas</button>
-    </header>
+    <PageHeader Eyebrow="RESTAURANTE / OPERACIONES" Title="Mesas y comandas" Description="Registra consumos, envía a cocina o barra y liquida cada mesa.">
+        <Actions><button class="button button-secondary" disabled="@busy" @onclick="Refresh"><AppIcon Name="refresh" />Actualizar mesas</button></Actions>
+    </PageHeader>
     @if (error != null) { <p role="alert" class="rounded-xl bg-red-50 p-3 text-red-800">@error</p> }
     @if (notice != null) { <p role="status" class="rounded-xl bg-emerald-50 p-3 font-semibold text-emerald-800">@notice</p> }
     @if (sale != null) { <a class="font-semibold text-emerald-700 underline" href="@($"/app/receipts/{sale}")">Venta registrada · Abrir recibo</a> }
@@ -31,7 +29,7 @@
                 <label class="grid gap-1">Mesa<input class="@Field" type="number" readonly="@(editing != null)" min="1" max="999" @bind="table" /></label>
                 <form class="flex items-end gap-2" @onsubmit="Refresh" @onsubmit:preventDefault>
                     <label class="grid min-w-0 flex-1 gap-1">Nombre o código<input @ref="searchBox" class="@Field" @bind="search" @bind:event="oninput" /></label>
-                    <button class="rounded-xl border px-3 py-2">Buscar</button>
+                    <button class="button button-secondary">Buscar</button>
                 </form>
                 <label class="grid min-w-0 gap-1">Producto<select class="@Field" @bind="product">
                     <option value="@Guid.Empty">Selecciona un producto</option>
@@ -41,7 +39,7 @@
                     <label class="grid gap-1">Cantidad<input class="@Field" type="number" min="0.0001" step="0.0001" @bind="quantity" /></label>
                     <label class="grid gap-1">Estación<select class="@Field" @bind="station"><option value="Kitchen">Cocina</option><option value="Bar">Barra</option></select></label>
                 </div>
-                <button class="rounded-xl border px-4 py-2 font-semibold" @onclick="Add" disabled="@(product == Guid.Empty || quantity <= 0)">Agregar producto</button>
+                <button class="button button-secondary" @onclick="Add" disabled="@(product == Guid.Empty || quantity <= 0)">Agregar producto</button>
                 @foreach (var row in draft)
                 {
                     <div class="flex items-center justify-between gap-2"><span class="break-words">@Name(row.Item.Station) · @row.Item.Quantity × @row.Title</span>
@@ -60,7 +58,7 @@
                     var paid = ticket.Lines.Where(l => l.PaidSaleId.HasValue).GroupBy(l => l.PaidSaleId).ToList();
                     <article @key="order.Id" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
                         <header class="flex flex-wrap justify-between gap-2 text-lg font-bold"><h3>Mesa @order.TableNumber</h3><span>@Money(order.Total)</span></header>
-                        <button class="rounded-xl border px-3 py-2 font-semibold" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
+                        <button class="button button-secondary" disabled="@(busy || draft.Count > 0 || editing != null)" @onclick="() => Begin(order)">Agregar consumos</button>
                         <details>
                             <summary class="cursor-pointer font-semibold text-emerald-700">Trasladar mesa</summary>
                             <div class="grid min-w-0 gap-3 pt-3">
@@ -172,7 +170,7 @@
 
 @code {
     private const string Field = "min-w-0 w-full rounded-xl border bg-white px-3 py-2";
-    private const string Primary = "rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50";
+    private const string Primary = "button button-primary";
     private sealed class InputState
     {
         public int? Destination { get; set; }

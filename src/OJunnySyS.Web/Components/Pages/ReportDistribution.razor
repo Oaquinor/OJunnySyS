@@ -12,22 +12,27 @@
     else
     {
         var max = Items.Max(row => Math.Abs(row.Amount));
+        var total = ShowComposition ? Items.Sum(row => row.Amount) : 0m;
+        var composition = ShowComposition && Items.All(row => row.Amount >= 0m) && total > 0m;
+        @if (composition) { <div class="report-composition"><div class="report-composition-ring" style="@CompositionStyle()" aria-hidden="true"><span>@Items.Count</span></div><div><strong class="text-sm text-ink">Composición de cobros</strong><p class="m-0 text-xs text-muted">Participación de cada medio sobre los cobros iniciales netos.</p></div></div> }
         <div class="grid gap-3 px-4 pb-4" style="max-height:18rem;overflow:auto" tabindex="0" aria-label="@($"Detalle gráfico: {Heading}")">
-            @foreach (var row in Items)
+            @for (var index = 0; index < Items.Count; index++)
             {
+                var row = Items[index];
                 <div class="grid min-w-0 gap-1">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <strong class="min-w-0 break-words text-sm text-slate-700">@row.Name</strong>
+                        <strong class="min-w-0 break-words text-sm text-slate-700">@if (composition) { <span class="report-composition-key" style="@($"background:{Palette[index % Palette.Length]}")" aria-hidden="true"></span> } @row.Name</strong>
                         <strong class="tabular-nums text-sm text-ink">@row.FormattedAmount</strong>
                     </div>
-                    <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                    @if (!composition) { <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
                         <div class="h-full rounded-full @(row.Amount < 0m ? "bg-rose-500" : "bg-brand-600")" style="width:@(Width(row.Amount, max))%"></div>
-                    </div>
+                    </div> }
+                    @if (composition) { <small class="text-xs text-muted">@((row.Amount / total).ToString("P1", CultureInfo.CurrentCulture)) de los cobros</small> }
                     @if (!string.IsNullOrEmpty(row.Detail)) { <small class="text-xs text-muted">@row.Detail</small> }
                 </div>
             }
         </div>
-        <p class="m-0 px-4 pb-3 text-xs text-muted">Escala por importe absoluto máximo. @if (Items.Any(row => row.Amount < 0m)) { <span>Rojo: importe negativo.</span> }</p>
+        <p class="m-0 px-4 pb-3 text-xs text-muted">@if (!composition) { <span>Escala por importe absoluto máximo.</span> } @if (Items.Any(row => row.Amount < 0m)) { <span>Rojo: importe negativo.</span> }</p>
     }
 </section>
 
@@ -36,6 +41,22 @@
     [Parameter, EditorRequired] public string Heading { get; set; } = "";
     [Parameter, EditorRequired] public string Subtitle { get; set; } = "";
     [Parameter, EditorRequired] public IReadOnlyList<Row> Items { get; set; } = [];
+    [Parameter] public bool ShowComposition { get; set; }
+    private static readonly string[] Palette = ["#176c4b","#208fba","#b07721","#7652bb","#277a79","#bc547c"];
+    private string CompositionStyle()
+    {
+        var total = Items.Sum(row => row.Amount);
+        if (total <= 0m) return "";
+        decimal cumulative = 0m;
+        var segments = new List<string>();
+        for (var index = 0; index < Items.Count; index++)
+        {
+            var start = cumulative;
+            cumulative += Items[index].Amount / total * 100m;
+            segments.Add($"{Palette[index % Palette.Length]} {start.ToString("0.###", CultureInfo.InvariantCulture)}% {cumulative.ToString("0.###", CultureInfo.InvariantCulture)}%");
+        }
+        return $"background:conic-gradient({string.Join(",", segments)})";
+    }
     [Parameter] public string EmptyText { get; set; } = "Sin movimientos en el período.";
     private static string Width(decimal amount, decimal maximum) =>
         (maximum <= 0m ? 0m : Math.Clamp(Math.Abs(amount) / maximum * 100m, 0m, 100m))

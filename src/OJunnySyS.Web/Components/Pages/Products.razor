@@ -35,7 +35,7 @@
     @if (_showForm)
     {
         <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="CloseFormAsync">
-            <section class="grid max-h-[calc(100dvh-2rem)] w-full max-w-4xl content-start gap-4 overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-7" @onclick:stopPropagation="true">
+            <section class="grid max-h-[calc(100dvh-2rem)] w-full max-w-4xl content-start gap-4 overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-label="Editor de producto" @onclick:stopPropagation="true">
                 <div class="flex items-start justify-between gap-4">
                     <div class="grid gap-1">
                         <span class="eyebrow">INVENTARIO · CATÁLOGO</span>
@@ -90,7 +90,7 @@
                     <small class="report-filter-note mt-3 block">El grupo organiza el catálogo; el subgrupo refina la búsqueda. Cada combinación de variante conserva SKU, código de barras, precio, impuestos, imagen y existencias propios y se busca por familia o atributos.</small>
                     <ValidationSummary />
                     @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3">@_formError</div> }
-                    <div class="mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync"><AppIcon Name="cancel" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar producto")</button></div>
+                    <div class="workspace-editor-actions mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync"><AppIcon Name="cancel" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar producto")</button></div>
                 </EditForm>
                 @if (_form.Id != Guid.Empty) { <CustomFieldsEditor @key="_form.Id" EntityType="CustomFieldEntityType.Product" EntityId="_form.Id" CanEdit="true" /> }
             </section>

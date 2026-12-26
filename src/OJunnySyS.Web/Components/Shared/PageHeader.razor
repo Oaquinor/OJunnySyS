@@ -1,10 +1,10 @@
-<div class="@HeaderClass">
+<div class="workspace-page-heading @HeaderClass">
     <div class="min-w-0">
         <div class="@EyebrowClass">@Eyebrow</div>
         <h1 class="@TitleClass">@Title</h1>
         <p class="@DescriptionClass">@Description</p>
     </div>
-    <div class="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 print:hidden 2xl:w-auto 2xl:justify-self-end">@Actions</div>
+    @if (Actions is not null) { <div class="workspace-page-actions flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 print:hidden">@Actions</div> }
 </div>
 
 @code {

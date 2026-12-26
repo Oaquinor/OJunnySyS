@@ -111,7 +111,7 @@
         <div class="grid gap-3 sm:grid-cols-2 items-start">
             <ReportDistribution Heading="Ventas netas por día" Subtitle="@($"Con impuestos, menos notas de crédito · {_currencyCode}")"
                 Items="@(_report.DailySales.Select(day => new ReportDistribution.Row(day.Date.ToString("dd MMM"), day.Total, Money(day.Total))).ToArray())" />
-            <ReportDistribution Heading="Métodos de pago" Subtitle="Cobros iniciales netos, incluidos reembolsos"
+            <ReportDistribution Heading="Métodos de pago" ShowComposition="true" Subtitle="Cobros iniciales netos, incluidos reembolsos"
                 Items="@(_report.Payments.Select(payment => new ReportDistribution.Row(payment.Method, payment.Total, Money(payment.Total), $"{payment.Sales} ventas")).ToArray())" />
         </div>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start">
