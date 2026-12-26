@@ -459,6 +459,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         var accrual = modelBuilder.Entity<PayrollAccrual>();
         accrual.HasOne<PayrollEmployee>().WithMany().HasForeignKey(x => new { x.TenantId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        accrual.HasAlternateKey(x => new { x.TenantId, x.Id });
         accrual.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartsOn }).IsUnique();
         accrual.Property(x => x.DailyRate).HasPrecision(14, 2);
         accrual.Property(x => x.Bonus).HasPrecision(14, 2);
