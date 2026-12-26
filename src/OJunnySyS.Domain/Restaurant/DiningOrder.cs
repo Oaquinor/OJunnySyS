@@ -76,6 +76,18 @@ public sealed class DiningOrder : TenantEntity
         MarkUpdated();
     }
 
+    public void RecordPreparation(PrepStation station, string updatedLines, bool stationComplete)
+    {
+        RequireOpen();
+        if (station is not (PrepStation.Kitchen or PrepStation.Bar) || !Stations.HasFlag(station) ||
+            string.IsNullOrWhiteSpace(updatedLines) || Ready.HasFlag(station))
+            throw new DomainException("La preparación ya se completó o no corresponde a esta comanda.");
+        LinesJson = updatedLines;
+        if (stationComplete) Ready |= station;
+        Revision++;
+        MarkUpdated();
+    }
+
     public void RecordPayment(Guid sale, Guid actor, decimal amount, string updatedLines)
     {
         RequireOpen();
