@@ -108,50 +108,26 @@
     }
     else
     {
-        <div class="report-grid">
-            <section class="panel report-panel">
-                <div class="panel-heading"><div><h2>Ventas netas por día</h2><p>Con impuestos, menos notas de crédito · @_currencyCode</p></div></div>
-                @if (_report.DailySales.Count == 0) { <div class="empty-state"><p>No hay movimientos para graficar.</p></div> }
-                else
-                {
-                    var maxDailyMagnitude = _report.DailySales.Max(x => Math.Abs(x.Total));
-                    <div class="grid h-44 grid-flow-col auto-cols-[minmax(4.5rem,1fr)] items-center gap-1 overflow-x-auto px-4 py-2" role="img" aria-label="Gráfico de ventas netas por día; las notas de crédito se muestran debajo de la línea base">
-                    @foreach (var day in _report.DailySales)
-                    {
-                        var height = maxDailyMagnitude == 0 ? 0 : Math.Max(4, (int)Math.Round(Math.Abs(day.Total) / maxDailyMagnitude * 100));
-                        <div class="grid h-full min-w-0 grid-rows-[minmax(0,1fr)_1px_minmax(0,1fr)_auto] items-stretch text-xs text-slate-400" title="@($"{day.Date:dd MMM}: {Money(day.Total)}")" aria-label="@($"{day.Date:dd MMM}: {Money(day.Total)}")">
-                            <div class="flex min-h-0 items-end justify-center">@if (day.Total > 0) { <i class="block w-full rounded-t-sm bg-gradient-to-t from-brand-600 to-emerald-300" style="height:@(height)%"></i> }</div>
-                            <div class="h-px bg-slate-300"></div>
-                            <div class="flex min-h-0 items-start justify-center">@if (day.Total < 0) { <i class="block w-full rounded-b-sm bg-rose-500" style="height:@(height)%"></i> }</div>
-                            <span class="grid text-center text-slate-700">@day.Date.ToString("dd MMM")<strong class="tabular-nums">@Money(day.Total)</strong></span>
-                        </div>
-                    }</div>
-                }
-            </section>
-            <section class="panel report-panel">
-                <div class="panel-heading"><div><h2>Métodos de pago</h2><p>Distribución de transacciones</p></div></div>
-                @foreach (var payment in _report.Payments)
-                {
-                    <div class="report-row"><div><strong>@payment.Method</strong><small>@payment.Sales ventas</small></div><strong>@Money(payment.Total)</strong></div>
-                }
-            </section>
-            <section class="panel report-panel top-products-panel">
+        <div class="grid gap-3 sm:grid-cols-2 items-start">
+            <ReportDistribution Heading="Ventas netas por día" Subtitle="@($"Con impuestos, menos notas de crédito · {_currencyCode}")"
+                Items="@(_report.DailySales.Select(day => new ReportDistribution.Row(day.Date.ToString("dd MMM"), day.Total, Money(day.Total))).ToArray())" />
+            <ReportDistribution Heading="Métodos de pago" Subtitle="Cobros iniciales netos, incluidos reembolsos"
+                Items="@(_report.Payments.Select(payment => new ReportDistribution.Row(payment.Method, payment.Total, Money(payment.Total), $"{payment.Sales} ventas")).ToArray())" />
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start">
+            <ReportDistribution Heading="Ventas por vendedor" Subtitle="Ventas completadas atribuidas en el período"
+                Items="@((_report.Sellers ?? []).Select(seller => new ReportDistribution.Row(seller.SellerName, seller.Revenue, Money(seller.Revenue), $"{seller.Sales} ventas")).ToArray())" />
+            <ReportDistribution Heading="Ventas por cliente" Subtitle="Total del período e impuestos por cliente"
+                Items="@((_report.Customers ?? []).Select(customer => new ReportDistribution.Row(customer.CustomerName, customer.Total, Money(customer.Total), $"{customer.Sales} ventas · Impuestos {Money(customer.TaxAmount)}")).ToArray())" />
+            <ReportDistribution Heading="Ventas por almacén" Subtitle="Desempeño del almacén asignado a la terminal"
+                Items="@((_report.Warehouses ?? []).Select(warehouse => new ReportDistribution.Row(WarehouseName(warehouse.WarehouseId), warehouse.Total, Money(warehouse.Total), $"{warehouse.Sales} ventas · Impuestos {Money(warehouse.TaxAmount)}")).ToArray())" />
+        </div>
+
+            <section class="panel top-products-panel">
                 <div class="panel-heading"><div><h2>Productos más vendidos</h2><p>Margen calculado sobre unidades con costo conocido</p></div></div>
                 <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th class="text-right">UNIDADES</th><th class="text-right">INGRESOS</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">MARGEN BRUTO*</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="text-right">@product.Quantity</td><td class="text-right amount">@Money(product.Revenue)</td><td class="text-right">@Money(product.Cost)</td><td class="text-right amount">@Money(product.GrossProfit)</td><td class="text-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="col-span-full text-xs leading-5 text-slate-600">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
             </section>
-            <section class="panel report-panel">
-                <div class="panel-heading"><div><h2>Ventas por vendedor</h2><p>Ventas completadas atribuidas en el período</p></div></div>
-                @foreach (var seller in _report.Sellers ?? []) { <div class="report-row"><div><strong>@seller.SellerName</strong><small>@seller.Sales ventas</small></div><strong>@Money(seller.Revenue)</strong></div> }
-            </section>
-            <section class="panel report-panel">
-                <div class="panel-heading"><div><h2>Ventas por cliente</h2><p>Subtotal, impuestos e importe total de cada cliente</p></div></div>
-                @foreach (var customer in _report.Customers ?? []) { <div class="report-row"><div><strong>@customer.CustomerName</strong><small>@customer.Sales ventas · Impuestos @Money(customer.TaxAmount)</small></div><strong>@Money(customer.Total)</strong></div> }
-            </section>
-            <section class="panel report-panel">
-                <div class="panel-heading"><div><h2>Ventas por almacén</h2><p>Desempeño del almacén asignado a la terminal</p></div></div>
-                @foreach (var warehouse in _report.Warehouses ?? []) { <div class="report-row"><div><strong>@WarehouseName(warehouse.WarehouseId)</strong><small>@warehouse.Sales ventas · Impuestos @Money(warehouse.TaxAmount)</small></div><strong>@Money(warehouse.Total)</strong></div> }
-            </section>
-        </div>
+
     }
 }
 @if (_cashReport is not null)

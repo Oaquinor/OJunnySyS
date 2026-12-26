@@ -1,0 +1,44 @@
+@using System.Globalization
+
+<section class="panel min-w-0" aria-label="@Heading">
+    <div class="panel-heading">
+        <div><h2>@Heading</h2><p>@Subtitle</p></div>
+        <span class="result-count">@Items.Count</span>
+    </div>
+    @if (Items.Count == 0)
+    {
+        <p class="m-0 px-4 pb-4 text-sm text-muted">@EmptyText</p>
+    }
+    else
+    {
+        var max = Items.Max(row => Math.Abs(row.Amount));
+        <div class="grid gap-3 px-4 pb-4" style="max-height:18rem;overflow:auto" tabindex="0" aria-label="@($"Detalle gráfico: {Heading}")">
+            @foreach (var row in Items)
+            {
+                <div class="grid min-w-0 gap-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <strong class="min-w-0 break-words text-sm text-slate-700">@row.Name</strong>
+                        <strong class="tabular-nums text-sm text-ink">@row.FormattedAmount</strong>
+                    </div>
+                    <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                        <div class="h-full rounded-full @(row.Amount < 0m ? "bg-rose-500" : "bg-brand-600")" style="width:@(Width(row.Amount, max))%"></div>
+                    </div>
+                    @if (!string.IsNullOrEmpty(row.Detail)) { <small class="text-xs text-muted">@row.Detail</small> }
+                </div>
+            }
+        </div>
+        <p class="m-0 px-4 pb-3 text-xs text-muted">Escala por importe absoluto máximo. @if (Items.Any(row => row.Amount < 0m)) { <span>Rojo: importe negativo.</span> }</p>
+    }
+</section>
+
+@code {
+    public sealed record Row(string Name, decimal Amount, string FormattedAmount, string? Detail = null);
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+    [Parameter, EditorRequired] public string Subtitle { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Row> Items { get; set; } = [];
+    [Parameter] public string EmptyText { get; set; } = "Sin movimientos en el período.";
+    private static string Width(decimal amount, decimal maximum) =>
+        (maximum <= 0m ? 0m : Math.Clamp(Math.Abs(amount) / maximum * 100m, 0m, 100m))
+            .ToString("0.##", CultureInfo.InvariantCulture);
+}
+
