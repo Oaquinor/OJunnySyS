@@ -17,5 +17,9 @@ public sealed class SalesInvoicePricingTests
         Assert.AreNotEqual(version, SalesInvoicePricing.Version([new SaleLine(id, "A", "Artículo", 101m, 2, .18m), other]));
         Assert.AreNotEqual(version, SalesInvoicePricing.Version([new SaleLine(id, "A", "Artículo", 100m, 2, .20m), other]));
         Assert.AreNotEqual(version, SalesInvoicePricing.Version([new SaleLine(id, "A", "Artículo", 100m, 3, .18m), other]));
+        var databaseScale = new SaleLine(id, "A", "Artículo", 81.00m, 2.0000m, .1800m, discountPercent: 0.00m);
+        var previewScale = new SaleLine(id, "A", "Artículo", 81m, 2m, .18m, discountPercent: 0m);
+        Assert.AreEqual(SalesInvoicePricing.Version([previewScale]), SalesInvoicePricing.Version([databaseScale]),
+            "MySQL DECIMAL scale must not make an unchanged reviewed price appear stale.");
     }
 }

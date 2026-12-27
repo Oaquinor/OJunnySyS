@@ -1,0 +1,16 @@
+select o.Number,o.Status,l.Quantity,l.ReceivedQuantity,p.StockOnHand,p.UnitCost,w.Quantity as warehouse from PurchaseOrders o join PurchaseOrderLines l on o.Id=l.PurchaseOrderId join Products p on p.Id=l.ProductId join WarehouseStocks w on w.ProductId=p.Id and w.WarehouseId=o.WarehouseId where p.Sku='QA-C11-45';
+select o.Number,b.RequestFingerprint,j.Number,sum(l.Debit) debit,sum(l.Credit) credit from PurchaseOrders o join PurchaseReceiptBatches b on b.PurchaseOrderId=o.Id join JournalEntries j on j.SourceId=b.Id join JournalEntryLines l on l.JournalEntryId=j.Id where o.Number like 'QA45-%' group by o.Number,b.Id,j.Id;
+select a.Number,a.BalanceBefore,a.CountedQuantity,a.QuantityDelta,a.BalanceAfter,a.ValuationAmount,j.Number,l.AccountCode,l.Debit,l.Credit from InventoryAdjustments a join JournalEntries j on j.Number=a.JournalEntryNumber and j.TenantId=a.TenantId join JournalEntryLines l on l.JournalEntryId=j.Id where a.ProductSku='QA-C11-45';
+select m.Reference,m.QuantityDelta,m.BalanceAfter from InventoryMovements m join Products p on p.Id=m.ProductId where p.Sku='QA-C11-45' order by m.CreatedAtUtc;
+select t.Reference,t.Quantity,t.SourceBalance,t.DestinationBalance,p.StockOnHand,(select sum(s.Quantity) from WarehouseStocks s where s.ProductId=t.ProductId) as total from InventoryTransfers t join Products p on p.Id=t.ProductId where t.Reference='QA-5347';
+create temporary table qa_asserts (ok int not null check(ok=1));
+select Id into @p from Products where Sku='QA-C11-45';
+insert into qa_asserts select count(*)=1 from Products where Id=@p and UnitCost=106.6667 and StockOnHand=3.625;
+insert into qa_asserts select count(*)=2 and sum(ReceivedQuantity)=3.75 from PurchaseOrderLines where ProductId=@p;
+insert into qa_asserts select count(*)=1 from InventoryAdjustments where ProductId=@p and QuantityDelta=-0.125 and CountedQuantity=3.625 and ValuationAmount=13.33;
+insert into qa_asserts select count(*)=1 from InventoryTransfers where ProductId=@p and Quantity=.8125 and SourceBalance=2.8125 and DestinationBalance=.8125;
+insert into qa_asserts select count(*)=2 and sum(Quantity)=3.625 and min(Quantity)=.8125 from WarehouseStocks where ProductId=@p;
+insert into qa_asserts select count(*)=5 and sum(QuantityDelta)=3.625 from InventoryMovements where ProductId=@p;
+insert into qa_asserts select count(*)=2 and sum(j.TotalDebit)=400 and sum(j.TotalCredit)=400 from PurchaseOrders o join PurchaseReceiptBatches b on b.PurchaseOrderId=o.Id join JournalEntries j on j.SourceId=b.Id where o.Number like 'QA45-%' and j.TotalCredit=j.TotalDebit;
+insert into qa_asserts select count(*)=1 from InventoryAdjustments a join JournalEntries j on j.Number=a.JournalEntryNumber and j.TenantId=a.TenantId where a.ProductId=@p and j.TotalDebit=13.33 and j.TotalCredit=13.33;
+select sum(ok) passed from qa_asserts;

@@ -27,7 +27,7 @@ public static class WebServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddOJunnySySRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddOJunnySySRateLimiting(this IServiceCollection services, IConfiguration configuration, bool development = false)
     {
         services.AddRateLimiter(options =>
         {
@@ -36,7 +36,7 @@ public static class WebServiceCollectionExtensions
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = development ? configuration.GetValue("RateLimiting:Registration:PermitLimit", 5) : 5,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -79,6 +79,7 @@ public static class WebServiceCollectionExtensions
         })
             .AddEntityFrameworkStores<StoreDbContext>()
             .AddDefaultTokenProviders();
+        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ReadAccessHandler>();
         services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, TenantClaimsPrincipalFactory>();
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
         services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, TenantSecurityStampRevalidatingAuthenticationStateProvider>();
@@ -131,6 +132,8 @@ public static class WebServiceCollectionExtensions
         services.AddAuthorization(options =>
         {
             options.AddPolicy("CatalogWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage));
+            options.AddPolicy("PayrollManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PayrollManage));
+            options.AddPolicy("RecruitmentRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.RecruitmentRead));
             options.AddPolicy("CrmWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CrmManage));
             options.AddPolicy("ReportsRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead));
             options.AddPolicy("DashboardRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead, TenantPermissions.SalesRead));
@@ -139,8 +142,9 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("SalesInvoiceManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesInvoicesManage));
             options.AddPolicy("SalesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead));
             options.AddPolicy("SalesQuoteManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
+            options.AddPolicy("ReceivablesView", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesView)));
             options.AddPolicy("ReceivablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage));
-            options.AddPolicy("CustomerStatementRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage, TenantPermissions.CustomersManage));
+            options.AddPolicy("CustomerStatementRead", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesView, statement: true)));
             options.AddPolicy("Checkout", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
             options.AddPolicy("SalesReturn", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn));
             options.AddPolicy("PurchasingWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PurchasesManage));
@@ -155,6 +159,9 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("PosAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
             options.AddPolicy("PosConfigure", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosConfigure));
             options.AddPolicy("SalesQuoteAccess", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
+            options.AddPolicy("PropertyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PropertyManage));
+            options.AddPolicy("TrainingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.TrainingManage));
+            options.AddPolicy("WorkshopManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.WorkshopManage));
             options.AddPolicy("AccountingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AccountingManage));
             options.AddPolicy("ExpensesWrite", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesManage));
             options.AddPolicy("ExpensesApprove", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesApprove));
@@ -164,7 +171,8 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
             options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
             options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
-            options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead));
+            options.AddPolicy("AuditRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.AuditRead)
+                .AddRequirements(new CurrentReadAccess(TenantPermissions.AuditRead)));
             options.AddPolicy("DocumentRetentionManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.DocumentRetentionManage));
         });
         return services;
@@ -224,6 +232,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<ProductCategoryService>();
         services.AddScoped<AccountingService>();
         services.AddScoped<BudgetService>();
+        services.AddScoped<FixedAssetService>();
         services.AddScoped<AccountingPeriodService>();
         services.AddScoped<BankingService>();
         services.AddScoped<ReportTemplateService>();

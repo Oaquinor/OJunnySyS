@@ -14,7 +14,8 @@
         }
 
         const width = Number.parseFloat(getComputedStyle(receipt).getPropertyValue("--receipt-width"));
-        if (![58, 80, 210].includes(width)) {
+        const sheetHeight = Number.parseFloat(getComputedStyle(receipt).getPropertyValue("--receipt-height")) || (width === 210 ? 297 : 0);
+        if (!Number.isFinite(width) || width < 58 || width > 356 || sheetHeight < 0 || sheetHeight > 356) {
             throw new Error("El ancho de papel configurado no es válido.");
         }
 
@@ -22,8 +23,8 @@
         const style = document.createElement("style");
         style.id = styleId;
 
-        if (width === 210) {
-            style.textContent = "@media print { @page { size: A4 portrait; margin: 5mm; } }";
+        if (sheetHeight > 0) {
+            style.textContent = `@media print { @page { size: ${width}mm ${sheetHeight}mm; margin: 0; } }`;
         } else {
             const heightMm = Math.ceil(receipt.getBoundingClientRect().height * 25.4 / 96) + 3;
             style.textContent = `@media print { @page { size: ${width}mm ${heightMm}mm; margin: 0; } }`;
@@ -42,7 +43,7 @@
             heightMm < 0 || heightMm > 356 || marginMm < 0 || marginMm > 20)
             throw new Error("La configuración de papel no es válida.");
         const pageHeight = continuous
-            ? Math.max(40, Math.ceil(documentElement.getBoundingClientRect().height * 25.4 / 96) + 4)
+            ? Math.max(40, Math.ceil(documentElement.offsetHeight * 25.4 / 96) + 2 * marginMm + 4)
             : heightMm;
         if (pageHeight <= 2 * marginMm) throw new Error("Los márgenes superan la altura del papel.");
         cleanup();

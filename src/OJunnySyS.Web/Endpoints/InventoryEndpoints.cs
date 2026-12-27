@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Common;
+using OJunnySyS.Web.Presentation;
 
 namespace OJunnySyS.Web.Endpoints;
 
@@ -49,6 +51,24 @@ warehouses.MapPatch("/{id:guid}/activation", async (Guid id, SetWarehouseActiveR
     try { return Results.Ok(await service.SetActiveAsync(id, request, ct)); }
     catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["warehouse"] = [ex.Message] }); }
+});
+var inventoryKardex = api.MapGroup("/inventory/kardex").RequireAuthorization("InventoryManage");
+inventoryKardex.MapGet("", async (Guid productId, Guid warehouseId, DateOnly from, DateOnly to, int? page,
+    InventoryOperationsService service, CancellationToken ct) =>
+{
+    try { return Results.Ok(await service.GetKardexPageAsync(productId, warehouseId, from, to, page ?? 1, 50, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["kardex"] = [ex.Message] }); }
+});
+inventoryKardex.MapGet("/export.csv", async (Guid productId, Guid warehouseId, DateOnly from, DateOnly to, int? page,
+    InventoryOperationsService service, IBusinessClock clock, CancellationToken ct) =>
+{
+    try
+    {
+        var report = await service.GetKardexPageAsync(productId, warehouseId, from, to, page ?? 1, 50, ct);
+        return Results.File(InventoryKardexCsvWriter.Write(report, clock), "text/csv; charset=utf-8",
+            $"ojunny-kardex-{from:yyyyMMdd}-{to:yyyyMMdd}-pagina-{report.Page}.csv");
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["kardex"] = [ex.Message] }); }
 });
 var inventoryAdjustments = api.MapGroup("/inventory/adjustments").RequireAuthorization("InventoryManage");
 inventoryAdjustments.MapGet("", async (int? count, InventoryOperationsService service, CancellationToken ct) =>

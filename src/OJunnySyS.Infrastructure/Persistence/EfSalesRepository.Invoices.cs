@@ -64,7 +64,7 @@ public sealed partial class EfSalesRepository
             var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.Id == group.Key && x.IsActive, ct)
                 ?? throw new DomainException("Uno de los artículos no está disponible.");
             var available = await db.WarehouseStocks.AsNoTracking().Where(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)
-                .Select(x => (int?)x.Quantity).SingleOrDefaultAsync(ct) ?? 0;
+                .Select(x => (decimal?)x.Quantity).SingleOrDefaultAsync(ct) ?? 0;
             if (available < quantity) throw new DomainException($"Existencia insuficiente de {product.DisplayName} en {warehouse.Name}.");
             var pricing = await ResolveLinePricingAsync(db, product, null, list?.Id, tenant.DefaultTaxRate, taxProfiles, ct);
             lines.Add(new SaleLine(product.Id, product.Sku, product.DisplayName, pricing.UnitPrice, quantity,
@@ -87,17 +87,7 @@ public sealed partial class EfSalesRepository
 
     private async Task RequireDiscountAccessAsync(StoreDbContext db, Guid actorId, CancellationToken ct)
     {
-        var prefix = TenantRoleIdentity.CustomRolePrefix(tenantContext.GetRequiredTenantId());
-        var allowed = await (from membership in db.UserRoles
-            join role in db.Roles on membership.RoleId equals role.Id
-            where membership.UserId == actorId && role.Name != null &&
-                (role.Name == AppRoles.Administrator || role.Name == AppRoles.Manager ||
-                 (role.Name.StartsWith(prefix) &&
-                  db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantPermissions.ClaimType && claim.ClaimValue == TenantPermissions.DiscountsApply) &&
-                  !db.RoleClaims.Any(claim => claim.RoleId == role.Id && claim.ClaimType == TenantRoleIdentity.ActiveClaimType && claim.ClaimValue == "false")))
-            select role.Id).AnyAsync(ct);
-        if (!allowed)
-            throw new DomainException("Tu usuario no tiene permiso para aplicar descuentos.");
+        await PosDiscountAuthorization.RequireCanApplyAsync(db, tenantContext.GetRequiredTenantId(), actorId, ct);
     }
 
     private static Guid? InitialCollectionKey(CustomerReceiptRequest? single, IReadOnlyList<CustomerReceiptRequest>? batch)

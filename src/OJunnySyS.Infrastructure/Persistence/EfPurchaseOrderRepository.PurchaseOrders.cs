@@ -63,9 +63,10 @@ public sealed partial class EfPurchaseOrderRepository
         if (request.Lines.Count == 0) throw new DomainException("Indica al menos una línea recibida.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.LineId == Guid.Empty || x.Quantity <= 0))
             throw new DomainException("La recepción debe incluir hasta 200 líneas con cantidades válidas.");
-        var receiptLines = request.Lines.GroupBy(x => x.LineId).Select(x => new ReceivePurchaseLineRequest(x.Key, SumQuantities(x.Select(y => y.Quantity))))
+        foreach (var item in request.Lines) InventoryQuantity.Validate(item.Quantity);
+        var receiptLines = request.Lines.GroupBy(x => x.LineId).Select(x => new ReceivePurchaseLineRequest(x.Key, x.Sum(y => y.Quantity)))
             .OrderBy(x => x.LineId).ToArray();
-        var requestFingerprint = string.Join("|", receiptLines.Select(x => $"{x.LineId:N}:{x.Quantity}"));
+        var requestFingerprint = string.Join("|", receiptLines.Select(x => FormattableString.Invariant($"{x.LineId:N}:{x.Quantity:G29}")));
         var tenantId = tenantContext.GetRequiredTenantId();
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -82,15 +83,14 @@ public sealed partial class EfPurchaseOrderRepository
                 throw new DomainException("La clave de idempotencia ya se usó para otra recepción.");
             return order;
         }
-        var receivedLines = new List<(PurchaseOrderLine Line, int Quantity, decimal Tax)>();
+        var receivedLines = new List<(PurchaseOrderLine Line, decimal Subtotal, decimal Tax)>();
         foreach (var receipt in receiptLines)
         {
             var line = order.Lines.SingleOrDefault(x => x.Id == receipt.LineId) ?? throw new DomainException("La línea no pertenece a esta compra.");
-            var previouslyReceived = line.ReceivedQuantity;
+            var subtotalBefore = line.ReceivedSubtotal;
+            var taxBefore = line.ReceivedTaxAmount;
             order.Receive(receipt.LineId, receipt.Quantity);
-            var taxBefore = decimal.Round(line.UnitCost * previouslyReceived * line.TaxRate, 2, MidpointRounding.AwayFromZero);
-            var taxAfter = decimal.Round(line.UnitCost * line.ReceivedQuantity * line.TaxRate, 2, MidpointRounding.AwayFromZero);
-            receivedLines.Add((line, receipt.Quantity, taxAfter - taxBefore));
+            receivedLines.Add((line, line.ReceivedSubtotal - subtotalBefore, line.ReceivedTaxAmount - taxBefore));
             var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {line.ProductId} AND TenantId = {tenantId} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("El producto de la orden ya no existe.");
             var warehouseStock = await db.WarehouseStocks.FromSqlInterpolated($"SELECT * FROM WarehouseStocks WHERE TenantId = {tenantId} AND WarehouseId = {order.WarehouseId} AND ProductId = {product.Id} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
@@ -109,9 +109,9 @@ public sealed partial class EfPurchaseOrderRepository
     }
 
     private async Task PostPurchaseReceiptJournalEntryAsync(StoreDbContext db, Guid tenantId, PurchaseOrder order, Guid batchId,
-        IReadOnlyCollection<(PurchaseOrderLine Line, int Quantity, decimal Tax)> receivedLines, Guid actorId, CancellationToken ct)
+        IReadOnlyCollection<(PurchaseOrderLine Line, decimal Subtotal, decimal Tax)> receivedLines, Guid actorId, CancellationToken ct)
     {
-        var subtotal = receivedLines.Sum(x => decimal.Round(x.Line.UnitCost * x.Quantity, 2, MidpointRounding.AwayFromZero));
+        var subtotal = receivedLines.Sum(x => x.Subtotal);
         var tax = receivedLines.Sum(x => x.Tax);
         var total = subtotal + tax;
         if (total <= 0) return;

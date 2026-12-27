@@ -16,7 +16,7 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -267,6 +267,30 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "AttachmentKind", "AttachmentId", "OccurredAtUtc");
 
                     b.ToTable("AttachmentLegalHoldEvents");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAsset", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("char(36)");
+                    b.Property<DateTime>("AcquiredOn").HasColumnType("date");
+                    b.Property<decimal>("AcquisitionCost").HasPrecision(14, 2).HasColumnType("decimal(14,2)");
+                    b.Property<string>("Category").IsRequired().HasMaxLength(60).HasColumnType("varchar(60)");
+                    b.Property<string>("Code").IsRequired().HasMaxLength(32).HasColumnType("varchar(32)");
+                    b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("datetime");
+                    b.Property<bool>("IsActive").HasColumnType("tinyint(1)");
+                    b.Property<string>("Location").IsRequired().HasMaxLength(120).HasColumnType("varchar(120)");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("varchar(120)");
+                    b.Property<decimal>("ResidualValue").HasPrecision(14, 2).HasColumnType("decimal(14,2)");
+                    b.Property<long>("Revision").IsConcurrencyToken().ValueGeneratedOnAdd().HasColumnType("bigint").HasDefaultValue(0L);
+                    b.Property<string>("SourceReference").HasMaxLength(160).HasColumnType("varchar(160)");
+                    b.Property<Guid>("TenantId").HasColumnType("char(36)");
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc").HasColumnType("datetime");
+                    b.Property<int>("UsefulLifeMonths").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("TenantId", "Id");
+                    b.HasIndex("TenantId", "Code").IsUnique();
+                    b.HasIndex("TenantId", "IsActive", "AcquiredOn");
+                    b.ToTable("FixedAssets");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Accounting.BudgetAllocation", b =>
@@ -1583,8 +1607,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
-                    b.Property<int>("StockOnHand")
-                        .HasColumnType("int");
+                    b.Property<decimal>("StockOnHand")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid?>("TaxProfileId")
                         .HasColumnType("char(36)");
@@ -1596,10 +1621,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("UncostedQuantity")
+                    b.Property<decimal>("UncostedQuantity")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
 
                     b.Property<decimal>("UnitCost")
                         .ValueGeneratedOnAdd()
@@ -2176,6 +2202,112 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("CustomerTagAssignments");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Education.TrainingCohort", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime>("End")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<DateTime>("Start")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId");
+
+                    b.HasIndex("TenantId", "CourseId", "Name", "Start")
+                        .IsUnique();
+
+                    b.ToTable("TrainingCohorts");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Education.TrainingCourse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Title")
+                        .IsUnique();
+
+                    b.ToTable("TrainingCourses");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Education.TrainingEnrollment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AdultConfirmedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("CohortId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CohortId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("TenantId", "CohortId", "CustomerId")
+                        .IsUnique();
+
+                    b.ToTable("TrainingEnrollments");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Features.CustomFields.CustomFieldDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2673,6 +2805,506 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("ReceivedElectronicFiscalDocuments");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.Candidacy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("DraftId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("VacancyId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("WorkflowVersion")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "DraftId");
+
+                    b.HasIndex("TenantId", "VacancyId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("Candidacies");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.EmployeeDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("EmployeeDrafts");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.HiringEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("CandidacyId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CandidacyId");
+
+                    b.ToTable("HiringEvents");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.InterviewRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("CandidacyId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("InterviewerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("InterviewerName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset>("ScheduledUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CandidacyId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("InterviewRevisions");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAccrual", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Bonus")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<decimal>("DailyRate")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Deduction")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("EndsOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("JournalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("PreparedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Stage")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartsOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "EmployeeId", "StartsOn")
+                        .IsUnique();
+
+                    b.ToTable("PayrollAccruals");
+
+                });
+
+                        modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<Guid>("PayrollAccrualId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "PayrollAccrualId");
+
+                    b.ToTable("PayrollAdjustments");
+                });
+
+modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollEmployee", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<decimal>("DailyRate")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("PayrollEmployees");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.SelectionEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("CandidacyId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<bool>("Fulfilled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int?>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("ProtectedFile")
+                        .HasColumnType("longblob");
+
+                    b.Property<Guid>("Reviewer")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<int>("WorkflowVersion")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CandidacyId");
+
+                    b.ToTable("SelectionEvidence");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.SelectionWorkflow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("Author")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("VacancyId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "VacancyId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("SelectionWorkflows");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.StaffingRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Decision")
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("RequiredBy")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RulesJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("Slots")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("VacancyId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "VacancyId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "GroupId", "Title")
+                        .IsUnique();
+
+                    b.ToTable("StaffingRequests");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.Vacancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<int>("Filled")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Slots")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Vacancies");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Inventory.InventoryAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2687,14 +3319,17 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ActorUserId")
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("BalanceAfter")
-                        .HasColumnType("int");
+                    b.Property<decimal>("BalanceAfter")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
-                    b.Property<int>("BalanceBefore")
-                        .HasColumnType("int");
+                    b.Property<decimal>("BalanceBefore")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
-                    b.Property<int?>("CountedQuantity")
-                        .HasColumnType("int");
+                    b.Property<decimal?>("CountedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("CounterAccountCode")
                         .IsRequired()
@@ -2737,8 +3372,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
-                    b.Property<int>("QuantityDelta")
-                        .HasColumnType("int");
+                    b.Property<decimal>("QuantityDelta")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -2803,8 +3439,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
-                    b.Property<int>("DestinationBalance")
-                        .HasColumnType("int");
+                    b.Property<decimal>("DestinationBalance")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid>("DestinationWarehouseId")
                         .HasColumnType("char(36)");
@@ -2815,8 +3452,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("Reference")
                         .IsRequired()
@@ -2828,8 +3466,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
-                    b.Property<int>("SourceBalance")
-                        .HasColumnType("int");
+                    b.Property<decimal>("SourceBalance")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid>("SourceWarehouseId")
                         .HasColumnType("char(36)");
@@ -2854,6 +3493,94 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "SourceWarehouseId");
 
                     b.ToTable("InventoryTransfers");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Inventory.ManufacturingOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("ExecutedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("ExecutedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("MaterialsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("decimal(14,4)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("decimal(14,4)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("UsageJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("ManufacturingOrders");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Inventory.ReplenishmentMinimum", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<decimal>("Minimum")
+                        .IsConcurrencyToken()
+                        .HasPrecision(10, 4)
+                        .HasColumnType("decimal(10,4)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ProductId");
+
+                    b.HasIndex("TenantId", "WarehouseId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("ReplenishmentMinimums");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Inventory.Warehouse", b =>
@@ -2912,8 +3639,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<long>("Revision")
                         .IsConcurrencyToken()
@@ -3222,8 +3950,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("BalanceAfter")
-                        .HasColumnType("int");
+                    b.Property<decimal>("BalanceAfter")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
@@ -3231,8 +3960,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("char(36)");
 
-                    b.Property<int>("QuantityDelta")
-                        .HasColumnType("int");
+                    b.Property<decimal>("QuantityDelta")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("Reference")
                         .IsRequired()
@@ -3357,8 +4087,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
-                    b.Property<int>("ReceivedQuantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("ReceivedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("Sku")
                         .IsRequired()
@@ -4249,6 +4980,67 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("SupplierPayments");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.RealEstate.PropertyListing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("AskingPrice")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<int>("Intent")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("varchar(240)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("VisitCustomerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("VisitDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("VisitMinute")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("PropertyListings");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Reporting.DashboardWidgetPreference", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4379,6 +5171,102 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ReportTemplates");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Restaurant.DiningOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Cancellation")
+                        .HasMaxLength(180)
+                        .HasColumnType("varchar(180)");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("OccupiedTable")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OpenedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Ready")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Stations")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TableNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "OccupiedTable")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "SaleId")
+                        .IsUnique();
+
+                    b.ToTable("DiningOrders", (string)null);
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Restaurant.DiningRecipe", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("ActiveDishId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("DishId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("PartsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ActiveDishId")
+                        .IsUnique();
+
+                    b.ToTable("DiningRecipes");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Sales.CustomerAdvance", b =>
@@ -4571,6 +5459,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("varchar(120)");
 
+                    b.Property<Guid?>("ReversesReceiptId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("SaleId")
                         .HasColumnType("char(36)");
 
@@ -4596,11 +5487,74 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "PaymentMethodId");
 
+                    b.HasIndex("TenantId", "ReversesReceiptId")
+                        .IsUnique();
+
                     b.HasIndex("TenantId", "SaleId");
 
                     b.HasIndex("TenantId", "CustomerId", "CreatedAtUtc");
 
                     b.ToTable("CustomerReceipts");
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Sales.DeliveryNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Customer")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<DateTimeOffset>("IssuedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("IssuedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ItemsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset?>("ReceivedAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("SaleNumber")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "SaleId")
+                        .IsUnique();
+
+                    b.ToTable("DeliveryNotes");
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Sales.ParkedSale", b =>
@@ -4632,8 +5586,40 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(220)
                         .HasColumnType("varchar(220)");
 
+                    b.Property<DateTime?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("EstimatedTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("FiscalNcfType")
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)");
+
                     b.Property<Guid>("IdempotencyKey")
                         .HasColumnType("char(36)");
+
+                    b.Property<int>("IntentSchemaVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int?>("PaymentMethod")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("PriceListName")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<long?>("PriceListRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProposedSplitJson")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("RegisterCode")
                         .IsRequired()
@@ -4667,6 +5653,8 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "PriceListId");
+
                     b.HasIndex("TenantId", "RegisterCode", "Status", "CreatedAtUtc");
 
                     b.ToTable("ParkedSales");
@@ -4696,16 +5684,25 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
+                    b.Property<decimal?>("TaxRateSnapshot")
+                        .HasPrecision(8, 6)
+                        .HasColumnType("decimal(8,6)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("char(36)");
+
+                    b.Property<decimal?>("UnitPriceSnapshot")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("datetime");
@@ -4866,6 +5863,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<int?>("DgiiTaxIndicator")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("DiningRecipeId")
+                        .HasColumnType("char(36)");
+
                     b.Property<decimal>("DiscountAmount")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(14, 2)
@@ -4890,8 +5890,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid>("SaleId")
                         .HasColumnType("char(36)");
@@ -4905,10 +5906,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 4)
                         .HasColumnType("decimal(5,4)");
 
-                    b.Property<int>("UncostedQuantity")
+                    b.Property<decimal>("UncostedQuantity")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)")
+                        .HasDefaultValue(0m);
 
                     b.Property<decimal>("UnitCost")
                         .ValueGeneratedOnAdd()
@@ -4943,6 +5945,10 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<string>("BankAccountName")
                         .HasMaxLength(120)
                         .HasColumnType("varchar(120)");
+
+                    b.Property<decimal?>("CashReceived")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
@@ -5089,8 +6095,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrecision(14, 2)
                         .HasColumnType("decimal(14,2)");
 
-                    b.Property<int>("CostedQuantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("CostedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
@@ -5107,6 +6114,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<bool>("IsDamaged")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<decimal>("LineTotal")
                         .HasPrecision(14, 2)
                         .HasColumnType("decimal(14,2)");
@@ -5119,8 +6129,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid>("SaleLineId")
                         .HasColumnType("char(36)");
@@ -5309,8 +6320,9 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("int");
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid>("SalesQuoteId")
                         .HasColumnType("char(36)");
@@ -5887,6 +6899,85 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("TenantSubscriptionPayments");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Workshop.ServiceOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Approval")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset?>("AuthorizedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("AuthorizedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("DeliveredBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Delivery")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Diagnosis")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Equipment")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Issue")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("Labor")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<string>("PartsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("PartsReviewJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<Guid>("ReceivedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Stage")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Work")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.ToTable("ServiceOrders");
+                });
+
             modelBuilder.Entity("OJunnySyS.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6033,6 +7124,15 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAsset", b =>
+                {
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -6653,6 +7753,30 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Education.TrainingCohort", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Education.TrainingCourse", null)
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Education.TrainingEnrollment", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Education.TrainingCohort", null)
+                        .WithMany()
+                        .HasForeignKey("CohortId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Features.CustomFields.CustomFieldDefinition", b =>
                 {
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
@@ -6757,6 +7881,118 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.Candidacy", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.EmployeeDraft", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "DraftId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OJunnySyS.Domain.HumanResources.Vacancy", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VacancyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.EmployeeDraft", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.HiringEvent", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.Candidacy", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CandidacyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.InterviewRevision", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.Candidacy", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CandidacyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAccrual", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.PayrollEmployee", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "EmployeeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAdjustment", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.PayrollAccrual", null)
+                        .WithMany("Adjustments")
+                        .HasForeignKey("TenantId", "PayrollAccrualId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollEmployee", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.SelectionEvidence", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.Candidacy", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CandidacyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.SelectionWorkflow", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.Vacancy", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VacancyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.StaffingRequest", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.HumanResources.Vacancy", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "VacancyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.Vacancy", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Inventory.InventoryAdjustment", b =>
                 {
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
@@ -6818,6 +8054,23 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.HasOne("OJunnySyS.Domain.Inventory.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "SourceWarehouseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Inventory.ReplenishmentMinimum", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ProductId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WarehouseId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -7552,6 +8805,16 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Sales.DeliveryNote", b =>
+                {
+                    b.HasOne("OJunnySyS.Domain.Sales.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SaleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Sales.ParkedSale", b =>
                 {
                     b.HasOne("OJunnySyS.Domain.Tenancy.Tenant", null)
@@ -7559,6 +8822,12 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Catalog.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PriceListId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Sales.ParkedSaleLine", b =>
@@ -7911,6 +9180,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Lines");
                 });
+            modelBuilder.Entity("OJunnySyS.Domain.HumanResources.PayrollAccrual", b =>
+                {
+                    b.Navigation("Adjustments");
+                });
+
 #pragma warning restore 612, 618
         }
     }

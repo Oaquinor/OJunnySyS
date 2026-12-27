@@ -1,6 +1,7 @@
 @page "/app/receivables"
 @rendermode InteractiveServer
-@attribute [Authorize(Policy = "ReceivablesRead")]
+@attribute [Authorize(Policy = "ReceivablesView")]
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService Authorization
 @inject StoreService Store
 @inject ReceivablesService ReceivablesData
 @inject PosPaymentMethodService PaymentMethods
@@ -9,26 +10,39 @@
 
 <PageTitle>Cuentas por cobrar · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="VENTAS / CARTERA" Title="Cuentas por cobrar" Description="Consulta vencimientos, saldos de clientes y registra abonos con su recibo contable.">
-    <Actions><a class="button button-secondary" href="/app/reports">Ver reportes</a></Actions>
+    <Actions><AuthorizeView Policy="ReportsRead"><a class="button button-secondary" href="/app/reports">Ver reportes</a></AuthorizeView></Actions>
 </PageHeader>
 
+<section class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-white p-4" aria-label="Corte de cartera">
+    <label class="grid gap-1 text-sm">Fecha de corte<InputDate class="min-h-10 rounded-xl border border-line px-3" @bind-Value="_selectedCutoff" max="@Today.ToString("yyyy-MM-dd")" /></label>
+    <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ApplyCutoff">Consultar corte</button>
+    <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ResetCutoff">Volver a hoy</button>
+    @if (_report is not null && !_loading && !_saving)
+    {
+        <AgingDownload Route="receivables-aging" Cutoff="_report.AsOfDate" Count="_report.OpenInvoices" Page="_report.Page" Pages="_report.TotalPages" />
+    }
+    @if (_report is not null && !IsCurrent) { <p class="m-0 text-sm text-muted" role="status">Corte histórico de solo consulta.</p> }
+</section>
+
+@if (_loading) { <p role="status">Actualizando cartera…</p> }
+@if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="inline-error">@_error</div> }
 @if (_report is not null)
 {
-    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-6">
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">FACTURAS ABIERTAS</span><strong class="break-words font-display text-lg font-bold text-ink">@_report.OpenInvoices</strong></article>
+    <section class="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-6">
+        <article class="grid min-w-0 content-start gap-1 rounded-xl border border-line bg-white p-3 sm:p-4"><span class="text-xs font-bold tracking-wider text-slate-500">FACTURAS ABIERTAS</span><strong class="break-words font-display text-lg font-bold text-ink">@_report.OpenInvoices</strong></article>
         <article class="grid min-w-0 gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-xs font-bold tracking-wider text-emerald-800">SALDO POR COBRAR</span><strong class="break-words font-display text-lg font-bold text-emerald-950">@Money(_report.TotalBalance)</strong></article>
-        @foreach (var band in _report.Bands) { <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">@band.Bucket.ToUpperInvariant()</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(band.Balance)</strong><small class="text-xs text-muted">@band.Count cuenta(s)</small></article> }
+        @foreach (var band in _report.Bands) { <article class="grid min-w-0 content-start gap-1 rounded-xl border border-line bg-white p-3 sm:p-4"><span class="text-xs font-bold tracking-wider text-slate-500">@band.Bucket.ToUpperInvariant()</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(band.Balance)</strong><small class="text-xs text-muted">@band.Count cuenta(s)</small></article> }
     </section>
-    @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
-    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
+    @if (!string.IsNullOrWhiteSpace(_notice)) { <div role="status" class="mb-4 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">✓ @_notice</div> }
+
     <section class="panel list-panel receivables-panel">
-        <div class="list-toolbar"><span class="result-count">Cartera al @_report.AsOfDate.ToString("dd/MM/yyyy") · @_report.OpenInvoices cuentas pendientes</span><button class="button button-secondary button-small" @onclick="LoadAsync"><AppIcon Name="refresh" />Actualizar</button></div>
+        <div class="list-toolbar"><span class="result-count">Cartera al @_report.AsOfDate.ToString("dd/MM/yyyy") · @_report.OpenInvoices cuentas pendientes</span><button class="button button-secondary button-small" @onclick="LoadAsync" disabled="@(_loading || _saving)"><AppIcon Name="refresh" />Actualizar</button></div>
         @if (_report.Items.Count == 0) { <EmptyState Icon="✓" Title="Cartera al día" Description="Las ventas a crédito con saldo aparecerán aquí." /> }
-        else { <div class="table-wrap"><table><thead><tr><th>CUENTA</th><th>CLIENTE</th><th>EMISIÓN / VENCE</th><th>ESTADO</th><th class="text-right">TOTAL</th><th class="text-right">ABONADO</th><th class="text-right">SALDO</th><th>REGISTRAR ABONO</th></tr></thead><tbody>
+        else { <div class="table-wrap"><table><thead><tr><th>CUENTA</th><th>CLIENTE</th><th>EMISIÓN / VENCE</th><th>ESTADO</th><th class="text-right">TOTAL</th><th class="text-right">ABONADO</th><th class="text-right">ANTICIPOS / DEVOLUCIONES</th><th class="text-right">SALDO</th>@if (_canCollect && IsCurrent) { <th>REGISTRAR ABONO</th> }</tr></thead><tbody>
             @foreach (var item in _report.Items)
             {
                 var form = FormFor(item.SaleId);
-                <tr><td><a class="font-mono text-xs text-slate-400" href="/app/receipts/@item.SaleId">@item.Number</a></td><td><strong>@item.CustomerName</strong></td><td>@Clock.ToBusinessTime(item.IssuedAtUtc).ToString("dd/MM/yy")<br /><small>Vence @item.DueDate?.ToString("dd/MM/yy")</small></td><td><span class="status-pill @(item.DueDate < _report.AsOfDate ? "status-warning" : "")"><i></i>@Aging(item.DueDate, _report.AsOfDate)</span></td><td class="text-right">@Money(item.Total)</td><td class="text-right">@Money(item.AmountPaid)</td><td class="text-right amount">@Money(item.BalanceDue)</td><td><div class="receivable-payment"><NumericInput aria-label="Importe del abono" @bind-Value="form.Amount" min="0.01" max="@item.BalanceDue" step="0.01" /><select aria-label="Medio de cobro" @bind="form.PaymentMethodId"><option value="">Medio</option>@foreach (var method in _methods) { <option value="@method.Id">@method.Name</option> }</select><input aria-label="Referencia del pago" placeholder="Referencia" @bind="form.Reference" /><button class="button button-primary button-small" @onclick="() => CollectAsync(item, form)" disabled="@(_saving || form.PaymentMethodId == Guid.Empty || form.Amount <= 0 || form.Amount > item.BalanceDue)"><AppIcon Name="cash" />Abonar</button></div></td></tr>
+                <tr><td><AuthorizeView Policy="SalesRead"><Authorized><a class="font-mono text-sm font-semibold text-brand-700 hover:underline" href="/app/receipts/@item.SaleId">@item.Number</a></Authorized><NotAuthorized>@item.Number</NotAuthorized></AuthorizeView></td><td><strong>@item.CustomerName</strong><AuthorizeView Policy="CustomerStatementRead"><a class="block text-sm font-semibold text-brand-700 hover:underline" target="_blank" rel="noopener" href="@($"/app/reports/customer-statement?customerId={item.CustomerId}&cutoff={_report.AsOfDate:yyyy-MM-dd}")">Estado de cuenta</a></AuthorizeView></td><td>@Clock.ToBusinessTime(item.IssuedAtUtc).ToString("dd/MM/yy")<br /><small>@(item.DueDate is { } due ? $"Vence {due:dd/MM/yy}" : "Sin vencimiento")</small></td><td><span class="status-pill @(item.DueDate < _report.AsOfDate ? "status-warning" : "")"><i></i>@Aging(item.DueDate, _report.AsOfDate)</span></td><td class="text-right">@Money(item.Total)</td><td class="text-right">@Money(item.AmountPaid)</td><td class="text-right"><div>Anticipos @Money(item.AdvanceApplied)</div><div>Devoluciones @Money(item.ReturnedTotal)</div></td><td class="text-right amount">@Money(item.BalanceDue)</td>@if (_canCollect && IsCurrent) { <td><div class="receivable-payment"><NumericInput aria-label="Importe del abono" @bind-Value="form.Amount" min="0.01" max="@item.BalanceDue" step="0.01" /><select aria-label="Medio de cobro" @bind="form.PaymentMethodId"><option value="">Medio</option>@foreach (var method in _methods) { <option value="@method.Id">@method.Name</option> }</select><input aria-label="Referencia del pago" placeholder="Referencia" @bind="form.Reference" /><button class="button button-primary button-small" @onclick="() => CollectAsync(item, form)" disabled="@(_saving || form.PaymentMethodId == Guid.Empty || form.Amount <= 0 || form.Amount > item.BalanceDue)"><AppIcon Name="cash" />Abonar</button></div></td> }</tr>
             }
         </tbody></table></div>
             @if (_report.TotalPages > 1) { <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cuentas por cobrar"><span class="text-sm text-muted">Mostrando @_report.Items.Count de @_report.OpenInvoices · página @_report.Page de @_report.TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_loading || _report.Page <= 1)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_loading || _report.Page >= _report.TotalPages)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav> }
@@ -36,13 +50,99 @@
     </section>
 }
 
+@if (_canCollect && IsCurrent)
+{
+    <section class="mt-5 grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4" aria-label="Historial de cobros">
+        <h2 class="text-lg font-semibold">Últimos 50 recibos</h2>
+        @if (_history.Count == 0 && !_loading) { <p>No hay recibos registrados.</p> }
+        @foreach (var row in _history)
+        {
+            <article @key="row.Id" class="grid min-w-0 gap-3 border-t border-line py-3 sm:grid-cols-2">
+                <div class="grid min-w-0 gap-1 break-words">
+                    <strong>@row.Number · @row.Customer</strong>
+                    <span>@Clock.ToBusinessTime(row.Date).ToString("dd/MM/yyyy HH:mm") · @row.Method</span>
+                    @if (row.Reverses.HasValue) { <strong>Reversión de @row.OriginalNumber</strong> }
+                    @if (!string.IsNullOrWhiteSpace(row.Reference)) { <span>@row.Reference</span> }
+                    <div class="flex flex-wrap gap-3">
+                        <AuthorizeView Policy="SalesRead"><a class="font-semibold text-brand-700 underline" href="/app/receipts/@row.SaleId">@row.Invoice</a></AuthorizeView>
+                        @if (row.EntryId.HasValue)
+                        {
+                            <AuthorizeView Policy="AccountingManage">
+                                <a class="font-semibold text-brand-700 underline" href="@JournalUrl(row)" target="_top">Ver asiento @row.EntryNumber</a>
+                            </AuthorizeView>
+                        }
+                    </div>
+                </div>
+                <div class="grid min-w-0 content-start gap-2 sm:justify-items-end">
+                    <strong class="text-lg tabular-nums">@Money(row.Amount)</strong>
+                    @if (_canReverse && row.CanReverse)
+                    {
+                        @if (_selectedReceipt != row.Id)
+                        {
+                            <button class="button button-secondary" disabled="@_saving" @onclick="() => SelectReceipt(row.Id)">Revertir cobro</button>
+                        }
+                        else
+                        {
+                            <label class="grid w-full gap-1">Motivo de la reversión
+                                <input maxlength="120" class="min-h-11 min-w-0 rounded-xl border border-line px-3" @bind="_reason" @bind:event="oninput" />
+                            </label>
+                            <p>Se retirarán @Money(row.Amount) de la caja y se restablecerá la deuda.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="button button-secondary" disabled="@_saving" @onclick="() => SelectReceipt(null)">Cancelar</button>
+                                <button class="button button-primary" disabled="@(_saving || _reason.Trim().Length < 5)" @onclick="() => ReverseAsync(row)">Confirmar reversión</button>
+                            </div>
+                        }
+                    }
+                </div>
+            </article>
+        }
+    </section>
+}
+
 @code {
+    private IReadOnlyList<OJunnySyS.Application.Abstractions.ReceiptHistoryItem> _history = [];
+    private bool _canReverse;
+    private Guid? _selectedReceipt;
+    private string _reason = "";
+
+    private string JournalUrl(OJunnySyS.Application.Abstractions.ReceiptHistoryItem row) =>
+        $"/app/accounting?receiptDay={Clock.ToBusinessTime(row.Date):yyyy-MM-dd}&entry={row.EntryId}#journal-{row.EntryId}";
+
+    private void SelectReceipt(Guid? id)
+    {
+        _selectedReceipt = id;
+        _reason = "";
+    }
+
+    private async Task ReverseAsync(OJunnySyS.Application.Abstractions.ReceiptHistoryItem row)
+    {
+        if (_saving || !IsCurrent || !_canReverse || _selectedReceipt != row.Id) return;
+        _saving = true;
+        _error = _notice = null;
+        try
+        {
+            var number = await ReceivablesData.ReverseCashAsync(row.Id, _userId, _reason);
+            _notice = $"Reversión {number} registrada para {row.Number}.";
+            _forms.Remove(row.SaleId);
+            SelectReceipt(null);
+            await LoadAsync();
+        }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error al revertir el recibo {Receipt}", row.Id);
+            _error = "Consulta el historial antes de volver a intentar la reversión.";
+        }
+        finally { _saving = false; }
+    }
+
     [Inject] private OJunnySyS.Application.Abstractions.IBusinessClock Clock { get; set; } = default!;
     private ReceivablesAgingReport? _report;
     private IReadOnlyList<TenantPaymentMethodDto> _methods = [];
     private readonly Dictionary<Guid, ReceiptForm> _forms = [];
+    private bool _canCollect;
     private Guid _userId;
-    private const int PageSize = 25;
+    private const int PageSize = OJunnySyS.Web.Presentation.AgingCsv.PageSize;
     private int _page = 1;
     private bool _saving, _loading;
     private string? _error, _notice;
@@ -51,14 +151,42 @@
     {
         var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out _userId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
-        _methods = await PaymentMethods.GetAsync(false);
+        _canCollect = user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage);
+        _canReverse = _canCollect && user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceiptReverse);
+        if (_canCollect) _methods = await PaymentMethods.GetAsync(false);
         await LoadAsync();
     }
 
+    private DateOnly Today => DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+    private DateOnly? _selectedCutoff;
+    private DateOnly? _appliedCutoff;
+    private bool IsCurrent => _report?.AsOfDate == Today && (_appliedCutoff is null || _appliedCutoff == Today);
+    private async Task ApplyCutoff()
+    {
+        if (_saving || _loading) return;
+        if (_selectedCutoff > Today) { _error = "El corte no puede ser posterior a hoy."; return; }
+        _appliedCutoff = _selectedCutoff;
+        _report = null; _page = 1; _notice = null;
+        _forms.Clear(); SelectReceipt(null);
+        await LoadAsync();
+    }
+    private Task ResetCutoff() { _selectedCutoff = null; return ApplyCutoff(); }
+
     private async Task LoadAsync()
     {
-        _loading = true;
-        try { _report = await ReceivablesData.GetAgingPageAsync(asOfDate: null, page: _page, pageSize: PageSize); _page = _report.Page; }
+        _loading = true; _error = null;
+        try {
+            var state = await AuthenticationState.GetAuthenticationStateAsync();
+            if (!(await Authorization.AuthorizeAsync(state.User, null, "ReceivablesView")).Succeeded)
+            {
+                _report = null;
+                _history = [];
+                _error = "Ya no tienes acceso a la cartera.";
+                return;
+            }
+            _report = await ReceivablesData.GetAgingPageAsync(asOfDate: _appliedCutoff, page: _page, pageSize: PageSize); _page = _report.Page;
+            if (_canCollect && IsCurrent) _history = await ReceivablesData.HistoryAsync(_userId); else _history = [];
+        }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la cartera de clientes."); _error = "No se pudo cargar la cartera de clientes."; }
         finally { _loading = false; }
     }
@@ -67,13 +195,14 @@
     private ReceiptForm FormFor(Guid id) { if (!_forms.TryGetValue(id, out var form)) _forms[id] = form = new() { Amount = _report?.Items.FirstOrDefault(x => x.SaleId == id)?.BalanceDue ?? 0, PaymentMethodId = _methods.FirstOrDefault(x => x.Type == PaymentMethodType.Cash)?.Id ?? _methods.FirstOrDefault()?.Id ?? Guid.Empty }; return form; }
     private async Task CollectAsync(ReceivableDto invoice, ReceiptForm form)
     {
+        if (_saving || !IsCurrent || !_canCollect) return;
         _saving = true; _error = null; _notice = null;
-        try { await Store.RecordCustomerReceiptAsync(invoice.SaleId, _userId, new CustomerReceiptRequest(Guid.NewGuid(), form.Amount, form.PaymentMethodId, form.Reference)); _notice = $"Abono registrado para {invoice.Number}. Saldo actualizado."; _forms.Remove(invoice.SaleId); await LoadAsync(); }
+        try { await Store.RecordCustomerReceiptAsync(invoice.SaleId, _userId, new CustomerReceiptRequest(form.RequestId, form.Amount, form.PaymentMethodId, form.Reference)); _notice = $"Abono registrado para {invoice.Number}. Saldo actualizado."; _forms.Remove(invoice.SaleId); await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar el recibo de cliente {SaleId}.", invoice.SaleId); _error = "No se pudo registrar el abono. Verifica el turno de caja y la cuenta del medio de pago."; }
         finally { _saving = false; }
     }
-    private static string Aging(DateOnly? dueDate, DateOnly asOf) { var days = dueDate is { } due ? Math.Max(0, asOf.DayNumber - due.DayNumber) : 0; return days == 0 ? "Vigente" : days <= 30 ? "1–30 días" : days <= 60 ? "31–60 días" : days <= 90 ? "61–90 días" : "Más de 90 días"; }
+    private static string Aging(DateOnly? dueDate, DateOnly asOf) { if (!dueDate.HasValue) return "Sin vencimiento"; var days = dueDate is { } due ? Math.Max(0, asOf.DayNumber - due.DayNumber) : 0; return days == 0 ? "Vigente" : days <= 30 ? "1–30 días" : days <= 60 ? "31–60 días" : days <= 90 ? "61–90 días" : "Más de 90 días"; }
     private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
-    private sealed class ReceiptForm { public decimal Amount { get; set; } public Guid PaymentMethodId { get; set; } public string? Reference { get; set; } }
+    private sealed class ReceiptForm { public Guid RequestId { get; } = Guid.NewGuid(); public decimal Amount { get; set; } public Guid PaymentMethodId { get; set; } public string? Reference { get; set; } }
 }

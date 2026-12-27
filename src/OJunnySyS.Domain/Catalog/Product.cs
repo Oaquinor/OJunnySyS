@@ -4,6 +4,10 @@ namespace OJunnySyS.Domain.Catalog;
 
 public sealed class Product : TenantEntity
 {
+    private static readonly System.Text.RegularExpressions.Regex UploadedImagePathPattern = new(
+        @"\A/media/products/[a-fA-F0-9]{32}\.(?:jpg|png|webp)\z",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private Product() { }
 
     public Product(Guid tenantId, string sku, string name, string category, decimal unitPrice, int stockOnHand, string? barcode = null, decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null, string? variantFamily = null, string? variantLabel = null) : base(tenantId)
@@ -33,11 +37,11 @@ public sealed class Product : TenantEntity
     public string DisplayName => string.IsNullOrWhiteSpace(VariantLabel) ? Name : $"{Name} · {VariantLabel}";
     public decimal UnitPrice { get; private set; }
     public decimal UnitCost { get; private set; }
-    public int UncostedQuantity { get; private set; }
+    public decimal UncostedQuantity { get; private set; }
     public decimal? TaxRateOverride { get; private set; }
     public Guid? TaxProfileId { get; private set; }
     public TaxProfile? TaxProfile { get; private set; }
-    public int StockOnHand { get; private set; }
+    public decimal StockOnHand { get; private set; }
     public bool IsActive { get; private set; }
     public long Revision { get; private set; }
 
@@ -55,8 +59,8 @@ public sealed class Product : TenantEntity
         if ((variantFamily is null) != (variantLabel is null)) throw new DomainException("La familia y la descripción de variante deben indicarse juntas.");
         if (variantFamily?.Length > 120 || variantLabel?.Length > 160) throw new DomainException("La familia admite hasta 120 caracteres y la variante hasta 160.");
         if (imageUrl?.Trim() is { Length: > 500 }) throw new DomainException("La dirección de imagen no puede superar 500 caracteres.");
-        if (!string.IsNullOrWhiteSpace(imageUrl) && (!Uri.TryCreate(imageUrl.Trim(), UriKind.Absolute, out var imageUri) || imageUri.Scheme is not ("http" or "https")))
-            throw new DomainException("La imagen debe usar una dirección HTTPS o HTTP válida.");
+        if (!string.IsNullOrWhiteSpace(imageUrl) && !IsValidImageAddress(imageUrl.Trim()))
+            throw new DomainException("La imagen debe usar una URL HTTP(S) válida o una imagen cargada en el sistema.");
         Name = name.Trim(); Category = category.Trim(); UnitPrice = decimal.Round(unitPrice, 2);
         ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
         TaxRateOverride = taxRateOverride;
@@ -66,6 +70,10 @@ public sealed class Product : TenantEntity
         Barcode = string.IsNullOrWhiteSpace(barcode) ? null : barcode.Trim(); MarkChanged();
     }
 
+    private static bool IsValidImageAddress(string value) =>
+        (Uri.TryCreate(value, UriKind.Absolute, out var imageUri) && imageUri.Scheme is "http" or "https") ||
+        UploadedImagePathPattern.IsMatch(value);
+
     public void UpdateCatalog(string sku, string name, string category, decimal unitPrice, string? barcode, decimal? taxRateOverride = null, Guid? taxProfileId = null, string? imageUrl = null, Guid? productCategoryId = null, string? variantFamily = null, string? variantLabel = null)
     {
         if (string.IsNullOrWhiteSpace(sku) || sku.Trim().Length > 40) throw new DomainException("El SKU es obligatorio y no puede superar 40 caracteres.");
@@ -74,20 +82,22 @@ public sealed class Product : TenantEntity
         UpdateDetails(name, category, unitPrice, barcode, taxRateOverride, taxProfileId, imageUrl, variantFamily, variantLabel);
     }
 
-    public void AdjustStock(int delta)
+    public void AdjustStock(decimal delta)
     {
+        InventoryQuantity.Validate(delta);
         if (delta < -StockOnHand) throw new DomainException($"Inventario insuficiente para {Name}.");
         if (delta > int.MaxValue - StockOnHand) throw new DomainException($"El inventario supera el límite permitido para {Name}.");
         StockOnHand += delta; MarkChanged();
     }
 
-    public void ApplyInventoryAdjustment(int quantityDelta, decimal? unitCost)
+    public void ApplyInventoryAdjustment(decimal quantityDelta, decimal? unitCost)
     {
+        InventoryQuantity.Validate(quantityDelta);
         if (quantityDelta == 0 || quantityDelta == int.MinValue) throw new DomainException("La cantidad del ajuste no es válida.");
         if (quantityDelta < 0)
         {
             if (unitCost is not null) throw new DomainException("La disminución usa el costo promedio actual del producto.");
-            _ = ConsumeInventory(-quantityDelta);
+            ConsumeInventory(-quantityDelta);
             return;
         }
         if (unitCost is null or < 0 or > 9999999999.9999m)
@@ -95,45 +105,49 @@ public sealed class Product : TenantEntity
         if (quantityDelta > int.MaxValue - StockOnHand) throw new DomainException($"Las existencias superan el límite permitido para {Name}.");
 
         if (unitCost.Value == 0m)
+        {
             UncostedQuantity = checked(UncostedQuantity + quantityDelta);
+        }
         else
         {
             var costedUnits = StockOnHand - UncostedQuantity;
-            var totalCosted = checked(costedUnits + quantityDelta);
-            UnitCost = decimal.Round(((UnitCost * costedUnits) + (unitCost.Value * quantityDelta)) / totalCosted, 4, MidpointRounding.AwayFromZero);
+            UnitCost = InventoryValuation.AverageAfterReceipt(costedUnits, UnitCost, quantityDelta, unitCost.Value);
         }
         StockOnHand = checked(StockOnHand + quantityDelta);
         MarkChanged();
     }
 
-    public void ApplyPurchaseCost(int receivedUnits, decimal purchaseUnitCost)
+    public void ApplyPurchaseCost(decimal receivedUnits, decimal purchaseUnitCost)
     {
+        InventoryQuantity.Validate(receivedUnits);
         if (receivedUnits <= 0 || purchaseUnitCost < 0)
             throw new DomainException("No se puede actualizar el costo promedio con esos valores.");
         var existingCostedUnits = StockOnHand - UncostedQuantity;
-        var totalCostedUnits = checked(existingCostedUnits + receivedUnits);
-        UnitCost = decimal.Round(((UnitCost * existingCostedUnits) + (purchaseUnitCost * receivedUnits)) / totalCostedUnits, 4, MidpointRounding.AwayFromZero);
+        if (receivedUnits > int.MaxValue - StockOnHand)
+            throw new DomainException("La recepción supera el límite de existencias.");
+        UnitCost = InventoryValuation.AverageAfterReceipt(existingCostedUnits, UnitCost, receivedUnits, purchaseUnitCost);
         MarkChanged();
     }
 
-    public InventoryCostSnapshot ConsumeInventory(int quantity)
+    public InventoryCostSnapshot ConsumeInventory(decimal quantity)
     {
         if (quantity <= 0) throw new DomainException("La cantidad a vender debe ser mayor que cero.");
         var uncostedSold = Math.Min(UncostedQuantity, quantity);
-        UncostedQuantity -= uncostedSold;
         AdjustStock(-quantity);
+        UncostedQuantity -= uncostedSold;
         return new InventoryCostSnapshot(UnitCost, uncostedSold);
     }
 
-    public void RestockReturnedInventory(int quantity, int costedQuantity, decimal returnedUnitCost)
+    public void RestockReturnedInventory(decimal quantity, decimal costedQuantity, decimal returnedUnitCost)
     {
+        InventoryQuantity.Validate(quantity);
+        InventoryQuantity.Validate(costedQuantity);
         if (quantity <= 0 || costedQuantity < 0 || costedQuantity > quantity || returnedUnitCost < 0) throw new DomainException("La cantidad o el costo de la devolución no son válidos.");
         if (quantity > int.MaxValue - StockOnHand) throw new DomainException($"Las existencias superan el límite permitido para {Name}.");
         var currentCosted = StockOnHand - UncostedQuantity;
         if (costedQuantity > 0)
         {
-            var totalCosted = checked(currentCosted + costedQuantity);
-            UnitCost = decimal.Round(((UnitCost * currentCosted) + (returnedUnitCost * costedQuantity)) / totalCosted, 4, MidpointRounding.AwayFromZero);
+            UnitCost = InventoryValuation.AverageAfterReceipt(currentCosted, UnitCost, costedQuantity, returnedUnitCost);
         }
         UncostedQuantity = checked(UncostedQuantity + quantity - costedQuantity);
         StockOnHand = checked(StockOnHand + quantity);
@@ -145,4 +159,4 @@ public sealed class Product : TenantEntity
     private void MarkChanged() { Revision++; MarkUpdated(); }
 }
 
-public sealed record InventoryCostSnapshot(decimal UnitCost, int UncostedQuantity);
+public sealed record InventoryCostSnapshot(decimal UnitCost, decimal UncostedQuantity);

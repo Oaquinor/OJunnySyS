@@ -6,11 +6,18 @@
 {
     <section class="panel grid gap-3 p-4 sm:p-6" role="status">Cargando atributos personalizados…</section>
 }
+else if (_loadFailed)
+{
+    <section class="panel grid gap-3 p-4 sm:p-6">
+        <p role="alert">@_error</p>
+        <button type="button" class="button button-secondary" @onclick="LoadAsync">Reintentar carga de atributos</button>
+    </section>
+}
 else if (_fields.Count > 0)
 {
     <section class="panel grid min-w-0 gap-4 p-4 sm:p-6" aria-labelledby="custom-fields-heading">
         <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="grid gap-1"><span class="eyebrow">DATOS PERSONALIZADOS</span><h2 id="custom-fields-heading" class="m-0 text-lg font-semibold">Información adicional</h2><p class="m-0 text-sm text-slate-600">Campos configurados por la empresa para este tipo de registro.</p></div>
+            <div class="grid gap-1"><span class="eyebrow">DATOS PERSONALIZADOS</span><h2 id="custom-fields-heading" class="m-0 text-lg font-semibold">Información adicional</h2><p class="m-0 text-sm text-slate-600">Guarda estos atributos por separado de los demás datos de la ficha.</p></div>
             @if (CanEdit) { <button class="button button-secondary" type="submit" form="custom-fields-form" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar atributos")</button> }
         </div>
         @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
@@ -50,7 +57,7 @@ else if (_fields.Count > 0)
 }
 else if (CanEdit)
 {
-    <section class="panel grid gap-2 p-4 sm:p-6"><span class="eyebrow">DATOS PERSONALIZADOS</span><h2 class="m-0 text-lg font-semibold">Información adicional</h2><p class="m-0 text-sm text-slate-600">La empresa todavía no ha definido campos para este tipo de registro.</p><a class="w-fit text-sm font-semibold text-brand-700 underline" href="/app/settings/custom-fields">Configurar atributos</a></section>
+    <section class="panel grid gap-2 p-4 sm:p-6"><span class="eyebrow">DATOS PERSONALIZADOS</span><h2 class="m-0 text-lg font-semibold">Información adicional</h2><p class="m-0 text-sm text-slate-600">La empresa todavía no ha definido campos para este tipo de registro.</p><AuthorizeView Policy="CompanyManage"><a class="w-fit text-sm font-semibold text-brand-700 underline" href="/app/settings/custom-fields">Configurar atributos</a></AuthorizeView></section>
 }
 
 @code {
@@ -65,11 +72,21 @@ else if (CanEdit)
     private string? _error;
     private string? _notice;
 
-    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    private bool _loadFailed;
+    private (CustomFieldEntityType Type, Guid Id)? _record;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_record == (EntityType, EntityId)) return Task.CompletedTask;
+        _record = (EntityType, EntityId);
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
         _loading = true;
+        _loadFailed = false;
+        _notice = null;
         _error = null;
         try
         {
@@ -79,6 +96,7 @@ else if (CanEdit)
         }
         catch (Exception ex)
         {
+            _loadFailed = true;
             Logger.LogError(ex, "No se pudieron cargar los atributos personalizados del registro {RecordId}.", EntityId);
             _error = "No se pudieron cargar los atributos personalizados.";
         }
@@ -93,6 +111,7 @@ else if (CanEdit)
 
     private async Task SaveAsync()
     {
+        if (_saving || _loading || !CanEdit || _loadFailed) return;
         _saving = true;
         _error = null;
         _notice = null;
@@ -102,7 +121,7 @@ else if (CanEdit)
                 _drafts[field.DefinitionId].Value, _drafts[field.DefinitionId].Revision)).ToArray();
             await CustomFields.SaveValuesAsync(EntityType, EntityId, requests);
             await LoadAsync();
-            _notice = "Los atributos personalizados se guardaron.";
+            if (!_loadFailed) _notice = "Los atributos personalizados se guardaron.";
         }
         catch (DomainException ex) { _error = ex.Message; }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; }

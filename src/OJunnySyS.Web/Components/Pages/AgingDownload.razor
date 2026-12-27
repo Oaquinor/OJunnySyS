@@ -1,0 +1,13 @@
+@using OJunnySyS.Web.Presentation
+<a class="button button-secondary" href="@Url" download data-enhance-nav="false">
+    <AppIcon Name="download" /> CSV @(Paged ? $"página {Page} de {Pages}" : "completo") · @Cutoff.ToString("dd/MM/yyyy")
+</a>
+@code {
+    [Parameter, EditorRequired] public string Route { get; set; } = "";
+    [Parameter] public DateOnly Cutoff { get; set; }
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Page { get; set; }
+    [Parameter] public int Pages { get; set; }
+    private bool Paged => Count > AgingCsv.Limit;
+    private string Url => $"/api/v1/reports/{Route}.csv?asOf={Cutoff:yyyy-MM-dd}" + (Paged ? $"&page={Page}" : "");
+}

@@ -12,7 +12,7 @@ using OJunnySyS.Infrastructure.Identity;
 
 namespace OJunnySyS.Infrastructure.Persistence;
 
-public sealed class EfInventoryOperationsRepository(
+public sealed partial class EfInventoryOperationsRepository(
     IDbContextFactory<StoreDbContext> contextFactory,
     ITenantContext tenantContext,
     ITenantAccessGuard tenantAccess,
@@ -40,7 +40,7 @@ public sealed class EfInventoryOperationsRepository(
         var actorId = tenantContext.CurrentUserId ?? throw new DomainException("Inicia sesión para registrar el traslado.");
         var requestedReference = request.Reference?.Trim() ?? string.Empty;
         var payload = string.Join('|', request.ProductId.ToString("N"), request.SourceWarehouseId.ToString("N"),
-            request.DestinationWarehouseId.ToString("N"), request.Quantity.ToString(CultureInfo.InvariantCulture), requestedReference);
+            request.DestinationWarehouseId.ToString("N"), request.Quantity.ToString("G29", CultureInfo.InvariantCulture), requestedReference);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         await using var db = await CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -97,6 +97,7 @@ public sealed class EfInventoryOperationsRepository(
         ArgumentNullException.ThrowIfNull(request);
         if (request.IdempotencyKey == Guid.Empty || request.ProductId == Guid.Empty || request.WarehouseId == Guid.Empty || request.CounterAccountId == Guid.Empty)
             throw new DomainException("Selecciona un producto, almacén, cuenta y clave de operación válidos.");
+        InventoryQuantity.Validate(request.CountedQuantity ?? request.QuantityDelta);
         if (request.CountedQuantity is { } countedQuantity)
         {
             if (countedQuantity < 0 || request.QuantityDelta != 0 || request.UnitCost is not null)
@@ -121,7 +122,7 @@ public sealed class EfInventoryOperationsRepository(
             ? decimal.Round(requestedUnitCost, 4, MidpointRounding.AwayFromZero)
             : (decimal?)null;
         var fingerprintPayload = string.Join('|', request.ProductId.ToString("N"), request.WarehouseId.ToString("N"),
-            request.CountedQuantity is { } requestedCount ? $"count:{requestedCount.ToString(CultureInfo.InvariantCulture)}" : $"delta:{request.QuantityDelta.ToString(CultureInfo.InvariantCulture)}",
+            request.CountedQuantity is { } requestedCount ? $"count:{requestedCount.ToString("G29", CultureInfo.InvariantCulture)}" : $"delta:{request.QuantityDelta.ToString("G29", CultureInfo.InvariantCulture)}",
             adjustmentUnitCost?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "avg",
             request.CounterAccountId.ToString("N"), reason);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintPayload)));
@@ -150,7 +151,7 @@ public sealed class EfInventoryOperationsRepository(
         var counterAccount = await db.ChartAccounts.SingleOrDefaultAsync(x => x.Id == request.CounterAccountId && x.IsActive, cancellationToken)
             ?? throw new DomainException("La cuenta de contrapartida no existe o está inactiva en esta empresa.");
         var balanceBefore = stock.Quantity;
-        var quantityDelta = request.CountedQuantity is { } physicalCount ? checked(physicalCount - balanceBefore) : request.QuantityDelta;
+        var quantityDelta = request.CountedQuantity is { } physicalCount ? physicalCount - balanceBefore : request.QuantityDelta;
         var isIncrease = quantityDelta > 0;
         if (quantityDelta == 0 && request.CountedQuantity is null)
             throw new DomainException("La cantidad del ajuste debe ser distinta de cero.");
@@ -216,4 +217,44 @@ public sealed class EfInventoryOperationsRepository(
         x.ProductId, x.ProductSku, x.ProductName, x.WarehouseId, x.WarehouseName, x.ActorUserId, x.ActorName,
         x.QuantityDelta, x.BalanceBefore, x.BalanceAfter, x.UnitCost, x.ValuationAmount, x.Reason,
         x.CounterAccountId, x.CounterAccountCode, x.CounterAccountName, x.JournalEntryNumber, x.CountedQuantity);
+
+    public async Task<InventoryKardexPageData> GetKardexPageAsync(Guid productId, Guid warehouseId, DateOnly from, DateOnly to, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        if (from > to) throw new DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");
+        var tenantId = tenantContext.GetRequiredTenantId();
+        var (startUtc, endUtc) = businessClock.GetUtcRange(from, to);
+        await using var db = await CreateDbContextAsync(cancellationToken);
+
+        var product = await db.Products.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == productId)
+            .Select(x => new { x.Sku, x.Name })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El producto no existe en la empresa activa.");
+        var warehouseName = await db.Warehouses.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == warehouseId)
+            .Select(x => x.Name)
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El almacén no existe en la empresa activa.");
+
+        var ledger = db.InventoryMovements.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.WarehouseId == warehouseId);
+        var opening = await ledger.Where(x => x.CreatedAtUtc < startUtc)
+            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
+        var closing = await ledger.Where(x => x.CreatedAtUtc < endUtc)
+            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
+        var inPeriod = ledger.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc);
+        var total = await inPeriod.CountAsync(cancellationToken);
+        var size = Math.Clamp(pageSize, 1, 100);
+        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        var resolvedPage = Math.Clamp(page, 1, pages);
+        var entries = await inPeriod.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+            .Skip((resolvedPage - 1) * size).Take(size)
+            .Select(x => new InventoryKardexMovement(x.Id, x.CreatedAtUtc, x.Type, x.QuantityDelta, x.BalanceAfter, x.Reference))
+            .ToListAsync(cancellationToken);
+
+        return new InventoryKardexPageData(productId, product.Sku, product.Name, warehouseId, warehouseName,
+            from, to, opening, closing, entries, resolvedPage, size, total);
+    }
 }

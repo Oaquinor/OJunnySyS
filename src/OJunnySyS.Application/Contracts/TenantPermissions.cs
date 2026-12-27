@@ -9,15 +9,29 @@ public static class TenantPermissions
 
     public const string CustomersManage = "customers.manage";
     public const string ProductsManage = "products.manage";
+    public const string RecruitmentRead = "hr.candidates.read";
+    public const string DraftRead = "hr.drafts.read";
+    public const string RecruitmentManage = "hr.recruitment";
+    public const string RecruitmentHire = "hr.hire";
     public const string CrmManage = "crm.manage";
     public const string CrmSegmentsManage = "crm.segments.manage";
     public const string InventoryManage = "inventory.manage";
     public const string PosUse = "pos.use";
+    public const string RestaurantKitchenPrepare = "restaurant.kitchen.prepare";
+    public const string RestaurantBarPrepare = "restaurant.bar.prepare";
     public const string PosConfigure = "pos.configure";
     public const string SalesInvoicesManage = "sales-invoices.manage";
     public const string SalesRead = "sales.read";
     public const string SalesReturn = "sales.return";
+    public const string TrainingManage = "training.manage";
+    public const string PropertyManage = "properties.manage";
+    public const string WorkshopManage = "workshop.manage";
+    public const string WorkshopApprove = "workshop.approve";
     public const string SalesQuotesManage = "sales-quotes.manage";
+    public const string PayrollManage = "payroll.manage";
+    public const string PayrollPost = "payroll.post";
+    public const string ReceiptReverse = "receivables.reverse";
+    public const string ReceivablesView = "receivables.view";
     public const string ReceivablesManage = "receivables.manage";
     public const string PurchasesManage = "purchases.manage";
     public const string PurchasesApprove = "purchases.approve";
@@ -36,16 +50,30 @@ public static class TenantPermissions
     public static readonly IReadOnlyList<TenantPermission> All =
     [
         new(CustomersManage, "Clientes", "Consultar, crear y actualizar clientes y su actividad.", "CRM"),
+        new(RecruitmentRead, "Leer candidaturas", "Consultar candidatos, agenda e informes de selección.", "RRHH"),
+        new(DraftRead, "Leer borradores de empleados", "Consultar borradores de RRHH desde Reclutamiento.", "RRHH"),
+        new(RecruitmentManage, "Reclutamiento", "Administrar vacantes, entrevistas y ofertas internas.", "RRHH"),
+        new(RecruitmentHire, "Contratación", "Confirmar contrataciones y vincular borradores de empleados.", "RRHH"),
         new(CrmManage, "Oportunidades y tareas", "Gestionar oportunidades, seguimientos y tareas.", "CRM"),
         new(CrmSegmentsManage, "Segmentos CRM", "Crear segmentos y consultar sus integrantes.", "CRM"),
         new(ProductsManage, "Productos e impuestos", "Administrar productos, precios, categorías e impuestos.", "Inventario"),
         new(InventoryManage, "Almacenes e inventario", "Administrar almacenes, existencias y ajustes.", "Inventario"),
         new(PosUse, "Punto de venta y caja", "Abrir turnos, cobrar ventas y gestionar cajas.", "Ventas"),
+        new(RestaurantKitchenPrepare, "Preparar comandas de cocina", "Marcar como listos los artículos asignados a cocina.", "Restaurante"),
+        new(RestaurantBarPrepare, "Preparar comandas de barra", "Marcar como listos los artículos asignados a barra.", "Restaurante"),
         new(PosConfigure, "Terminales POS", "Crear terminales y asignarles almacenes.", "Ventas"),
         new(SalesRead, "Historial de ventas", "Consultar ventas, comprobantes y reportes comerciales.", "Ventas"),
         new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),
         new(SalesInvoicesManage, "Facturación administrativa", "Revisar y emitir facturas a crédito sin operar el POS.", "Ventas"),
+        new(TrainingManage, "Capacitación", "Gestionar cursos, cohortes e inscripciones internas de adultos.", "Capacitación"),
+        new(PropertyManage, "Bienes raíces", "Registrar inmuebles y agendar visitas internas.", "Bienes raíces"),
+        new(WorkshopManage, "Taller", "Registrar, diagnosticar, presupuestar y entregar equipos.", "Taller"),
+        new(WorkshopApprove, "Autorizar presupuestos", "Autorizar internamente órdenes de taller. Requiere acceso a Taller.", "Taller"),
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
+        new(PayrollManage, "Preparar nómina", "Gestionar empleados, calcular y revisar períodos.", "Recursos humanos"),
+        new(PayrollPost, "Contabilizar nómina", "Registrar nómina revisada. Requiere preparar nómina.", "Recursos humanos"),
+        new(ReceiptReverse, "Revertir cobros", "Compensar recibos en efectivo de un turno abierto. Requiere gestión de cartera.", "Finanzas"),
+        new(ReceivablesView, "Consultar cartera", "Consultar saldos y vencimientos sin registrar abonos.", "Finanzas"),
         new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
         new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),
         new(PurchasesApprove, "Aprobar solicitudes de compra", "Aprobar o rechazar solicitudes antes de emitir órdenes.", "Compras"),
@@ -65,7 +93,7 @@ public static class TenantPermissions
     public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch
     {
         "Administrator" => All.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
-        "Manager" => All.Where(x => x.Code is not PaymentMethodsManage).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Manager" => All.Where(x => x.Code is not (PayrollManage or PayrollPost or ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
         "Salesperson" => new HashSet<string>([CustomersManage, CrmManage, SalesQuotesManage, ReceivablesManage], StringComparer.Ordinal),
         "Cashier" => new HashSet<string>([CustomersManage, PosUse, SalesRead, SalesReturn, ReceivablesManage], StringComparer.Ordinal),
         "PurchasingAgent" => new HashSet<string>([PurchasesManage], StringComparer.Ordinal),

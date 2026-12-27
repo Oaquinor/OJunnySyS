@@ -1,5 +1,5 @@
 /* Diseño de documentos y reglas de impresión que dependen del papel y del selector de destino. */
-.receipt-paper { width:min(100%,var(--receipt-width,80mm)); margin:24px auto; padding:24px; background:#fff; color:#17202b; box-shadow:0 16px 45px rgba(15,23,42,.12); }
+.receipt-paper { width:min(100%,var(--receipt-width,80mm)); margin:1.5rem auto; padding:2mm 0; background:#fff; color:#17202b; box-shadow:0 16px 45px rgba(15,23,42,.12); }
 .receipt-content { padding-inline:var(--receipt-margin-left,0mm) var(--receipt-margin-right,0mm); font-size:var(--receipt-font-size,12pt); }
 .receipt-font-classic .receipt-content { font-family:Consolas,"Lucida Console",monospace; }
 .receipt-font-modern .receipt-content { font-family:Arial,sans-serif; }
@@ -21,7 +21,7 @@
   body:not(.print-fiscal-ri):has(.receipt-paper) .receipt-paper, body:not(.print-fiscal-ri):has(.receipt-paper) .receipt-paper * { visibility:visible; }
   body:not(.print-fiscal-ri):has(.receipt-preview-paper) .receipt-paper:not(.receipt-preview-paper) { display:none; }
   body:not(.print-fiscal-ri):has(.receipt-paper) .electronic-fiscal-sheet { display:none; }
-  .receipt-paper { width:var(--receipt-width,80mm); max-width:100%; margin:0 auto; padding:0; box-shadow:none; }
+  .receipt-paper { width:var(--receipt-width,80mm); max-width:100%; margin:0 auto; padding:2mm 0; box-shadow:none; }
   .receipt-paper .table-wrap { overflow:visible; }
   .receipt-paper table { width:100%; font-size:9pt; }
   .receipt-paper th,.receipt-paper td { padding:4px 2px; }

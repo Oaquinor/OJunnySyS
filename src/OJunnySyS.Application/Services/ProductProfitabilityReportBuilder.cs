@@ -48,5 +48,5 @@ public static class ProductProfitabilityReportBuilder
     }
 
     private sealed record ProductMovement(Guid SaleId, Guid ProductId, string Sku, string ProductName,
-        int UnitsSold, int UnitsReturned, decimal Revenue, decimal Cost, int UncostedUnits);
+        decimal UnitsSold, decimal UnitsReturned, decimal Revenue, decimal Cost, decimal UncostedUnits);
 }

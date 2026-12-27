@@ -300,3 +300,11 @@ Verificación: compilación Release completa con 0 advertencias y 0 errores; las
 El formulario de alta de medios de pago ahora guarda nombre de cuenta, referencia e información QR además del tipo, instrucciones y cuenta contable. Al elegir un medio con QR en el POS, se muestra el código gráfico, los datos de cuenta y una instrucción para confirmar importe y destino en la aplicación bancaria. El endpoint está autenticado con el permiso de checkout, devuelve solo el payload de un método activo de la empresa actual, genera SVG en servidor y deshabilita el almacenamiento en caché.
 
 Verificación: build Debug y Release de la solución sin advertencias ni errores; 25 pruebas de aplicación, 106 de dominio, 40 de integración MySQL y 1 de renderizado web aprobadas. Playwright creó un método QR en su base E2E aislada, lo seleccionó en el POS y verificó que la imagen se decodifica y el endpoint devuelve SVG `200`, `image/svg+xml` y `Cache-Control: private, no-store`. La prueba de repositorio confirma aislamiento entre empresas y medios inactivos. No se hicieron transferencias ni pagos externos.
+
+## Observaciones de sesión: órdenes e inventario (21/12/2026)
+
+En la cuenta demo se observó Compras → Órdenes → Nueva: al agregar una línea, el formulario pasó a dos líneas; Cancelar volvió al listado. No se guardó la orden, así que no se verificaron persistencia, recepción, saldo de proveedor ni efectos de inventario/contabilidad.
+
+En Inventario → Valor, filtrar un producto redujo el listado de dos filas a una y mostró RD$150, consistente con 1.50 × RD$100. No se probó exportación ni se confirmó que otros totales o descargas compartieran ese filtro. En Ajustes → Crear ajuste → Crear manualmente se observó la cantidad final y el costo promedio; el ajuste no se guardó. Son observaciones de controles y cálculo visible, no pruebas de persistencia.
+
+Para OJunnySyS queda como criterio de aceptación comparar una única consulta aplicada entre resultados, total y CSV, manteniendo filtros de empresa/almacén y decimales. La equivalencia de estos tres recorridos en OJunnySyS no se declara verificada por esta observación.

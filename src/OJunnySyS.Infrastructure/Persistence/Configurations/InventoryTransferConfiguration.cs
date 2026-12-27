@@ -12,6 +12,9 @@ public sealed class InventoryTransferConfiguration : IEntityTypeConfiguration<In
 {
     public void Configure(EntityTypeBuilder<InventoryTransfer> entity)
     {
+        entity.Property(x => x.Quantity).HasPrecision(18, 4);
+        entity.Property(x => x.SourceBalance).HasPrecision(18, 4);
+        entity.Property(x => x.DestinationBalance).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
         entity.Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();

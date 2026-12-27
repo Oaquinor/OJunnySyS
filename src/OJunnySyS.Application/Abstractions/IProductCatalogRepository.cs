@@ -10,6 +10,7 @@ public interface IProductCatalogRepository
     Task<IReadOnlyList<Product>> GetProductsPageAsync(string? query, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<int> CountProductsAsync(string? query, bool includeInactive, CancellationToken cancellationToken = default);
     Task<ProductCatalogSummaryDto> GetProductCatalogSummaryAsync(int lowStockThreshold, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ProductStockSnapshot>> GetReplenishmentCandidatesAsync(Guid warehouseId, int target, CancellationToken cancellationToken = default);
     Task<InventoryValuationDto> GetInventoryValuationAsync(CancellationToken cancellationToken = default);
     Task<Product> CreateProductAsync(string sku, string name, string category, decimal unitPrice, int stock, string? barcode,
         decimal? taxRateOverride = null, decimal? initialUnitCost = null, Guid? taxProfileId = null, string? imageUrl = null,

@@ -160,6 +160,7 @@ public sealed class WarehouseStockConfiguration : IEntityTypeConfiguration<Wareh
 {
     public void Configure(EntityTypeBuilder<WarehouseStock> entity)
     {
+        entity.Property(x => x.Quantity).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.WarehouseId, x.ProductId }).IsUnique();
         entity.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -173,6 +174,10 @@ public sealed class InventoryAdjustmentConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<InventoryAdjustment> entity)
     {
+        entity.Property(x => x.QuantityDelta).HasPrecision(18, 4);
+        entity.Property(x => x.CountedQuantity).HasPrecision(18, 4);
+        entity.Property(x => x.BalanceBefore).HasPrecision(18, 4);
+        entity.Property(x => x.BalanceAfter).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.TenantId, x.Id });
         entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();

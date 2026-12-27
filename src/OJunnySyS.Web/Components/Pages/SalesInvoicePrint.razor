@@ -17,17 +17,21 @@ else
 {
     <div class="mx-auto mb-4 flex max-w-5xl flex-wrap items-end justify-between gap-3 print:hidden">
         <AuthorizeView Policy="SalesInvoiceManage"><a class="button button-secondary" href="/app/sales/invoices/new"><AppIcon Name="add" />Nueva factura</a></AuthorizeView>
-        @if (_templates.Count > 0) { <label class="grid gap-1.5 text-sm font-semibold">Plantilla de impresión<select class="min-h-11 rounded-xl border border-slate-200 px-3" @bind="_templateId"><option value="">Formato estándar A4</option>@foreach (var template in _templates) { <option value="@template.Id">@template.Name</option> }</select></label> }
+        @if (_templates.Count > 0) { <label class="grid gap-1.5 text-sm font-semibold">Plantilla de impresión<select class="min-h-11 rounded-xl border border-slate-200 px-3" @bind="_templateId" @bind:after="ResetPaper"><option value="">Formato estándar A4</option>@foreach (var template in _templates) { <option value="@template.Id">@template.Name</option> }</select></label> }
         <button type="button" class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir / guardar PDF</button>
         <AuthorizeView Policy="SalesRead"><a class="button button-secondary" href="/app/receipts/@SaleId"><AppIcon Name="document" />Comprobantes y devoluciones</a></AuthorizeView>
     </div>
-    <article id="invoice-print-document" class="quote-printable mx-auto grid w-[var(--document-width)] max-w-full gap-5 rounded-2xl border border-slate-200 bg-white p-[var(--document-margin)] print:rounded-none print:border-0 print:p-0" style="--document-width:@Paper.WidthCss;--document-margin:@Paper.MarginCss">
-        <header class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4"><div class="flex min-w-0 items-start gap-3"><BrandMark CssClass="size-12 shrink-0 object-contain" /><div class="grid min-w-0 gap-1"><strong class="text-lg">@BusinessName</strong>@if (_settings.TaxIdentifier.Length > 0) { <span class="text-sm">RNC: @_settings.TaxIdentifier</span> }<span class="text-sm">@_settings.BusinessAddress</span><span class="text-sm">@_settings.BusinessPhone</span></div></div><div class="grid gap-1 text-right"><h1 class="m-0 text-xl font-bold">Factura de venta</h1><strong>@_receipt.Number</strong><span>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy")</span>@if (_receipt.FiscalNcf is not null) { <strong class="text-sm">NCF @_receipt.FiscalNcf</strong> }</div></header>
-        <section class="grid gap-3 sm:grid-cols-2"><div><strong>Cliente:</strong> @_receipt.CustomerName</div><div><strong>Vencimiento:</strong> @(_receipt.DueDate?.ToString("dd/MM/yyyy") ?? "—")</div><div><strong>Vendedor:</strong> @(_receipt.SellerName ?? "Sin asignar")</div><div><strong>Condición:</strong> @DisplayFormat.PaymentLabel(_receipt.PaymentMethod)</div></section>
+    <details class="mx-auto mb-3 max-w-xl rounded-xl border border-slate-200 bg-white p-3 print:hidden">
+        <summary class="cursor-pointer font-semibold">Configurar página · solo esta impresión</summary>
+        <div class="grid gap-3 pt-3 sm:grid-cols-2"><PaperOptions Document="PageOptions" Changed="StateHasChanged" /></div>
+    </details>
+    <article id="invoice-print-document" class="quote-printable mx-auto grid min-w-0 grid-cols-1 [overflow-wrap:anywhere] print:block w-[var(--document-width)] max-w-full gap-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-[var(--document-margin)] print:rounded-none print:border-0 print:p-0" style="--document-width:@Paper.WidthCss;--document-margin:@Paper.MarginCss">
+        <header class="grid grid-cols-1 gap-4 @(Paper.WidthMm < 155 ? "" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,38%)] print:grid-cols-[minmax(0,1fr)_minmax(0,38%)]") print:mb-4 border-b border-slate-200 pb-4"><div class="flex min-w-0 items-start gap-3"><BrandMark CssClass="size-12 shrink-0 object-contain" /><div class="grid min-w-0 gap-1"><strong class="text-lg">@BusinessName</strong>@if (_settings.TaxIdentifier.Length > 0) { <span class="text-sm">RNC: @_settings.TaxIdentifier</span> }<span class="text-sm">@_settings.BusinessAddress</span><span class="text-sm">@_settings.BusinessPhone</span></div></div><div class="grid content-start gap-1 sm:text-right print:text-right"><h1 class="m-0 text-xl font-bold">Factura de venta</h1><strong>@_receipt.Number</strong><span>Emisión · @Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy")</span>@if (_receipt.FiscalNcf is not null) { <strong class="text-sm">NCF @_receipt.FiscalNcf</strong> }</div></header>
+        <section class="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm print:mb-4 @(Paper.WidthMm < 155 ? "" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,38%)] print:grid-cols-2")"><div><strong>Cliente:</strong> @_receipt.CustomerName</div><div class="sm:text-right print:text-right"><strong>Vencimiento:</strong> @(_receipt.DueDate?.ToString("dd/MM/yyyy") ?? "—")</div><div><strong>Vendedor:</strong> @(_receipt.SellerName ?? "Sin asignar")</div><div class="sm:text-right print:text-right"><strong>Condición:</strong> @DisplayFormat.PaymentLabel(_receipt.PaymentMethod)</div></section>
         @if (_receipt.Status == SaleStatus.Voided) { <strong class="text-lg text-rose-800">DOCUMENTO ANULADO</strong> }
         @if (Definition is { } definition) { <ReportTemplateLayout Definition="definition" Fields="DocumentFields" Detail="InvoiceLines" /> }
         else { @InvoiceLines }
-        <section class="grid gap-2 border-t border-slate-200 pt-4 text-right"><div>Subtotal neto: <strong>@Money(_receipt.Subtotal)</strong></div><div>Impuestos: <strong>@Money(_receipt.TaxAmount)</strong></div><div class="text-lg">Total: <strong>@Money(_receipt.Total)</strong></div><div>Saldo pendiente: <strong>@Money(_receipt.BalanceDue)</strong></div></section>
+        <section class="ml-auto grid w-full max-w-sm print:break-before-avoid-page break-inside-avoid gap-2 border-t border-slate-200 pt-4 text-right text-sm tabular-nums print:mt-4"><div>Subtotal neto: <strong>@Money(_receipt.Subtotal)</strong></div><div>Impuestos: <strong>@Money(_receipt.TaxAmount)</strong></div><div class="border-t border-slate-200 pt-2 text-lg font-bold text-emerald-900">Total: <strong>@Money(_receipt.Total)</strong></div><div>Saldo pendiente: <strong>@Money(_receipt.BalanceDue)</strong></div></section>
         @if (_receipt.Collections is { Count: > 0 })
         {
             <section class="grid gap-2 border-t border-slate-200 pt-4" aria-label="Abonos registrados"><h2 class="m-0 text-base font-bold">Abonos registrados</h2>@foreach (var receipt in _receipt.Collections) { <div class="flex flex-wrap justify-between gap-2 text-sm"><span>@receipt.Number · @receipt.MethodName · @Clock.ToBusinessTime(receipt.CreatedAtUtc).ToString("dd/MM/yyyy")</span><strong>@Money(receipt.Amount)</strong></div> }</section>
@@ -48,8 +52,11 @@ else
     {
         get { try { return _templates.FirstOrDefault(x => x.Id == _templateId) is { } template ? System.Text.Json.JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) : null; } catch (System.Text.Json.JsonException) { return null; } }
     }
-    private ReportPaperSettings Paper => ReportPaperSettings.From(Definition);
-    private RenderFragment InvoiceLines => @<SalesInvoiceLines Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray())" />;
+    private ReportDesignDocument? _pageOptions;
+    private ReportDesignDocument PageOptions => _pageOptions ??= Definition ?? new();
+    private void ResetPaper() => _pageOptions = null;
+    private ReportPaperSettings Paper => ReportPaperSettings.From(PageOptions);
+    private RenderFragment InvoiceLines => @<SalesInvoiceLines Compact="@(Paper.WidthMm - 2 * Paper.MarginMm < 155)" CurrencyCode="@_settings!.CurrencyCode" Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray())" />;
     private IReadOnlyDictionary<string, string> DocumentFields => new Dictionary<string, string>
     {
         ["empresa.nombre"] = BusinessName, ["empresa.rnc"] = _settings!.TaxIdentifier, ["empresa.direccion"] = _settings.BusinessAddress,
@@ -79,5 +86,5 @@ else
         finally { _loading = false; }
     }
     private Task PrintAsync() => JS.InvokeVoidAsync("printReportDocument", "#invoice-print-document", Paper.WidthMm, Paper.HeightMm, Paper.MarginMm, Paper.Continuous).AsTask();
-    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+    private string Money(decimal amount) => DisplayFormat.Money(amount, _settings!.CurrencyCode, showCents: true);
 }

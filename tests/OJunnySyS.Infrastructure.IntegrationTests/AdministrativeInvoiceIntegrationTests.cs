@@ -145,6 +145,15 @@ public sealed class AdministrativeInvoiceIntegrationTests
         Assert.AreEqual(141.16m, issued.BalanceDue);
         Assert.AreEqual(50m, issued.AmountPaid);
         Assert.AreEqual("B0200000001", issued.FiscalNcf);
+        await using (var persisted = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            var stored = await persisted.Sales.AsNoTracking().Include(x => x.Lines).SingleAsync(x => x.Id == issued.Id);
+            var storedPricingVersion = SalesInvoicePricing.Version(stored.Lines);
+            Assert.AreEqual(command.ExpectedPricingVersion, storedPricingVersion,
+                "El precio calculado en la vista previa debe coincidir con el snapshot persistido; " +
+                $"preview: {string.Join(" | ", preview.Lines.Select(x => $"{x.ProductId}:{x.Sku}/{x.Name}/{x.UnitPrice}/{x.TaxRate}/{x.Quantity}/{x.DiscountPercent}"))}; " +
+                $"stored: {string.Join(" | ", stored.Lines.Select(x => $"{x.ProductId}:{x.Sku}/{x.ProductName}/{x.UnitPrice}/{x.TaxRate}/{x.Quantity}/{x.DgiiTaxIndicator}/{x.DiscountPercent}"))}");
+        }
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         { (await db.ProductPrices.SingleAsync()).SetUnitPrice(82m); await db.SaveChangesAsync(); }
         Assert.AreEqual(issued.Id, (await service.IssueAsync(command, user.Id)).Id, "El reintento conserva el documento aunque cambie el catálogo.");
@@ -152,7 +161,7 @@ public sealed class AdministrativeInvoiceIntegrationTests
         await Assert.ThrowsAsync<DomainException>(() => service.IssueAsync(command with { InitialReceipt = command.InitialReceipt! with { Amount = 60m } }, user.Id));
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() => service.IssueAsync(command with {
             Invoice = input with { Lines = [new CheckoutLine(product.Id, 3)] } }, user.Id));
-        await Assert.ThrowsAsync<DomainException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => repository.CheckoutAsync(new(customer.Id, PaymentMethod.Credit,
             input.Lines, key, register.Code, [], DueDate: input.DueDate, PriceListId: list.Id, FiscalNcfType: "B02"), user.Id));
         await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { CustomerId = privateCustomer.Id }, user.Id));
         await Assert.ThrowsAsync<DomainException>(() => service.PrepareAsync(input with { Lines = [new CheckoutLine(Guid.NewGuid(), 1)] }, user.Id));

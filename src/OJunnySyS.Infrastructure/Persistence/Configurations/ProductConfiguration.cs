@@ -9,6 +9,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
     public void Configure(EntityTypeBuilder<Product> entity)
     {
+        entity.Property(x => x.StockOnHand).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.TenantId, x.Id });
         entity.Property(x => x.Barcode).HasMaxLength(64);
@@ -29,7 +30,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         entity.Property(x => x.Category).HasMaxLength(80);
         entity.Property(x => x.UnitPrice).HasPrecision(12, 2);
         entity.Property(x => x.UnitCost).HasPrecision(14, 4).HasDefaultValue(0m);
-        entity.Property(x => x.UncostedQuantity).HasDefaultValue(0);
+        entity.Property(x => x.UncostedQuantity).HasPrecision(18, 4).HasDefaultValue(0m);
         entity.Property(x => x.TaxRateOverride).HasPrecision(5, 4);
         entity.Property(x => x.Revision).IsConcurrencyToken();
         entity.Property(x => x.Revision).HasDefaultValue(0L);

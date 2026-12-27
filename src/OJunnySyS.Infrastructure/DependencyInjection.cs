@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
         services.AddScoped<ICardNetHostedCheckoutGateway, CardNetHostedCheckoutGateway>();
         services.AddScoped<ISalesRepository, EfSalesRepository>();
+        services.AddScoped<IDiningService, EfSalesRepository>();
         services.AddScoped<ISalesInvoiceRepository, EfSalesRepository>();
         services.AddSingleton<IPaymentQrCodeRenderer, PaymentQrCodeRenderer>();
         services.AddSingleton<IQrCodeRenderer>(provider => provider.GetRequiredService<IPaymentQrCodeRenderer>());
@@ -29,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IProductCatalogRepository, EfProductCatalogRepository>();
         services.AddScoped<IPriceListRepository, EfPriceListRepository>();
         services.AddScoped<IInventoryOperationsRepository, EfInventoryOperationsRepository>();
+        services.AddScoped<IManufacturingService, EfInventoryOperationsRepository>();
         services.AddScoped<IReceivablesRepository, EfReceivablesRepository>();
         services.AddScoped<IPayablesRepository, EfPayablesRepository>();
         services.AddScoped<ICustomerRepository, EfCustomerRepository>();
@@ -39,11 +41,18 @@ public static class DependencyInjection
         services.AddScoped<IAttachmentRetentionRepository, EfAttachmentRetentionRepository>();
         services.AddScoped<IParkedSaleRepository, EfParkedSaleRepository>();
         services.AddScoped<ISalesQuoteRepository, EfSalesQuoteRepository>();
+        services.AddScoped<IWorkshopService, EfWorkshopService>();
+        services.AddScoped<IPropertyService, EfPropertyService>();
+        services.AddScoped<ITrainingService, EfTrainingService>();
+        services.AddScoped<IDeliveryService, EfDeliveryService>();
+        services.AddScoped<IReplenishmentSettings, EfReplenishmentSettings>();
         services.AddScoped<IPurchaseRequestRepository, EfPurchaseRequestRepository>();
         services.AddScoped<ISupplierInvoiceRepository, EfSupplierInvoiceRepository>();
         services.AddScoped<ISupplierCreditNoteRepository, EfSupplierCreditNoteRepository>();
         services.AddScoped<ISupplierAdvanceRepository, EfSupplierAdvanceRepository>();
         services.AddScoped<ICustomerAdvanceRepository, EfCustomerAdvanceRepository>();
+        services.AddScoped<IPayrollRepository, EfPayrollRepository>();
+        services.AddScoped<IRecruitmentRepository, EfRecruitmentRepository>();
         services.AddScoped<ICrmRepository, EfCrmRepository>();
         services.AddScoped<IPlatformManagementRepository, EfPlatformManagementRepository>();
         services.AddScoped<ISubscriptionBillingRepository, EfSubscriptionBillingRepository>();
@@ -80,7 +89,9 @@ public static class DependencyInjection
         services.AddScoped<ITaxProfileRepository, EfTaxProfileRepository>();
         services.AddScoped<IProductCategoryRepository, EfProductCategoryRepository>();
         services.AddScoped<IAccountingRepository, EfAccountingRepository>();
+        services.AddScoped<IAnnualClosingReader, EfAccountingRepository>();
         services.AddScoped<IBudgetRepository, EfBudgetRepository>();
+        services.AddScoped<IFixedAssetRepository, EfFixedAssetRepository>();
         services.AddScoped<IAccountingPeriodRepository, EfAccountingPeriodRepository>();
         services.AddScoped<ICostCenterRepository, EfCostCenterRepository>();
         services.AddScoped<IBankingRepository, EfBankingRepository>();

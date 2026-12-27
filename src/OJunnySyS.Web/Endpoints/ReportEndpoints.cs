@@ -11,6 +11,23 @@ public static class ReportEndpoints
     public static void MapReportEndpoints(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGet("/suppliers/{supplierId:guid}/statement", async (Guid supplierId, DateOnly from, DateOnly to, PayablesService payables, CancellationToken ct) =>
+{
+    try { return Results.Ok(await payables.GetSupplierStatementAsync(supplierId, from, to, ct)); }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
+}).RequireAuthorization("SupplierPayments");
+api.MapGet("/suppliers/{supplierId:guid}/statement.csv", async (Guid supplierId, DateOnly from, DateOnly to,
+    PayablesService payables, IBusinessClock clock, CancellationToken ct) =>
+{
+    try
+    {
+        var report = await payables.GetSupplierStatementAsync(supplierId, from, to, ct);
+        return Results.File(SupplierStatementCsvWriter.Write(report, clock), "text/csv; charset=utf-8",
+            $"ojunny-estado-proveedor-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+    }
+    catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["statement"] = [ex.Message] }); }
+}).RequireAuthorization("SupplierPayments");
+
 api.MapGet("/reports/exports", async (int? page, int? pageSize, AuditLogService audit, CancellationToken ct) =>
     Results.Ok(await audit.GetReportExportPageAsync(page ?? 1, pageSize ?? 50, ct))).RequireAuthorization("ReportsRead");
 api.MapGet("/reports/financial-statements.csv", async (DateOnly from, DateOnly to, AccountingService accounting, AuditLogService audit, CancellationToken ct) =>
@@ -75,13 +92,19 @@ api.MapGet("/reports/sales", async (DateOnly from, DateOnly to, Guid? warehouseI
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
-api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, AuditLogService audit, CancellationToken ct) =>
+api.MapGet("/reports/sales.csv", async (DateOnly from, DateOnly to, Guid? warehouseId, Guid? sellerUserId, string? documentNumber, StoreService store, IBusinessClock clock, AuditLogService audit, CancellationToken ct) =>
 {
     try
     {
         var report = await store.GetSalesReportAsync(from, to, warehouseId, sellerUserId, documentNumber, ct);
         var fileName = $"ojunny-ventas-{from:yyyyMMdd}-{to:yyyyMMdd}.csv";
-        var content = SalesReportCsvWriter.Write(report);
+        var content = SalesReportCsvWriter.Write(report with
+        {
+            Documents = report.Documents?.Select(document => document with
+            {
+                Date = clock.ToBusinessTime(document.Date)
+            }).ToArray()
+        });
         await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.Sales, from, to,
             warehouseId is not null, sellerUserId is not null, !string.IsNullOrWhiteSpace(documentNumber)), ct);
         return Results.File(content, "text/csv; charset=utf-8", fileName);
@@ -102,6 +125,24 @@ api.MapGet("/reports/product-profitability.csv", async (DateOnly from, DateOnly 
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["period"] = [ex.Message] }); }
 }).RequireAuthorization("ReportsRead");
+api.MapGet("/reports/payables-aging.csv", async (DateOnly asOf, int? page, PayablesService service,
+    IBusinessClock clock, AuditLogService audit, HttpContext context, CancellationToken ct) =>
+{
+    context.Response.Headers.CacheControl = "private, no-store";
+    var today = DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
+    if (asOf.Year < 2 || asOf > today || page is < 1) return Results.BadRequest("Corte o página inválidos.");
+    try
+    {
+        var report = await service.GetAgingPageAsync(asOf, page ?? 1, page.HasValue ? AgingCsv.PageSize : AgingCsv.Limit, ct);
+        if (page.HasValue ? report.Page != page.Value : report.OpenItems != report.Items.Count)
+            return Results.Conflict("Actualiza los saldos y descarga por página.");
+        var bytes = AgingCsv.Write(report);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.PayablesAging, asOf, asOf), ct);
+        var suffix = page.HasValue ? $"-pagina-{report.Page}-de-{report.TotalPages}" : "";
+        return Results.File(bytes, "text/csv; charset=utf-8", $"cxp-{asOf:yyyy-MM-dd}{suffix}.csv");
+    }
+    catch (DomainException ex) { return Results.BadRequest(ex.Message); }
+}).RequireAuthorization("SupplierPayments");
 api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pageSize, PayablesService payables, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
     try
@@ -113,6 +154,24 @@ api.MapGet("/reports/payables-aging", async (DateOnly? asOf, int? page, int? pag
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cutoff"] = [ex.Message] }); }
 })
     .RequireAuthorization("PayablesRead");
+api.MapGet("/reports/receivables-aging.csv", async (DateOnly asOf, int? page, ReceivablesService service,
+    IBusinessClock clock, AuditLogService audit, HttpContext context, CancellationToken ct) =>
+{
+    context.Response.Headers.CacheControl = "private, no-store";
+    var today = DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime);
+    if (asOf.Year < 2 || asOf > today || page is < 1) return Results.BadRequest("Corte o página inválidos.");
+    try
+    {
+        var report = await service.GetAgingPageAsync(asOf, page ?? 1, page.HasValue ? AgingCsv.PageSize : AgingCsv.Limit, ct);
+        if (page.HasValue ? report.Page != page.Value : report.OpenInvoices != report.Items.Count)
+            return Results.Conflict("Actualiza los saldos y descarga por página.");
+        var bytes = AgingCsv.Write(report);
+        await audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.ReceivablesAging, asOf, asOf), ct);
+        var suffix = page.HasValue ? $"-pagina-{report.Page}-de-{report.TotalPages}" : "";
+        return Results.File(bytes, "text/csv; charset=utf-8", $"cxc-{asOf:yyyy-MM-dd}{suffix}.csv");
+    }
+    catch (DomainException ex) { return Results.BadRequest(ex.Message); }
+}).RequireAuthorization("ReceivablesView");
 api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? pageSize, ReceivablesService receivables, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
     try
@@ -123,7 +182,7 @@ api.MapGet("/reports/receivables-aging", async (DateOnly? asOf, int? page, int? 
     }
     catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["cutoff"] = [ex.Message] }); }
 })
-    .RequireAuthorization("ReceivablesRead");
+    .RequireAuthorization("ReceivablesView");
 api.MapGet("/customers/{id:guid}/statement", async (Guid id, DateOnly from, DateOnly to, CustomerService customers, AuditLogService audit, HttpContext context, CancellationToken ct) =>
 {
     try

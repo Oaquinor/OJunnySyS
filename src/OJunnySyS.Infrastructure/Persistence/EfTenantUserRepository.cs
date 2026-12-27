@@ -94,6 +94,68 @@ public sealed class EfTenantUserRepository(
         return new TenantInvitationTokenDto(await ToDtoAsync(user, tenantId), token);
     }
 
+    public async Task SetReadAccessAsync(Guid userId, string permission, IndividualAccess expected, IndividualAccess access, CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(access) || !Enum.IsDefined(expected)) throw new ArgumentException("Permiso no válido.");
+        var tenantId = await AuthorizeAsync(ct);
+        if (tenantContext.CurrentUserId is not Guid actor || actor == userId)
+            throw new InvalidOperationException("Selecciona otra cuenta.");
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
+        var target = await db.Users.FromSqlInterpolated($"SELECT * FROM AspNetUsers WHERE TenantId = {tenantId} AND Id = {userId} FOR UPDATE")
+            .AsNoTracking().SingleOrDefaultAsync(ct);
+        if (target == null || !target.EmailConfirmed || target.LockoutEnd > DateTimeOffset.UtcNow)
+            throw new InvalidOperationException("Selecciona una cuenta activa de la empresa.");
+        var membership = from link in db.UserRoles join role in db.Roles on link.RoleId equals role.Id
+                         select new { link.UserId, role.Name };
+        if (!await db.Users.AnyAsync(u => u.Id == actor && u.TenantId == tenantId && u.EmailConfirmed &&
+            (u.LockoutEnd == null || u.LockoutEnd <= DateTimeOffset.UtcNow) &&
+            membership.Any(m => m.UserId == u.Id && m.Name == AppRoles.Administrator), ct) ||
+            await membership.AnyAsync(m => m.UserId == userId &&
+                (m.Name == AppRoles.Administrator || m.Name == AppRoles.PlatformAdministrator), ct))
+            throw new InvalidOperationException("No se permite modificar esta cuenta.");
+        var type = TenantPermissionQueries.OverrideType(tenantId, permission);
+        var claims = await db.UserClaims.Where(c => c.UserId == userId && c.ClaimType == type).ToListAsync(ct);
+        var current = TenantPermissionQueries.ResolveOverride(claims.Select(c => c.ClaimValue));
+        if (current != expected) throw new InvalidOperationException("El permiso cambió. Actualiza la página.");
+        if (access == current) return;
+
+        db.UserClaims.RemoveRange(claims);
+        if (access != IndividualAccess.Inherit)
+            db.UserClaims.Add(new IdentityUserClaim<Guid> { UserId = userId, ClaimType = type, ClaimValue = access.ToString() });
+        var user = await FindTenantUserAsync(userId, tenantId, ct);
+        RecordUserAccessAudit(tenantId, userId, AuditAction.SecurityEvent, permission == TenantPermissions.AuditRead ? "TenantAuditAccessChanged" : "TenantReceivablesAccessChanged",
+            permission, current.ToString(), access.ToString());
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded) throw new InvalidOperationException("Actualiza la cuenta antes de guardar.");
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var tenantId = await AuthorizeAsync(cancellationToken);
+        if (tenantContext.CurrentUserId is not Guid actor || actor == userId)
+            throw new InvalidOperationException("Selecciona otra cuenta de la empresa.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var admin = await (from member in db.Users.AsNoTracking()
+                           join link in db.UserRoles on member.Id equals link.UserId
+                           join role in db.Roles on link.RoleId equals role.Id
+                           where member.Id == actor && member.TenantId == tenantId && role.Name == AppRoles.Administrator
+                           select member.Id).AnyAsync(cancellationToken);
+        if (!admin) throw new InvalidOperationException("Se requiere un administrador de la empresa.");
+        var user = await FindTenantUserAsync(userId, tenantId, cancellationToken);
+        if (!user.EmailConfirmed || await users.IsInRoleAsync(user, AppRoles.PlatformAdministrator))
+            throw new InvalidOperationException("Esta cuenta no admite el cierre de sesiones desde la empresa.");
+
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded) throw new InvalidOperationException("No se pudieron cerrar las sesiones. Actualiza la página.");
+        RecordUserAccessAudit(tenantId, userId, AuditAction.SecurityEvent, "TenantUserSessionsRevoked",
+            "Sesiones", null, "Revocadas");
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken cancellationToken = default)
     {
         if (!isActive && userId == actorId) throw new InvalidOperationException("No puedes desactivar tu propia cuenta.");
@@ -232,8 +294,17 @@ public sealed class EfTenantUserRepository(
             if (TenantRoleIdentity.IsCustomRole(roleName, tenantId) && !TenantRoleIdentity.IsActive(claims)) continue;
             result.Add(claims.FirstOrDefault(x => x.Type == TenantPermissions.RoleDisplayNameClaimType)?.Value ?? TenantRoleIdentity.BuiltInRoleLabel(roleName));
         }
+        IndividualAccess? audit = null, receivables = null;
+        if (!assignedNames.Contains(AppRoles.Administrator) && !assignedNames.Contains(AppRoles.PlatformAdministrator))
+        {
+            var overrides = await users.GetClaimsAsync(user);
+            IndividualAccess Resolve(string permission) => TenantPermissionQueries.ResolveOverride(
+                overrides.Where(c => c.Type == TenantPermissionQueries.OverrideType(tenantId, permission)).Select(c => c.Value));
+            audit = Resolve(TenantPermissions.AuditRead);
+            receivables = Resolve(TenantPermissions.ReceivablesView);
+        }
         return new(user.Id, user.DisplayName, user.Email ?? string.Empty, result.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             user.EmailConfirmed && (user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow),
-            user.MustChangePassword, user.EmailConfirmed, user.LockoutEnd);
+            user.MustChangePassword, user.EmailConfirmed, user.LockoutEnd) { AuditOverride = audit, ReceivablesOverride = receivables };
     }
 }

@@ -14,7 +14,7 @@
 @if (_loading) { <div class="loading-panel">Cargando almacenes…</div> }
 else
 {
-    @if (_notice is not null) { <div class="success-banner">✓ @_notice</div> }
+    @if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
     @if (_error is not null) { <div class="inline-error">@_error</div> }
     <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section class="panel pos-register-list"><div class="panel-heading"><div><span class="eyebrow">UBICACIONES</span><h2>Almacenes configurados</h2><p>Las existencias se guardan por almacén. El saldo del catálogo muestra el total de la empresa.</p></div></div>
@@ -36,7 +36,7 @@ else
                 </div>
                 <p class="m-0 text-xs text-muted" role="status">@SourceProductsStatus</p>
             </div>
-            <label>Producto<InputSelect @bind-Value="_transfer.ProductId" disabled="@(_loadingProducts || _sourceQueryChanged || _sourceProducts.Count == 0)"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _sourceProducts) { <option value="@product.Id">@product.Name · SKU @product.Sku · disponible @product.StockOnHand</option> }</InputSelect></label><label>Cantidad<NumericInput @bind-Value="_transfer.Quantity" min="1" /></label><label class="col-span-full">Referencia <span class="optional">Opcional</span><InputText @bind-Value="_transfer.Reference" maxlength="100" placeholder="Traspaso interno o número de documento" /></label></div></fieldset><ValidationSummary /><button class="button button-primary" type="submit" disabled="@(_saving || _transfer.ProductId == Guid.Empty || _transfer.SourceWarehouseId == Guid.Empty || _transfer.DestinationWarehouseId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Trasladando…" : "Confirmar traslado")</button></EditForm>
+            <label>Producto<InputSelect @bind-Value="_transfer.ProductId" disabled="@(_loadingProducts || _sourceQueryChanged || _sourceProducts.Count == 0)"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _sourceProducts) { <option value="@product.Id">@product.Name · SKU @product.Sku · disponible @product.StockOnHand</option> }</InputSelect></label><label>Cantidad<NumericInput @bind-Value="_transfer.Quantity" min="0.0001" step="0.0001" /></label><label class="col-span-full">Referencia <span class="optional">Opcional</span><InputText @bind-Value="_transfer.Reference" maxlength="100" placeholder="Traspaso interno o número de documento" /></label></div></fieldset><ValidationSummary /><button class="button button-primary" type="submit" disabled="@(_saving || _transfer.ProductId == Guid.Empty || _transfer.SourceWarehouseId == Guid.Empty || _transfer.DestinationWarehouseId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Trasladando…" : "Confirmar traslado")</button></EditForm>
     </section>
     <p class="mt-4 text-sm leading-6 text-slate-500">No se puede desactivar un almacén si aún tiene existencias, órdenes pendientes o terminales activos asignados. Traslada el inventario primero; el historial de ventas y compras conserva su almacén de origen.</p>
 }
@@ -157,7 +157,7 @@ else
             _pendingTransfer ??= new InventoryTransferRequest(_transfer.ProductId, _transfer.SourceWarehouseId, _transfer.DestinationWarehouseId, _transfer.Quantity, _transfer.Reference, Guid.NewGuid());
             var result = await InventoryOperations.TransferAsync(_pendingTransfer);
             _pendingTransfer = null;
-            _notice = $"Traslado {result.Reference}: origen {result.SourceBalance}, destino {result.DestinationBalance} unidades.";
+            _notice = $"Traslado {result.Reference}: origen {DisplayFormat.Quantity(result.SourceBalance)}, destino {DisplayFormat.Quantity(result.DestinationBalance)} unidades.";
             _transfer.ProductId = Guid.Empty; _transfer.Quantity = 1; _transfer.Reference = null;
             await LoadSourceProductsAsync();
         }
@@ -167,5 +167,5 @@ else
     }
     private sealed class CreateModel { [Required, StringLength(40, MinimumLength = 1), RegularExpression("^[A-Za-z0-9][A-Za-z0-9_-]*$")] public string Code { get; set; } = ""; [Required, StringLength(120, MinimumLength = 2)] public string Name { get; set; } = ""; }
     private sealed class EditModel { public Guid Id { get; set; } public string Code { get; set; } = ""; public long Revision { get; set; } [Required, StringLength(120, MinimumLength = 2)] public string Name { get; set; } = ""; }
-    private sealed class TransferModel { public Guid ProductId { get; set; } public Guid SourceWarehouseId { get; set; } public Guid DestinationWarehouseId { get; set; } [Range(1, int.MaxValue)] public int Quantity { get; set; } = 1; [StringLength(100)] public string? Reference { get; set; } }
+    private sealed class TransferModel { public Guid ProductId { get; set; } public Guid SourceWarehouseId { get; set; } public Guid DestinationWarehouseId { get; set; } [Range(typeof(decimal), "0.0001", "2147483647", ParseLimitsInInvariantCulture = true)] public decimal Quantity { get; set; } = 1; [StringLength(100)] public string? Reference { get; set; } }
 }

@@ -4,6 +4,8 @@ namespace OJunnySyS.Web.Components.Pages;
 public sealed class ReportDesignDocument
 {
     public string Paper { get; set; } = "A4";
+    public int CustomWidthMm { get; set; } = 100;
+    public int CustomHeightMm { get; set; } = 150;
     public string Orientation { get; set; } = "Vertical";
     public string Accent { get; set; } = "#176c4a";
     public string Margin { get; set; } = "Normal";

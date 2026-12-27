@@ -28,7 +28,7 @@ public sealed partial class EfSalesRepository
     private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
         string? expectedPricingVersion, CancellationToken cancellationToken, Guid? invoiceDraftId = null,
         long? expectedDraftRevision = null, string? invoiceDraftJson = null, CustomerReceiptRequest? initialReceipt = null,
-        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null)
+        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null, Guid? diningOrderId = null, long diningRevision = 0)
     {
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
@@ -52,6 +52,9 @@ public sealed partial class EfSalesRepository
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var register = await db.PosRegisters.FromSqlInterpolated($"SELECT * FROM PosRegisters WHERE TenantId = {tenantId} AND Code = {registerCode} AND IsActive = 1 FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El terminal seleccionado no existe o está inactivo.");
+        if (origin == SaleOrigin.PointOfSale)
+            await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantId, cashierUserId, businessClock.UtcNow,
+                cancellationToken, request.SalesQuoteId is null ? TenantPermissions.PosUse : TenantPermissions.SalesQuotesManage);
         await PosRegisterAccess.EnsureUserCanUseAsync(db, tenantId, register.Id, cashierUserId, cancellationToken);
         SalesInvoiceDraft? invoiceDraft = null;
         if (invoiceDraftId is { } draftId)
@@ -110,6 +113,12 @@ public sealed partial class EfSalesRepository
             throw new DomainException("Este borrador ya tiene una factura emitida. Consulta el documento original.");
         if (origin == SaleOrigin.AdministrativeInvoice && request.DueDate < DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime))
             throw new DomainException("El vencimiento no puede ser anterior a hoy.");
+        var dining = diningOrderId.HasValue
+            ? await LockDiningAsync(db, diningOrderId.Value, cancellationToken)
+            : null;
+        dining?.CheckRevision(diningRevision);
+        if (dining != null && (dining.OccupiedTable == null || register.DefaultPriceListId != request.PriceListId))
+            throw new DomainException("La cuenta o tarifa cambió. Actualiza las mesas.");
         ParkedSale? parkedSale = null;
         if (request.ParkedSaleId is { } parkedSaleId)
         {
@@ -124,6 +133,15 @@ public sealed partial class EfSalesRepository
                 parkedSale.CustomerId != request.CustomerId || parkedSale.SellerUserId != request.SellerUserId ||
                 !requestedLines.SequenceEqual(parkedLines))
                 throw new DomainException("La venta en espera cambió, ya se cobró o pertenece a otro terminal. Actualiza el POS.");
+            if (parkedSale.IntentSchemaVersion != 1 || parkedSale.PaymentMethod is null ||
+                (parkedSale.PaymentMethod != request.PaymentMethod &&
+                 !(request.PaymentMethod == PaymentMethod.Other && request.Payments is { Count: > 1 } &&
+                   parkedSale.PaymentMethod != PaymentMethod.Credit)) || parkedSale.DueDate != request.DueDate ||
+                parkedSale.PriceListId != request.PriceListId || parkedSale.FiscalNcfType != fiscalNcfType)
+                throw new ConcurrencyConflictException("Las condiciones guardadas no coinciden con esta venta. Retómala y revísalas antes de cobrar.");
+            if (request.Lines.Any(x => x.ExpectedUnitPrice is null || x.ExpectedTaxRate is null) ||
+                parkedSale.Lines.Any(x => x.UnitPriceSnapshot is null || x.TaxRateSnapshot is null))
+                throw new ConcurrencyConflictException("Falta confirmar el precio y el impuesto vigentes de cada artículo antes de cobrar.");
         }
         if (request.Lines.Any(x => x.DiscountPercent > 0m))
         {
@@ -158,11 +176,19 @@ public sealed partial class EfSalesRepository
             ? await db.PriceLists.SingleOrDefaultAsync(x => x.Id == selectedListId && x.IsActive, cancellationToken)
                 ?? throw new DomainException("La lista de precios no existe o está inactiva en esta empresa.")
             : null;
+        if (request.ParkedSaleId is not null && selectedPriceList?.Revision != request.ExpectedPriceListRevision)
+            throw new ConcurrencyConflictException("La lista de precios cambió desde que confirmaste la venta. Actualiza el POS y revisa el total nuevamente.");
 
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("No se encontró la empresa activa.");
         var lines = new List<SaleLine>();
-        var stockMovements = new List<(Product Product, int Quantity, int WarehouseBalance)>();
+        var recipeVersions = dining == null ? new Dictionary<Guid, Guid>() : Ticket(dining).Lines
+            .Where(l => l.PaidSaleId == null && l.RecipeId.HasValue)
+            .GroupBy(l => l.Item.ProductId).ToDictionary(g => g.Key, g => g.First().RecipeId!.Value);
+        var versionIds = recipeVersions.Values.ToArray();
+        var recipes = await db.DiningRecipes.AsNoTracking().Where(r => versionIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
+        var stockMovements = new List<(Product Product, decimal Quantity, decimal WarehouseBalance)>();
         var taxProfilesById = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, cancellationToken);
         foreach (var groupedLine in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
         {
@@ -172,28 +198,92 @@ public sealed partial class EfSalesRepository
             if (discounts.Length != 1) throw new DomainException("Un mismo producto no puede tener descuentos distintos dentro de una sola venta.");
             var product = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {groupedLine.Key} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("Uno de los productos ya no está disponible.");
-            var warehouseStock = await db.WarehouseStocks.FromSqlInterpolated($"SELECT * FROM WarehouseStocks WHERE TenantId = {tenantId} AND WarehouseId = {warehouseId} AND ProductId = {product.Id} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
-                ?? throw new DomainException("No hay un saldo inicializado para este producto en el almacén del terminal.");
-            warehouseStock.Adjust(-quantity);
-            var costSnapshot = product.ConsumeInventory(quantity);
-            stockMovements.Add((product, quantity, warehouseStock.Quantity));
+            async Task<InventoryCostSnapshot> ConsumeAsync(Product input, decimal units)
+            {
+                var stock = await db.WarehouseStocks.FromSqlInterpolated($"SELECT * FROM WarehouseStocks WHERE TenantId = {tenantId} AND WarehouseId = {warehouseId} AND ProductId = {input.Id} FOR UPDATE").SingleOrDefaultAsync(cancellationToken);
+                if (stock == null || stock.Quantity < units)
+                    throw new DomainException($"Existencias insuficientes de {input.Sku} en el almacén de la terminal.");
+                stock.Adjust(-units);
+                var snapshot = input.ConsumeInventory(units);
+                stockMovements.Add((input, units, stock.Quantity));
+                return snapshot;
+            }
+
+            InventoryCostSnapshot costSnapshot;
+            if (recipeVersions.TryGetValue(product.Id, out var recipeId))
+            {
+                if (!recipes.TryGetValue(recipeId, out var recipe) || recipe.DishId != product.Id)
+                    throw new DomainException("No se encontró la versión de la receta de la comanda.");
+                decimal ingredientCost = 0;
+                foreach (var part in recipe.Parts().OrderBy(x => x.ProductId))
+                {
+                    var ingredient = await db.Products.FromSqlInterpolated($"SELECT * FROM Products WHERE Id = {part.ProductId} AND TenantId = {tenantId} AND IsActive = 1 FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
+                        ?? throw new DomainException("Un insumo de la receta ya no está activo.");
+                    var units = part.Required(quantity);
+                    var consumed = await ConsumeAsync(ingredient, units);
+                    if (consumed.UncostedQuantity > 0)
+                        throw new DomainException($"Completa el costo de {ingredient.Sku} antes de vender el plato.");
+                    ingredientCost += decimal.Round(consumed.UnitCost * units, 2, MidpointRounding.AwayFromZero);
+                }
+                costSnapshot = new InventoryCostSnapshot(decimal.Round(ingredientCost / quantity, 4, MidpointRounding.AwayFromZero), 0);
+                if (decimal.Round(costSnapshot.UnitCost * quantity, 2, MidpointRounding.AwayFromZero) != ingredientCost)
+                    throw new DomainException("Divide la cantidad para conservar el costo exacto de la receta.");
+            }
+            else costSnapshot = await ConsumeAsync(product, quantity);
             var quoteLine = salesQuote?.Lines.SingleOrDefault(x => x.ProductId == product.Id);
             var pricing = await ResolveLinePricingAsync(db, product, quoteLine, selectedPriceList?.Id,
                 tenant.DefaultTaxRate, taxProfilesById, cancellationToken);
+            if (dining != null && (groupedLine.First().ExpectedUnitPrice != pricing.UnitPrice ||
+                groupedLine.First().ExpectedTaxRate != pricing.TaxRate))
+                throw new DomainException("Cambió un precio o impuesto. Revisa la comanda antes de cobrar.");
+            if (parkedSale is not null)
+            {
+                var requestedLine = groupedLine.First();
+                var intentLine = parkedSale.Lines.Single(x => x.ProductId == product.Id);
+                if (requestedLine.ExpectedUnitPrice != pricing.UnitPrice || requestedLine.ExpectedTaxRate != pricing.TaxRate ||
+                    requestedLine.ExpectedUnitPrice is null || requestedLine.ExpectedTaxRate is null ||
+                    intentLine.UnitPriceSnapshot is null || intentLine.TaxRateSnapshot is null)
+                    throw new ConcurrencyConflictException($"El precio o impuesto de {product.Sku} cambió después de revisar la venta (revisado {requestedLine.ExpectedUnitPrice}/{requestedLine.ExpectedTaxRate}; vigente {pricing.UnitPrice}/{pricing.TaxRate}). Actualiza el POS antes de cobrar.");
+            }
             lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, pricing.UnitPrice, quantity,
                 pricing.TaxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], pricing.DgiiTaxIndicator));
+            if (recipeId != Guid.Empty) lines[^1].LinkRecipe(recipeId);
         }
 
         if (request.PaymentMethod == PaymentMethod.Credit && (customer is null || request.DueDate is null)) throw new DomainException("Selecciona un cliente y una fecha de vencimiento para vender a crédito.");
+        if (request.PaymentMethod == PaymentMethod.Credit && request.DueDate < DateOnly.FromDateTime(businessClock.ToBusinessTime(businessClock.UtcNow).DateTime))
+            throw new DomainException("El vencimiento del crédito no puede ser anterior a hoy.");
         var sale = new Sale(tenantId, register.NextSaleNumber(), customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name, origin);
         EnsureInvoiceReview(sale, origin, expectedPricingVersion);
         if (InitialCollectionKey(initialReceipt, initialReceipts) is { } collectionKey) sale.AssignInitialReceiptKey(collectionKey);
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
         sale.RecordPayments(request.PaymentMethod == PaymentMethod.Credit ? [] : await ResolvePaymentAllocationsAsync(db, tenantId, register.Id, request, sale.Total, cancellationToken));
+        if (parkedSale?.ProposedSplitJson is { } proposal)
+        {
+            var planned = System.Text.Json.JsonSerializer.Deserialize<ProposedTender[]>(proposal);
+            if (planned is null || request.PaymentMethod != PaymentMethod.Other ||
+                planned.Length != sale.Payments.Count || planned.Any(x => !sale.Payments.Any(
+                    p => p.PaymentMethodId == x.PaymentMethodId && p.Amount == x.Amount)))
+                throw new ConcurrencyConflictException("El reparto guardado cambió. Revisa la venta en espera antes de cobrar.");
+        }
+        else if (parkedSale is not null && sale.Payments.Count > 1)
+        {
+            var originalType = parkedSale.PaymentMethod switch
+            {
+                PaymentMethod.Cash => PaymentMethodType.Cash,
+                PaymentMethod.Card => PaymentMethodType.Card,
+                PaymentMethod.Transfer => PaymentMethodType.Transfer,
+                PaymentMethod.Other => PaymentMethodType.Other,
+                _ => throw new DomainException("No se puede dividir una venta a crédito.")
+            };
+            if (request.PaymentMethod != PaymentMethod.Other || !sale.Payments.Any(x => x.Type == originalType && x.Amount > 0))
+                throw new DomainException("El pago dividido debe conservar el medio de la venta en espera.");
+        }
         if (invoiceDraft is not null) invoiceDraft.MarkIssued(sale.Id, expectedDraftRevision!.Value);
         salesQuote?.MarkConverted(sale.Id);
         parkedSale?.Complete(sale.Id);
+        if (dining != null) ApplyDiningPayment(dining, sale, cashierUserId);
         foreach (var movement in stockMovements)
             db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
         if (sale.Total > 0m) customer?.RecordPurchase(sale.Total);
@@ -306,7 +396,7 @@ public sealed partial class EfSalesRepository
         {
             var method = methods[payment.PaymentMethodId];
             var destination = await DestinationAsync(method);
-            allocations.Add(new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, destination.LedgerId, payment.Reference, destination.BankId, destination.BankName));
+            allocations.Add(new PaymentAllocation(method.Id, method.Name, method.Type, payment.Amount, destination.LedgerId, payment.Reference, destination.BankId, destination.BankName, payment.CashReceived));
         }
         return allocations;
     }
@@ -326,10 +416,14 @@ public sealed partial class EfSalesRepository
             || !string.Equals(sale.FiscalNcfType, string.IsNullOrWhiteSpace(request.FiscalNcfType) ? null : request.FiscalNcfType.Trim().ToUpperInvariant(), StringComparison.Ordinal)
             || requestedLines.Count != storedLines.Count || requestedLines.Any(x => !storedLines.TryGetValue(x.Key, out var stored) || stored != x.Value))
             throw new DomainException("La clave de idempotencia ya se utilizó con otros datos de cobro.");
+        if (request.Lines.Any(line =>
+            line.ExpectedUnitPrice is { } price && sale.Lines.Single(stored => stored.ProductId == line.ProductId).UnitPrice != price ||
+            line.ExpectedTaxRate is { } tax && sale.Lines.Single(stored => stored.ProductId == line.ProductId).TaxRate != tax))
+            throw new DomainException("La clave de idempotencia ya se utilizó con otra revisión de precios.");
         if (request.Payments is not null)
         {
-            var expected = request.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, Reference: x.Reference?.Trim()));
-            var actual = sale.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, x.Reference));
+            var expected = request.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, Reference: x.Reference?.Trim(), x.CashReceived));
+            var actual = sale.Payments.ToDictionary(x => x.PaymentMethodId, x => (x.Amount, x.Reference, x.CashReceived));
             if (expected.Count != actual.Count || expected.Any(x => !actual.TryGetValue(x.Key, out var value) || value != x.Value))
                 throw new DomainException("La clave de idempotencia ya se utilizó con otra distribución de pagos.");
         }
@@ -358,11 +452,11 @@ public sealed partial class EfSalesRepository
         return new SaleReceiptDto(sale.Id, sale.Number, sale.CustomerName, sale.Subtotal, sale.TaxRate, sale.TaxAmount, sale.Total,
             sale.PaymentMethod, sale.Status, sale.CreatedAtUtc, registerCode,
             receiptLines,
-            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference, x.BankAccountName)).ToArray(), sale.SellerName,
+            sale.Payments.Select(x => new SalePaymentDto(x.MethodName, x.Type, x.Amount, x.Reference, x.BankAccountName, x.CashReceived)).ToArray(), sale.SellerName,
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
+                    line.DiscountPercent, line.DiscountAmount, line.IsDamaged)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
             sale.FiscalNcfType, sale.FiscalNcf, sale.Origin, sale.DueDate,
             sale.Receipts.OrderBy(x => x.CreatedAtUtc).Select(x => new CustomerReceiptHistoryDto(x.Number, x.MethodName, x.Amount, x.Reference, x.CreatedAtUtc)).ToArray());
     }

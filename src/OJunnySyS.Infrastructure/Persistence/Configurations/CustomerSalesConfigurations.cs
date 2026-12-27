@@ -198,10 +198,17 @@ public sealed class ParkedSaleConfiguration : IEntityTypeConfiguration<ParkedSal
         entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
         entity.HasIndex(x => new { x.TenantId, x.RegisterCode, x.Status, x.CreatedAtUtc });
         entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<PriceList>().WithMany().HasForeignKey(x => new { x.TenantId, x.PriceListId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
 
         entity.Property(x => x.RegisterCode).HasMaxLength(40).IsRequired();
         entity.Property(x => x.CustomerName).HasMaxLength(220).IsRequired();
         entity.Property(x => x.SellerName).HasMaxLength(160);
+        entity.Property(x => x.IntentSchemaVersion).HasDefaultValue(0);
+        entity.Property(x => x.PriceListName).HasMaxLength(80);
+        entity.Property(x => x.PaymentMethod).HasConversion<int?>();
+        entity.Property(x => x.FiscalNcfType).HasMaxLength(3);
+        entity.Property(x => x.EstimatedTotal).HasPrecision(18, 2);
         entity.Property(x => x.Status).HasConversion<int>();
         entity.Property(x => x.Revision).IsConcurrencyToken().HasDefaultValue(0L);
         entity.HasMany<ParkedSaleLine>(nameof(ParkedSale.Lines)).WithOne().HasForeignKey(x => new { x.TenantId, x.ParkedSaleId })
@@ -214,12 +221,15 @@ public sealed class ParkedSaleLineConfiguration : IEntityTypeConfiguration<Parke
 {
     public void Configure(EntityTypeBuilder<ParkedSaleLine> entity)
     {
+        entity.Property(x => x.Quantity).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.ParkedSaleId });
         entity.HasOne<Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         entity.Property(x => x.Sku).HasMaxLength(40).IsRequired();
         entity.Property(x => x.ProductName).HasMaxLength(160).IsRequired();
         entity.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+        entity.Property(x => x.UnitPriceSnapshot).HasPrecision(18, 2);
+        entity.Property(x => x.TaxRateSnapshot).HasPrecision(8, 6);
         }
 }
 
@@ -254,6 +264,7 @@ public sealed class SalesQuoteLineConfiguration : IEntityTypeConfiguration<Sales
 {
     public void Configure(EntityTypeBuilder<SalesQuoteLine> entity)
     {
+        entity.Property(x => x.Quantity).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.SalesQuoteId });
         entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
@@ -299,6 +310,8 @@ public sealed class SaleReturnLineConfiguration : IEntityTypeConfiguration<SaleR
 {
     public void Configure(EntityTypeBuilder<SaleReturnLine> entity)
     {
+        entity.Property(x => x.Quantity).HasPrecision(18, 4);
+        entity.Property(x => x.CostedQuantity).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.SaleLineId });
         entity.HasOne<Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -320,6 +333,7 @@ public sealed class CustomerReceiptConfiguration : IEntityTypeConfiguration<Cust
 {
     public void Configure(EntityTypeBuilder<CustomerReceipt> entity)
     {
+        entity.HasIndex(x => new { x.TenantId, x.ReversesReceiptId }).IsUnique();
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
         entity.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
@@ -391,6 +405,7 @@ public sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
 {
     public void Configure(EntityTypeBuilder<SaleLine> entity)
     {
+        entity.Property(x => x.Quantity).HasPrecision(18, 4);
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Sku).HasMaxLength(40).IsRequired();
         entity.Property(x => x.ProductName).HasMaxLength(160).IsRequired();
@@ -398,7 +413,7 @@ public sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
         entity.Property(x => x.DiscountPercent).HasPrecision(5, 2).HasDefaultValue(0m);
         entity.Property(x => x.DiscountAmount).HasPrecision(14, 2).HasDefaultValue(0m);
         entity.Property(x => x.UnitCost).HasPrecision(14, 4).HasDefaultValue(0m);
-        entity.Property(x => x.UncostedQuantity).HasDefaultValue(0);
+        entity.Property(x => x.UncostedQuantity).HasPrecision(18, 4).HasDefaultValue(0m);
         entity.Ignore(x => x.GrossLineTotal);
         entity.Ignore(x => x.CostedQuantity);
         entity.Property(x => x.LineTotal).HasPrecision(14, 2);
@@ -411,6 +426,7 @@ public sealed class SalePaymentConfiguration : IEntityTypeConfiguration<SalePaym
 {
     public void Configure(EntityTypeBuilder<SalePayment> entity)
     {
+        entity.Property(x => x.CashReceived).HasPrecision(14, 2);
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.TenantId, x.SaleId });
         entity.HasIndex(x => new { x.TenantId, x.PaymentMethodId, x.Type });

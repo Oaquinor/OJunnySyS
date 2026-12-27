@@ -37,9 +37,17 @@ app.MapControllers();
 
 app.MapCatalogConfigurationEndpoints();
 var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGet("/hr/evidence/{id:guid}", async (Guid id, IRecruitmentRepository hiring, HttpResponse response) =>
+{
+    response.Headers.CacheControl = "private, no-store";
+    response.Headers["X-Content-Type-Options"] = "nosniff";
+    try { return Results.File(await hiring.DownloadAsync(id), "application/octet-stream", $"evidencia-{id:N}.pdf"); }
+    catch (DomainException) { return Results.NotFound(); }
+}).RequireAuthorization("RecruitmentRead");
 app.MapPosClientEndpoints();
 app.MapTenantAdministrationEndpoints();
 app.MapInventoryEndpoints();
+app.MapFixedAssetEndpoints();
 api.MapGet("/products", async (string? search, bool? includeInactive, ClaimsPrincipal principal, ProductCatalogService catalog, CancellationToken ct) =>
 {
     var canSeeInactive = principal.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ProductsManage);

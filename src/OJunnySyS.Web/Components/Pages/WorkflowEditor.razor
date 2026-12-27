@@ -1,0 +1,82 @@
+@using OJunnySyS.Domain.HumanResources
+@using OJunnySyS.Application.Abstractions
+@inject IRecruitmentRepository Hiring
+
+<details class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4">
+    <summary class="cursor-pointer font-semibold">Configurar flujo · versión @current</summary>
+    <p class="my-3">Las revisiones se completan en orden. Los plazos comienzan al entrar en la etapa. Las candidaturas activas conservan su versión.</p>
+    <fieldset disabled="@busy" class="grid min-w-0 gap-3">
+        @foreach (var stage in Enum.GetValues<HiringStage>().Take(4))
+        {
+            <h3 class="font-bold">@stage</h3>
+            @foreach (var item in steps.Where(x => x.Stage == stage))
+            {
+                <div @key="item" class="grid min-w-0 gap-2 rounded-xl border border-line p-3">
+                    <label class="grid gap-1">Revisión · @stage<input class="@Input" maxlength="200" @bind="item.Text" /></label>
+                    <label class="grid gap-1">Plazo en días<input class="@Input" min="1" max="365" type="number" @bind="item.Days" /></label>
+                    <label class="flex items-center gap-2"><input type="checkbox" @bind="item.File" />Documento obligatorio</label>
+                    <div class="flex flex-wrap gap-2">
+                        <button class="button button-secondary" disabled="@(!CanMove(item, -1))" @onclick="() => Move(item, -1)">Subir</button>
+                        <button class="button button-secondary" disabled="@(!CanMove(item, 1))" @onclick="() => Move(item, 1)">Bajar</button>
+                        <button class="button button-secondary" disabled="@(steps.Count(x => x.Stage == stage) == 1)" @onclick="() => steps.Remove(item)">Quitar paso</button>
+                    </div>
+                </div>
+            }
+            <button class="button button-secondary justify-self-start" disabled="@(steps.Count >= 24)" @onclick="() => Add(stage)">Añadir paso · @stage</button>
+        }
+        <label class="grid gap-1">Motivo de la versión<input class="@Input" maxlength="500" @bind="reason" /></label>
+        @if (error != null) { <p role="alert">@error</p> }
+        <button class="button button-primary" @onclick="Publish">Publicar versión para nuevas candidaturas</button>
+    </fieldset>
+    @foreach (var version in Board.Workflows.Where(x => x.VacancyId == Job.Id))
+    {
+        <details class="mt-3">
+            <summary>Versión @version.Version · @version.Reason</summary>
+            @foreach (var step in version.Steps()) { <p>@step.Stage · @step.Requirement · @step.Days días @(step.RequireFile ? "· PDF" : "")</p> }
+        </details>
+    }
+</details>
+@code {
+    [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
+    [Parameter, EditorRequired] public Vacancy Job { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    private const string Input = "min-h-10 min-w-0 w-full rounded-xl border border-line px-3 py-2";
+    private sealed class Step(StageRule r)
+    {
+        public HiringStage Stage = r.Stage;
+        public string Text = r.Requirement;
+        public int Days = r.Days;
+        public bool File = r.RequireFile;
+    }
+    private List<Step> steps = [];
+    private int current;
+    private string reason = "";
+    private bool busy;
+    private string? error;
+    protected override void OnInitialized()
+    {
+        current = Board.Latest(Job.Id);
+        steps = Board.RulesFor(Job.Id, current).Select(x => new Step(x)).ToList();
+    }
+    private void Add(HiringStage stage) => steps.Insert(steps.FindLastIndex(x => x.Stage == stage) + 1, new Step(new(stage, "", 5, false)));
+    private bool CanMove(Step item, int delta) => steps.ElementAtOrDefault(steps.IndexOf(item) + delta)?.Stage == item.Stage;
+    private void Move(Step item, int delta)
+    {
+        if (!CanMove(item, delta)) return;
+        var index = steps.IndexOf(item);
+        (steps[index], steps[index + delta]) = (steps[index + delta], steps[index]);
+    }
+    private async Task Publish()
+    {
+        if (busy) return;
+        busy = true; error = null;
+        try
+        {
+            await Hiring.PublishAsync(Job.Id, current, steps.Select(x => new StageRule(x.Stage, x.Text.Trim(), x.Days, x.File)).ToArray(), reason);
+            await Changed.InvokeAsync();
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception) { error = "Actualiza el flujo para verificar la publicación."; }
+        finally { busy = false; }
+    }
+}

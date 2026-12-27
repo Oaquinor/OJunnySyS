@@ -12,15 +12,25 @@
 <div class="my-4 flex flex-wrap gap-2"><a class="button button-secondary" href="/app/reports/cash-flow">Flujo de efectivo</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/accounting#balance">Balance de comprobación</a></div>
 
 <div class="my-4 mb-5 flex flex-wrap gap-2" aria-label="Estados financieros">
-    <a class="button button-secondary" href="#resultados">Estado de resultados</a>
-    <a class="button button-secondary" href="#situacion">Estado de situación financiera</a>
+    <a class="button button-secondary" target="_top" href="/app/reports/financial-statements#resultados">Estado de resultados</a>
+    <a class="button button-secondary" target="_top" href="/app/reports/financial-statements#situacion">Estado de situación financiera</a>
     <a class="button button-secondary" href="/app/accounting#balance">Balance de comprobación</a>
 </div>
 <section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto_auto] sm:p-5">
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta / corte<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Actualizar estados")</button>
-    <a class="button button-secondary" href="@ExportCsvUrl">Descargar CSV</a>
+    @if (!_loading && _profit is not null && _position is not null)
+    {
+        <a class="button button-secondary" href="@ExportCsvUrl">Descargar CSV</a>
+        <span role="status" class="text-sm text-muted sm:col-span-4">
+            Período aplicado del @_appliedFrom.ToString("dd/MM/yyyy") al @_appliedTo.ToString("dd/MM/yyyy").
+            @if (_from != _appliedFrom || _to != _appliedTo)
+            {
+                <strong>Filtros sin aplicar. Actualiza los estados para cambiar la pantalla y el CSV.</strong>
+            }
+        </span>
+    }
     <small class="text-xs leading-5 text-muted sm:col-span-4">Solo se incluyen asientos publicados del libro contable de esta empresa.</small>
 </section>
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
@@ -88,7 +98,7 @@
 }
 
 @code {
-    private DateOnly _from, _to;
+    private DateOnly _from, _to, _appliedFrom, _appliedTo;
     private string _currencyCode = "DOP";
     private string? _error;
     private bool _loading;
@@ -96,7 +106,7 @@
     private FinancialPositionDto? _position;
     private ProfitAndLossDto? _comparisonProfit;
     private FinancialPositionDto? _comparisonPosition;
-    private string ExportCsvUrl => $"/api/v1/reports/financial-statements.csv?from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
+    private string ExportCsvUrl => $"/api/v1/reports/financial-statements.csv?from={_appliedFrom:yyyy-MM-dd}&to={_appliedTo:yyyy-MM-dd}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -108,18 +118,23 @@
 
     private async Task LoadAsync()
     {
+        if (_loading) return;
+        var start = _from;
+        var end = _to;
         _loading = true;
         _error = null;
         try
         {
-            _profit = await Accounting.GetProfitAndLossAsync(_from, _to);
-            _position = await Accounting.GetFinancialPositionAsync(_to);
-            var periodDays = _to.DayNumber - _from.DayNumber + 1;
-            var previousTo = _from.AddDays(-1);
+            _profit = await Accounting.GetProfitAndLossAsync(start, end);
+            _position = await Accounting.GetFinancialPositionAsync(end);
+            var periodDays = end.DayNumber - start.DayNumber + 1;
+            var previousTo = start.AddDays(-1);
             var previousFrom = previousTo.AddDays(-(periodDays - 1));
             _comparisonProfit = await Accounting.GetProfitAndLossAsync(previousFrom, previousTo);
-            _comparisonPosition = await Accounting.GetFinancialPositionAsync(_to.AddYears(-1));
-            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.FinancialStatements, _from, _to));
+            _comparisonPosition = await Accounting.GetFinancialPositionAsync(end.AddYears(-1));
+            await Audit.RecordReportReadAsync(new ReportReadRequest(ReportExportType.FinancialStatements, start, end));
+            _appliedFrom = start;
+            _appliedTo = end;
         }
         catch (DomainException ex) { _profit = null; _position = null; _comparisonProfit = null; _comparisonPosition = null; _error = ex.Message; }
         catch (Exception) { _profit = null; _position = null; _comparisonProfit = null; _comparisonPosition = null; _error = "No se pudo completar ni registrar la consulta de los estados financieros."; }
@@ -152,5 +167,5 @@
         (lowerIsBetter ? current <= previous : current >= previous) ? "text-emerald-700" : "text-rose-700";
     private static string ProfitChangeTone((string Label, decimal Current, decimal Previous) metric) =>
         ChangeTone(metric.Current, metric.Previous, metric.Label == "Gastos");
-    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode, showCents: true);
 }

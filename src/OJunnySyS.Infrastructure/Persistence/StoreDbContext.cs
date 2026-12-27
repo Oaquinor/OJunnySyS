@@ -1,3 +1,4 @@
+using OJunnySyS.Domain.HumanResources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -40,9 +41,18 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<CustomerTagAssignment> CustomerTagAssignments => Set<CustomerTagAssignment>();
     public DbSet<CustomerSegment> CustomerSegments => Set<CustomerSegment>();
     public DbSet<SalesInvoiceDraft> SalesInvoiceDrafts => Set<SalesInvoiceDraft>();
+    public DbSet<DeliveryNote> DeliveryNotes => Set<DeliveryNote>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SalesQuote> SalesQuotes => Set<SalesQuote>();
     public DbSet<SalesQuoteLine> SalesQuoteLines => Set<SalesQuoteLine>();
+    public DbSet<OJunnySyS.Domain.Education.TrainingCourse> TrainingCourses => Set<OJunnySyS.Domain.Education.TrainingCourse>();
+    public DbSet<OJunnySyS.Domain.Education.TrainingCohort> TrainingCohorts => Set<OJunnySyS.Domain.Education.TrainingCohort>();
+    public DbSet<OJunnySyS.Domain.Education.TrainingEnrollment> TrainingEnrollments => Set<OJunnySyS.Domain.Education.TrainingEnrollment>();
+    public DbSet<OJunnySyS.Domain.RealEstate.PropertyListing> PropertyListings => Set<OJunnySyS.Domain.RealEstate.PropertyListing>();
+    public DbSet<OJunnySyS.Domain.Workshop.ServiceOrder> ServiceOrders => Set<OJunnySyS.Domain.Workshop.ServiceOrder>();
+    public DbSet<OJunnySyS.Domain.Inventory.ManufacturingOrder> ManufacturingOrders => Set<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
+    public DbSet<OJunnySyS.Domain.Restaurant.DiningRecipe> DiningRecipes => Set<OJunnySyS.Domain.Restaurant.DiningRecipe>();
+    public DbSet<OJunnySyS.Domain.Restaurant.DiningOrder> DiningOrders => Set<OJunnySyS.Domain.Restaurant.DiningOrder>();
     public DbSet<ParkedSale> ParkedSales => Set<ParkedSale>();
     public DbSet<ParkedSaleLine> ParkedSaleLines => Set<ParkedSaleLine>();
     public DbSet<SalePayment> SalePayments => Set<SalePayment>();
@@ -83,11 +93,13 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<PosRegisterPaymentDestination> PosRegisterPaymentDestinations => Set<PosRegisterPaymentDestination>();
     public DbSet<PosOfflineDevice> PosOfflineDevices => Set<PosOfflineDevice>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<ReplenishmentMinimum> ReplenishmentMinimums => Set<ReplenishmentMinimum>();
     public DbSet<WarehouseStock> WarehouseStocks => Set<WarehouseStock>();
     public DbSet<InventoryAdjustment> InventoryAdjustments => Set<InventoryAdjustment>();
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
     public DbSet<ChartAccount> ChartAccounts => Set<ChartAccount>();
     public DbSet<BudgetAllocation> BudgetAllocations => Set<BudgetAllocation>();
+    public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
     public DbSet<AccountingPeriodControl> AccountingPeriodControls => Set<AccountingPeriodControl>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
@@ -112,6 +124,18 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<ExpenseApprovalAttachmentContent> ExpenseApprovalAttachmentContents => Set<ExpenseApprovalAttachmentContent>();
     public DbSet<RecurringExpenseSchedule> RecurringExpenseSchedules => Set<RecurringExpenseSchedule>();
     public DbSet<RecurringExpenseOccurrence> RecurringExpenseOccurrences => Set<RecurringExpenseOccurrence>();
+    public DbSet<InterviewRevision> InterviewRevisions => Set<InterviewRevision>();
+    public DbSet<SelectionWorkflow> SelectionWorkflows => Set<SelectionWorkflow>();
+    public DbSet<StaffingRequest> StaffingRequests => Set<StaffingRequest>();
+    public DbSet<SelectionEvidence> SelectionEvidence => Set<SelectionEvidence>();
+    public DbSet<Vacancy> Vacancies => Set<Vacancy>();
+    public DbSet<Candidacy> Candidacies => Set<Candidacy>();
+    public DbSet<HiringEvent> HiringEvents => Set<HiringEvent>();
+    public DbSet<PayrollEmployee> PayrollEmployees => Set<PayrollEmployee>();
+    public DbSet<PayrollAccrual> PayrollAccruals => Set<PayrollAccrual>();
+    public DbSet<PayrollAdjustment> PayrollAdjustments => Set<PayrollAdjustment>();
+    public DbSet<EmployeeDraft> EmployeeDrafts => Set<EmployeeDraft>();
+
     public Guid? CurrentTenantId { get; set; }
     public Guid? CurrentUserId { get; set; }
 
@@ -271,8 +295,13 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         Tenants.FromSqlInterpolated($"SELECT * FROM Tenants WHERE Id = {tenantId} FOR UPDATE").AsNoTracking();
 
     internal IQueryable<DateOnly> QueryClosedAccountingPeriods(DateOnly from, DateOnly to) =>
-        AccountingPeriodControls.AsNoTracking()
-            .Where(period => period.IsClosed && period.PeriodStart >= from && period.PeriodStart <= to)
+        // After the tenant lock, read the latest committed controls even when the
+        // caller already established a REPEATABLE READ snapshot before closing.
+        AccountingPeriodControls.FromSqlInterpolated($"""
+            SELECT * FROM AccountingPeriodControls
+            WHERE TenantId = {CurrentTenantId} AND PeriodStart BETWEEN {from} AND {to}
+              AND IsClosed = 1 FOR UPDATE
+            """).AsNoTracking()
             .Select(period => period.PeriodStart);
 
     private static void ThrowIfAnyPeriodClosed(IEnumerable<DateOnly> dates, HashSet<DateOnly> closedPeriods)
@@ -400,6 +429,59 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(StoreDbContext).Assembly);
+        ApplyTenantQueryFilter<InterviewRevision>(modelBuilder);
+        modelBuilder.Entity<InterviewRevision>().HasIndex(x => new { x.TenantId, x.CandidacyId, x.Sequence }).IsUnique();
+        modelBuilder.Entity<InterviewRevision>().HasOne<Candidacy>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidacyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<SelectionWorkflow>(modelBuilder);
+        modelBuilder.Entity<SelectionWorkflow>().HasIndex(x => new { x.TenantId, x.VacancyId, x.Version }).IsUnique();
+        modelBuilder.Entity<SelectionWorkflow>().HasOne<Vacancy>().WithMany().HasForeignKey(x => new { x.TenantId, x.VacancyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<StaffingRequest>(modelBuilder);
+        ApplyTenantQueryFilter<SelectionEvidence>(modelBuilder);
+        modelBuilder.Entity<StaffingRequest>().HasIndex(x => new { x.TenantId, x.VacancyId }).IsUnique();
+        modelBuilder.Entity<StaffingRequest>().Property(x => x.Title).HasMaxLength(120);
+        modelBuilder.Entity<StaffingRequest>().HasIndex(x => new { x.TenantId, x.GroupId, x.Title }).IsUnique();
+        modelBuilder.Entity<StaffingRequest>().HasOne<Vacancy>().WithMany().HasForeignKey(x => new { x.TenantId, x.VacancyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SelectionEvidence>().HasOne<Candidacy>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidacyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SelectionEvidence>().Property(x => x.ProtectedFile).HasColumnType("longblob");
+        ApplyTenantQueryFilter<Vacancy>(modelBuilder);
+        ApplyTenantQueryFilter<Candidacy>(modelBuilder);
+        ApplyTenantQueryFilter<HiringEvent>(modelBuilder);
+        ApplyTenantQueryFilter<EmployeeDraft>(modelBuilder);
+        ApplyTenantQueryFilter<PayrollEmployee>(modelBuilder);
+        ApplyTenantQueryFilter<PayrollAccrual>(modelBuilder);
+        ApplyTenantQueryFilter<PayrollAdjustment>(modelBuilder);
+        var employee = modelBuilder.Entity<PayrollEmployee>();
+        employee.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        employee.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        employee.Property(x => x.Code).HasMaxLength(24);
+        employee.Property(x => x.Name).HasMaxLength(120);
+        employee.Property(x => x.DailyRate).HasPrecision(14, 2);
+        var accrual = modelBuilder.Entity<PayrollAccrual>();
+        accrual.HasOne<PayrollEmployee>().WithMany().HasForeignKey(x => new { x.TenantId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        accrual.HasAlternateKey(x => new { x.TenantId, x.Id });
+        accrual.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartsOn }).IsUnique();
+        accrual.Property(x => x.DailyRate).HasPrecision(14, 2);
+        accrual.Property(x => x.Bonus).HasPrecision(14, 2);
+        accrual.Property(x => x.Deduction).HasPrecision(14, 2);
+        accrual.Property(x => x.Stage).IsConcurrencyToken();
+        accrual.HasMany(x => x.Adjustments).WithOne().HasForeignKey(x => new { x.TenantId, x.PayrollAccrualId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        var payrollAdjustment = modelBuilder.Entity<PayrollAdjustment>();
+        payrollAdjustment.HasIndex(x => new { x.TenantId, x.PayrollAccrualId });
+        payrollAdjustment.Property(x => x.Type).HasConversion<int>();
+        payrollAdjustment.Property(x => x.Description).HasMaxLength(120);
+        payrollAdjustment.Property(x => x.Amount).HasPrecision(14, 2);
+        modelBuilder.Entity<Vacancy>().Property(x => x.Title).HasMaxLength(120);
+        modelBuilder.Entity<Vacancy>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EmployeeDraft>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<EmployeeDraft>().Property(x => x.Email).HasMaxLength(200);
+        modelBuilder.Entity<EmployeeDraft>().HasIndex(x => new { x.TenantId, x.Email }).IsUnique();
+        modelBuilder.Entity<Candidacy>().Property(x => x.Email).HasMaxLength(200);
+        modelBuilder.Entity<Candidacy>().HasIndex(x => new { x.TenantId, x.VacancyId, x.Email }).IsUnique();
+        modelBuilder.Entity<Candidacy>().HasOne<Vacancy>().WithMany().HasForeignKey(x => new { x.TenantId, x.VacancyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Candidacy>().HasOne<EmployeeDraft>().WithMany().HasForeignKey(x => new { x.TenantId, x.DraftId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<HiringEvent>().HasOne<Candidacy>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidacyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         ApplyTenantQueryFilter<Customer>(modelBuilder);
         ApplyTenantQueryFilter<CustomFieldDefinition>(modelBuilder);
         ApplyTenantQueryFilter<CustomFieldValue>(modelBuilder);
@@ -407,8 +489,51 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<CustomerTag>(modelBuilder);
         ApplyTenantQueryFilter<CustomerTagAssignment>(modelBuilder);
         ApplyTenantQueryFilter<CustomerSegment>(modelBuilder);
+        var delivery = modelBuilder.Entity<DeliveryNote>();
+        delivery.HasIndex(x => new { x.TenantId, x.SaleId }).IsUnique();
+        delivery.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.TenantId, x.SaleId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        delivery.Property(x => x.ReceivedAtUtc).IsConcurrencyToken();
+        delivery.Property(x => x.Destination).HasMaxLength(300);
+        delivery.Property(x => x.Recipient).HasMaxLength(120);
+        ApplyTenantQueryFilter<DeliveryNote>(modelBuilder);
         ApplyTenantQueryFilter<Sale>(modelBuilder);
         ApplyTenantQueryFilter<SalesInvoiceDraft>(modelBuilder);
+        modelBuilder.Entity<OJunnySyS.Domain.Restaurant.DiningRecipe>().HasIndex(x => new { x.TenantId, x.ActiveDishId }).IsUnique();
+        var workshop = modelBuilder.Entity<OJunnySyS.Domain.Workshop.ServiceOrder>();
+        workshop.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+        workshop.Property(x => x.Labor).HasPrecision(14, 2);
+        workshop.Property(x => x.Stage).IsConcurrencyToken();
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Workshop.ServiceOrder>(modelBuilder);
+        var course = modelBuilder.Entity<OJunnySyS.Domain.Education.TrainingCourse>();
+        course.Property(x => x.Title).HasMaxLength(120);
+        course.HasIndex(x => new { x.TenantId, x.Title }).IsUnique();
+        var cohort = modelBuilder.Entity<OJunnySyS.Domain.Education.TrainingCohort>();
+        cohort.Property(x => x.Name).HasMaxLength(80);
+        cohort.HasIndex(x => new { x.TenantId, x.CourseId, x.Name, x.Start }).IsUnique();
+        cohort.HasOne<OJunnySyS.Domain.Education.TrainingCourse>().WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
+        var enrollment = modelBuilder.Entity<OJunnySyS.Domain.Education.TrainingEnrollment>();
+        enrollment.HasIndex(x => new { x.TenantId, x.CohortId, x.CustomerId }).IsUnique();
+        enrollment.HasOne<OJunnySyS.Domain.Education.TrainingCohort>().WithMany().HasForeignKey(x => x.CohortId).OnDelete(DeleteBehavior.Restrict);
+        enrollment.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Education.TrainingCourse>(modelBuilder);
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Education.TrainingCohort>(modelBuilder);
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Education.TrainingEnrollment>(modelBuilder);
+        var listing = modelBuilder.Entity<OJunnySyS.Domain.RealEstate.PropertyListing>();
+        listing.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        listing.Property(x => x.Code).HasMaxLength(32);
+        listing.Property(x => x.Title).HasMaxLength(160);
+        listing.Property(x => x.Location).HasMaxLength(240);
+        listing.Property(x => x.AskingPrice).HasPrecision(14, 2);
+        listing.Property(x => x.Revision).IsConcurrencyToken();
+        ApplyTenantQueryFilter<OJunnySyS.Domain.RealEstate.PropertyListing>(modelBuilder);
+        var manufacturing = modelBuilder.Entity<OJunnySyS.Domain.Inventory.ManufacturingOrder>();
+        manufacturing.Property(x => x.Quantity).HasPrecision(14, 4);
+        manufacturing.Property(x => x.UnitCost).HasPrecision(14, 4);
+        manufacturing.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Inventory.ManufacturingOrder>(modelBuilder);
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Restaurant.DiningRecipe>(modelBuilder);
+        ApplyTenantQueryFilter<OJunnySyS.Domain.Restaurant.DiningOrder>(modelBuilder);
         ApplyTenantQueryFilter<ParkedSale>(modelBuilder);
         ApplyTenantQueryFilter<SalesQuote>(modelBuilder);
         ApplyTenantQueryFilter<SaleReturn>(modelBuilder);
@@ -432,10 +557,19 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<BankAccount>(modelBuilder);
         ApplyTenantQueryFilter<CostCenter>(modelBuilder);
         ApplyTenantQueryFilter<BudgetAllocation>(modelBuilder);
+        ApplyTenantQueryFilter<FixedAsset>(modelBuilder);
         ApplyTenantQueryFilter<ChartAccount>(modelBuilder);
         ApplyTenantQueryFilter<AccountingPeriodControl>(modelBuilder);
         ApplyTenantQueryFilter<InventoryAdjustment>(modelBuilder);
         ApplyTenantQueryFilter<InventoryTransfer>(modelBuilder);
+        var minimum = modelBuilder.Entity<ReplenishmentMinimum>();
+        minimum.HasIndex(x => new { x.TenantId, x.WarehouseId, x.ProductId }).IsUnique();
+        minimum.Property(x => x.Minimum).HasPrecision(10, 4).IsConcurrencyToken();
+        minimum.HasOne<Warehouse>().WithMany().HasForeignKey(x => new { x.TenantId, x.WarehouseId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        minimum.HasOne<OJunnySyS.Domain.Catalog.Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        ApplyTenantQueryFilter<ReplenishmentMinimum>(modelBuilder);
         ApplyTenantQueryFilter<WarehouseStock>(modelBuilder);
         ApplyTenantQueryFilter<Warehouse>(modelBuilder);
         ApplyTenantQueryFilter<PosOfflineDevice>(modelBuilder);

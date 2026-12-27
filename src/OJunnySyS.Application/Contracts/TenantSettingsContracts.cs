@@ -1,6 +1,6 @@
 namespace OJunnySyS.Application.Contracts;
 
-public sealed record UpdateReceiptQuickSettingsRequest(int PaperWidthMm, string Design, string Header, string Footer);
+public sealed record UpdateReceiptQuickSettingsRequest(int PaperWidthMm, string Design, string Header, string Footer, int? MarginLeftMm = null, int? MarginRightMm = null);
 
 public sealed record ElectronicFiscalLocationOption(string Code, string Name);
 

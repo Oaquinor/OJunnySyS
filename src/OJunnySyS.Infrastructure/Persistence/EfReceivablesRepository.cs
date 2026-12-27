@@ -59,12 +59,12 @@ public sealed partial class EfReceivablesRepository(
                 DueDate = item.Sale.DueDate,
                 IssuedAtUtc = item.Sale.CreatedAtUtc,
                 Total = item.Sale.Total,
-                item.AmountPaid,
+                item.AmountPaid, item.AdvanceApplied, item.ReturnedTotal,
                 BalanceDue = item.Sale.Total - item.AmountPaid - item.AdvanceApplied - item.ReturnedTotal
             });
         var groupedBands = await receivables.Select(item => new
         {
-            Bucket = item.DueDate == null || item.DueDate >= asOfDate ? 0
+            Bucket = item.DueDate == null ? 5 : item.DueDate >= asOfDate ? 0
                 : item.DueDate >= thirtyDaysAgo ? 1
                 : item.DueDate >= sixtyDaysAgo ? 2
                 : item.DueDate >= ninetyDaysAgo ? 3 : 4,
@@ -73,7 +73,7 @@ public sealed partial class EfReceivablesRepository(
             .Select(group => new { Bucket = group.Key, Count = group.Count(), Balance = group.Sum(item => item.BalanceDue) })
             .ToListAsync(cancellationToken);
         var byBucket = groupedBands.ToDictionary(x => x.Bucket, x => x);
-        var labels = new[] { "Vigente", "1–30 días", "31–60 días", "61–90 días", "Más de 90 días" };
+        var labels = new[] { "Vigente", "1–30 días", "31–60 días", "61–90 días", "Más de 90 días", "Sin vencimiento" };
         var bands = labels.Select((label, index) => byBucket.TryGetValue(index, out var bucket)
             ? new ReceivableAgingBucketDto(label, bucket.Count, bucket.Balance)
             : new ReceivableAgingBucketDto(label, 0, 0m)).ToArray();
@@ -83,10 +83,10 @@ public sealed partial class EfReceivablesRepository(
         var resolvedPage = Math.Clamp(page, 1, totalPages);
         var pageItems = await receivables.OrderBy(x => x.DueDate).ThenByDescending(x => x.BalanceDue).ThenBy(x => x.SaleId)
             .Skip((resolvedPage - 1) * size).Take(size)
-            .Select(x => new { x.SaleId, x.Number, x.CustomerId, x.CustomerName, x.DueDate, x.IssuedAtUtc, x.Total, x.AmountPaid, x.BalanceDue })
+            .Select(x => new { x.SaleId, x.Number, x.CustomerId, x.CustomerName, x.DueDate, x.IssuedAtUtc, x.Total, x.AmountPaid, x.BalanceDue, x.AdvanceApplied, x.ReturnedTotal })
             .ToListAsync(cancellationToken);
         var items = pageItems.Select(x => new ReceivableDto(x.SaleId, x.Number, x.CustomerId, x.CustomerName,
-            x.DueDate, x.IssuedAtUtc, x.Total, x.AmountPaid, x.BalanceDue)).ToArray();
+            x.DueDate, x.IssuedAtUtc, x.Total, x.AmountPaid, x.BalanceDue, x.AdvanceApplied, x.ReturnedTotal)).ToArray();
         await transaction.CommitAsync(cancellationToken);
         return new ReceivablesAgingPageData(summary, items, resolvedPage, size);
     }

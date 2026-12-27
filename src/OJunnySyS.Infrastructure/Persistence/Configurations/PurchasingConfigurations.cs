@@ -62,6 +62,7 @@ public sealed class PurchaseOrderLineConfiguration : IEntityTypeConfiguration<Pu
 {
     public void Configure(EntityTypeBuilder<PurchaseOrderLine> entity)
     {
+        entity.Property(x => x.ReceivedQuantity).HasPrecision(18, 4);
             entity.HasKey(x => x.Id);
             entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.HasOne<Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId })
@@ -342,6 +343,8 @@ public sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<In
 {
     public void Configure(EntityTypeBuilder<InventoryMovement> entity)
     {
+        entity.Property(x => x.QuantityDelta).HasPrecision(18, 4);
+        entity.Property(x => x.BalanceAfter).HasPrecision(18, 4);
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.TenantId, x.WarehouseId, x.ProductId, x.CreatedAtUtc });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

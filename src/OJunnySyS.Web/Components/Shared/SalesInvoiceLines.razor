@@ -1,12 +1,29 @@
-<div class="min-w-0 overflow-x-auto print:overflow-visible rounded-xl border border-slate-200">
-    <table class="w-full min-w-[38rem] print:min-w-0 print:text-[9pt]"><thead><tr><th>ARTÍCULO</th><th class="text-right">CANT.</th><th class="text-right">PRECIO</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
+@if (!Compact)
+{
+<div class="hidden sm:block print:block min-w-0 overflow-x-auto print:overflow-visible print:break-after-avoid-page rounded-xl border border-slate-200">
+    <table class="w-full min-w-[38rem] print:table-fixed print:break-after-avoid-page print:min-w-0 print:text-[9pt]"><thead><tr><th class="print:w-[30%]">ARTÍCULO</th><th class="text-right print:w-[13%] whitespace-nowrap">CANT.</th><th class="text-right">PRECIO</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
         @foreach (var line in Lines)
         {
-            <tr><td><strong>@line.Name</strong><small class="mt-1 block text-xs text-muted">@line.Sku</small>@if (line.DiscountAmount > 0) { <small class="mt-1 block text-xs text-muted">Descuento @line.DiscountPercent.ToString("0.##")% · −@Money(line.DiscountAmount)</small> }</td><td class="text-right tabular-nums">@line.Quantity</td><td class="text-right tabular-nums">@Money(line.UnitPrice)</td><td class="text-right tabular-nums">@Money(line.TaxAmount)</td><td class="text-right font-semibold tabular-nums">@Money(line.Total)</td></tr>
+            <tr class="break-inside-avoid"><td class="whitespace-normal [overflow-wrap:anywhere]"><strong>@line.Name</strong><small class="mt-1 block text-xs text-muted">@line.Sku</small>@if (line.DiscountAmount > 0) { <small class="mt-1 block text-xs text-muted">Descuento @line.DiscountPercent.ToString("0.##")% · −@Money(line.DiscountAmount)</small> }</td><td class="text-right tabular-nums">@line.Quantity</td><td class="text-right tabular-nums">@Money(line.UnitPrice)</td><td class="text-right tabular-nums">@Money(line.TaxAmount)</td><td class="text-right font-semibold tabular-nums">@Money(line.Total)</td></tr>
         }
     </tbody></table>
 </div>
+}
+<ul class="m-0 grid list-none gap-3 p-0 @(Compact ? "" : "sm:hidden print:hidden")" aria-label="Artículos de la factura">
+    @foreach (var line in Lines)
+    {
+        <li class="grid min-w-0 gap-2 rounded-xl border border-slate-200 p-3 text-sm tabular-nums">
+            <strong class="[overflow-wrap:anywhere]">@line.Name</strong>
+            <span class="text-xs text-muted">@line.Sku</span>
+            <div class="flex flex-wrap justify-between gap-2"><span>@line.Quantity × @Money(line.UnitPrice)</span><span>Impuesto @Money(line.TaxAmount)</span></div>
+            @if (line.DiscountAmount > 0) { <span>Descuento −@Money(line.DiscountAmount)</span> }
+            <strong class="text-right">Total @Money(line.Total)</strong>
+        </li>
+    }
+</ul>
 @code {
+    [Parameter] public bool Compact { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<SalesInvoicePreviewLine> Lines { get; set; } = [];
-    private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
+    [Parameter] public string CurrencyCode { get; set; } = "DOP";
+    private string Money(decimal value) => DisplayFormat.Money(value, CurrencyCode, showCents: true);
 }

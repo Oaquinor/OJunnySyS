@@ -42,7 +42,7 @@ public sealed record DgiiConsumerInvoiceDraft(string IssuerRnc, string IssuerLeg
     string DocumentType = "32", DateOnly? SequenceExpiresAt = null, DateOnly? PaymentDueDate = null,
     string? IssuerMunicipality = null, string? IssuerProvince = null);
 public sealed record DgiiInvoicePayment(string Form, decimal Amount);
-public sealed record DgiiInvoiceLine(string Sku, string Name, int Quantity, decimal UnitPrice, decimal DiscountAmount,
+public sealed record DgiiInvoiceLine(string Sku, string Name, decimal Quantity, decimal UnitPrice, decimal DiscountAmount,
     decimal NetAmount, decimal TaxAmount, DgiiTaxIndicator? TaxIndicator, decimal TaxRate);
 public sealed record DgiiConsumerInvoiceSummary(string Xml, string SecurityCode, string ENcf);
 public sealed record PrepareElectronicFiscalReturnRequest(string Reason);

@@ -70,7 +70,7 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
             new XElement("Item", new XElement("NumeroLinea", index + 1),
                 new XElement("IndicadorFacturacion", (int)line.TaxIndicator!.Value),
                 new XElement("NombreItem", line.Name.Trim()), new XElement("IndicadorBienoServicio", 1),
-                new XElement("CantidadItem", line.Quantity.ToString(CultureInfo.InvariantCulture)),
+                new XElement("CantidadItem", Quantity(line.Quantity)),
                 new XElement("PrecioUnitarioItem", UnitPrice(line.UnitPrice)),
                 Optional("DescuentoMonto", line.DiscountAmount > 0 ? Money(line.DiscountAmount) : null),
                 new XElement("MontoItem", Money(line.NetAmount)))));
@@ -148,7 +148,8 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
             throw new DomainException("Las formas de pago no cumplen el formato DGII.");
         foreach (var line in draft.Lines)
         {
-            if (string.IsNullOrWhiteSpace(line.Name) || line.Name.Length > 80 || line.Quantity <= 0 || line.UnitPrice < 0 ||
+            if (string.IsNullOrWhiteSpace(line.Name) || line.Name.Length > 80 || line.Quantity <= 0 ||
+                line.Quantity != decimal.Round(line.Quantity, 2, MidpointRounding.AwayFromZero) || line.UnitPrice < 0 ||
                 line.DiscountAmount < 0 || line.NetAmount < 0 || line.TaxAmount < 0 || line.TaxIndicator is null)
                 throw new DomainException("Cada línea debe tener descripción, cantidad, importes y clasificación fiscal DGII.");
             var expectedTax = decimal.Round(line.NetAmount * line.TaxRate, 2, MidpointRounding.AwayFromZero);
@@ -202,6 +203,7 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
     private static string Date(DateTimeOffset value) => value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
     private static string Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture);
     private static string UnitPrice(decimal value) => value.ToString("0.00##", CultureInfo.InvariantCulture);
+    private static string Quantity(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
     private static decimal Get(IReadOnlyDictionary<DgiiTaxIndicator, decimal> amounts, DgiiTaxIndicator type) => amounts.GetValueOrDefault(type);
     private static decimal Sum(IReadOnlyDictionary<DgiiTaxIndicator, decimal> amounts, params DgiiTaxIndicator[] types) => types.Sum(x => Get(amounts, x));
     private static XElement Optional(string name, string? value) => string.IsNullOrWhiteSpace(value) ? null! : new XElement(name, value.Trim());

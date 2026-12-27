@@ -23,6 +23,8 @@ public static class DisplayFormat
         return amount.ToString(showCents ? "C2" : "C0", culture);
     }
 
+    public static string Quantity(decimal quantity) => quantity.ToString("0.####", DominicanSpanish);
+
     public static string Initials(string value) =>
         string.Join("", value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Take(2).Select(word => char.ToUpperInvariant(word[0])));

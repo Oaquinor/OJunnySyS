@@ -1,4 +1,5 @@
-<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="new[] { typeof(OJunnySyS.PosClient.Pages.PosClientPage).Assembly }" NotFoundPage="typeof(Pages.NotFound)">
+@* El POS se inicia en WebAssembly desde App.razor. El router del servidor debe recargar el documento al cambiar de aplicación. *@
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>

@@ -67,6 +67,7 @@ public sealed class ElectronicFiscalSalesRepositoryIntegrationTests
         Assert.AreEqual("E310000000001", prepared.ENcf);
         Assert.IsFalse(prepared.IsConsumerSummary);
         StringAssert.Contains(prepared.UnsignedXml, "<RNCComprador>131880681</RNCComprador>");
+        StringAssert.Contains(prepared.UnsignedXml, "<CantidadItem>1</CantidadItem>");
         StringAssert.Contains(prepared.UnsignedXml, $"<FechaVencimientoSecuencia>{validThrough:dd-MM-yyyy}</FechaVencimientoSecuencia>");
         Assert.AreEqual(prepared.Id, replay.Id, "Repetir la preparación devuelve el mismo documento fiscal.");
         await using var verify = new StoreDbContext(options);

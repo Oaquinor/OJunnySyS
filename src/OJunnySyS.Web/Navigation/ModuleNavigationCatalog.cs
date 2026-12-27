@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OJunnySyS.Infrastructure.Identity;
 using OJunnySyS.Application.Contracts;
 
 namespace OJunnySyS.Web.Navigation;
@@ -34,6 +35,13 @@ public sealed record NavigationModuleDefinition(
 
     private static bool IsAuthorized(ClaimsPrincipal user, NavigationItemDefinition item)
     {
+        if (item.Href is "/app/receivables" or "/app/reports/customer-statement" &&
+            Guid.TryParse(user.FindFirstValue("tenant_id"), out var tenant))
+        {
+            var type = TenantPermissionQueries.OverrideType(tenant, TenantPermissions.ReceivablesView);
+            var access = TenantPermissionQueries.ResolveOverride(user.FindAll(type).Select(c => c.Value));
+            if (access != IndividualAccess.Inherit) return access == IndividualAccess.Grant;
+        }
         var hasRole = item.AnyRoles is { Count: > 0 } roles && roles.Any(user.IsInRole);
         return hasRole || item.AnyPermissions.Any(permission =>
             user.HasClaim(TenantPermissions.ClaimType, permission));
@@ -54,16 +62,24 @@ public static class ModuleNavigationCatalog
 
     public static IReadOnlyList<NavigationModuleDefinition> All { get; } =
     [
+        new("hr", "Recursos humanos", "Vacantes, candidaturas y contratación", "people",
+            "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
+            [Item("/app/hr/recruitment", "Reclutamiento", "people", [TenantPermissions.RecruitmentRead], section: "Selección"),
+             Item("/app/hr/payroll", "Nómina", "money", [TenantPermissions.PayrollManage], section: "Personal")]),
         new("management", "Gestión comercial", "CRM, clientes, productos y compras", "home",
             "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
             [
                 Item("/app", "Resumen", "home", [TenantPermissions.ReportsRead, TenantPermissions.SalesRead], exact: true, section: "Inicio"),
                 Item("/app/customers", "Clientes", "people", [TenantPermissions.CustomersManage], section: "Clientes y CRM"),
+                Item("/app/properties", "Bienes raíces", "document", [TenantPermissions.PropertyManage], section: "Clientes y CRM"),
+                Item("/app/training", "Escuela e instituto", "document", [TenantPermissions.TrainingManage], section: "Clientes y CRM"),
+                Item("/app/workshop", "Taller", "document", [TenantPermissions.WorkshopManage], section: "Clientes y CRM"),
                 Item("/app/products", "Productos", "catalog", [TenantPermissions.ProductsManage], section: "Productos e inventario"),
                 Item("/app/products/prices", "Listas de precios", "price", [TenantPermissions.ProductsManage], section: "Productos e inventario"),
                 Item("/app/crm", "Oportunidades y tareas", "trend", [TenantPermissions.CrmManage], section: "Clientes y CRM"),
                 Item("/app/crm/segments", "Segmentos CRM", "target", [TenantPermissions.CrmSegmentsManage], section: "Clientes y CRM"),
                 Item("/app/inventory/adjustments", "Ajustes de inventario", "inventory", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
+                Item("/app/inventory/production", "Producción", "inventory", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
                 Item("/app/inventory/warehouses", "Almacenes", "warehouse", [TenantPermissions.InventoryManage], section: "Productos e inventario"),
                 Item("/app/suppliers", "Proveedores", "people", [TenantPermissions.PurchasesManage], section: "Compras"),
                 Item("/app/purchase-invoices", "Facturas de proveedores", "document", [TenantPermissions.PurchasesManage], section: "Compras"),
@@ -83,13 +99,15 @@ public static class ModuleNavigationCatalog
             "hover:border-brand-500 hover:bg-emerald-50/40", "bg-emerald-50 text-emerald-700",
             [
                 Item("/app/pos", "Punto de venta", "pos", [TenantPermissions.PosUse], section: "Caja y terminales"),
+                Item("/app/restaurant", "Restaurante", "pos", [TenantPermissions.PosUse], section: "Caja y terminales"),
+                Item("/app/restaurant/recipes", "Recetas", "pos", [TenantPermissions.PosConfigure], section: "Caja y terminales"),
                 Item("/app/cash", "Caja y arqueo", "cash", [TenantPermissions.PosUse], section: "Caja y terminales"),
                 Item("/app/pos/registers", "Terminales POS", "pos", [TenantPermissions.PosConfigure], section: "Caja y terminales"),
                 Item("/app/settings/payments", "Medios de pago", "money", [TenantPermissions.PaymentMethodsManage], section: "Caja y terminales"),
                 Item("/app/sales/invoices/new", "Facturación", "document", [TenantPermissions.SalesInvoicesManage], section: "Documentos de venta"),
                 Item("/app/sales/quotes", "Cotizaciones", "quote", [TenantPermissions.SalesQuotesManage], section: "Documentos de venta"),
                 Item("/app/sales", "Historial de ventas", "document", [TenantPermissions.SalesRead], section: "Documentos de venta"),
-                Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage], section: "Cobros y anticipos"),
+                Item("/app/receivables", "Cuentas por cobrar", "money", [TenantPermissions.ReceivablesManage, TenantPermissions.ReceivablesView], section: "Cobros y anticipos"),
                 Item("/app/customer-advances", "Anticipos de clientes", "add", [TenantPermissions.ReceivablesManage], section: "Cobros y anticipos")
             ]),
         new("accounting", "Contabilidad", "Finanzas, bancos y gastos", "document",
@@ -98,7 +116,9 @@ public static class ModuleNavigationCatalog
                 Item("/app/accounting", "Contabilidad", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/cost-centers", "Centros de costo", "cost-center", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/periods", "Cierres contables", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/annual-close", "Cierre anual", "calendar", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/accounting/budgets", "Presupuestos", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
+                Item("/app/accounting/fixed-assets", "Activos fijos", "accounting", [TenantPermissions.AccountingManage], section: "Libros y cierres"),
                 Item("/app/expenses", "Gastos", "minus", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
                 Item("/app/expenses/recurring", "Gastos recurrentes", "refresh", [TenantPermissions.ExpensesManage], section: "Bancos y gastos"),
                 Item("/app/banking", "Bancos y conciliaciones", "bank", [TenantPermissions.BankingManage], section: "Bancos y gastos"),

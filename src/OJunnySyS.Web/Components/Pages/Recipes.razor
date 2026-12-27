@@ -1,0 +1,117 @@
+@page "/app/restaurant/recipes"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "PosConfigure")]
+@using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Domain.Restaurant
+@inject IDiningService Dining
+
+<PageTitle>Recetas · OJunnySyS</PageTitle>
+<section class="grid min-w-0 gap-5">
+    <header class="grid gap-2">
+        <span class="text-sm font-semibold text-emerald-700">RESTAURANTE</span>
+        <h1 class="text-2xl font-bold">Recetas por producto</h1>
+        <p>Al cobrar en mesas se descuentan los insumos. La venta directa del POS sigue usando el producto.</p>
+    </header>
+    @if (error != null) { <p role="alert" class="rounded-xl bg-red-50 p-3 text-red-800">@error</p> }
+    @if (notice != null) { <p role="status" class="rounded-xl bg-emerald-50 p-3">@notice</p> }
+    <fieldset disabled="@busy" class="grid min-w-0 gap-4 rounded-2xl border bg-white p-5">
+        <label class="grid min-w-0 gap-1">Plato o producto vendido
+            <select class="@Field" @bind="dish" @bind:after="SelectDish">
+                <option value="@Guid.Empty">Selecciona el plato</option>
+                @foreach (var p in products) { <option value="@p.Id">@p.Sku · @p.Name</option> }
+            </select>
+        </label>
+        @if (dish != Guid.Empty)
+        {
+            <h2 class="text-lg font-bold">Insumos por porción</h2>
+            <p class="text-sm">El factor indica cuántas unidades del inventario consume cada medida. Si se almacena en kilos y se mide en gramos, usa 0.001.</p>
+            @foreach (var part in parts)
+            {
+                var product = products.FirstOrDefault(p => p.Id == part.ProductId);
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                    <strong>@(product?.Name ?? "Insumo inactivo")</strong>
+                    <span>@part.Amount × @part.UnitsPerMeasure = @part.Required(1) unidades</span>
+                    <button class="underline" @onclick="() => parts.Remove(part)">Quitar</button>
+                </div>
+            }
+            <label class="grid min-w-0 gap-1">Insumo
+                <select class="@Field" @bind="ingredient">
+                    <option value="@Guid.Empty">Selecciona el insumo</option>
+                    @foreach (var p in products.Where(p => p.Id != dish && parts.All(x => x.ProductId != p.Id)))
+                    { <option value="@p.Id">@p.Sku · @p.Name</option> }
+                </select>
+            </label>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1">Cantidad por porción<input class="@Field" type="number" step="0.0001" min="0.0001" @bind="amount" /></label>
+                <label class="grid gap-1">Factor de conversión<input class="@Field" type="number" step="0.0001" min="0.0001" @bind="factor" /></label>
+            </div>
+            <button class="rounded-xl border px-4 py-2" disabled="@(ingredient == Guid.Empty)" @onclick="Add">Añadir insumo</button>
+            <button class="rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-50" disabled="@(parts.Count == 0 || ingredient != Guid.Empty)" @onclick="Save">Guardar receta</button>
+            @if (version != null && parts.Count == 0)
+            {
+                <button class="text-red-700" @onclick="Save">Desactivar receta para nuevas comandas</button>
+            }
+        }
+    </fieldset>
+    <h2 class="text-lg font-bold">Recetas activas · @recipes.Count</h2>
+    @foreach (var recipe in recipes)
+    {
+        var item = products.FirstOrDefault(p => p.Id == recipe.DishId);
+        @if (item != null)
+        {
+            <button class="rounded-xl border bg-white p-3 text-left" @onclick="() => Edit(item.Id)">@item.Name · @recipe.Parts().Length insumos</button>
+        }
+    }
+</section>
+
+@code {
+    private const string Field = "min-w-0 w-full rounded-xl border bg-white px-3 py-2";
+    private IReadOnlyList<DiningProduct> products = [];
+    private IReadOnlyList<DiningRecipe> recipes = [];
+    private List<RecipePart> parts = [];
+    private Guid dish, ingredient;
+    private Guid? version;
+    private decimal amount = 1, factor = 1;
+    private bool busy;
+    private string? error, notice;
+
+    protected override async Task OnInitializedAsync() => (products, recipes) = await Dining.RecipeCatalogAsync();
+    private void Edit(Guid id) { dish = id; SelectDish(); }
+    private void SelectDish()
+    {
+        var recipe = recipes.SingleOrDefault(r => r.DishId == dish);
+        version = recipe?.Id;
+        parts = recipe?.Parts().ToList() ?? [];
+        ingredient = Guid.Empty;
+        amount = factor = 1;
+        notice = error = null;
+    }
+    private void Add()
+    {
+        notice = error = null;
+        try
+        {
+            var part = new RecipePart(ingredient, amount, factor);
+            part.Required(1);
+            parts.Add(part);
+            ingredient = Guid.Empty;
+            amount = factor = 1;
+        }
+        catch (DomainException ex) { error = ex.Message; }
+    }
+    private async Task Save()
+    {
+        if (busy) return;
+        busy = true;
+        notice = error = null;
+        try
+        {
+            await Dining.SaveRecipeAsync(dish, version, parts.ToArray());
+            (products, recipes) = await Dining.RecipeCatalogAsync();
+            SelectDish();
+            notice = version == null ? "Receta desactivada." : "Receta guardada para nuevas comandas.";
+        }
+        catch (DomainException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

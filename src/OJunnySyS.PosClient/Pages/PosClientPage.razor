@@ -7,18 +7,20 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Punto de venta · OJunnySyS</PageTitle>
-<div class="flex min-h-screen flex-col bg-canvas lg:h-dvh">
+<div class="flex min-h-screen flex-col bg-canvas lg:h-dvh lg:min-h-0">
     <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" />
-    <header class="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 sm:px-6">
+    <header class="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-[#102a42] px-4 py-2 sm:px-6">
         <a class="flex min-w-0 items-center gap-3 text-ink no-underline" href="/app" aria-label="Volver al resumen de OJunnySyS">
-            <img src="/images/branding/ojunnysy-logo.png" alt="" aria-hidden="true" class="h-auto w-28 max-w-full object-contain sm:w-32" />
+            <img src="/images/branding/ojunnysy-logo.png" alt="" aria-hidden="true" class="h-auto w-28 max-w-full rounded-lg bg-white p-1 object-contain sm:w-32" />
         </a>
+        <strong class="hidden max-w-[30%] truncate text-sm text-white md:block">@_settings?.Name</strong>
         <div class="flex items-center gap-2">
             <div class="relative">
                 <button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink" @onclick="ToggleModuleMenu" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" aria-haspopup="true"><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
                 @if (_showModuleMenu)
                 {
-                    <nav id="module-switcher" class="fixed right-4 top-16 z-50 grid w-[min(42rem,calc(100vw-2rem))] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-5" aria-label="Cambiar de módulo">
+                    <nav id="module-switcher" class="fixed right-4 top-16 z-50 max-h-[80dvh] overflow-y-auto grid w-[min(42rem,calc(100vw-2rem))] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-5" aria-label="Cambiar de módulo">
+                        <TaskLinks OnClose="ToggleModuleMenu" AllowedPaths="@(_modules.SelectMany(x => x.Items).Select(x => x.Href))" />
                         <div class="grid gap-1"><strong class="text-sm font-semibold text-ink">Tus espacios de trabajo</strong><span class="text-xs text-muted">Cambia entre las herramientas habilitadas para tu usuario.</span></div>
                         <div class="grid gap-2 sm:grid-cols-2">
                             @foreach (var module in _modules)
@@ -33,7 +35,7 @@
         </div>
         <label for="primary-navigation-toggle" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink md:hidden"><AppIcon Name="menu" />Menú</label>
     </header>
-    <nav id="primary-navigation" class="hidden max-h-[32dvh] grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-nowrap md:items-center md:overflow-x-auto md:overflow-y-hidden md:px-6 md:whitespace-nowrap" aria-label="Navegación principal">
+    <nav id="primary-navigation" class="hidden max-h-[32dvh] shrink-0 grid-cols-2 content-start gap-1 overflow-y-auto border-b border-line bg-white px-3 py-2 peer-checked:grid md:flex md:max-h-none md:flex-nowrap md:items-center md:overflow-x-auto md:overflow-y-hidden md:px-6 md:whitespace-nowrap" aria-label="Navegación principal">
         <span class="col-span-2 px-2 text-xs font-bold tracking-wide text-muted">@(_activeModule?.Label.ToUpperInvariant() ?? "VENTAS Y CAJA")</span>
         @if (_activeModule is not null)
         {
@@ -43,11 +45,11 @@
             }
         }
     </nav>
-    <main class="mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 px-4 py-3 sm:px-6 lg:overflow-y-auto">
+    <main class="pos-workspace-main mx-auto flex min-h-0 w-full max-w-[98rem] flex-1 flex-col gap-3 overflow-y-auto px-4 pb-24 pt-3 sm:px-6 lg:pb-3">
     <header class="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div class="grid min-w-0 gap-1"><span class="text-xs font-bold tracking-[.14em] text-brand-600">VENTAS / TERMINAL POS</span><h1 class="m-0 font-display text-2xl font-bold tracking-tight text-ink">Punto de venta</h1></div>
         <PosPrintQuickSettings />
-        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Terminal<select id="pos-register" class="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" value="@_registerCode" @onchange="ChangeRegisterAsync" disabled="@(!_online || _busy || _pendingCheckoutRequest is not null)"><option value="">Selecciona una terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
     </header>
 
     @if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
@@ -89,7 +91,18 @@
     @if (_offlineDrafts.Count > 0) { <details class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4" open="@_offlineDrafts.Any(x => x.PendingCheckout is not null)"><summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 font-display text-base font-bold text-ink"><span>Borradores locales</span><span class="rounded-full bg-slate-100 px-2.5 py-1 font-sans text-xs font-semibold text-slate-600">@_offlineDrafts.Count</span></summary><div class="grid gap-3 border-t border-slate-100 pt-3"><p class="m-0 text-xs text-slate-600">Órdenes cifradas en este dispositivo. Los cobros con respuesta incierta aparecen primero y se reintentan con su misma clave para evitar duplicados.</p>@foreach (var draft in _offlineDrafts.OrderByDescending(x => x.PendingCheckout is not null).ThenByDescending(x => x.SavedAtUtc)) { <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Lines.Sum(x => x.Quantity) artículos · terminal @draft.RegisterCode</strong><small class="text-xs text-slate-500">Guardado @draft.SavedAtUtc.ToLocalTime().ToString("g")@(draft.PendingCheckout is not null ? " · cobro pendiente de confirmar" : string.Empty)</small></div><div class="flex gap-2"><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50" @onclick="() => RestoreLocalDraftAsync(draft)" disabled="@(_cart.Count > 0 || _busy || _pendingCheckoutRequest is not null)">@(draft.PendingCheckout is null ? "Retomar" : "Resolver cobro pendiente")</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => DeleteLocalDraftAsync(draft)" disabled="@(_busy || _pendingCheckoutRequest is not null || draft.PendingCheckout is not null || (_activeDraftId == draft.DraftId && _cart.Count > 0))">Eliminar</button></div></article> }</div></details> }
     @if (_pendingCheckoutRequest is not null) { <div role="alert" class="grid gap-1 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Resultado del cobro pendiente</strong><span>No se recibió la respuesta final. Al recuperar conexión se reenvía exactamente la misma orden y clave; el servidor devuelve la venta existente o la registra una sola vez. No inicies otra venta hasta resolverla.</span></div> }
     @if (!string.IsNullOrWhiteSpace(_offlineStorageError)) { <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">@_offlineStorageError</div> }
-    @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · Sus artículos y descuentos están protegidos hasta cobrar o cancelar esta espera.</div> }
+    @if (_parkedSaleId is not null) { <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900"><strong>Venta retomada</strong> · @(_parkedTerms?.ProposedSplit is null ? "Artículos y descuentos protegidos. Al confirmar una venta de contado puedes dividir el pago manteniendo el medio original." : "Reparto provisional recuperado. Verifica los importes antes de cobrar. No se ha recibido dinero.")</div> }
+    @if (_parkedSaleId is not null && _parkedTerms is not null)
+    {
+        <section class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" aria-labelledby="parked-terms-heading">
+            <div><h2 id="parked-terms-heading" class="m-0 font-display text-base font-bold">Confirma las condiciones de esta venta</h2><p class="m-0 mt-1 text-xs leading-5">Se guardó como @(_parkedTerms.PaymentMethod == PaymentMethod.Credit ? $"crédito con vencimiento {_parkedTerms.DueDate:dd/MM/yyyy}" : "cobro inmediato"), con lista @(_parkedTerms.PriceListName ?? "Precio general") y comprobante @(_parkedTerms.FiscalNcfType ?? "sin NCF"). El NCF, asiento, cobro y salida de inventario se generan solo al confirmar el cobro.</p></div>
+            <p class="m-0 text-xs">Total guardado: <strong>@Money(_parkedTerms.EstimatedTotal ?? 0m)</strong> · Total vigente: <strong>@Money(EstimatedTotal)</strong></p>
+            @if (_parkedCommercialChanges.Count > 0) { <ul class="grid gap-1 p-0 pl-5 text-xs">@foreach (var change in _parkedCommercialChanges) { <li>@change</li> }</ul> }
+            @if (_parkedTermsError is not null) { <p role="alert" class="m-0 text-xs font-bold text-rose-800">@_parkedTermsError</p> }
+            @if (!_parkedTermsReviewed && _parkedTermsError is null) { <button type="button" class="w-fit rounded-lg border border-amber-500 bg-white px-3 py-2 text-xs font-bold" @onclick="ConfirmParkedTerms">@(_parkedCommercialChanges.Count > 0 ? "Acepto los cambios y confirmo la venta" : "Confirmo las condiciones de la venta")</button> }
+            else if (_parkedTermsReviewed) { <span role="status" class="text-xs font-semibold text-emerald-800">Condiciones revisadas. El servidor volverá a validar precios, impuestos y stock al cobrar.</span> }
+        </section>
+    }
     @if (_parkedSales.Count > 0)
     {
         <details class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -98,8 +111,8 @@
             <div class="grid gap-3 border-t border-slate-100 pt-3">
             @foreach (var parked in _parkedSales)
             {
-                <article class="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                    <div class="grid min-w-0 gap-1"><strong class="text-sm text-ink">@parked.CustomerName</strong><span class="text-xs text-slate-600">@parked.Lines.Sum(x => x.Quantity) artículos · @string.Join(" · ", parked.Lines.Select(x => $"{x.Quantity} {x.ProductName}"))</span><small class="text-xs text-slate-500">Guardada @parked.CreatedAtUtc.ToLocalTime().ToString("g")</small></div>
+                <article data-parked-sale-id="@parked.Id" class="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <div class="grid min-w-0 gap-1"><strong class="text-sm text-ink">@parked.CustomerName</strong><span class="text-xs text-slate-600">@parked.Lines.Sum(x => x.Quantity) artículos · @string.Join(" · ", parked.Lines.Select(x => $"{x.Quantity} {x.ProductName}"))</span><small class="text-xs text-slate-500">Guardada @parked.CreatedAtUtc.ToLocalTime().ToString("g")</small>@if (parked.IntentSchemaVersion == 1) { <small class="text-xs font-semibold text-slate-600">@(parked.PaymentMethod == PaymentMethod.Credit ? $"Crédito · vence {parked.DueDate:dd/MM/yyyy}" : "Cobro inmediato") · @(parked.PriceListName ?? "Precio general") · @(parked.FiscalNcfType ?? "Sin NCF") · Total guardado @Money(parked.EstimatedTotal ?? 0m)</small> } else { <small class="text-xs font-semibold text-amber-800">Venta antigua sin condiciones comerciales guardadas</small> }</div>
                     @if (!_canApplyDiscount && parked.Lines.Any(x => x.DiscountPercent > 0m)) { <small class="text-xs text-amber-800">Esta venta tiene descuentos; solo un administrador o gerente puede retomarla con sus descuentos.</small> }
                     <div class="flex flex-wrap gap-2"><button type="button" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" @onclick="() => ResumeParkedSaleAsync(parked, false)" disabled="@(!_online || _busy || _cart.Count > 0 || _parkedSaleId is not null || (!_canApplyDiscount && parked.Lines.Any(x => x.DiscountPercent > 0m)) )">Retomar</button><button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50" @onclick="() => ResumeParkedSaleAsync(parked, true)" disabled="@(!_online || _busy || _cart.Count > 0 || _parkedSaleId is not null)">Editar</button><button type="button" class="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50" @onclick="() => CancelParkedSaleAsync(parked)" disabled="@(!_online || _busy)">Cancelar</button></div>
                 </article>
@@ -114,34 +127,43 @@
     }
     else
     {
-        <div class="grid min-w-0 items-start gap-4 lg:min-h-[23rem] lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:items-stretch">
-            <section class="grid min-h-0 min-w-0 content-start gap-4 lg:overflow-y-auto">
+        <div class="pos-workspace-grid grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
+            <section class="grid min-h-0 min-w-0 content-start gap-4 lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
                 <form class="flex flex-wrap gap-2" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-                    <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Buscar por nombre, SKU o código de barras" aria-label="Buscar productos" />
-                    <button class="min-h-11 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white disabled:opacity-50" type="submit" disabled="@_busy">Buscar</button>
+                    <input id="pos-search" class="min-h-11 min-w-48 flex-1 rounded-xl border border-slate-200 px-3 text-sm" @bind="_search" placeholder="Nombre, SKU o código de barras" aria-label="Buscar productos" />
+                    <button class="button button-primary min-h-11" type="submit" disabled="@_busy"><AppIcon Name="search" />Buscar</button>
+                    @if (!string.IsNullOrWhiteSpace(_search))
+                    {
+                        <button type="button" class="button button-secondary min-h-11" disabled="@_busy" @onclick="ClearSearchAsync">Limpiar búsqueda</button>
+                    }
                 </form>
                 @if (!_online && _products.Count > 0) { <p role="status" class="m-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Buscando en el catálogo cifrado guardado en este dispositivo. Precios e inventario pueden haber cambiado; esta orden seguirá como borrador hasta que el servidor valide y confirme el cobro.</p> }
                 @if (_registers.Count == 0) { <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No hay terminales activas configuradas para esta empresa.</div> }
                 else if (_products.Count == 0) { <div class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No encontramos productos disponibles para esta terminal.</div> }
                 else
                 {
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                    <div class="grid max-h-[45dvh] grid-cols-1 gap-3 overflow-y-auto overscroll-contain sm:grid-cols-2 lg:max-h-none lg:min-h-0 lg:overflow-y-auto lg:pr-2 2xl:grid-cols-3">
                         @foreach (var product in _products)
                         {
                             var quantity = _cart.GetValueOrDefault(product.Id);
-                            <button type="button" class="grid min-w-0 content-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 sm:p-4" @onclick="() => AddAsync(product)" disabled="@(quantity >= product.StockOnHand || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">
-                                <span class="flex min-h-20 items-center justify-between gap-2 overflow-hidden rounded-xl bg-brand-50 p-3">@if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <img class="h-16 min-w-0 max-w-[75%] object-contain" src="@product.ImageUrl" alt="Imagen de @product.Name" loading="lazy" /> } else { <span class="grid size-14 shrink-0 place-items-center rounded-xl bg-white/80 text-3xl text-brand-600" aria-hidden="true">▦</span> }<span class="grid size-8 shrink-0 place-items-center rounded-full bg-white text-sm text-brand-700">＋</span></span>
-                                <span class="grid gap-1"><strong class="text-sm text-ink">@product.Name</strong><small class="text-xs text-slate-500">@product.Sku · @_cart.GetValueOrDefault(product.Id) en orden</small></span>
-                                <span class="flex items-end justify-between gap-3"><strong class="text-lg font-bold text-brand-700">@Money(product.UnitPrice)</strong><small class="text-xs text-slate-500">Disponible: @product.StockOnHand</small></span>
+                            <button type="button" class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-brand-300 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50" @onclick="() => AddAsync(product)" disabled="@(quantity >= product.StockOnHand || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">
+                                @if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <img class="size-12 shrink-0 rounded-lg object-cover" src="@product.ImageUrl" alt="Imagen de @product.Name" loading="lazy" /> } else { <ProductCategoryIcon Category="@product.Category" /> }
+                                <span class="grid min-w-0 gap-1"><strong class="truncate text-sm text-ink">@product.Name</strong><small class="truncate text-xs text-slate-500">@product.Sku · @_cart.GetValueOrDefault(product.Id) en orden</small></span>
+                                <span class="grid grid-cols-[auto_auto] items-center gap-x-2"><span class="grid justify-items-end gap-1"><strong class="text-sm font-bold text-brand-700">@Money(product.UnitPrice)</strong><small class="text-right text-xs text-slate-500">Disp. @product.StockOnHand</small></span><span class="grid size-8 place-items-center rounded-full bg-brand-50 text-brand-700"><AppIcon Name="add" CssClass="size-4" /></span></span>
                             </button>
                         }
                     </div>
                 }
             </section>
 
-            <aside class="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:min-h-0 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)_auto]">
-                <div class="flex flex-wrap items-center justify-between gap-3"><div><span class="text-xs font-bold tracking-widest text-slate-400">VENTA ACTUAL</span><h2 class="font-display text-xl font-bold text-ink">Orden</h2><span class="text-xs font-semibold @(_cashSession?.Status == CashSessionStatus.Open ? "text-emerald-700" : "text-amber-800")">@(_cashSession?.Status == CashSessionStatus.Open ? "Turno abierto" : "Turno cerrado") · @_registerCode</span></div><div class="flex items-center gap-2"><a class="text-xs font-semibold text-brand-700 underline" href="/app/cash">Administrar caja</a><span class="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">@_cart.Values.Sum()</span></div></div>
-                <div class="grid min-h-0 min-w-0 content-start gap-3 lg:overflow-y-auto lg:pr-2" role="region" aria-label="Artículos y opciones de la venta" tabindex="0">
+            @if (_mobileOrderOpen) { <button type="button" class="fixed inset-0 z-20 bg-slate-950/30 lg:hidden" aria-label="Cerrar orden" @onclick="CloseMobileOrderAsync"></button> }
+            <div class="@(_mobileOrderOpen ? "hidden" : "fixed inset-x-0 bottom-0 z-30") flex items-center justify-between gap-3 border-t border-slate-200 bg-white p-3 shadow-lg lg:hidden" aria-label="Resumen de la orden">
+                <span class="grid min-w-0 gap-0.5"><strong class="truncate text-sm text-ink">@_cart.Values.Sum() artículos · @Money(EstimatedTotal)</strong><small class="text-xs text-slate-500">Total estimado</small></span>
+                <button type="button" class="button button-primary shrink-0" aria-controls="pos-order-panel" aria-expanded="@_mobileOrderOpen" @onclick="OpenMobileOrderAsync"><AppIcon Name="cash" />Ver orden</button>
+            </div>
+            <aside id="pos-order-panel" aria-label="Orden actual" class="@(_mobileOrderOpen ? "fixed inset-x-0 bottom-0 z-40 grid" : "hidden") max-h-[70dvh] min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden rounded-t-2xl border border-slate-200 bg-white p-4 shadow-lg lg:static lg:grid lg:min-h-0 lg:h-full lg:max-h-none lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:rounded-2xl lg:shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3"><div><span class="text-xs font-bold tracking-widest text-slate-400">VENTA ACTUAL</span><h2 class="font-display text-xl font-bold text-ink">Orden</h2><span class="text-xs font-semibold @(_cashSession?.Status == CashSessionStatus.Open ? "text-emerald-700" : "text-amber-800")">@(_cashSession?.Status == CashSessionStatus.Open ? "Turno abierto" : "Turno cerrado") · @_registerCode</span></div><div class="flex items-center gap-2"><a class="text-xs font-semibold text-brand-700 underline" href="/app/cash">Administrar caja</a><span class="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-700">@_cart.Values.Sum()</span><button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-700 lg:hidden" aria-label="Cerrar orden" @onclick="CloseMobileOrderAsync"><AppIcon Name="close" /></button></div></div>
+                <div class="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain pr-2" role="region" aria-label="Artículos y opciones de la venta" tabindex="0">
                 @if (_cart.Count == 0) { <p class="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Agrega productos para iniciar una venta.</p> }
                 else
                 {
@@ -150,7 +172,7 @@
                         {
                             var product = _cartProducts.GetValueOrDefault(entry.Key);
                             if (product is null) { continue; }
-                            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-slate-100 py-2"><span class="grid min-w-0 gap-1"><strong class="truncate text-sm text-ink">@product.Name</strong><small class="text-xs text-slate-500">@entry.Value × @Money(product.UnitPrice)</small>@if (_canApplyDiscount) { <label class="grid max-w-32 gap-1 text-xs font-semibold text-slate-600">Descuento (%)<input type="number" min="0" max="100" step="0.01" class="min-h-9 rounded-lg border border-slate-200 px-2 text-xs" value="@DiscountPercent(product.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => SetDiscount(product.Id, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label> }<small class="text-xs font-semibold text-brand-700">Importe: @Money(LineTotal(product, entry.Value))</small></span><span class="flex items-center gap-1"><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, -1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar uno">−</button><strong class="w-6 text-center text-sm">@entry.Value</strong><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, 1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null || entry.Value >= product.StockOnHand)" aria-label="Agregar uno">+</button></span></div>
+                            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-slate-100 py-2"><span class="grid min-w-0 gap-1"><strong class="truncate text-sm text-ink">@product.Name</strong><small class="text-xs text-slate-500">@entry.Value × @Money(product.UnitPrice)</small>@if (_canApplyDiscount) { <label class="grid max-w-32 gap-1 text-xs font-semibold text-slate-600">Descuento (%)<input type="number" min="0" max="100" step="0.01" class="min-h-9 rounded-lg border border-slate-200 px-2 text-xs" value="@DiscountPercent(product.Id).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => SetDiscount(product.Id, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /></label> }<small class="text-xs font-semibold text-brand-700">Importe: @Money(LineTotal(product, entry.Value))</small></span><span class="flex items-center gap-1"><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, -1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar uno"><AppIcon Name="minus" CssClass="size-4" /></button><input type="number" class="min-h-9 w-24 min-w-0 rounded-lg border border-slate-300 px-1 text-center text-sm" min="0.0001" step="0.0001" @key="_quantityRevision" aria-label="Cantidad de @product.Name" value="@entry.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => EditUnitsAsync(product, e.Value?.ToString())" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" /><button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 disabled:opacity-40" @onclick="() => ChangeQuantityAsync(product, 1)" disabled="@(_parkedSaleId is not null || _pendingCheckoutRequest is not null || entry.Value >= product.StockOnHand)" aria-label="Agregar uno"><AppIcon Name="add" CssClass="size-4" /></button></span></div>
                         }
                     </div>
                 }
@@ -172,15 +194,30 @@
                 else
                 {
                     <div class="grid min-w-0 gap-2">
-                        <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="button button-secondary button-small" @onclick="AddTenderAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)"><AppIcon Name="add" />Dividir pago</button></div>
+                        <div class="flex items-center justify-between gap-3"><strong class="text-sm text-slate-700">Distribución de pago</strong><button type="button" class="button button-secondary button-small" @onclick="AddTenderAsync" disabled="@(_busy || ParkedPaymentLocked || _pendingCheckoutRequest is not null || _tenders.Count >= 10 || _tenders.Count >= _paymentOptions.Count)"><AppIcon Name="add" />Dividir pago</button></div>
+                        @if (_tenders.Count > 1 && _parkedSaleId is null)
+                        {
+                            <p class="text-xs text-slate-600">En espera solo se guardan medios e importes. Confirma el efectivo y las referencias al cobrar.</p>
+                        }
                         @foreach (var tender in _tenders)
                         {
                             var selectedMethod = _paymentOptions.FirstOrDefault(x => x.Id == tender.PaymentMethodId);
                             <div class="grid grid-cols-[minmax(0,1fr)_minmax(6rem,.55fr)_auto] items-center gap-2">
-                                <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
-                                <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" />
-                                @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTenderAsync(tender)" disabled="@(_busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
+                                <select aria-label="Medio de pago" class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="tender.PaymentMethodId" @bind:after="PersistCheckoutContextAsync" disabled="@(_busy || ParkedPaymentLocked || (_parkedSaleId is not null && tender == _tenders[0]) || _pendingCheckoutRequest is not null)">@foreach (var method in AvailableMethods(tender)) { <option value="@method.Id">@method.Name</option> }</select>
+                                <InputNumber aria-label="Importe del medio de pago" min="0" step="0.01" class="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="tender.Amount" @bind-Value:after="PersistCheckoutContextAsync" disabled="@(_busy || ParkedPaymentLocked || _pendingCheckoutRequest is not null)" />
+                                @if (_tenders.Count > 1) { <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600" @onclick="() => RemoveTenderAsync(tender)" disabled="@(_busy || ParkedPaymentLocked || (_parkedSaleId is not null && tender == _tenders[0]) || _pendingCheckoutRequest is not null)" aria-label="Quitar medio de pago">×</button> }
                             </div>
+                            @if (selectedMethod?.Type == PaymentMethodType.Cash)
+                            {
+                                <div class="grid grid-cols-2 items-end gap-2 rounded-xl bg-emerald-50 p-3 text-sm">
+                                    <label class="grid min-w-0 gap-1">Efectivo entregado
+                                        <input type="number" min="0" max="999999999999.99" step="0.01" class="min-h-11 min-w-0 rounded-lg border border-emerald-200 px-2" placeholder="@Money(tender.Amount)" @bind="tender.Received" @bind:event="oninput" @bind:after="CashChanged" disabled="@(_busy || _pendingCheckoutRequest is not null)" />
+                                    </label>
+                                    <output class="grid min-h-11 content-center text-emerald-900" aria-live="polite">Cambio <strong>@Money(Math.Max(0, tender.Change))</strong></output>
+                                    <small class="col-span-2">En blanco se registra el importe exacto.</small>
+                                    @if (!tender.ValidCash) { <span role="alert" class="col-span-2 text-rose-800">El efectivo debe cubrir su parte del pago y tener hasta dos decimales.</span> }
+                                </div>
+                            }
                             @if (!string.IsNullOrWhiteSpace(selectedMethod?.QrPayload))
                             {
                                 <div class="grid gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center">
@@ -204,9 +241,9 @@
                 <small class="text-xs leading-5 text-slate-500">El borrador de la orden se conserva cifrado por empresa y usuario. Sin conexión no se confirma una venta nueva ni se emite recibo; al volver, revisa el catálogo actualizado y confirma para que el servidor valide precios, caja, impuestos e inventario. Si se perdió la respuesta de un cobro ya enviado, se resolverá automáticamente con su misma clave. El crédito requiere cliente y vencimiento.</small>
                 <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500" aria-label="Atajos de teclado"><span class="font-semibold">Atajos:</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F2</kbd> Buscar</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F3</kbd> Cliente</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F4</kbd> Vendedor</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F6</kbd> Pago</span><span><kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans">F9</kbd> Cobrar</span></div>
                 </div>
-                <div class="grid min-w-0 gap-3 bg-white">
+                <div class="pos-checkout-dock grid min-w-0 gap-3 bg-white">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 font-bold text-ink"><span>Total estimado</span><strong class="text-2xl">@Money(EstimatedTotal)</strong></div>
-                <div class="grid grid-cols-3 gap-2"><button id="pos-checkout" type="button" class="button button-primary col-span-3 min-h-11 min-w-0 justify-center" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || _isCredit || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button></div>
+                <div class="grid grid-cols-3 gap-2"><button id="pos-checkout" type="button" class="button button-primary col-span-3 min-h-11 min-w-0 justify-center" @onclick="BeginCheckoutAsync" disabled="@(!CanCheckout)"><AppIcon Name="cash" />@(_busy ? "Procesando…" : _pendingCheckoutRequest is not null ? "Resolver el mismo cobro" : _isCredit ? "Crear cuenta · " + Money(EstimatedTotal) : _cashSession?.Status == CashSessionStatus.Open ? "Cobrar · " + Money(EstimatedTotal) : "Abrir turno y cobrar · " + Money(EstimatedTotal))</button><button type="button" class="button button-secondary button-small" @onclick="ParkCurrentSaleAsync" disabled="@(!_online || _cart.Count == 0 || _busy || _parkedSaleId is not null || !CanParkCurrentSale || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />En espera</button><button type="button" class="button button-secondary button-small" @onclick="SaveAndStartNewOrderAsync" disabled="@(_offlineModule is null || _cart.Count == 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null)"><AppIcon Name="save" />Guardar</button><button type="button" class="button button-secondary button-small" @onclick="ClearCartAsync" disabled="@(_cart.Count == 0 || _busy || _pendingCheckoutRequest is not null)"><AppIcon Name="clear" />Vaciar</button>@if (!_isCredit && _tenders.Count > 1) { <small class="col-span-3 text-xs text-slate-500">Para conservar las condiciones al reanudar, deja la venta con un solo medio de pago.</small> }</div>
                 </div>
             </aside>
         </div>
@@ -236,7 +273,7 @@
     private IReadOnlyList<ParkedSaleDto> _parkedSales = [];
     private TenantBusinessSettingsDto? _settings;
     private CashSessionDto? _cashSession;
-    private readonly Dictionary<Guid, int> _cart = [];
+    private readonly Dictionary<Guid, decimal> _cart = [];
     private readonly Dictionary<Guid, ProductDto> _cartProducts = [];
     private readonly Dictionary<Guid, decimal> _discounts = [];
     private readonly List<TenderForm> _tenders = [];
@@ -244,6 +281,7 @@
     private Guid? _customerId, _sellerId, _parkedSaleId, _priceListId;
     private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
     private bool _loading = true, _busy, _online = true, _isCredit, _canApplyDiscount, _showOpeningPrompt, _showModuleMenu;
+    private bool _mobileOrderOpen;
     private decimal _openingFloat;
     private string? _error, _notice, _customerName, _openingError;
     private Guid _checkoutKey = Guid.NewGuid();
@@ -272,6 +310,10 @@
     private string? _offlineStorageError;
     private string _currencyCode = "DOP";
     private decimal _defaultTaxRate;
+    private ParkedSaleDto? _parkedTerms;
+    private readonly List<string> _parkedCommercialChanges = [];
+    private bool _parkedTermsReviewed;
+    private string? _parkedTermsError;
 
     private decimal GrossSubtotal => _cart.Sum(item =>
     {
@@ -291,11 +333,18 @@
     private decimal EstimatedTotal => NetSubtotal + TaxTotal;
     private decimal TenderBalance => decimal.Round(EstimatedTotal - _tenders.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero);
     private bool _canAcknowledgeDraftConflicts => _draftConflicts.Count > 0 && _draftConflicts.All(conflict => conflict.IsAvailable && _cart.GetValueOrDefault(conflict.ProductId) <= conflict.CurrentStock);
-    private bool CanCheckout => !_localRecoveryBlocked && !_busy && _online && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
+    private bool CanParkCurrentSale => _isCredit
+        ? _customerId is not null && _dueDate is not null && _dueDate >= DateOnly.FromDateTime(DateTime.Today)
+        : _tenders.Count == 1 || (_tenders.Count is >= 2 and <= 10 && TenderBalance == 0m &&
+            _tenders.All(x => x.Amount > 0 && decimal.Round(x.Amount, 2) == x.Amount) &&
+            _tenders.Select(x => x.PaymentMethodId).Distinct().Count() == _tenders.Count);
+    private bool IsCash(TenderForm tender) => _paymentOptions.Any(x => x.Id == tender.PaymentMethodId && x.Type == PaymentMethodType.Cash);
+    private void CashChanged() => ResetCheckoutKey(rebalanceTenders: false);
+    private bool CanCheckout => !_localRecoveryBlocked && !_busy && _online && (_parkedSaleId is null || (_parkedTermsReviewed && _parkedTermsError is null)) && (_draftConflictsReviewed || _pendingCheckoutRequest is not null) &&
         (_pendingCheckoutRequest is { IdempotencyKey: var key } && key != Guid.Empty ||
         _pendingCheckoutRequest is null && _cart.Count > 0 && _cartProducts.Count == _cart.Count && !string.IsNullOrWhiteSpace(_registerCode) &&
         (_isCredit ? _customerId is not null && _dueDate is not null : _tenders.Count > 0 &&
-            _tenders.All(x => x.PaymentMethodId != Guid.Empty && x.Amount > 0m) && _tenders.Select(x => x.PaymentMethodId).Distinct().Count() == _tenders.Count && TenderBalance == 0m));
+            _tenders.All(x => x.PaymentMethodId != Guid.Empty && x.Amount > 0m && (!IsCash(x) || x.ValidCash)) && _tenders.Select(x => x.PaymentMethodId).Distinct().Count() == _tenders.Count && TenderBalance == 0m));
 
     protected override async Task OnInitializedAsync()
     {
@@ -456,6 +505,12 @@
     private Guid? DefaultPriceListFor(string registerCode) =>
         _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultPriceListId is { } listId && _priceLists.Any(x => x.Id == listId) ? listId : null;
 
+    private async Task ClearSearchAsync()
+    {
+        _search = string.Empty;
+        await SearchAsync();
+    }
+
     private async Task SearchAsync()
     {
         _error = null;
@@ -483,13 +538,27 @@
     private async Task AddAsync(ProductDto product)
     {
         if (_parkedSaleId is not null || _pendingCheckoutRequest is not null || _cart.GetValueOrDefault(product.Id) >= product.StockOnHand) return;
-        _cart[product.Id] = _cart.GetValueOrDefault(product.Id) + 1;
+        _cart[product.Id] = Math.Min(product.StockOnHand, _cart.GetValueOrDefault(product.Id) + 1m);
         _cartProducts[product.Id] = product;
         ResetOrderKeys(); _error = null;
         await PersistOfflineDraftAsync();
     }
 
-    private async Task ChangeQuantityAsync(ProductDto product, int delta)
+    private async Task EditUnitsAsync(ProductDto product, string? input)
+    {
+        if (!decimal.TryParse(input, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var units)
+            || units <= 0m || decimal.Round(units, 4) != units || units > product.StockOnHand)
+        {
+            _error = "Indica una cantidad positiva disponible con hasta cuatro decimales.";
+            _quantityRevision++;
+            return;
+        }
+        _error = null;
+        await ChangeQuantityAsync(product, units - _cart.GetValueOrDefault(product.Id));
+    }
+
+    private int _quantityRevision;
+    private async Task ChangeQuantityAsync(ProductDto product, decimal delta)
     {
         if (_parkedSaleId is not null || _pendingCheckoutRequest is not null) return;
         var quantity = _cart.GetValueOrDefault(product.Id) + delta;
@@ -523,7 +592,11 @@
         try
         {
             var parked = await PosApi.ParkSaleAsync(new ParkSaleRequest(_parkKey, _registerCode, _customerId, _sellerId,
-                _cart.Select(x => new ParkedSaleLineRequest(x.Key, x.Value, DiscountPercent(x.Key))).ToArray()));
+                _cart.Select(x => new ParkedSaleLineRequest(x.Key, x.Value, DiscountPercent(x.Key))).ToArray(),
+                IntentSchemaVersion: 1, PaymentMethod: SummaryPaymentMethod, DueDate: _isCredit ? _dueDate : null,
+                PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType,
+                ProposedSplit: !_isCredit && _tenders.Count > 1
+                    ? _tenders.Select(x => new ProposedTender(x.PaymentMethodId, x.Amount)).ToArray() : null));
             _notice = $"Venta guardada en espera · {parked.Lines.Sum(x => x.Quantity)} artículos";
             ResetCartState();
             await ClearOfflineDraftAsync();
@@ -536,6 +609,14 @@
     private async Task ResumeParkedSaleAsync(ParkedSaleDto parked, bool edit)
     {
         if (_cart.Count > 0 || _busy || _parkedSaleId is not null || _pendingCheckoutRequest is not null) return;
+        _parkedCommercialChanges.Clear();
+        if (parked.IntentSchemaVersion != 1 && !edit)
+        {
+            _error = "Esta venta se guardó con una versión anterior que no conserva precio, impuesto, lista ni forma de pago. Usa Editar para revisarla y guardarla con las condiciones actuales antes de cobrar.";
+            return;
+        }
+        if (parked.IntentSchemaVersion != 1 && edit &&
+            !await JS.InvokeAsync<bool>("confirm", "Esta venta antigua no guardó sus condiciones comerciales. Al editar, crearás una nueva orden con la lista y pago actuales y cancelarás la espera anterior. ¿Continuar?")) return;
         string? parkedCustomerName = null;
         if (parked.CustomerId is { } customerId)
         {
@@ -547,25 +628,85 @@
             }
             catch (PosApiException) { _error = "El cliente de esta venta ya no está disponible."; return; }
         }
-        if (parked.SellerUserId is { } sellerId && _sellers.All(x => x.Id != sellerId)) { _error = "El vendedor asignado ya no está disponible."; return; }
         _busy = true; _error = null;
         try
         {
+            _sellers = await PosApi.GetSellersAsync();
+            _paymentOptions = await PosApi.GetPaymentOptionsAsync();
+            if (parked.SellerUserId is { } sellerId && _sellers.All(x => x.Id != sellerId))
+            {
+                _error = "El vendedor asignado ya no tiene acceso para vender en esta empresa. Actualiza la venta antes de continuar.";
+                return;
+            }
+            var listId = parked.IntentSchemaVersion == 1 ? parked.PriceListId : DefaultPriceListFor(_registerCode);
+            var currentList = listId is { } selectedList ? _priceLists.FirstOrDefault(x => x.Id == selectedList) : null;
+            if (listId is not null && currentList is null)
+            {
+                if (!edit) { _error = $"La lista guardada «{parked.PriceListName ?? "de precios"}» ya no está activa o disponible. Usa Editar para seleccionar condiciones vigentes."; return; }
+                _parkedCommercialChanges.Add("La lista guardada ya no está disponible; se usará la lista predeterminada vigente al editar.");
+                listId = DefaultPriceListFor(_registerCode);
+                currentList = listId is { } fallback ? _priceLists.FirstOrDefault(x => x.Id == fallback) : null;
+            }
+            if (!edit && parked.PaymentMethod == PaymentMethod.Credit && parked.DueDate < DateOnly.FromDateTime(DateTime.Today))
+            {
+                _error = "El vencimiento guardado ya pasó. Usa Editar para definir un vencimiento vigente antes de cobrar.";
+                return;
+            }
+            if (!edit && parked.FiscalNcfType is { } savedNcf && !_ncfTypes.Contains(savedNcf, StringComparer.Ordinal))
+            {
+                _error = $"El rango {savedNcf} guardado ya no está vigente o disponible. Usa Editar para elegir otro comprobante antes de cobrar.";
+                return;
+            }
+            var savedPaymentType = parked.PaymentMethod switch
+            {
+                PaymentMethod.Cash => PaymentMethodType.Cash,
+                PaymentMethod.Card => PaymentMethodType.Card,
+                PaymentMethod.Transfer => PaymentMethodType.Transfer,
+                PaymentMethod.Other => PaymentMethodType.Other,
+                _ => (PaymentMethodType?)null
+            };
+            if (!edit && parked.ProposedSplit is { } proposed &&
+                proposed.Any(x => !_paymentOptions.Any(y => y.Id == x.PaymentMethodId)))
+            {
+                _error = "Un medio del reparto ya no está activo. Usa Editar para reconstruir el pago.";
+                return;
+            }
+            if (!edit && parked.ProposedSplit is null && savedPaymentType is { } paymentType && !_paymentOptions.Any(x => x.Type == paymentType))
+            {
+                _error = "El medio de pago guardado ya no está activo en esta empresa. Usa Editar para elegir uno vigente antes de cobrar.";
+                return;
+            }
             var found = new List<(ParkedSaleLineDto Line, ProductDto Product)>();
             var warehouseId = _registers.First(x => x.Code == _registerCode).WarehouseId;
             foreach (var line in parked.Lines)
             {
-                var product = _products.FirstOrDefault(x => x.Id == line.ProductId)
-                    ?? (await PosApi.SearchProductsAsync(warehouseId, line.Sku)).FirstOrDefault(x => x.Id == line.ProductId);
+                var product = (await PosApi.SearchProductsAsync(warehouseId, line.Sku, listId)).FirstOrDefault(x => x.Id == line.ProductId);
                 if (product is null) { _error = $"El artículo {line.Sku} ya no está disponible en esta terminal."; return; }
-                if (product.StockOnHand < line.Quantity) { _error = $"Existencia insuficiente para {line.Sku}; hay {product.StockOnHand} disponibles."; return; }
+                if (product.StockOnHand < line.Quantity)
+                {
+                    if (!edit) { _error = $"Existencia insuficiente para {line.Sku}; hay {product.StockOnHand} disponibles. Usa Editar para ajustar la cantidad."; return; }
+                    _parkedCommercialChanges.Add($"Stock de {line.Sku}: solicitado {line.Quantity}, disponible {product.StockOnHand}; ajusta la cantidad antes de cobrar.");
+                }
+                if (!edit && (line.UnitPriceSnapshot is null || line.TaxRateSnapshot is null))
+                { _error = $"La línea {line.Sku} no tiene una captura de precio/impuesto compatible. Usa Editar para reconstruir la venta."; return; }
+                if (!edit && line.UnitPriceSnapshot != product.UnitPrice)
+                    _parkedCommercialChanges.Add($"{line.Sku}: precio unitario cambió de {Money(line.UnitPriceSnapshot!.Value)} a {Money(product.UnitPrice)}.");
+                var currentTax = EffectiveTaxRate(product);
+                if (!edit && line.TaxRateSnapshot != currentTax)
+                    _parkedCommercialChanges.Add($"{line.Sku}: impuesto cambió de {line.TaxRateSnapshot!.Value:P2} a {currentTax:P2}.");
                 found.Add((line, product));
             }
+            if (!edit && listId is not null && parked.PriceListRevision != currentList?.Revision)
+                _parkedCommercialChanges.Add($"La lista «{currentList?.Name}» cambió de revisión {parked.PriceListRevision} a {currentList?.Revision}; revisa los precios actuales.");
+            if (!edit && parked.IntentSchemaVersion == 1 && parked.PaymentMethod is null)
+            { _error = "La venta no contiene una forma de pago guardada. Usa Editar para reconstruir sus condiciones."; return; }
             if (edit)
             {
                 await PosApi.CancelParkedSaleAsync(parked.Id, new CancelParkedSaleRequest(parked.Revision));
             }
+            var changesToShow = _parkedCommercialChanges.Distinct().ToArray();
             ResetCartState();
+            _priceListId = listId;
             _customerId = parked.CustomerId;
             _customerName = parkedCustomerName;
             _sellerId = parked.SellerUserId;
@@ -575,13 +716,56 @@
                 _cartProducts[item.Line.ProductId] = item.Product;
                 _discounts[item.Line.ProductId] = item.Line.DiscountPercent;
             }
-            if (!edit) _parkedSaleId = parked.Id;
-            _notice = edit ? "Venta recuperada para editar · precios y existencias se recalcularán al cobrar." : "Venta retomada · verifica los datos antes de cobrar.";
-            ResetCheckoutKey();
+            if (parked.IntentSchemaVersion == 1)
+            {
+                _isCredit = parked.PaymentMethod == PaymentMethod.Credit;
+                _dueDate = parked.DueDate;
+                _fiscalNcfType = parked.FiscalNcfType;
+                if (_isCredit) _tenders.Clear();
+                else if (parked.ProposedSplit is { } split)
+                {
+                    _tenders.Clear();
+                    foreach (var item in split) _tenders.Add(new TenderForm(item.PaymentMethodId, item.Amount));
+                    if (EstimatedTotal != split.Sum(x => x.Amount))
+                        _parkedTermsError = "El total cambió. Descarta la selección y usa Editar para revisar el reparto.";
+                }
+                else SelectTenderFor(parked.PaymentMethod ?? PaymentMethod.Cash, _registerCode);
+            }
+            else
+            {
+                _isCredit = false;
+                _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30);
+                _fiscalNcfType = null;
+                SelectDefaultTender(_registerCode);
+            }
+            if (!edit) { _parkedSaleId = parked.Id; _parkedTerms = parked; _parkedTermsReviewed = false; }
+            _parkedCommercialChanges.AddRange(changesToShow);
+            _notice = edit ? "Venta recuperada para editar. Se canceló la espera anterior; revisa y vuelve a guardar las condiciones actuales." : "Venta retomada · compara sus condiciones antes de confirmar.";
+            if (edit && changesToShow.Length > 0) _notice += " Avisos: " + string.Join(" ", changesToShow);
+            ResetCheckoutKey(rebalanceTenders: edit || parked.ProposedSplit is null);
             if (edit) await LoadRegisterAsync();
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
+    }
+
+    private void ConfirmParkedTerms() => _parkedTermsReviewed = true;
+
+    private decimal EffectiveTaxRate(ProductDto product) => product.TaxProfileRate ?? product.TaxRateOverride ?? _settings?.DefaultTaxRate ?? _defaultTaxRate;
+
+    private void SelectTenderFor(PaymentMethod paymentMethod, string registerCode)
+    {
+        var preferredType = paymentMethod switch
+        {
+            PaymentMethod.Cash => PaymentMethodType.Cash,
+            PaymentMethod.Card => PaymentMethodType.Card,
+            PaymentMethod.Transfer => PaymentMethodType.Transfer,
+            PaymentMethod.Other => PaymentMethodType.Other,
+            _ => (PaymentMethodType?)null
+        };
+        var method = preferredType is null ? null : _paymentOptions.FirstOrDefault(x => x.Type == preferredType);
+        if (method is null) { SelectDefaultTender(registerCode); return; }
+        _tenders.Clear(); _tenders.Add(new TenderForm(method.Id, 0m)); ResetCheckoutKey();
     }
 
     private async Task CancelParkedSaleAsync(ParkedSaleDto parked)
@@ -632,6 +816,18 @@
 
     private void ToggleModuleMenu() => _showModuleMenu = !_showModuleMenu;
 
+    private Task OpenMobileOrderAsync()
+    {
+        _mobileOrderOpen = true;
+        return Task.CompletedTask;
+    }
+
+    private Task CloseMobileOrderAsync()
+    {
+        _mobileOrderOpen = false;
+        return Task.CompletedTask;
+    }
+
     private void OpenModuleAsync(TenantNavigationModuleDto module)
     {
         _showModuleMenu = false;
@@ -648,10 +844,17 @@
         _busy = true; _error = null; _notice = null;
         try
         {
-            var request = _pendingCheckoutRequest ?? new CheckoutRequest(_customerId, SummaryPaymentMethod,
-                _cart.Select(item => new CheckoutLine(item.Key, item.Value, DiscountPercent(item.Key))).ToArray(), _checkoutKey, _registerCode,
-                _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, decimal.Round(x.Amount, 2, MidpointRounding.AwayFromZero))).ToArray(),
-                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType);
+        var request = _pendingCheckoutRequest ?? new CheckoutRequest(_customerId, SummaryPaymentMethod,
+                _cart.Select(item =>
+                {
+                    var product = _cartProducts[item.Key];
+                    return new CheckoutLine(item.Key, item.Value, DiscountPercent(item.Key),
+                        _parkedSaleId is null ? null : product.UnitPrice,
+                        _parkedSaleId is null ? null : EffectiveTaxRate(product));
+                }).ToArray(), _checkoutKey, _registerCode,
+                _isCredit ? [] : _tenders.Select(x => new CheckoutPaymentLine(x.PaymentMethodId, decimal.Round(x.Amount, 2, MidpointRounding.AwayFromZero), CashReceived: IsCash(x) ? x.Received ?? x.Amount : null)).ToArray(),
+                _sellerId, _isCredit ? _dueDate : null, ParkedSaleId: _parkedSaleId, PriceListId: _priceListId, FiscalNcfType: _fiscalNcfType,
+                ExpectedPriceListRevision: _parkedSaleId is null ? null : _priceLists.FirstOrDefault(x => x.Id == _priceListId)?.Revision);
             _pendingCheckoutRequest = request;
             await PersistOfflineDraftAsync();
             if (_offlineModule is not null && !_offlineDraftSaved)
@@ -770,6 +973,9 @@
         ResetCheckoutKey();
     }
 
+    private bool ParkedPaymentLocked => _parkedSaleId is not null &&
+        (!_parkedTermsReviewed || _parkedTermsError is not null || _isCredit || _parkedTerms?.ProposedSplit is not null);
+
     private async Task AddTenderAsync()
     {
         if (_pendingCheckoutRequest is not null || _busy) return;
@@ -835,17 +1041,18 @@
     private void ResetCartState()
     {
         _pendingCheckoutRequest = null;
+        _parkedTerms = null; _parkedCommercialChanges.Clear(); _parkedTermsReviewed = false; _parkedTermsError = null;
         _fiscalNcfType = null;
         _cart.Clear(); _cartProducts.Clear(); _discounts.Clear(); _parkedSaleId = null; _isCredit = false;
         _draftConflicts = []; _draftConflictsReviewed = true;
         _customerId = null; _customerName = null; _sellerId = DefaultSellerFor(_registerCode); _dueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(30); _error = null;
-        foreach (var tender in _tenders) tender.Amount = 0m;
+        foreach (var tender in _tenders) { tender.Amount = 0m; tender.Received = null; }
         ResetOrderKeys();
     }
 
     private decimal DiscountPercent(Guid productId) => _canApplyDiscount ? _discounts.GetValueOrDefault(productId) : 0m;
     private Guid? DefaultSellerFor(string registerCode) { var sellerId = _registers.FirstOrDefault(x => x.Code == registerCode)?.DefaultSellerUserId; return sellerId is { } id && _sellers.Any(x => x.Id == id) ? id : null; }
-    private decimal LineTotal(ProductDto product, int quantity)
+    private decimal LineTotal(ProductDto product, decimal quantity)
     {
         var gross = decimal.Round(product.UnitPrice * quantity, 2, MidpointRounding.AwayFromZero);
         var discount = decimal.Round(gross * DiscountPercent(product.Id) / 100m, 2, MidpointRounding.AwayFromZero);
@@ -866,7 +1073,10 @@
 
     private sealed class TenderForm(Guid paymentMethodId, decimal amount)
     {
-        public Guid PaymentMethodId { get; set; } = paymentMethodId;
+        public Guid PaymentMethodId { get; set { if (field != value) Received = null; field = value; } } = paymentMethodId;
+        public decimal? Received { get; set; }
+        public decimal Change => (Received ?? Amount) - Amount;
+        public bool ValidCash => Received is not decimal value || (value >= Amount && value <= 999999999999.99m && value == decimal.Round(value, 2));
         public decimal Amount { get; set; } = amount;
     }
 
@@ -960,7 +1170,7 @@
             _dueDate = pending.DueDate;
             _parkedSaleId = pending.ParkedSaleId;
             _tenders.Clear();
-            foreach (var payment in pending.Payments ?? []) _tenders.Add(new TenderForm(payment.PaymentMethodId, payment.Amount));
+            foreach (var payment in pending.Payments ?? []) _tenders.Add(new TenderForm(payment.PaymentMethodId, payment.Amount) { Received = payment.CashReceived });
             _notice = "Orden de cobro pendiente recuperada · se conservaron el importe, el terminal y la clave originales.";
         }
         else if (_offlineDraftSaved)
@@ -1123,10 +1333,10 @@
     private sealed record OfflineDraft(string RegisterCode, IReadOnlyList<OfflineDraftLine> Lines, DateTimeOffset SavedAtUtc,
         CheckoutRequest? PendingCheckout = null, Guid DraftId = default, Guid? PriceListId = null, decimal? DefaultTaxRate = null, string? FiscalNcfType = null);
     private sealed record OfflineDraftConflict(Guid ProductId, string Name, string Sku, decimal PreviousPrice, decimal CurrentPrice,
-        decimal PreviousTaxRate, decimal CurrentTaxRate, int PreviousStock, int CurrentStock, int Quantity, bool IsAvailable,
+        decimal PreviousTaxRate, decimal CurrentTaxRate, decimal PreviousStock, decimal CurrentStock, decimal Quantity, bool IsAvailable,
         bool NameChanged = false, string? PreviousName = null, bool SkuChanged = false, string? PreviousSku = null,
         bool CategoryChanged = false, string? PreviousCategory = null, bool OtherDetailsChanged = false);
-    private sealed record OfflineDraftLine(ProductDto Product, int Quantity, decimal DiscountPercent);
+    private sealed record OfflineDraftLine(ProductDto Product, decimal Quantity, decimal DiscountPercent);
     private sealed record OfflineCatalog(PosRegisterDto Register, IReadOnlyList<ProductDto> Products, string CurrencyCode, decimal DefaultTaxRate, Guid? PriceListId = null);
     private sealed record LocalDeviceIdentity(Guid DeviceId, string PublicKey);
 }

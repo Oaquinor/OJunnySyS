@@ -1,0 +1,85 @@
+@inject IManufacturingService Factory
+@inject ILogger<ManufacturingCosts> Logger
+
+<div class="grid min-w-0 gap-3">
+    <div class="flex flex-wrap gap-2">
+        <button type="button" class="button button-secondary" disabled="@busy" aria-expanded="@(report != null ? "true" : "false")" @onclick="Load">
+            <AppIcon Name="refresh" />@(report == null ? "Conciliar costo" : "Actualizar conciliación")
+        </button>
+        @if (report != null)
+        {
+            <button type="button" class="button button-secondary" @onclick="() => report = null">Ocultar detalle</button>
+        }
+    </div>
+    @if (busy) { <p role="status">Consultando movimientos…</p> }
+    @if (error != null) { <p role="alert" class="text-red-800">@error</p> }
+    @if (report != null)
+    {
+        <section aria-label="Conciliación de fabricación" class="grid min-w-0 gap-3 rounded-xl border border-line bg-slate-50 p-3">
+            <h4 class="font-bold">Conciliación del costo de materiales</h4>
+            <p class="text-sm">Cantidades de inventario valoradas al costo de ejecución. Esta consulta no genera ni verifica asientos contables.</p>
+            <strong role="status" class="@(report.Balanced ? "text-emerald-800" : "text-amber-900")">
+                @(report.Balanced ? "Costo conciliado" : "Revisar diferencias")
+            </strong>
+            @if (report.Difference.HasValue)
+            {
+                <dl class="grid min-w-0 gap-3 sm:grid-cols-3">
+                    <div><dt>Insumos</dt><dd class="font-bold">@Money(report.Consumed)</dd></div>
+                    <div><dt>Entrada</dt><dd class="font-bold">@Money(report.Received)</dd></div>
+                    <div><dt>Entrada menos insumos</dt><dd class="font-bold">@Money(report.Difference)</dd></div>
+                </dl>
+                <small>Los totales se redondean a centavos después de sumar el lote completo.</small>
+            }
+            else { <p>No se pueden calcular los totales hasta aclarar los movimientos señalados.</p> }
+            @foreach (var line in report.Lines)
+            {
+                <div class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-3 text-sm">
+                    <strong>@(line.Receipt ? "Entrada" : "Consumo") · @Product(line.ProductId)</strong>
+                    @if (line.Issue != null) { <p class="font-semibold text-red-800">@line.Issue</p> }
+                    <div class="flex flex-wrap justify-between gap-2">
+                        <span>Variación prevista @Units(line.ExpectedDelta)</span>
+                        <span>Costo unitario @Units(line.UnitCost)</span>
+                        <span>Importe @(line.Issue == null ? Money(line.Amount) : "—")</span>
+                    </div>
+                    @foreach (var move in line.Movements)
+                    {
+                        <div class="grid min-w-0 gap-1 border-t border-line pt-2 sm:grid-cols-3">
+                            <span>Antes @Units(move.BalanceAfter - move.QuantityDelta)</span>
+                            <strong>Movimiento @Units(move.QuantityDelta)</strong>
+                            <span>Después @Units(move.BalanceAfter)</span>
+                        </div>
+                        <details><summary class="cursor-pointer">Identificar movimiento</summary>
+                            <p class="font-mono text-xs">@move.Id · @move.CreatedAtUtc.UtcDateTime.ToString("dd/MM/yyyy HH:mm:ss") UTC</p>
+                        </details>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid OrderId { get; set; }
+    [Parameter, EditorRequired] public Func<Guid, string> Product { get; set; } = default!;
+    private ManufacturingReconciliation? report;
+    private string? error;
+    private bool busy;
+    private static string Units(decimal? value) => value?.ToString("0.####") ?? "—";
+    private static string Money(decimal? value) => value.HasValue ? DisplayFormat.Money(value.Value, showCents: true) : "—";
+
+    private async Task Load()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        report = null;
+        try { report = await Factory.ReconcileAsync(OrderId); }
+        catch (DomainException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo conciliar la orden {OrderId}", OrderId);
+            error = "No se pudo consultar el costo. Intenta de nuevo.";
+        }
+        finally { busy = false; }
+    }
+}

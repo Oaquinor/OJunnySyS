@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="print:bg-white">
 
 <head>
     <meta charset="utf-8" />
@@ -8,6 +8,7 @@
     <base href="/" />
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["tailwind.css"]" />
+    <link rel="stylesheet" href="@Assets["workspace-ui.css"]" />
     <link rel="stylesheet" href="@Assets["document-print.css"]" />
     <link rel="stylesheet" href="@Assets["OJunnySyS.Web.styles.css"]" />
     <link rel="stylesheet" href="@Assets["quote-document.css"]" />
@@ -18,7 +19,7 @@
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 
-<body>
+<body class="print:bg-white">
     @if (IsPosClientRoute)
     {
         <OJunnySyS.PosClient.App @rendermode="new InteractiveWebAssemblyRenderMode(prerender: false)" />

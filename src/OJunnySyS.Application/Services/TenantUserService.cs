@@ -53,9 +53,19 @@ public sealed class TenantUserService(ITenantUserRepository repository, IAccount
     {
         if (!Uri.TryCreate(baseUri, UriKind.Absolute, out var origin) || origin.Scheme is not ("http" or "https"))
             throw new ArgumentException("La dirección del sitio no es válida.", nameof(baseUri));
-        var encoded = System.Net.WebUtility.UrlEncode(token);
+        // Identity returns its protected token as text. AccountController decodes
+        // a UTF-8 Base64Url envelope, just as it does for password reset links.
+        // Previously emitted raw invitation links must be reissued; do not weaken Identity token validation.
+        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(token))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return $"{origin.GetLeftPart(UriPartial.Authority)}/account/accept-invitation?userId={userId:D}&token={encoded}";
     }
+
+    public Task SetReadAccessAsync(Guid userId, string permission, IndividualAccess expected, IndividualAccess access, CancellationToken ct = default) =>
+        repository.SetReadAccessAsync(userId, permission, expected, access, ct);
+
+    public Task RevokeSessionsAsync(Guid userId, CancellationToken ct = default) =>
+        repository.RevokeSessionsAsync(userId, ct);
 
     public Task<TenantUserDto> SetActiveAsync(Guid userId, Guid actorId, bool isActive, CancellationToken ct = default) => repository.SetActiveAsync(userId, actorId, isActive, ct);
 
