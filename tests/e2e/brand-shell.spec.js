@@ -68,7 +68,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
       await expect(primaryNav).toBeVisible();
       const salesGroup = primaryNav.locator('details').filter({ has: primaryNav.getByText('Caja y terminales', { exact: true }) });
       await expect(salesGroup).toBeVisible();
-      await salesGroup.locator('summary').click();
+      if (!(await salesGroup.evaluate(element => element.open))) await salesGroup.locator('summary').click();
       await expect(salesGroup.getByRole('link', { name: 'Restaurante', exact: true })).toBeVisible();
     }
 
