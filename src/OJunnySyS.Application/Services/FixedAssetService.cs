@@ -13,6 +13,12 @@ public sealed class FixedAssetService(IFixedAssetRepository repository)
         return repository.SearchAsync(search?.Trim(), ct);
     }
 
+    public Task<FixedAssetSummaryDto> GetSummaryAsync(string? search, CancellationToken ct = default)
+    {
+        if (search?.Trim().Length > 100) throw new DomainException("El filtro de búsqueda no puede superar 100 caracteres.");
+        return repository.GetSummaryAsync(search?.Trim(), ct);
+    }
+
     public Task<FixedAssetDto?> GetAsync(Guid id, CancellationToken ct = default)
     {
         if (id == Guid.Empty) throw new DomainException("El activo seleccionado no es válido.");

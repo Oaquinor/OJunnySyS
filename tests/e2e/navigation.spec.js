@@ -1189,6 +1189,74 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   }
 });
 
+test('payroll itemized manual adjustments preview once and persist by period', async ({ page }) => {
+  await signIn(page);
+  const suffix = randomUUID().slice(0, 8);
+  const employeeName = `Persona nómina ${suffix}`;
+  const employeeCode = `PAY-${suffix.toUpperCase()}`;
+  const payrollInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/hr/payroll');
+  await payrollInteractive;
+  await expect(page.getByRole('heading', { name: 'Nómina', exact: true })).toBeVisible();
+  const employeeDetails = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Nuevo empleado' }) });
+  if (!(await employeeDetails.evaluate(element => element.open))) {
+    await employeeDetails.locator('summary').click();
+  }
+  await expect(employeeDetails.getByLabel('Código', { exact: true })).toBeVisible();
+
+  await employeeDetails.getByLabel('Código', { exact: true }).fill(employeeCode);
+  await page.getByLabel('Nombre completo', { exact: true }).fill(employeeName);
+  await page.getByLabel('Tarifa diaria', { exact: true }).fill('100');
+  await page.getByRole('button', { name: 'Guardar empleado' }).click();
+  await expect(page.getByText('Empleado registrado.')).toBeVisible();
+
+  const employeeSelect = page.locator('#payroll-employee');
+  await expect(employeeSelect).toBeVisible();
+  await expect(employeeSelect.locator('option').filter({ hasText: employeeCode })).toHaveCount(1);
+  await employeeSelect.selectOption({ label: `${employeeCode} · ${employeeName}` });
+  const dates = page.locator('input[type="date"]');
+  await dates.nth(0).fill('2026-12-01');
+  await dates.nth(1).fill('2026-12-01');
+  await page.getByLabel('Días trabajados').fill('1');
+  await page.getByLabel('Bonificación general manual (legado)').fill('25');
+  await page.getByLabel('Deducción general manual (legado)').fill('20');
+
+  const conceptSection = page.getByRole('region', { name: 'Conceptos manuales adicionales' });
+  await conceptSection.getByRole('button', { name: 'Añadir concepto' }).click();
+  const firstLine = conceptSection.locator('div.grid').nth(0);
+  await firstLine.getByLabel('Tipo').selectOption('Earning');
+  await firstLine.getByLabel('Descripción').fill('Turno extra');
+  await firstLine.getByLabel('Importe').fill('10');
+  await conceptSection.getByRole('button', { name: 'Añadir concepto' }).click();
+  const secondLine = conceptSection.locator('div.grid').nth(1);
+  await secondLine.getByLabel('Tipo').selectOption('Deduction');
+  await secondLine.getByLabel('Descripción').fill('Anticipo manual');
+  await secondLine.getByLabel('Importe').fill('5');
+
+  const preview = page.getByRole('region', { name: 'Vista previa del cálculo' });
+  await expect(preview).toContainText('Bruto: RD$135.00');
+  await expect(preview).toContainText('Deducciones totales: RD$25.00');
+  await expect(preview).toContainText('Neto estimado: RD$110.00');
+  await page.getByRole('button', { name: 'Calcular período' }).click();
+  await expect(page.getByText('Cálculo preparado para revisión.')).toBeVisible();
+
+  const period = page.locator('article').filter({ hasText: employeeName });
+  await expect(period).toContainText('Turno extra');
+  await expect(period).toContainText('Anticipo manual');
+  await expect(period).toContainText('Neto RD$110.00');
+  await period.getByRole('button', { name: 'Confirmar revisión' }).click();
+  await expect(page.getByText('Revisión registrada.')).toBeVisible();
+  await expect(period).toContainText('Revisada');
+
+  await period.getByRole('button', { name: 'Contabilizar nómina' }).click();
+  await expect(page.getByText('Asiento registrado sin desembolso.')).toBeVisible();
+  await expect(period).toContainText('Contabilizada');
+  await expect(period.getByRole('link', { name: 'Ver asiento' })).toBeVisible();
+  await period.getByText('Recibo interno de devengo').click();
+  await expect(period).toContainText('Pendiente de pago');
+  await expect(period).toContainText('Este documento no acredita pago.');
+});
+
 async function signIn(page) {
   await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');

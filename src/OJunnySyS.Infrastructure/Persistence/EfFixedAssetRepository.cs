@@ -24,6 +24,27 @@ public sealed class EfFixedAssetRepository(IDbContextFactory<StoreDbContext> con
             .Take(250).Select(x => ToDto(x)).ToArrayAsync(cancellationToken);
     }
 
+    public async Task<FixedAssetSummaryDto> GetSummaryAsync(string? search, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        var query = db.FixedAssets.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) || x.Name.Contains(term)
+                || x.Category.Contains(term) || x.Location.Contains(term));
+        }
+
+        var summary = await query.GroupBy(_ => 1)
+            .Select(group => new FixedAssetSummaryDto(
+                group.Count(),
+                group.Count(x => x.IsActive),
+                group.Sum(x => x.IsActive ? x.AcquisitionCost : 0m)))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return summary ?? new FixedAssetSummaryDto(0, 0, 0m);
+    }
+
     public async Task<FixedAssetDto?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
