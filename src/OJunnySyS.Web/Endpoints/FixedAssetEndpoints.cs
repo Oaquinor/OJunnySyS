@@ -25,6 +25,25 @@ public static class FixedAssetEndpoints
             return preview is null ? Results.NotFound() : Results.Ok(preview);
         });
 
+        api.MapGet("/{id:guid}/depreciation-draft", async (Guid id, int sequence, Guid expenseAccountId,
+            Guid accumulatedAccountId, FixedAssetService service, AccountingService accounting, CancellationToken ct) =>
+        {
+            try
+            {
+                var asset = await service.GetAsync(id, ct);
+                if (asset is null) return Results.NotFound();
+                if (!asset.IsActive) return Results.ValidationProblem(new Dictionary<string, string[]> { ["asset"] = ["El activo está inactivo."] });
+                var preview = await service.PreviewAsync(id, ct);
+                if (preview is null) return Results.NotFound();
+                var accounts = await accounting.GetChartOfAccountsAsync(ct: ct);
+                return Results.Ok(FixedAssetAccountingDraft.Build(preview, sequence, expenseAccountId, accumulatedAccountId, accounts));
+            }
+            catch (DomainException ex)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["draft"] = [ex.Message] });
+            }
+        });
+
         api.MapPost("/", async (CreateFixedAssetRequest request, FixedAssetService service, CancellationToken ct) =>
         {
             try
