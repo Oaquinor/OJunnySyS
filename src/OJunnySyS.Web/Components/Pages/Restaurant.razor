@@ -1,10 +1,13 @@
 @page "/app/restaurant"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PosAccess")]
+@using Microsoft.AspNetCore.Components.Authorization
 @using OJunnySyS.Application.Abstractions
+@using OJunnySyS.Application.Contracts
 @using OJunnySyS.Domain.Restaurant
 
 @inject IDiningService Dining
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>Restaurante · OJunnySyS</PageTitle>
 <section class="grid min-w-0 gap-5">
@@ -18,7 +21,7 @@
     @if (board is not null)
     {
         <nav aria-label="Vistas de restaurante" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            @foreach (var workspace in Enum.GetValues<Workspace>())
+            @foreach (var workspace in AvailableWorkspaces())
             {
                 <button class="button @(view == workspace ? "button-primary" : "button-secondary")"
                         aria-pressed="@(view == workspace)" disabled="@busy" @onclick="() => view = workspace">@WorkspaceName(workspace)</button>
@@ -229,6 +232,18 @@
 @code {
     private enum Workspace { Waiter, Kitchen, Bar, Cash }
     private Workspace view = Workspace.Waiter;
+    private bool canPrepareKitchen;
+    private bool canPrepareBar;
+
+    private IReadOnlyList<Workspace> AvailableWorkspaces()
+    {
+        var workspaces = new List<Workspace> { Workspace.Waiter };
+        if (canPrepareKitchen) workspaces.Add(Workspace.Kitchen);
+        if (canPrepareBar) workspaces.Add(Workspace.Bar);
+        workspaces.Add(Workspace.Cash);
+        return workspaces;
+    }
+
     private static string WorkspaceName(Workspace workspace) => workspace switch
     {
         Workspace.Waiter => "Mesero / mesas",
@@ -294,7 +309,13 @@
         var cashDue = due - state.Amount;
         return cashDue == 0 ? state.Cash == 0 : state.Cash >= cashDue;
     }
-    protected override Task OnInitializedAsync() => Refresh();
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        canPrepareKitchen = user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.RestaurantKitchenPrepare);
+        canPrepareBar = user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.RestaurantBarPrepare);
+        await Refresh();
+    }
     private Task Refresh() => Run(() => Task.CompletedTask);
     private void Add()
     {
