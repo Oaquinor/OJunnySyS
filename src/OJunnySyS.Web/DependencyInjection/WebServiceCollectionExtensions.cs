@@ -27,7 +27,7 @@ public static class WebServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddOJunnySySRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddOJunnySySRateLimiting(this IServiceCollection services, IConfiguration configuration, bool development = false)
     {
         services.AddRateLimiter(options =>
         {
@@ -36,7 +36,7 @@ public static class WebServiceCollectionExtensions
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = development ? configuration.GetValue("RateLimiting:Registration:PermitLimit", 5) : 5,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true

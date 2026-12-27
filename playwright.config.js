@@ -34,6 +34,8 @@ module.exports = defineConfig({
       'BootstrapAdmin__Password': 'E2e-local-2026!',
       'BootstrapAdmin__DisplayName': 'E2E Administrator',
       'RateLimiting__Authentication__PermitLimit': '100',
+      // Several shared-IP browser tests accept real invitations; production retains 5/15min.
+      'RateLimiting__Registration__PermitLimit': '100',
       'Email__Smtp__Host': process.env.OJUNNYSYS_E2E_SMTP_HOST || '',
       'Email__Smtp__Port': process.env.OJUNNYSYS_E2E_SMTP_HOST ? '1025' : '587',
       'Email__Smtp__FromAddress': 'no-reply@ojunny.test',
