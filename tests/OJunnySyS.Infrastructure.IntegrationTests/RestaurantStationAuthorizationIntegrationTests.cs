@@ -28,30 +28,38 @@ public sealed class RestaurantStationAuthorizationIntegrationTests
             $"restaurant-auth-{Guid.NewGuid():N}@example.test", "America/Santo_Domingo");
         var deniedUser = NewUser(tenant.Id, "cashier");
         var kitchenUser = NewUser(tenant.Id, "kitchen");
+        var barUser = NewUser(tenant.Id, "bar");
         var deniedRole = NewRole(tenant.Id);
         var kitchenRole = NewRole(tenant.Id);
+        var barRole = NewRole(tenant.Id);
         var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén de pruebas");
         var register = new PosRegister(tenant.Id, "MAIN", "Terminal de restaurante", warehouse.Id);
         var item = new DiningItem(Guid.NewGuid(), 1m, PrepStation.Kitchen);
         var line = new DiningLine(item, "Artículo de prueba", 100m, 0m, 0m, 100m, AddedBy: kitchenUser.Id);
         var order = new DiningOrder(tenant.Id, 801, kitchenUser.Id, JsonSerializer.Serialize(new[] { line }),
             PrepStation.Kitchen, 100m);
+        var barItem = new DiningItem(Guid.NewGuid(), 1m, PrepStation.Bar);
+        var barLine = new DiningLine(barItem, "Bebida de prueba", 100m, 0m, 0m, 100m, AddedBy: barUser.Id);
+        var barOrder = new DiningOrder(tenant.Id, 802, barUser.Id, JsonSerializer.Serialize(new[] { barLine }),
+            PrepStation.Bar, 100m);
 
         await using (var db = new StoreDbContext(options))
         {
             await db.Database.MigrateAsync();
             db.CurrentTenantId = tenant.Id;
             db.Tenants.Add(tenant);
-            db.Users.AddRange(deniedUser, kitchenUser);
-            db.Roles.AddRange(deniedRole, kitchenRole);
+            db.Users.AddRange(deniedUser, kitchenUser, barUser);
+            db.Roles.AddRange(deniedRole, kitchenRole, barRole);
             db.UserRoles.AddRange(
                 new IdentityUserRole<Guid> { UserId = deniedUser.Id, RoleId = deniedRole.Id },
-                new IdentityUserRole<Guid> { UserId = kitchenUser.Id, RoleId = kitchenRole.Id });
+                new IdentityUserRole<Guid> { UserId = kitchenUser.Id, RoleId = kitchenRole.Id },
+                new IdentityUserRole<Guid> { UserId = barUser.Id, RoleId = barRole.Id });
             db.RoleClaims.AddRange(RoleClaims(deniedRole.Id, TenantPermissions.PosUse)
-                .Concat(RoleClaims(kitchenRole.Id, TenantPermissions.PosUse, TenantPermissions.RestaurantKitchenPrepare)));
+                .Concat(RoleClaims(kitchenRole.Id, TenantPermissions.PosUse, TenantPermissions.RestaurantKitchenPrepare))
+                .Concat(RoleClaims(barRole.Id, TenantPermissions.PosUse, TenantPermissions.RestaurantBarPrepare)));
             db.Warehouses.Add(warehouse);
             db.PosRegisters.Add(register);
-            db.DiningOrders.Add(order);
+            db.DiningOrders.AddRange(order, barOrder);
             await db.SaveChangesAsync();
         }
 
@@ -59,16 +67,23 @@ public sealed class RestaurantStationAuthorizationIntegrationTests
         var deniedRepository = Repository(options, tenant.Id, deniedUser.Id, clock);
         await Assert.ThrowsExactlyAsync<TenantAccessException>(() =>
             deniedRepository.PrepareLineAsync(order.Id, 0, PrepStation.Kitchen, 0));
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() =>
+            deniedRepository.PrepareLineAsync(barOrder.Id, 0, PrepStation.Bar, 0));
 
         await using (var verifyDenied = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
             var unchanged = await verifyDenied.DiningOrders.SingleAsync(x => x.Id == order.Id);
             Assert.AreEqual(0L, unchanged.Revision, "Un usuario sin permiso no debe alterar la comanda.");
             Assert.IsFalse(JsonSerializer.Deserialize<DiningLine[]>(unchanged.LinesJson)![0].Prepared);
+            var unchangedBar = await verifyDenied.DiningOrders.SingleAsync(x => x.Id == barOrder.Id);
+            Assert.AreEqual(0L, unchangedBar.Revision);
+            Assert.IsFalse(JsonSerializer.Deserialize<DiningLine[]>(unchangedBar.LinesJson)![0].Prepared);
         }
 
         var kitchenRepository = Repository(options, tenant.Id, kitchenUser.Id, clock);
         await kitchenRepository.PrepareLineAsync(order.Id, 0, PrepStation.Kitchen, 0);
+        var barRepository = Repository(options, tenant.Id, barUser.Id, clock);
+        await barRepository.PrepareLineAsync(barOrder.Id, 0, PrepStation.Bar, 0);
 
         await using (var verifyAllowed = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
         {
@@ -81,6 +96,14 @@ public sealed class RestaurantStationAuthorizationIntegrationTests
             Assert.AreEqual(kitchenUser.Id, audit.ActorUserId);
             Assert.AreEqual("Cocina", audit.Screen);
             Assert.AreEqual(AuditAction.Updated, audit.Action);
+            var preparedBar = await verifyAllowed.DiningOrders.SingleAsync(x => x.Id == barOrder.Id);
+            Assert.AreEqual(1L, preparedBar.Revision);
+            Assert.IsTrue(JsonSerializer.Deserialize<DiningLine[]>(preparedBar.LinesJson)![0].Prepared);
+            var barAudit = await verifyAllowed.TenantAuditEvents.SingleAsync(x => x.EntityId == barOrder.Id &&
+                x.EventCode == "RestaurantPreparationRecorded");
+            Assert.AreEqual(barUser.Id, barAudit.ActorUserId);
+            Assert.AreEqual("Barra", barAudit.Screen);
+            Assert.AreEqual(AuditAction.Updated, barAudit.Action);
         }
     }
 
