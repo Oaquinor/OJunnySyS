@@ -80,9 +80,17 @@ public sealed partial class DgiiIncomingFiscalDocumentParser(DgiiElectronicFisca
         throw new DomainException("Solo se reciben documentos e-CF o aprobaciones comerciales ACECF.");
     }
 
-    private static XElement RequiredChild(XElement parent, string localName) =>
-        parent.Elements().SingleOrDefault(element => element.Name.LocalName.Equals(localName, StringComparison.OrdinalIgnoreCase))
-        ?? throw new DomainException($"El XML fiscal recibido no incluye el elemento {localName} requerido.");
+    private static XElement RequiredChild(XElement parent, string localName)
+    {
+        var matches = parent.Elements()
+            .Where(element => element.Name.LocalName.Equals(localName, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToArray();
+        if (matches.Length == 0)
+            throw new DomainException($"El XML fiscal recibido no incluye el elemento {localName} requerido.");
+        if (matches.Length != 1)
+            throw new DomainException($"El XML fiscal recibido contiene más de un elemento {localName}.");
+        return matches[0];
+    }
 
     private static string RequiredValue(XElement parent, string localName)
     {
