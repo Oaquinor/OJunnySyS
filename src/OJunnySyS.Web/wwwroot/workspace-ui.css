@@ -61,3 +61,75 @@
  .pos-workspace-grid { min-height:26rem; flex:1 0 26rem; }
  .pos-workspace-main { scroll-padding-block:.75rem; }
 }
+
+
+/* Shared finishing pass: compact, consistent controls and clearer hierarchy across every workspace. */
+.workspace-shell {
+  color: #142d27;
+  background: #f5f8f6;
+  --workspace-control-height: 2.625rem;
+}
+.workspace-shell .workspace-topbar {
+  border-color: #e3eae5;
+  box-shadow: 0 1px 0 #102a4206;
+}
+.workspace-sidebar .workspace-nav-main nav a {
+  min-height: 2.625rem;
+  border: 1px solid transparent;
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+}
+.workspace-sidebar .workspace-nav-main nav a:hover {
+  background: #ffffff12;
+  border-color: #ffffff12;
+}
+.workspace-sidebar .workspace-nav-main nav a.is-current {
+  background: #16a36b24;
+  border-color: #34d39940;
+  color: #d9ffed;
+}
+.workspace-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), select, textarea) {
+  min-height: var(--workspace-control-height);
+  border-color: #cbd8d0;
+  border-radius: .65rem;
+  color: #142d27;
+  background-color: #fff;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.workspace-shell textarea { min-height: 6rem; }
+.workspace-shell :is(input, select, textarea)::placeholder { color: #73847b; opacity: 1; }
+.workspace-shell :is(input, select, textarea):focus-visible {
+  border-color: #16845a;
+  outline: 0;
+  box-shadow: 0 0 0 3px #16845a24;
+}
+.workspace-shell :is(button, a.button, .button):focus-visible,
+.workspace-shell summary:focus-visible {
+  outline: 2px solid #16845a;
+  outline-offset: 2px;
+}
+.workspace-shell :is(.panel, .panel-card, .surface-card) {
+  border-color: #e1e9e3;
+  box-shadow: 0 8px 22px #173c2810;
+}
+.workspace-shell :is(.table-wrap, .overflow-x-auto) { scrollbar-color: #a8b9ad #f0f4f1; }
+.workspace-shell table th {
+  background: #f7faf8;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .025em;
+}
+.workspace-shell table td { vertical-align: middle; }
+.workspace-shell table tbody tr { transition: background-color .12s ease; }
+.workspace-shell table tbody tr:hover { background-color: #f2f8f4; }
+.workspace-shell :is(.badge, .status-badge) { white-space: nowrap; }
+@media screen and (max-width: 767px) {
+  .workspace-shell { --workspace-control-height: 2.75rem; }
+  .workspace-sidebar .workspace-nav-main nav a { min-height: 2.75rem; }
+  .workspace-shell :is(.panel, .panel-card, .surface-card) { box-shadow: 0 4px 14px #173c280c; }
+  .workspace-shell table { min-width: 38rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .workspace-sidebar .workspace-nav-main nav a,
+  .workspace-shell :is(input, select, textarea),
+  .workspace-shell table tbody tr { transition: none !important; }
+}
