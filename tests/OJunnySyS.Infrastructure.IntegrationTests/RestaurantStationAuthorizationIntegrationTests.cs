@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Domain.Inventory;
 using OJunnySyS.Domain.Restaurant;
 using OJunnySyS.Domain.Tenancy;
@@ -74,6 +75,11 @@ public sealed class RestaurantStationAuthorizationIntegrationTests
             Assert.AreEqual(1L, prepared.Revision);
             Assert.IsTrue(JsonSerializer.Deserialize<DiningLine[]>(prepared.LinesJson)![0].Prepared,
                 "El rol autorizado debe completar la acción real y persistirla.");
+            var audit = await verifyAllowed.TenantAuditEvents.SingleAsync(x => x.EntityId == order.Id &&
+                x.EventCode == "RestaurantPreparationRecorded");
+            Assert.AreEqual(kitchenUser.Id, audit.ActorUserId);
+            Assert.AreEqual("Cocina", audit.Screen);
+            Assert.AreEqual(AuditAction.Updated, audit.Action);
         }
     }
 
