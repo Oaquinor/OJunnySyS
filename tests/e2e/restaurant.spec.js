@@ -107,6 +107,7 @@ test('los espacios de cocina y barra solo se muestran a roles autorizados', asyn
   const roles = [];
   for (const [name, permissions] of [
     ['E2E Cocina ' + suffix, ['pos.use', 'restaurant.kitchen.prepare']],
+    ['E2E Barra ' + suffix, ['pos.use', 'restaurant.bar.prepare']],
     ['E2E Caja ' + suffix, ['pos.use']]
   ]) {
     const response = await page.request.post('/api/v1/users/roles', { data: { name, permissions } });
@@ -115,7 +116,7 @@ test('los espacios de cocina y barra solo se muestran a roles autorizados', asyn
   }
 
   const users = [];
-  for (const [kind, roleId] of [['kitchen', roles[0]], ['cashier', roles[1]]]) {
+  for (const [kind, roleId] of [['kitchen', roles[0]], ['bar', roles[1]], ['cashier', roles[2]]]) {
     const email = `restaurant-${kind}-${suffix}@ojunny.test`;
     const response = await page.request.post('/api/v1/users', {
       data: { displayName: `Prueba ${kind}`, email, roleIds: [roleId] }
@@ -151,12 +152,17 @@ test('los espacios de cocina y barra solo se muestran a roles autorizados', asyn
   await expect(kitchen.nav.getByRole('button', { name: 'Cocina', exact: true })).toBeVisible();
   await expect(kitchen.nav.getByRole('button', { name: 'Barra', exact: true })).toHaveCount(0);
 
-  const cashier = await acceptAndLogin(users[1], 'E2e-Cashier-2026!');
+  const bar = await acceptAndLogin(users[1], 'E2e-Bar-2026!');
+  await expect(bar.nav.getByRole('button', { name: 'Barra', exact: true })).toBeVisible();
+  await expect(bar.nav.getByRole('button', { name: 'Cocina', exact: true })).toHaveCount(0);
+
+  const cashier = await acceptAndLogin(users[2], 'E2e-Cashier-2026!');
   await expect(cashier.nav.getByRole('button', { name: 'Cocina', exact: true })).toHaveCount(0);
   await expect(cashier.nav.getByRole('button', { name: 'Barra', exact: true })).toHaveCount(0);
   await expect(cashier.nav.getByRole('button', { name: 'Caja', exact: true })).toBeVisible();
 
   await kitchen.context.close();
+  await bar.context.close();
   await cashier.context.close();
 });
 
