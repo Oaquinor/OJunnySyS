@@ -93,6 +93,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
 
     const activeLinkColor = await primaryNav.locator('a.is-current').evaluate(element => getComputedStyle(element).color);
     expect(activeLinkColor).toBe('rgb(255, 255, 255)');
+    expect(contrastRatio(activeLinkColor, 'rgb(26, 105, 75)')).toBeGreaterThanOrEqual(4.5);
     const sidebarOverflow = await page.locator('.workspace-sidebar').evaluate(element => ({
       x: getComputedStyle(element).overflowX,
       y: getComputedStyle(element).overflowY
