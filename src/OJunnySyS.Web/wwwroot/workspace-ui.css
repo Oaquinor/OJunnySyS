@@ -126,7 +126,7 @@
   .workspace-shell { --workspace-control-height: 2.75rem; }
   .workspace-sidebar .workspace-nav-main nav a { min-height: 2.75rem; }
   .workspace-shell :is(.panel, .panel-card, .surface-card) { box-shadow: 0 4px 14px #173c280c; }
-  .workspace-shell table { min-width: 38rem; }
+  .workspace-shell .table-wrap table { min-width: 38rem; }
 }
 @media(prefers-reduced-motion:reduce) {
   .workspace-sidebar .workspace-nav-main nav a,
