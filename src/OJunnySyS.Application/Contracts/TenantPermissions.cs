@@ -17,6 +17,8 @@ public static class TenantPermissions
     public const string CrmSegmentsManage = "crm.segments.manage";
     public const string InventoryManage = "inventory.manage";
     public const string PosUse = "pos.use";
+    public const string RestaurantKitchenPrepare = "restaurant.kitchen.prepare";
+    public const string RestaurantBarPrepare = "restaurant.bar.prepare";
     public const string PosConfigure = "pos.configure";
     public const string SalesInvoicesManage = "sales-invoices.manage";
     public const string SalesRead = "sales.read";
@@ -57,6 +59,8 @@ public static class TenantPermissions
         new(ProductsManage, "Productos e impuestos", "Administrar productos, precios, categorías e impuestos.", "Inventario"),
         new(InventoryManage, "Almacenes e inventario", "Administrar almacenes, existencias y ajustes.", "Inventario"),
         new(PosUse, "Punto de venta y caja", "Abrir turnos, cobrar ventas y gestionar cajas.", "Ventas"),
+        new(RestaurantKitchenPrepare, "Preparar comandas de cocina", "Marcar como listos los artículos asignados a cocina.", "Restaurante"),
+        new(RestaurantBarPrepare, "Preparar comandas de barra", "Marcar como listos los artículos asignados a barra.", "Restaurante"),
         new(PosConfigure, "Terminales POS", "Crear terminales y asignarles almacenes.", "Ventas"),
         new(SalesRead, "Historial de ventas", "Consultar ventas, comprobantes y reportes comerciales.", "Ventas"),
         new(SalesReturn, "Devoluciones", "Registrar devoluciones y reembolsos de ventas.", "Ventas"),

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Domain.Cash;
 using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Pos;
@@ -128,7 +129,9 @@ public sealed partial class EfSalesRepository : IDiningService
         }
     }
 
-    public Task PrepareAsync(Guid id, long revision, PrepStation station) => ChangeOrderAsync(id, revision, o => o.MarkReady(station));
+    public Task PrepareAsync(Guid id, long revision, PrepStation station) =>
+        ChangeOrderAsync(id, revision, order => order.MarkReady(station), PreparationPermission(station),
+            preparedStation: station);
 
     public Task PrepareLineAsync(Guid id, long revision, PrepStation station, int lineIndex) =>
         ChangeOrderAsync(id, revision, order =>
@@ -142,7 +145,14 @@ public sealed partial class EfSalesRepository : IDiningService
             var complete = lines.Where(line => line.Item.Station == station && !line.PaidSaleId.HasValue)
                 .All(line => line.Prepared);
             order.RecordPreparation(station, JsonSerializer.Serialize(lines), complete);
-        });
+        }, PreparationPermission(station), preparedStation: station, preparedLineIndex: lineIndex);
+
+    private static string PreparationPermission(PrepStation station) => station switch
+    {
+        PrepStation.Kitchen => TenantPermissions.RestaurantKitchenPrepare,
+        PrepStation.Bar => TenantPermissions.RestaurantBarPrepare,
+        _ => throw new DomainException("La estación de preparación no es válida.")
+    };
 
     public Task CancelOrderAsync(Guid id, long revision, string reason) => ChangeOrderAsync(id, revision, o =>
     {
@@ -151,14 +161,28 @@ public sealed partial class EfSalesRepository : IDiningService
         o.Cancel(DiningActor, reason);
     });
 
-    private async Task ChangeOrderAsync(Guid id, long revision, Action<DiningOrder> update)
+    private async Task ChangeOrderAsync(Guid id, long revision, Action<DiningOrder> update,
+        string? additionalPermission = null, PrepStation? preparedStation = null, int? preparedLineIndex = null)
     {
         await using var db = await CreateDbContextAsync(default);
         await RequireDiningAsync(db);
+        if (additionalPermission is not null)
+            await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantContext.GetRequiredTenantId(),
+                DiningActor, businessClock.UtcNow, default, additionalPermission);
         await using var tx = await db.Database.BeginTransactionAsync();
         var order = await LockDiningAsync(db, id, default);
         order.CheckRevision(revision);
         update(order);
+        if (preparedStation is PrepStation station)
+        {
+            db.TenantAuditEvents.Add(new TenantAuditEvent(
+                tenantContext.GetRequiredTenantId(), DiningActor, null, AuditAction.Updated,
+                "Restaurante", station == PrepStation.Kitchen ? "Cocina" : "Barra",
+                nameof(DiningOrder), id, businessClock.UtcNow, "Succeeded", null,
+                "RestaurantPreparationRecorded", System.Diagnostics.Activity.Current?.TraceId.ToString(),
+                JsonSerializer.Serialize(new[] { "Estación", "Artículo" }),
+                JsonSerializer.Serialize(new { Station = station.ToString(), LineIndex = preparedLineIndex })));
+        }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }
