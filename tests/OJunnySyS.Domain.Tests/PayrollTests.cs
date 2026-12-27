@@ -80,6 +80,27 @@ public sealed class PayrollTests
     }
 
     [TestMethod]
+    public void DraftCorrection_PreservesIdentityAndRejectsStaleOrReviewedChanges()
+    {
+        var employee = new PayrollEmployee(Guid.NewGuid(), "EMP-EDIT", "Persona Ejemplo", 100m);
+        var period = new PayrollAccrual(employee, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 10),
+            5, 0m, 0m, Guid.NewGuid());
+        var identity = period.Id;
+        var stale = period.DraftToken();
+        var revised = new PayrollAccrual(employee, new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 10),
+            6, 10m, 5m, Guid.NewGuid());
+        revised.AddAdjustment(PayrollAdjustmentType.Earning, "Turno extra", 10m);
+        period.ReplaceDraft(revised, stale);
+        Assert.AreEqual(identity, period.Id);
+        Assert.AreEqual(615m, period.Net);
+        Assert.AreEqual(identity, period.Adjustments.Single().PayrollAccrualId);
+        Assert.Throws<ConcurrencyConflictException>(() => period.ReplaceDraft(revised, stale));
+        period.Review(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        Assert.Throws<ConcurrencyConflictException>(() => period.ReplaceDraft(revised, period.DraftToken()));
+        Assert.IsNull(period.JournalId);
+    }
+
+    [TestMethod]
     public void Itemized_adjustments_reject_invalid_amount_description_and_net()
     {
         var employee = new PayrollEmployee(Guid.NewGuid(), "EMP-05", "Persona Ejemplo", 10m);
