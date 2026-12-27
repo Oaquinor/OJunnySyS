@@ -133,3 +133,50 @@
   .workspace-shell :is(input, select, textarea),
   .workspace-shell table tbody tr { transition: none !important; }
 }
+
+
+/* Page-specific operational layouts. Keep the existing workflow and authorization boundaries. */
+@media screen {
+  .crm-metrics > article { min-width:0; border-top:3px solid #b9d8c8; }
+  .crm-metrics > article strong { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  .crm-opportunity-head > div { flex:1 1 10rem; }
+  .crm-board article { background:#fff; }
+  .kardex-filters > label { min-width:0; }
+  .kardex-filters input, .kardex-filters select { min-width:0; }
+  .kardex-summary > article { min-width:0; border-inline-start:3px solid #b9d8c8; }
+  .restaurant-workspaces { padding:.375rem; border:1px solid #dce7df; background:#edf4ee; border-radius:.85rem; }
+  .restaurant-workspaces .button { min-width:0; min-height:44px; white-space:normal; box-shadow:none; }
+  .restaurant-prep-ticket header { background:#f5faf6; padding:.65rem; border-radius:.65rem; border:1px solid #dce7df; }
+  .accounting-shortcuts { background:white; border:1px solid #e1e9e3; border-radius:.75rem; padding:.5rem; }
+  .accounting-shortcuts .button { min-height:40px; }
+  .accounting-anchor { scroll-margin-top:5rem; }
+  .reports-library > summary { min-height:44px; }
+  .reports-library > summary > span:first-child { display:flex; align-items:center; gap:.5rem; }
+  .reports-filter > label { min-width:0; }
+  .dashboard-period > div { min-width:0; }
+  .dashboard-period input { min-width:0; width:100%; }
+  .dashboard-widgets > * { min-width:0; }
+  .pos-register-toolbar { border-bottom:1px solid #dfe8e1; padding-bottom:.65rem; }
+  .pos-register-toolbar > label { flex:0 1 16rem; }
+  .pos-product-action { min-height:64px; border-color:#d7e3db; }
+  .pos-product-action:focus-visible { outline:2px solid #16845a; outline-offset:2px; }
+  .pos-ui-shell .pos-checkout-dock { border-top:1px solid #d9e5dd; background:white; }
+}
+@media screen and (min-width:1200px) {
+  .kardex-filters { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.8fr) auto; }
+  .dashboard-period { grid-template-columns:minmax(0,1fr) auto; }
+}
+@media screen and (min-width:640px) and (max-width:1199px) {
+  .kardex-filters > button { grid-column:1 / -1; justify-self:end; }
+}
+@media screen and (max-width:767px) {
+  .crm-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .crm-metrics > article:nth-child(2) { grid-column:1 / -1; grid-row:1; }
+  .crm-metrics > article { padding:.8rem; }
+  .accounting-shortcuts .button { flex:1 1 9rem; white-space:normal; }
+  .dashboard-period { grid-template-columns:minmax(0,1fr); }
+  .pos-register-toolbar { align-items:start; }
+  .pos-register-toolbar > :first-child { flex-basis:100%; }
+  .pos-register-toolbar > label { flex:1 1 10rem; }
+  .pos-product-action { column-gap:.6rem; padding:.7rem; }
+}
