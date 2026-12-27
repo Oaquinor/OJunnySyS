@@ -38,6 +38,10 @@ public sealed class FixedAssetIntegrationTests
 
         var created = await firstRepository.CreateAsync(Request("EQ-1"));
         Assert.AreNotEqual(Guid.Empty, created.Id);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => firstRepository.CreateAsync(
+            Request("INVALID-SCHEDULE") with { AcquiredOn = new DateOnly(9999, 12, 1), UsefulLifeMonths = 2 }));
+        Assert.AreEqual(0, (await firstRepository.SearchAsync("INVALID-SCHEDULE")).Count,
+            "No debe persistirse un activo que no pueda producir su calendario de depreciación.");
         Assert.AreEqual(1, (await firstRepository.SearchAsync("EQ-1")).Count);
         Assert.AreEqual(0, (await secondRepository.SearchAsync("EQ-1")).Count);
 
