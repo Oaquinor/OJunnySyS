@@ -20,3 +20,5 @@ public sealed record FixedAssetDepreciationPreviewDto(Guid AssetId, string Asset
     decimal AcquisitionCost, decimal ResidualValue, int UsefulLifeMonths,
     IReadOnlyList<FixedAssetDepreciationPeriodDto> Periods,
     string Disclaimer);
+
+public sealed record FixedAssetSummaryDto(int RegisteredCount, int ActiveCount, decimal ActiveAcquisitionCost);
