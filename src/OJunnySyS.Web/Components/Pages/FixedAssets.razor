@@ -17,9 +17,9 @@
 @if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
 
 <section class="mt-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen de activos">
-    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos registrados</span><strong class="font-display text-2xl font-bold text-ink">@_assets.Count</strong></article>
-    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos vigentes</span><strong class="font-display text-2xl font-bold text-emerald-800">@_assets.Count(x => x.IsActive)</strong></article>
-    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Costo registrado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_assets.Where(x => x.IsActive).Sum(x => x.AcquisitionCost))</strong></article>
+    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos registrados</span><strong class="font-display text-2xl font-bold text-ink">@_summary.RegisteredCount</strong></article>
+    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos vigentes</span><strong class="font-display text-2xl font-bold text-emerald-800">@_summary.ActiveCount</strong></article>
+    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Costo registrado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_summary.ActiveAcquisitionCost)</strong></article>
 </section>
 
 <div class="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(18rem,.78fr)_minmax(0,1.5fr)]">
@@ -101,6 +101,7 @@
 
 @code {
     private IReadOnlyList<FixedAssetDto> _assets = [];
+    private FixedAssetSummaryDto _summary = new(0, 0, 0m);
     private string _search = "";
     private AssetForm _form = new();
     private Guid? _editing;
@@ -117,7 +118,11 @@
     {
         _loading = true;
         _error = null;
-        try { _assets = await AssetManager.SearchAsync(_search); }
+        try
+        {
+            _assets = await AssetManager.SearchAsync(_search);
+            _summary = await AssetManager.GetSummaryAsync(_search);
+        }
         catch (Exception ex) { _error = ex.Message; }
         finally { _loading = false; }
     }
