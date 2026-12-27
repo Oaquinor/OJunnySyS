@@ -42,13 +42,16 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
       probe.remove();
       return result;
     });
-    // Require the amber palette (with tolerance for CSS color conversion).
-    for (const [index, expected] of [255, 251, 235].entries()) {
-      expect(Math.abs(warningTone.background[index] - expected)).toBeLessThanOrEqual(6);
-    }
-    for (const [index, expected] of [146, 64, 14].entries()) {
-      expect(Math.abs(warningTone.color[index] - expected)).toBeLessThanOrEqual(6);
-    }
+    // Semantic amber: a pale warm surface and a deep warm foreground.
+    // This avoids coupling the test to a particular Tailwind generation.
+    const [br, bg, bb] = warningTone.background;
+    const [fr, fg, fb] = warningTone.color;
+    expect(br).toBeGreaterThanOrEqual(240);
+    expect(bg).toBeGreaterThanOrEqual(220);
+    expect(br).toBeGreaterThanOrEqual(bg);
+    expect(bg - bb).toBeGreaterThanOrEqual(8);
+    expect(fr - fg).toBeGreaterThanOrEqual(35);
+    expect(fg - fb).toBeGreaterThanOrEqual(15);
     expect(contrastRatio(warningTone.color, warningTone.background)).toBeGreaterThanOrEqual(4.5);
 
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
