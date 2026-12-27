@@ -18,7 +18,7 @@
         }</Actions>
 </PageHeader>
 @if (_favoriteError is not null) { <div class="inline-error" role="alert">@_favoriteError</div> }
-<details class="panel mb-3 p-3 sm:p-4"><summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold text-ink"><span><AppIcon Name="trend" /> Biblioteca de informes y favoritos</span><span class="result-count">@_favoriteKeys.Count favorito(s)</span></summary><div class="mt-3 grid gap-3"><section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
+<details class="reports-library panel mb-3 p-3 sm:p-4"><summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold text-ink"><span><AppIcon Name="trend" /> Biblioteca de informes y favoritos</span><span class="result-count">@_favoriteKeys.Count favorito(s)</span></summary><div class="mt-3 grid gap-3"><section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
     <div class="flex flex-wrap items-end justify-between gap-3"><div><span class="eyebrow">ACCESO PERSONAL</span><h2 id="saved-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Mis informes favoritos</h2><p class="m-0 mt-1 text-sm leading-5 text-muted">Se guardan para tu usuario dentro de esta empresa y aparecen en cualquier dispositivo.</p></div><span class="result-count">@_favoriteKeys.Count guardado(s)</span></div>
     @if (_favoriteKeys.Count == 0) { <p class="m-0 rounded-xl bg-slate-50 p-4 text-sm text-muted">Todavía no guardas informes. Usa la estrella en los informes disponibles para fijarlos aquí.</p> }
     else { <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog.Where(x => _favoriteKeys.Contains(x.Key))) { <a class="grid min-w-0 gap-1 rounded-xl border border-brand-100 bg-brand-50/60 p-3 transition hover:border-brand-300 hover:bg-brand-50" href="@report.Href"><span class="text-xs font-bold uppercase tracking-wide text-brand-700">★ Favorito</span><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a> }</div> }
@@ -32,7 +32,7 @@
     <button class="button button-secondary" @onclick="() => SetPeriodAsync(new DateOnly(Today.Year, Today.Month, 1), Today)"><AppIcon Name="calendar" />Este mes</button>
     <button class="button button-secondary" @onclick="PreviousMonthAsync"><AppIcon Name="arrow-left" />Mes anterior</button>
 </div>
-<section class="panel mb-4 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_input]:min-w-0 [&_select]:min-w-0 [&_input]:min-h-11 [&_select]:min-h-11 [&_input]:rounded-xl [&_select]:rounded-xl [&_input]:border [&_select]:border [&_input]:px-3 [&_select]:px-3">
+<section class="reports-filter panel mb-4 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_input]:min-w-0 [&_select]:min-w-0 [&_input]:min-h-11 [&_select]:min-h-11 [&_input]:rounded-xl [&_select]:rounded-xl [&_input]:border [&_select]:border [&_input]:px-3 [&_select]:px-3">
     <label>Desde<InputDate @bind-Value="_from" /></label>
     <label>Hasta<InputDate @bind-Value="_to" /></label>
     <label>Almacén<InputSelect @bind-Value="_warehouseId"><option value="">Todos los almacenes</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>

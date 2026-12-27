@@ -13,16 +13,16 @@
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner" role="status">@_notice</div> }
 
-<div class="my-4 mb-5 flex flex-wrap gap-2" aria-label="Secciones de contabilidad">
+<nav class="accounting-shortcuts my-4 mb-5 flex flex-wrap gap-2" aria-label="Secciones de contabilidad">
     <a class="button button-secondary" target="_top" href="/app/accounting#catalogo">Catálogo de cuentas</a>
     <a class="button button-secondary" target="_top" href="/app/accounting#asiento">Nuevo asiento</a>
     <a class="button button-secondary" target="_top" href="/app/accounting#diario">Libro diario</a>
     <a class="button button-secondary" target="_top" href="/app/accounting#balance">Balance de comprobación</a>
     <a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a>
     <a class="button button-secondary" href="/app/accounting/cost-centers">Centros de costo</a>
-</div>
+</nav>
 
-<section class="panel mb-5 scroll-mt-5 p-4 sm:p-6" id="catalogo">
+<section class="accounting-anchor panel mb-5 scroll-mt-5 p-4 sm:p-6" id="catalogo">
     <div class="mb-5 flex flex-wrap items-start justify-between gap-3"><div><span class="eyebrow">PLAN CONTABLE</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Catálogo de cuentas</h2><p class="mt-1 text-sm text-muted">Cuentas base de la empresa y cuentas creadas por el equipo.</p></div><span class="result-count">@_accounts.Count cuentas</span></div>
     <EditForm Model="_newAccount" OnValidSubmit="CreateAccountAsync" class="mb-5 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(7rem,.7fr)_minmax(14rem,1.6fr)_minmax(10rem,1fr)_auto]">
         <DataAnnotationsValidator />

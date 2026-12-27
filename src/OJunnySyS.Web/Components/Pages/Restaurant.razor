@@ -20,7 +20,7 @@
     @if (board is null && busy) { <p role="status">Cargando mesas…</p> }
     @if (board is not null)
     {
-        <nav aria-label="Vistas de restaurante" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <nav aria-label="Vistas de restaurante" class="restaurant-workspaces grid grid-cols-2 gap-2 sm:grid-cols-4">
             @foreach (var workspace in AvailableWorkspaces())
             {
                 <button class="button @(view == workspace ? "button-primary" : "button-secondary")"
@@ -39,7 +39,7 @@
                     var order = ticket.Order;
                     var items = ticket.Lines.Select((line, index) => (Line: line, Index: index))
                         .Where(x => x.Line.Item.Station == selectedStation && !x.Line.PaidSaleId.HasValue).ToList();
-                    <article @key="order.Id" class="grid min-w-0 gap-3 rounded-2xl border bg-white p-4">
+                    <article @key="order.Id" class="restaurant-prep-ticket grid min-w-0 gap-3 rounded-2xl border bg-white p-4">
                         <header class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="text-xl font-bold">Mesa @order.TableNumber</h3>
                             <span class="text-sm font-semibold">@items.Count(x => x.Line.Prepared) de @items.Count listos</span>

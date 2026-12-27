@@ -130,8 +130,20 @@ public sealed partial class EfSalesRepository : IDiningService
     }
 
     public Task PrepareAsync(Guid id, long revision, PrepStation station) =>
-        ChangeOrderAsync(id, revision, order => order.MarkReady(station), PreparationPermission(station),
-            preparedStation: station);
+        ChangeOrderAsync(id, revision, order =>
+        {
+            var lines = Ticket(order).Lines.ToArray();
+            if (!order.Stations.HasFlag(station))
+                throw new DomainException("La estación no corresponde a esta comanda.");
+            if (order.Ready.HasFlag(station)) return;
+
+            var pending = lines.Where(line => line.Item.Station == station && !line.PaidSaleId.HasValue).ToArray();
+            if (pending.Length == 0)
+                throw new DomainException("No hay artículos pendientes en esta estación.");
+            var updated = lines.Select(line => line.Item.Station == station && !line.PaidSaleId.HasValue
+                ? line with { Prepared = true } : line).ToArray();
+            order.RecordPreparation(station, JsonSerializer.Serialize(updated), stationComplete: true);
+        }, PreparationPermission(station), preparedStation: station);
 
     public Task PrepareLineAsync(Guid id, long revision, PrepStation station, int lineIndex) =>
         ChangeOrderAsync(id, revision, order =>
