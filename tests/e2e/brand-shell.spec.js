@@ -1,13 +1,14 @@
 const { test, expect } = require('@playwright/test');
 
-test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y 1440 px', async ({ page }, testInfo) => {
+test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y 1440 px', async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
 
   for (const viewport of [
     { name: 'mobile', width: 390, height: 844 },
     { name: 'desktop', width: 1440, height: 900 }
   ]) {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+    const page = await context.newPage();
     await page.goto('/account/login?returnUrl=%2Fapp');
     await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
     await page.getByLabel('Contraseña').fill('E2e-local-2026!');
@@ -88,8 +89,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
       fullPage: true
     });
 
-    // A fresh authenticated principal per viewport keeps the navigation state independent.
-    await page.request.post('/account/logout');
+    await context.close();
   }
 });
 
