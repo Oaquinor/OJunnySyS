@@ -13,6 +13,9 @@ public static class FixedAssetEndpoints
         api.MapGet("/", async (string? search, FixedAssetService service, CancellationToken ct) =>
             Results.Ok(await service.SearchAsync(search, ct)));
 
+        api.MapGet("/summary", async (string? search, FixedAssetService service, CancellationToken ct) =>
+            Results.Ok(await service.GetSummaryAsync(search, ct)));
+
         api.MapGet("/{id:guid}", async (Guid id, FixedAssetService service, CancellationToken ct) =>
         {
             var asset = await service.GetAsync(id, ct);
