@@ -39,11 +39,12 @@ public sealed partial class EfSalesRepository : IDiningService
         var register = await RequireDiningAsync(db);
         var term = search.Trim();
         var products = await (from p in db.Products.AsNoTracking()
-            join stock in db.WarehouseStocks on p.Id equals stock.ProductId
-            where p.IsActive && stock.WarehouseId == register.WarehouseId && (stock.Quantity > 0 || db.DiningRecipes.Any(r => r.ActiveDishId == p.Id)) &&
+            let quantity = db.WarehouseStocks.Where(s => s.WarehouseId == register.WarehouseId && s.ProductId == p.Id)
+                .Select(s => s.Quantity).FirstOrDefault()
+            where p.IsActive && (quantity > 0 || db.DiningRecipes.Any(r => r.ActiveDishId == p.Id)) &&
                 (term == "" || p.Name.Contains(term) || p.Sku.Contains(term))
             orderby p.Name, p.Id
-            select new DiningProduct(p.Id, p.DisplayName, p.Sku, stock.Quantity)).Take(50).ToListAsync();
+            select new DiningProduct(p.Id, p.DisplayName, p.Sku, quantity)).Take(50).ToListAsync();
         var orders = await db.DiningOrders.AsNoTracking().Where(x => x.OccupiedTable != null)
             .OrderBy(x => x.TableNumber).ToListAsync();
         var open = await db.CashSessions.AnyAsync(x => x.RegisterCode == DiningRegister && x.Status == CashSessionStatus.Open);
@@ -55,8 +56,9 @@ public sealed partial class EfSalesRepository : IDiningService
 
     public async Task SendOrderAsync(int table, IReadOnlyList<DiningItem> items, Guid? existing = null, long revision = 0)
     {
-        if (items.Count is < 1 or > 100 || items.Select(x => x.ProductId).Distinct().Count() != items.Count)
-            throw new DomainException("Usa entre 1 y 100 artículos distintos.");
+        if (items.Count is < 1 or > 100 || items.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0) ||
+            items.Select(x => x.ProductId).Distinct().Count() != items.Count)
+            throw new DomainException("Usa entre 1 y 100 artículos distintos con cantidades positivas.");
         await using var db = await CreateDbContextAsync(default);
         var register = await RequireDiningAsync(db);
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -75,8 +77,6 @@ public sealed partial class EfSalesRepository : IDiningService
         var versions = await db.DiningRecipes.AsNoTracking().Where(r => r.ActiveDishId != null && ids.Contains(r.DishId))
             .ToDictionaryAsync(r => r.DishId, r => r.Id);
         var catalog = await db.Products.AsNoTracking().Where(x => x.IsActive && ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
-        var stock = await db.WarehouseStocks.AsNoTracking().Where(x => x.WarehouseId == register.WarehouseId &&
-            ids.Contains(x.ProductId)).ToDictionaryAsync(x => x.ProductId);
         var lines = new List<DiningLine>();
         var stations = PrepStation.None;
         foreach (var item in items)
@@ -84,16 +84,13 @@ public sealed partial class EfSalesRepository : IDiningService
             var prior = previous.Where(l => !l.PaidSaleId.HasValue && l.Item.ProductId == item.ProductId).ToList();
             Guid? recipeId = prior.Count != 0 ? prior[0].RecipeId : versions.TryGetValue(item.ProductId, out var version) ? version : null;
             if (item.Station is not (PrepStation.Kitchen or PrepStation.Bar) ||
-                !catalog.TryGetValue(item.ProductId, out var product) ||
-                !stock.TryGetValue(item.ProductId, out var balance))
+                !catalog.TryGetValue(item.ProductId, out var product))
                 throw new DomainException("Revisa los artículos, su estación y las existencias disponibles.");
             var price = await ResolveLinePricingAsync(db, product, null, register.DefaultPriceListId,
                 tenant.DefaultTaxRate, profiles, default);
             if (prior.Any(l => l.Price != price.UnitPrice || l.TaxRate != price.TaxRate))
                 throw new DomainException("El precio o impuesto cambió para un artículo de la mesa.");
             var quantity = SumQuantities(prior.Select(l => l.Item.Quantity).Append(item.Quantity));
-            if (recipeId == null && balance.Quantity < quantity)
-                throw new DomainException("Existencias insuficientes para el consumo acumulado de esta mesa.");
             var line = new SaleLine(product.Id, product.Sku, product.DisplayName, price.UnitPrice, quantity,
                 price.TaxRate, dgiiTaxIndicator: price.DgiiTaxIndicator);
             lines.Add(new(item, product.DisplayName, price.UnitPrice, price.TaxRate,
@@ -101,6 +98,7 @@ public sealed partial class EfSalesRepository : IDiningService
                 line.LineTotal + line.TaxAmount - prior.Sum(l => l.Total), AddedBy: DiningActor, RecipeId: recipeId));
             stations |= item.Station;
         }
+        await ValidateDiningStockAsync(db, register.WarehouseId, previous.Concat(lines).Where(l => !l.PaidSaleId.HasValue));
         if (order == null)
             db.DiningOrders.Add(new DiningOrder(tenantId, table, DiningActor, JsonSerializer.Serialize(lines), stations, lines.Sum(l => l.Total)));
         else
@@ -110,6 +108,47 @@ public sealed partial class EfSalesRepository : IDiningService
         {
             throw new DomainException("Esta mesa ya tiene una cuenta abierta. Actualiza las mesas.");
         }
+    }
+
+    private static async Task ValidateDiningStockAsync(StoreDbContext db, Guid warehouseId, IEnumerable<DiningLine> pending)
+    {
+        var groups = pending.GroupBy(l => l.Item.ProductId).ToArray();
+        var recipeIds = groups.SelectMany(g => g.Select(l => l.RecipeId)).OfType<Guid>().Distinct().ToArray();
+        var recipes = await db.DiningRecipes.AsNoTracking().Where(r => recipeIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id);
+        var required = new Dictionary<Guid, decimal>();
+        void Add(Guid id, decimal units) => required[id] = SumQuantities(new[] { required.GetValueOrDefault(id), units });
+
+        foreach (var group in groups)
+        {
+            var versions = group.Select(l => l.RecipeId).Distinct().ToArray();
+            if (versions.Length != 1)
+                throw new DomainException("La comanda contiene versiones incompatibles de una receta.");
+            var quantity = SumQuantities(group.Select(l => l.Item.Quantity));
+            if (versions[0] is not Guid recipeId)
+            {
+                Add(group.Key, quantity);
+                continue;
+            }
+            if (!recipes.TryGetValue(recipeId, out var recipe) || recipe.DishId != group.Key)
+                throw new DomainException("No se encontró la versión de la receta de la comanda.");
+            foreach (var part in recipe.Parts())
+                Add(part.ProductId, part.Required(quantity));
+        }
+
+        var stockIds = required.Keys.ToArray();
+        var active = await db.Products.AsNoTracking().Where(p => p.IsActive && stockIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Sku }).ToDictionaryAsync(p => p.Id, p => p.Sku);
+        var balances = await db.WarehouseStocks.AsNoTracking()
+            .Where(s => s.WarehouseId == warehouseId && stockIds.Contains(s.ProductId))
+            .ToDictionaryAsync(s => s.ProductId, s => s.Quantity);
+        foreach (var (id, quantity) in required)
+        {
+            if (!active.TryGetValue(id, out var sku))
+                throw new DomainException("Un producto o insumo de la comanda ya no está activo.");
+            if (balances.GetValueOrDefault(id) < quantity)
+                throw new DomainException($"Existencias insuficientes de {sku} para el consumo acumulado de esta mesa.");
+        }
+        // This is an availability check, not a reservation. Checkout still locks and consumes actual stock.
     }
 
     private static async Task<DiningOrder> LockDiningAsync(StoreDbContext db, Guid id, CancellationToken ct) =>

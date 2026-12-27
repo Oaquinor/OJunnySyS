@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Audit;
+using OJunnySyS.Domain.Catalog;
+using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Inventory;
 using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Restaurant;
@@ -126,6 +128,69 @@ public sealed class RestaurantStationAuthorizationIntegrationTests
             Assert.AreEqual("Barra", barAudit.Screen);
             Assert.AreEqual(AuditAction.Updated, barAudit.Action);
         }
+    }
+
+    [TestMethod]
+    public async Task DiningOrder_ValidatesCombinedRecipeAndDirectStockWithoutReservingInventory()
+    {
+        var connection = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connection))
+            Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection).Options;
+        var tenant = new Tenant("Existencias de restaurante", $"restaurant-stock-{Guid.NewGuid():N}",
+            $"restaurant-stock-{Guid.NewGuid():N}@example.test", "America/Santo_Domingo");
+        var actor = NewUser(tenant.Id, "waiter");
+        var role = NewRole(tenant.Id);
+        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén de pruebas");
+        var register = new PosRegister(tenant.Id, "MAIN", "Terminal de restaurante", warehouse.Id);
+        var ingredient = new Product(tenant.Id, "INS-1", "Insumo", "Insumos", 10m, 5, initialUnitCost: 2m);
+        var dishA = new Product(tenant.Id, "PLATO-A", "Plato A", "Platos", 100m, 0);
+        var dishB = new Product(tenant.Id, "PLATO-B", "Plato B", "Platos", 100m, 0);
+        var recipeA = new DiningRecipe(tenant.Id, dishA.Id, [new RecipePart(ingredient.Id, 2m, 1m)]);
+        var recipeB = new DiningRecipe(tenant.Id, dishB.Id, [new RecipePart(ingredient.Id, 2m, 1m)]);
+        var stock = new WarehouseStock(tenant.Id, warehouse.Id, ingredient.Id, 5m);
+
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.CurrentTenantId = tenant.Id;
+            db.Tenants.Add(tenant);
+            db.Users.Add(actor);
+            db.Roles.Add(role);
+            db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = actor.Id, RoleId = role.Id });
+            db.RoleClaims.AddRange(RoleClaims(role.Id, TenantPermissions.PosUse));
+            db.Warehouses.Add(warehouse);
+            db.PosRegisters.Add(register);
+            db.Products.AddRange(ingredient, dishA, dishB);
+            db.WarehouseStocks.Add(stock);
+            db.DiningRecipes.AddRange(recipeA, recipeB);
+            await db.SaveChangesAsync();
+        }
+
+        var repository = Repository(options, tenant.Id, actor.Id, new TestClock());
+        var board = await repository.GetDiningBoardAsync("PLATO");
+        Assert.AreEqual(2, board.Products.Count, "Los platos elaborados no requieren existencias del producto terminado.");
+        await Assert.ThrowsExactlyAsync<DomainException>(() => repository.SendOrderAsync(804,
+            [new DiningItem(dishA.Id, 2m, PrepStation.Kitchen), new DiningItem(dishB.Id, 1m, PrepStation.Bar)]));
+        await repository.SendOrderAsync(805, [new DiningItem(dishA.Id, 2m, PrepStation.Kitchen)]);
+        var order = (await repository.GetDiningBoardAsync("")).Tickets.Single(x => x.Order.TableNumber == 805);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => repository.SendOrderAsync(805,
+            [new DiningItem(dishA.Id, -1m, PrepStation.Kitchen)], order.Order.Id, order.Order.Revision));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => repository.SendOrderAsync(805,
+            [new DiningItem(dishB.Id, 1m, PrepStation.Bar)], order.Order.Id, order.Order.Revision));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => repository.SendOrderAsync(805,
+            [new DiningItem(ingredient.Id, 2m, PrepStation.Kitchen)], order.Order.Id, order.Order.Revision));
+        await repository.SendOrderAsync(805, [new DiningItem(ingredient.Id, 1m, PrepStation.Kitchen)], order.Order.Id, order.Order.Revision);
+
+        await using var verify = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(0, await verify.DiningOrders.CountAsync(x => x.TableNumber == 804));
+        var persisted = await verify.DiningOrders.SingleAsync(x => x.Id == order.Order.Id);
+        Assert.AreEqual(1L, persisted.Revision, "Los intentos rechazados no cambian la revisión.");
+        Assert.AreEqual(2, JsonSerializer.Deserialize<DiningLine[]>(persisted.LinesJson)!.Length);
+        Assert.AreEqual(5m, (await verify.WarehouseStocks.SingleAsync(x => x.Id == stock.Id)).Quantity);
+        Assert.AreEqual(0, await verify.Sales.CountAsync());
+        Assert.AreEqual(0, await verify.JournalEntries.CountAsync());
     }
 
     private static EfSalesRepository Repository(DbContextOptions<StoreDbContext> options, Guid tenantId, Guid userId, IBusinessClock clock) =>
