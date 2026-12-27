@@ -5,6 +5,7 @@ using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Audit;
 using OJunnySyS.Domain.Inventory;
+using OJunnySyS.Domain.Pos;
 using OJunnySyS.Domain.Restaurant;
 using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Infrastructure.Identity;
