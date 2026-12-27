@@ -19,6 +19,20 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await expect(page.getByText('ESPACIO DE TRABAJO', { exact: true })).toBeVisible();
     await expect(page.getByText('GESTIÓN CONECTADA', { exact: true })).toBeVisible();
 
+    const warningTone = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.className = 'status-pill status-warning';
+      probe.textContent = 'Pendiente';
+      document.body.append(probe);
+      const style = getComputedStyle(probe);
+      const result = { background: style.backgroundColor, color: style.color };
+      probe.remove();
+      return result;
+    });
+    expect(warningTone.background).toBe('rgb(255, 251, 235)');
+    expect(warningTone.color).toBe('rgb(146, 64, 14)');
+    expect(contrastRatio(warningTone.color, warningTone.background)).toBeGreaterThanOrEqual(4.5);
+
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(pageWidth, `sin desbordamiento horizontal en ${viewport.name}`).toBeLessThanOrEqual(viewport.width);
 
@@ -92,6 +106,16 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await context.close();
   }
 });
+
+function contrastRatio(foreground, background) {
+  const luminance = value => {
+    const channels = value.match(/\\d+/g).slice(0, 3).map(Number).map(channel => channel / 255);
+    const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
 
 async function waitForInteractiveShell(page) {
   await expect(page.locator('.workspace-shell')).toBeVisible();
