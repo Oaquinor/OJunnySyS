@@ -122,7 +122,7 @@ test('los espacios de cocina y barra solo se muestran a roles autorizados', asyn
     });
     expect(response.ok(), `La API debe invitar al rol ${kind}`).toBeTruthy();
     const message = await waitForRestaurantInvite(page, mailpitApi, email);
-    const invitationUrl = message.Text.match(/https?:\\/\\/[^\\s]+account\\/accept-invitation[^\\s]*/)?.[0];
+    const invitationUrl = message.Text.match(/https?:\/\/[^\s]+account\/accept-invitation[^\s]*/)?.[0];
     expect(invitationUrl, 'El correo debe contener el enlace de invitación').toBeTruthy();
     users.push({ email, invitationUrl });
   }
