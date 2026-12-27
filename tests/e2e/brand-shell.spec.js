@@ -7,7 +7,10 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     { name: 'mobile', width: 390, height: 844 },
     { name: 'desktop', width: 1440, height: 900 }
   ]) {
-    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      baseURL: process.env.OJUNNYSYS_E2E_BASE_URL || 'http://127.0.0.1:5162'
+    });
     const page = await context.newPage();
     await page.goto('/account/login?returnUrl=%2Fapp');
     await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
