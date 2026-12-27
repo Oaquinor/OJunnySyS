@@ -484,8 +484,43 @@
     padding: .6rem;
   }
 }
+
+/* The offline-capable WASM checkout has its own shell. Keep the operational
+   controls untouched and extend the same identity to that distinct surface. */
+.pos-ui-shell {
+  color: var(--oj-ink);
+  background: var(--oj-paper) !important;
+}
+.pos-ui-shell > header {
+  background-color: var(--oj-forest) !important;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 2rem, #ffffff0b 2.05rem 2.08rem, transparent 2.1rem 4rem),
+    linear-gradient(110deg, transparent 48%, #4bc38c20 85%, transparent);
+  border-bottom: 2px solid var(--oj-brass) !important;
+}
+.pos-ui-shell > nav {
+  border-color: var(--oj-line) !important;
+}
+.pos-ui-shell > nav > a:hover,
+.pos-ui-shell > nav > a:focus-visible {
+  color: var(--oj-jade);
+  background-color: #edf5ee;
+}
+.pos-ui-shell .pos-register-toolbar > div:first-child > span {
+  color: var(--oj-jade);
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.pos-ui-shell .pos-register-toolbar > div:first-child > span::before {
+  content: "";
+  width: .9rem;
+  height: 2px;
+  background: var(--oj-brass);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .workspace-shell *, .account-experience * {
+  .workspace-shell *, .pos-ui-shell *, .account-experience * {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;

@@ -80,19 +80,15 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await page.waitForURL(/\/app\/pos$/);
     await expect(moduleSwitcher).toBeHidden();
     await expect(page.locator('#primary-navigation')).toContainText('VENTAS Y CAJA');
-    await waitForInteractiveShell(page);
+    await expect(page.locator('.pos-ui-shell')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
+    await expect(page.locator('.pos-ui-shell > header')).toHaveCSS('background-color', 'rgb(16, 47, 40)');
     await expect(page.getByLabel('Buscar productos')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
-    if (viewport.width < 768) {
-      if (!(await primaryNav.isVisible())) await mobileMenu.click();
-      await expect(primaryNav).toBeVisible();
-      const salesGroup = primaryNav.locator('details', { hasText: 'Caja y terminales' });
-      await expect(salesGroup).toBeVisible();
-      if (!(await salesGroup.evaluate(element => element.open))) await salesGroup.locator('summary').click();
-      await expect(salesGroup.getByRole('link', { name: 'Restaurante', exact: true })).toBeVisible();
-    }
+    if (viewport.width < 768 && !(await primaryNav.isVisible())) await mobileMenu.click();
+    await expect(primaryNav).toBeVisible();
+    await expect(primaryNav.getByRole('link', { name: 'Restaurante', exact: true })).toBeVisible();
 
     await page.screenshot({
       path: testInfo.outputPath(`ojunny-${viewport.name}-pos.png`),
@@ -101,7 +97,9 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
 
     await moduleToggle.click();
     await expect(moduleSwitcher).toBeVisible();
+    const managementInteractive = waitForInteractiveRender(page);
     await moduleSwitcher.getByRole('link', { name: /Gestión comercial/ }).click();
+    await managementInteractive;
     await page.waitForURL(/\/app$/);
     await expect(moduleSwitcher).toBeHidden();
     await expect(page.locator('#primary-navigation')).toContainText('GESTIÓN COMERCIAL');
