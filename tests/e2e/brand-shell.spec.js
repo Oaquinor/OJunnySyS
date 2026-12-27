@@ -61,6 +61,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
     if (viewport.width < 768) {
+      if (!(await primaryNav.isVisible())) await mobileMenu.click();
       await expect(primaryNav).toBeVisible();
       const salesGroup = primaryNav.locator('details').filter({ has: primaryNav.getByText('Caja y terminales', { exact: true }) });
       await expect(salesGroup).toBeVisible();
@@ -78,6 +79,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await moduleSwitcher.getByRole('link', { name: /Gestión comercial/ }).click();
     await page.waitForURL(/\/app$/);
     await waitForInteractiveShell(page);
+    if (viewport.width < 768 && !(await primaryNav.isVisible())) await mobileMenu.click();
     const productsGroup = primaryNav.locator('details').filter({ has: primaryNav.getByText('Productos e inventario', { exact: true }) });
     await expect(productsGroup).toBeVisible();
     await productsGroup.locator('summary').click();
