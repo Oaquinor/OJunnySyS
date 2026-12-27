@@ -128,7 +128,8 @@ public sealed partial class EfSalesRepository : IDiningService
         }
     }
 
-    public Task PrepareAsync(Guid id, long revision, PrepStation station) => ChangeOrderAsync(id, revision, o => o.MarkReady(station));
+    public Task PrepareAsync(Guid id, long revision, PrepStation station) =>
+        ChangeOrderAsync(id, revision, order => order.MarkReady(station), PreparationPermission(station));
 
     public Task PrepareLineAsync(Guid id, long revision, PrepStation station, int lineIndex) =>
         ChangeOrderAsync(id, revision, order =>
@@ -142,7 +143,14 @@ public sealed partial class EfSalesRepository : IDiningService
             var complete = lines.Where(line => line.Item.Station == station && !line.PaidSaleId.HasValue)
                 .All(line => line.Prepared);
             order.RecordPreparation(station, JsonSerializer.Serialize(lines), complete);
-        });
+        }, PreparationPermission(station));
+
+    private static string PreparationPermission(PrepStation station) => station switch
+    {
+        PrepStation.Kitchen => TenantPermissions.RestaurantKitchenPrepare,
+        PrepStation.Bar => TenantPermissions.RestaurantBarPrepare,
+        _ => throw new DomainException("La estación de preparación no es válida.")
+    };
 
     public Task CancelOrderAsync(Guid id, long revision, string reason) => ChangeOrderAsync(id, revision, o =>
     {
@@ -151,10 +159,13 @@ public sealed partial class EfSalesRepository : IDiningService
         o.Cancel(DiningActor, reason);
     });
 
-    private async Task ChangeOrderAsync(Guid id, long revision, Action<DiningOrder> update)
+    private async Task ChangeOrderAsync(Guid id, long revision, Action<DiningOrder> update, string? additionalPermission = null)
     {
         await using var db = await CreateDbContextAsync(default);
         await RequireDiningAsync(db);
+        if (additionalPermission is not null)
+            await PosActorAuthorization.RequireCanUseAsync(db, tenantContext, tenantContext.GetRequiredTenantId(),
+                DiningActor, businessClock.UtcNow, default, additionalPermission);
         await using var tx = await db.Database.BeginTransactionAsync();
         var order = await LockDiningAsync(db, id, default);
         order.CheckRevision(revision);
