@@ -1,0 +1,137 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using OJunnySyS.Application.Abstractions;
+using OJunnySyS.Application.Contracts;
+using OJunnySyS.Domain.Inventory;
+using OJunnySyS.Domain.Restaurant;
+using OJunnySyS.Domain.Tenancy;
+using OJunnySyS.Infrastructure.Identity;
+using OJunnySyS.Infrastructure.Persistence;
+
+namespace OJunnySyS.Infrastructure.IntegrationTests;
+
+[TestClass]
+public sealed class RestaurantStationAuthorizationIntegrationTests
+{
+    [TestMethod]
+    public async Task KitchenPreparation_IsDeniedAndAllowedByRoleWithinSameTenant()
+    {
+        var connection = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connection))
+            Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION para ejecutar pruebas MySQL aisladas.");
+
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection).Options;
+        var tenant = new Tenant("Restaurante de prueba", $"restaurant-auth-{Guid.NewGuid():N}",
+            $"restaurant-auth-{Guid.NewGuid():N}@example.test", "America/Santo_Domingo");
+        var deniedUser = NewUser(tenant.Id, "cashier");
+        var kitchenUser = NewUser(tenant.Id, "kitchen");
+        var deniedRole = NewRole(tenant.Id);
+        var kitchenRole = NewRole(tenant.Id);
+        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén de pruebas");
+        var register = new PosRegister(tenant.Id, "MAIN", "Terminal de restaurante", warehouse.Id);
+        var item = new DiningItem(Guid.NewGuid(), 1m, PrepStation.Kitchen);
+        var line = new DiningLine(item, "Artículo de prueba", 100m, 0m, 0m, 100m, AddedBy: kitchenUser.Id);
+        var order = new DiningOrder(tenant.Id, 801, kitchenUser.Id, JsonSerializer.Serialize(new[] { line }),
+            PrepStation.Kitchen, 100m);
+
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.CurrentTenantId = tenant.Id;
+            db.Tenants.Add(tenant);
+            db.Users.AddRange(deniedUser, kitchenUser);
+            db.Roles.AddRange(deniedRole, kitchenRole);
+            db.UserRoles.AddRange(
+                new IdentityUserRole<Guid> { UserId = deniedUser.Id, RoleId = deniedRole.Id },
+                new IdentityUserRole<Guid> { UserId = kitchenUser.Id, RoleId = kitchenRole.Id });
+            db.RoleClaims.AddRange(RoleClaims(deniedRole.Id, TenantPermissions.PosUse)
+                .Concat(RoleClaims(kitchenRole.Id, TenantPermissions.PosUse, TenantPermissions.RestaurantKitchenPrepare)));
+            db.Warehouses.Add(warehouse);
+            db.PosRegisters.Add(register);
+            db.DiningOrders.Add(order);
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new TestClock();
+        var deniedRepository = Repository(options, tenant.Id, deniedUser.Id, clock);
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() =>
+            deniedRepository.PrepareLineAsync(order.Id, 0, PrepStation.Kitchen, 0));
+
+        await using (var verifyDenied = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            var unchanged = await verifyDenied.DiningOrders.SingleAsync(x => x.Id == order.Id);
+            Assert.AreEqual(0L, unchanged.Revision, "Un usuario sin permiso no debe alterar la comanda.");
+            Assert.IsFalse(JsonSerializer.Deserialize<DiningLine[]>(unchanged.LinesJson)![0].Prepared);
+        }
+
+        var kitchenRepository = Repository(options, tenant.Id, kitchenUser.Id, clock);
+        await kitchenRepository.PrepareLineAsync(order.Id, 0, PrepStation.Kitchen, 0);
+
+        await using (var verifyAllowed = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            var prepared = await verifyAllowed.DiningOrders.SingleAsync(x => x.Id == order.Id);
+            Assert.AreEqual(1L, prepared.Revision);
+            Assert.IsTrue(JsonSerializer.Deserialize<DiningLine[]>(prepared.LinesJson)![0].Prepared,
+                "El rol autorizado debe completar la acción real y persistirla.");
+        }
+    }
+
+    private static EfSalesRepository Repository(DbContextOptions<StoreDbContext> options, Guid tenantId, Guid userId, IBusinessClock clock) =>
+        new(new TestFactory(options), new TestTenantContext(tenantId, userId), new AllowTenantAccessGuard(), clock);
+
+    private static ApplicationUser NewUser(Guid tenantId, string prefix)
+    {
+        var email = $"{prefix}-{Guid.NewGuid():N}@example.test";
+        return new ApplicationUser
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, DisplayName = prefix,
+            UserName = email, NormalizedUserName = email.ToUpperInvariant(),
+            Email = email, NormalizedEmail = email.ToUpperInvariant(), EmailConfirmed = true,
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString()
+        };
+    }
+
+    private static IdentityRole<Guid> NewRole(Guid tenantId)
+    {
+        var id = Guid.NewGuid();
+        return new IdentityRole<Guid> { Id = id, Name = TenantRoleIdentity.CustomRoleName(tenantId, id) };
+    }
+
+    private static IEnumerable<IdentityRoleClaim<Guid>> RoleClaims(Guid roleId, params string[] permissions)
+    {
+        yield return new() { RoleId = roleId, ClaimType = TenantRoleIdentity.ActiveClaimType, ClaimValue = "true" };
+        foreach (var permission in permissions)
+            yield return new() { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = permission };
+    }
+
+    private sealed class TestFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>
+    {
+        public StoreDbContext CreateDbContext() => new(options);
+        public Task<StoreDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
+    }
+
+    private sealed class TestTenantContext(Guid tenantId, Guid userId) : ITenantContext
+    {
+        public Guid? CurrentTenantId { get; private set; } = tenantId;
+        public Guid? CurrentUserId { get; } = userId;
+        public Guid GetRequiredTenantId() => CurrentTenantId ?? throw new TenantAccessException("Falta empresa.");
+        public void SetTenantId(Guid? id) => CurrentTenantId = id;
+    }
+
+    private sealed class AllowTenantAccessGuard : ITenantAccessGuard
+    {
+        public Task EnsureCanOperateAsync(Guid tenantId, Guid? userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class TestClock : IBusinessClock
+    {
+        public DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+        public DateTimeOffset ToBusinessTime(DateTimeOffset instant) => instant;
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) CurrentBusinessDayUtc => GetUtcRange(Today, Today);
+        public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRange(DateOnly from, DateOnly to) =>
+            (new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
+             new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+    }
+}
