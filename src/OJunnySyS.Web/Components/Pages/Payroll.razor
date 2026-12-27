@@ -31,14 +31,21 @@
         var selectedEmployee = board.Employees.SingleOrDefault(x => x.Id == employee);
         var periodDayCount = fromDate == default || toDate == default ? 0 : toDate.DayNumber - fromDate.DayNumber + 1;
         var previewBase = selectedEmployee is null || days < 1 ? 0m : selectedEmployee.DailyRate * days;
-        var previewGross = bonus <= 999999999999.99m ? previewBase + bonus : 0m;
-        var previewNet = deduction <= 999999999999.99m ? previewGross - deduction : 0m;
+        var validAdjustmentRows = adjustments.All(x => Enum.IsDefined(x.Type) &&
+            !string.IsNullOrWhiteSpace(x.Description) && x.Description.Trim().Length is >= 2 and <= 120 &&
+            x.Amount > 0 && x.Amount <= 999999999999.99m && decimal.Round(x.Amount, 2) == x.Amount);
+        var extraEarnings = adjustments.Where(x => x.Type == PayrollAdjustmentType.Earning).Sum(x => x.Amount);
+        var extraDeductions = adjustments.Where(x => x.Type == PayrollAdjustmentType.Deduction).Sum(x => x.Amount);
+        var previewGross = bonus <= 999999999999.99m ? previewBase + bonus + extraEarnings : 0m;
+        var previewTotalDeduction = deduction + extraDeductions;
+        var previewNet = previewTotalDeduction <= 999999999999.99m ? previewGross - previewTotalDeduction : 0m;
         var validDraft = selectedEmployee is not null && fromDate != default && toDate >= fromDate &&
             days >= 1 && days <= periodDayCount &&
             bonus >= 0 && bonus <= 999999999999.99m &&
             deduction >= 0 && deduction <= 999999999999.99m &&
             decimal.Round(bonus, 2) == bonus && decimal.Round(deduction, 2) == deduction &&
-            previewGross <= 999999999999.99m && decimal.Round(previewGross, 2) == previewGross && previewNet > 0;
+            validAdjustmentRows && previewGross <= 999999999999.99m && decimal.Round(previewGross, 2) == previewGross &&
+            previewTotalDeduction <= 999999999999.99m && decimal.Round(previewTotalDeduction, 2) == previewTotalDeduction && previewNet > 0;
     <fieldset disabled="@busy" class="grid min-w-0 gap-4">
         <details class="rounded-xl border border-line bg-white p-4" open="@(board.Employees.Count == 0)">
             <summary class="cursor-pointer font-semibold">Nuevo empleado</summary>
@@ -52,28 +59,53 @@
         @if (board.Employees.Count > 0)
         {
             <section class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
-                <label class="grid min-w-0 gap-1">Empleado<select class="@Input" @bind="employee">
+                <label class="grid min-w-0 gap-1">Empleado<select id="payroll-employee" aria-label="Empleado" class="@Input" @bind="employee">
                     @foreach (var person in board.Employees) { <option value="@person.Id">@person.Code · @person.Name</option> }
                 </select></label>
                 <label class="grid gap-1">Desde<input class="@Input" type="date" @bind="fromDate" /></label>
                 <label class="grid gap-1">Hasta<input class="@Input" type="date" @bind="toDate" /></label>
                 <label class="grid gap-1">Días trabajados<input class="@Input" type="number" min="1" @bind="days" @bind:event="oninput" /></label>
-                <label class="grid gap-1">Bonificación manual<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="bonus" @bind:event="oninput" /></label>
-                <label class="grid gap-1">Deducción manual<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="deduction" @bind:event="oninput" /></label>
+                <label class="grid gap-1">Bonificación general manual (legado)<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="bonus" @bind:event="oninput" /></label>
+                <label class="grid gap-1">Deducción general manual (legado)<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="deduction" @bind:event="oninput" /></label>
+                <section aria-label="Conceptos manuales adicionales" class="grid min-w-0 gap-3 rounded-xl border border-line p-3 sm:col-span-2 xl:col-span-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <strong>Conceptos adicionales</strong>
+                        <button type="button" class="button button-secondary" @onclick="AddAdjustment">Añadir concepto</button>
+                    </div>
+                    @if (adjustments.Count == 0) { <p class="text-sm text-slate-600">Sin conceptos adicionales. Los campos generales de bonificación y deducción se mantienen por compatibilidad y no se repiten aquí.</p> }
+                    @foreach (var item in adjustments)
+                    {
+                        <div @key="item.Id" class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(8rem,1fr)_auto]">
+                            <label class="grid gap-1">Tipo
+                                <select class="@Input" @bind="item.Type">
+                                    <option value="@PayrollAdjustmentType.Earning">Ingreso manual</option>
+                                    <option value="@PayrollAdjustmentType.Deduction">Deducción manual</option>
+                                </select>
+                            </label>
+                            <label class="grid gap-1">Descripción<input class="@Input" maxlength="120" @bind="item.Description" @bind:event="oninput" /></label>
+                            <label class="grid gap-1">Importe<input class="@Input" type="number" min="0.01" max="999999999999.99" step="0.01" @bind="item.Amount" @bind:event="oninput" /></label>
+                            <button type="button" class="button button-secondary self-end" aria-label="Quitar concepto" @onclick="() => RemoveAdjustment(item.Id)">Quitar</button>
+                        </div>
+                    }
+                    <span class="text-xs text-slate-600">Conceptos internos capturados por el usuario. No representan conceptos fiscales, retenciones de ley ni cálculo de aportes.</span>
+                </section>
                 <section aria-label="Vista previa del cálculo" aria-live="polite" class="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm tabular-nums sm:col-span-2 xl:col-span-3">
                     <strong>Vista previa · importe interno, sin cálculo fiscal</strong>
                     <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                         <span>Base (@days × tarifa diaria): @Money(previewBase)</span>
-                        <span>Bonificación: @Money(bonus)</span>
+                        <span>Bonificación general: @Money(bonus)</span>
+                        <span>Ingresos adicionales: @Money(extraEarnings)</span>
                         <span>Bruto: @Money(previewGross)</span>
-                        <span>Deducción: @Money(deduction)</span>
+                        <span>Deducción general: @Money(deduction)</span>
+                        <span>Deducciones adicionales: @Money(extraDeductions)</span>
+                        <span>Deducciones totales: @Money(previewTotalDeduction)</span>
                     </div>
                     <strong>Neto estimado: @Money(previewNet)</strong>
                     @if (!validDraft)
                     {
                         <span role="alert" class="text-rose-700">Revisa el empleado, las fechas, los días y los importes. El neto debe ser mayor que cero.</span>
                     }
-                    <span class="text-slate-600">Bonificación y deducción son ajustes manuales no clasificados. Aquí no se calculan retenciones, aportes legales ni pagos.</span>
+                    <span class="text-slate-600">Los campos generales son ajustes históricos; los conceptos adicionales se agregan una sola vez. Todo es manual y no fiscal: aquí no se calculan retenciones, aportes legales ni pagos.</span>
                 </section>
                 <button class="button button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled="@(!validDraft)" @onclick="Calculate">Calcular período</button>
             </section>
@@ -98,7 +130,7 @@
             <label class="grid min-w-0 gap-1">Cierre hasta<input class="@Input" type="date" @bind="reportEnd" /></label>
             <button type="button" class="button button-secondary" @onclick="ClearReport">Limpiar filtros</button>
             @if (invalidDates) { <p role="alert">La fecha inicial supera la final.</p> }
-            <p role="status" class="break-words tabular-nums sm:col-span-2">Resultados @rows.Count · Bruto @Money(rows.Sum(x => x.Gross)) · Deducciones @Money(rows.Sum(x => x.Deduction)) · Neto @Money(rows.Sum(x => x.Net))</p>
+            <p role="status" class="break-words tabular-nums sm:col-span-2">Resultados @rows.Count · Bruto @Money(rows.Sum(x => x.Gross)) · Deducciones @Money(rows.Sum(x => x.TotalDeduction)) · Neto @Money(rows.Sum(x => x.Net))</p>
         </section>
         @if (rows.Count == 0) { <p>Sin resultados para esta selección.</p> }
         @foreach (var item in rows)
@@ -108,8 +140,12 @@
                 <strong class="break-words">@person.Name · @item.StartsOn.ToString("dd/MM/yyyy") — @item.EndsOn.ToString("dd/MM/yyyy")</strong>
                 <div class="grid gap-2 text-sm tabular-nums sm:grid-cols-2 xl:grid-cols-4">
                     <span>@item.Days días × @Money(item.DailyRate)</span><span>Bonificación @Money(item.Bonus)</span>
-                    <span>Bruto @Money(item.Gross)</span><span>Deducción @Money(item.Deduction)</span>
+                    <span>Bruto @Money(item.Gross)</span><span>Deducciones @Money(item.TotalDeduction)</span>
                 </div>
+                @if (item.Adjustments.Count > 0)
+                {
+                    <ul class="grid gap-1 text-sm text-slate-700">@foreach (var adjustment in item.Adjustments) { <li>@(adjustment.Type == PayrollAdjustmentType.Earning ? "Ingreso" : "Deducción") · @adjustment.Description · @Money(adjustment.Amount)</li> }</ul>
+                }
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <strong>Neto @Money(item.Net)</strong>
                     @if (item.Stage == PayrollStage.Calculated)
@@ -136,7 +172,7 @@
                         <summary class="cursor-pointer font-semibold">Recibo interno de devengo</summary>
                         <h3 class="font-semibold">Recibo interno de nómina · Pendiente de pago</h3>
                         <p>@person.Code · @person.Name · @item.StartsOn.ToString("dd/MM/yyyy") — @item.EndsOn.ToString("dd/MM/yyyy")</p>
-                        <p>Bruto @Money(item.Gross) · Base @Money(item.Days * item.DailyRate) · Bonificación @Money(item.Bonus) · Deducción @Money(item.Deduction)</p>
+                        <p>Bruto @Money(item.Gross) · Base @Money(item.Days * item.DailyRate) · Bonificación general @Money(item.Bonus) · Deducción general @Money(item.Deduction) · Conceptos adicionales +@Money(item.AdditionalEarnings) / −@Money(item.AdditionalDeductions)</p>
                         <strong>Neto por pagar @Money(item.Net)</strong>
                         <p>Referencia @item.JournalId · Este documento no acredita pago.</p>
                         <button type="button" class="button button-secondary" @onclick='() => JS.InvokeVoidAsync("window.print").AsTask()'>Imprimir recibo</button>
@@ -164,6 +200,10 @@
     private DateOnly fromDate, toDate;
     private decimal rate, bonus, deduction;
     private int days = 1;
+    private readonly List<PayrollAdjustmentDraft> adjustments = [];
+    private sealed class PayrollAdjustmentDraft { public Guid Id { get; } = Guid.NewGuid(); public PayrollAdjustmentType Type { get; set; } public string Description { get; set; } = ""; public decimal Amount { get; set; } }
+    private void AddAdjustment() => adjustments.Add(new());
+    private void RemoveAdjustment(Guid id) => adjustments.RemoveAll(x => x.Id == id);
     private bool busy;
     private string? error, notice;
     private static string Journal(PayrollAccrual p) => $"/app/accounting?receiptDay={p.EndsOn:yyyy-MM-dd}&entry={p.JournalId}#journal-{p.JournalId}";
@@ -179,7 +219,8 @@
         code = name = "";
         rate = 0;
     }, "Empleado registrado.");
-    private Task Calculate() => Run(() => PayrollData.CalculateAsync(employee, fromDate, toDate, days, bonus, deduction), "Cálculo preparado para revisión.");
+    private Task Calculate() => Run(() => PayrollData.CalculateAsync(employee, fromDate, toDate, days, bonus, deduction,
+        adjustments.Select(x => new PayrollAdjustmentInput(x.Type, x.Description, x.Amount)).ToArray()), "Cálculo preparado para revisión.");
     private async Task Run(Func<Task>? action, string? message)
     {
         if (busy) return;

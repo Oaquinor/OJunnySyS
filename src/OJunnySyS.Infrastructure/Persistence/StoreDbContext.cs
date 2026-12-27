@@ -133,6 +133,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<HiringEvent> HiringEvents => Set<HiringEvent>();
     public DbSet<PayrollEmployee> PayrollEmployees => Set<PayrollEmployee>();
     public DbSet<PayrollAccrual> PayrollAccruals => Set<PayrollAccrual>();
+    public DbSet<PayrollAdjustment> PayrollAdjustments => Set<PayrollAdjustment>();
     public DbSet<EmployeeDraft> EmployeeDrafts => Set<EmployeeDraft>();
 
     public Guid? CurrentTenantId { get; set; }
@@ -448,6 +449,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<EmployeeDraft>(modelBuilder);
         ApplyTenantQueryFilter<PayrollEmployee>(modelBuilder);
         ApplyTenantQueryFilter<PayrollAccrual>(modelBuilder);
+        ApplyTenantQueryFilter<PayrollAdjustment>(modelBuilder);
         var employee = modelBuilder.Entity<PayrollEmployee>();
         employee.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         employee.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
@@ -457,11 +459,19 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         var accrual = modelBuilder.Entity<PayrollAccrual>();
         accrual.HasOne<PayrollEmployee>().WithMany().HasForeignKey(x => new { x.TenantId, x.EmployeeId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        accrual.HasAlternateKey(x => new { x.TenantId, x.Id });
         accrual.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartsOn }).IsUnique();
         accrual.Property(x => x.DailyRate).HasPrecision(14, 2);
         accrual.Property(x => x.Bonus).HasPrecision(14, 2);
         accrual.Property(x => x.Deduction).HasPrecision(14, 2);
         accrual.Property(x => x.Stage).IsConcurrencyToken();
+        accrual.HasMany(x => x.Adjustments).WithOne().HasForeignKey(x => new { x.TenantId, x.PayrollAccrualId })
+            .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        var payrollAdjustment = modelBuilder.Entity<PayrollAdjustment>();
+        payrollAdjustment.HasIndex(x => new { x.TenantId, x.PayrollAccrualId });
+        payrollAdjustment.Property(x => x.Type).HasConversion<int>();
+        payrollAdjustment.Property(x => x.Description).HasMaxLength(120);
+        payrollAdjustment.Property(x => x.Amount).HasPrecision(14, 2);
         modelBuilder.Entity<Vacancy>().Property(x => x.Title).HasMaxLength(120);
         modelBuilder.Entity<Vacancy>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<EmployeeDraft>().HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

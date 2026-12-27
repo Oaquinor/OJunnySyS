@@ -22,6 +22,8 @@ public sealed class PayrollEmployee : TenantEntity
 
 public enum PayrollStage { Calculated, Reviewed, Posted }
 
+public enum PayrollAdjustmentType { Earning, Deduction }
+
 public sealed class PayrollAccrual : TenantEntity
 {
     private PayrollAccrual() { }
@@ -55,8 +57,26 @@ public sealed class PayrollAccrual : TenantEntity
     public int Days { get; private set; }
     public decimal Bonus { get; private set; }
     public decimal Deduction { get; private set; }
-    public decimal Gross => DailyRate * Days + Bonus;
-    public decimal Net => Gross - Deduction;
+    public ICollection<PayrollAdjustment> Adjustments { get; private set; } = new List<PayrollAdjustment>();
+    public decimal AdditionalEarnings => Adjustments.Where(x => x.Type == PayrollAdjustmentType.Earning).Sum(x => x.Amount);
+    public decimal AdditionalDeductions => Adjustments.Where(x => x.Type == PayrollAdjustmentType.Deduction).Sum(x => x.Amount);
+    public decimal TotalDeduction => Deduction + AdditionalDeductions;
+    public decimal Gross => DailyRate * Days + Bonus + AdditionalEarnings;
+    public decimal Net => Gross - TotalDeduction;
+
+    public void AddAdjustment(PayrollAdjustmentType type, string description, decimal amount)
+    {
+        if (Stage != PayrollStage.Calculated)
+            throw new DomainException("Los ajustes solo se agregan antes de confirmar la revisión.");
+        var adjustment = new PayrollAdjustment(this, type, description, amount);
+        ValidateMoney(AdditionalEarnings + (type == PayrollAdjustmentType.Earning ? amount : 0));
+        ValidateMoney(TotalDeduction + (type == PayrollAdjustmentType.Deduction ? amount : 0));
+        ValidateMoney(Gross + (type == PayrollAdjustmentType.Earning ? amount : 0));
+        if (Net + (type == PayrollAdjustmentType.Earning ? amount : -amount) <= 0)
+            throw new DomainException("El neto debe ser positivo.");
+        Adjustments.Add(adjustment);
+        MarkUpdated();
+    }
     public Guid PreparedBy { get; private set; }
     public Guid? ReviewedBy { get; private set; }
     public DateTimeOffset? ReviewedAt { get; private set; }
@@ -79,4 +99,29 @@ public sealed class PayrollAccrual : TenantEntity
         Stage = PayrollStage.Posted;
         MarkUpdated();
     }
+}
+
+
+public sealed class PayrollAdjustment : TenantEntity
+{
+    private PayrollAdjustment() { }
+
+    internal PayrollAdjustment(PayrollAccrual period, PayrollAdjustmentType type, string description, decimal amount)
+        : base(period.TenantId)
+    {
+        if (!Enum.IsDefined(type)) throw new DomainException("Selecciona si el ajuste es un ingreso o una deducción.");
+        var label = description?.Trim() ?? "";
+        if (label.Length is < 2 or > 120) throw new DomainException("Describe el ajuste con entre 2 y 120 caracteres.");
+        PayrollAccrual.ValidateMoney(amount);
+        if (amount <= 0) throw new DomainException("El importe del concepto debe ser mayor que cero.");
+        PayrollAccrualId = period.Id;
+        Type = type;
+        Description = label;
+        Amount = amount;
+    }
+
+    public Guid PayrollAccrualId { get; private set; }
+    public PayrollAdjustmentType Type { get; private set; }
+    public string Description { get; private set; } = "";
+    public decimal Amount { get; private set; }
 }

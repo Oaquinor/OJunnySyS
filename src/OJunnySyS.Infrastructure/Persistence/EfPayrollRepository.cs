@@ -30,7 +30,7 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
         await using var db = await factory.CreateDbContextAsync();
         await Authorize(db);
         return new(await db.PayrollEmployees.AsNoTracking().OrderBy(e => e.Name).ToListAsync(),
-            await db.PayrollAccruals.AsNoTracking().OrderByDescending(p => p.CreatedAtUtc).Take(100).ToListAsync(),
+            await db.PayrollAccruals.AsNoTracking().Include(p => p.Adjustments).OrderByDescending(p => p.CreatedAtUtc).Take(100).ToListAsync(),
             await Allowed(db, TenantPermissions.PayrollPost));
     }
 
@@ -45,7 +45,7 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
         await db.SaveChangesAsync();
     }
 
-    public async Task CalculateAsync(Guid employee, DateOnly from, DateOnly to, int days, decimal bonus, decimal deduction)
+    public async Task CalculateAsync(Guid employee, DateOnly from, DateOnly to, int days, decimal bonus, decimal deduction, IReadOnlyCollection<PayrollAdjustmentInput>? adjustments = null)
     {
         await using var db = await factory.CreateDbContextAsync();
         await Authorize(db);
@@ -55,7 +55,10 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
             ?? throw new DomainException("Selecciona un empleado de la empresa.");
         if (await db.PayrollAccruals.AnyAsync(p => p.EmployeeId == employee && p.StartsOn <= to && p.EndsOn >= from))
             throw new DomainException("Ya existe un período coincidente para este empleado.");
-        db.PayrollAccruals.Add(new PayrollAccrual(person, from, to, days, bonus, deduction, Actor));
+        var period = new PayrollAccrual(person, from, to, days, bonus, deduction, Actor);
+        foreach (var adjustment in adjustments ?? Array.Empty<PayrollAdjustmentInput>())
+            period.AddAdjustment(adjustment.Type, adjustment.Description, adjustment.Amount);
+        db.PayrollAccruals.Add(period);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }
@@ -73,6 +76,7 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
         var period = await db.PayrollAccruals.FromSqlInterpolated(
             $"SELECT * FROM PayrollAccruals WHERE TenantId={Tenant} AND Id={id} FOR UPDATE").SingleOrDefaultAsync()
             ?? throw new DomainException("No se encontró el período.");
+        await db.Entry(period).Collection(p => p.Adjustments).LoadAsync();
         if (!post) period.Review(Actor, clock.UtcNow);
         else
         {
@@ -90,7 +94,7 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
                 Line("6100", AccountType.Expense, period.Gross, 0),
                 Line("2400", AccountType.Liability, 0, period.Net)
             };
-            if (period.Deduction > 0) lines.Add(Line("2410", AccountType.Liability, 0, period.Deduction));
+            if (period.TotalDeduction > 0) lines.Add(Line("2410", AccountType.Liability, 0, period.TotalDeduction));
             var entry = new JournalEntry(Tenant, $"NOM-{id:N}", period.EndsOn,
                 $"Nómina del {period.StartsOn:dd/MM/yyyy} al {period.EndsOn:dd/MM/yyyy}", Actor, lines, "PAYROLL", id);
             period.Post(entry.Id);
