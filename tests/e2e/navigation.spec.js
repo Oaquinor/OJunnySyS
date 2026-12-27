@@ -1247,6 +1247,14 @@ test('payroll itemized manual adjustments preview once and persist by period', a
   await period.getByRole('button', { name: 'Confirmar revisión' }).click();
   await expect(page.getByText('Revisión registrada.')).toBeVisible();
   await expect(period).toContainText('Revisada');
+
+  await period.getByRole('button', { name: 'Contabilizar nómina' }).click();
+  await expect(page.getByText('Asiento registrado sin desembolso.')).toBeVisible();
+  await expect(period).toContainText('Contabilizada');
+  await expect(period.getByRole('link', { name: 'Ver asiento' })).toBeVisible();
+  await period.getByText('Recibo interno de devengo').click();
+  await expect(period).toContainText('Pendiente de pago');
+  await expect(period).toContainText('Este documento no acredita pago.');
 });
 
 async function signIn(page) {
