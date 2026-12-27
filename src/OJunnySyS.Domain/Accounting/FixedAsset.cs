@@ -19,6 +19,7 @@ public sealed class FixedAsset : TenantEntity
         ResidualValue = ValidateMoney(residualValue, allowZero: true, "El valor residual no puede ser negativo y debe tener hasta dos decimales.");
         if (ResidualValue > AcquisitionCost) throw new DomainException("El valor residual no puede superar el costo de adquisición.");
         UsefulLifeMonths = ValidateLife(usefulLifeMonths);
+        FixedAssetDepreciationCalculator.ValidateScheduleRange(AcquiredOn, UsefulLifeMonths);
         Location = ValidateText(location, 120, "La ubicación es obligatoria.");
         SourceReference = ValidateOptionalText(sourceReference, 160);
     }
@@ -50,15 +51,20 @@ public sealed class FixedAsset : TenantEntity
         var validatedResidual = ValidateMoney(residualValue, allowZero: true, "El valor residual no puede ser negativo y debe tener hasta dos decimales.");
         if (validatedResidual > validatedCost) throw new DomainException("El valor residual no puede superar el costo de adquisición.");
 
+        var validatedLife = ValidateLife(usefulLifeMonths);
+        FixedAssetDepreciationCalculator.ValidateScheduleRange(validatedDate, validatedLife);
+        var validatedLocation = ValidateText(location, 120, "La ubicación es obligatoria.");
+        var validatedReference = ValidateOptionalText(sourceReference, 160);
+
         Code = normalizedCode;
         Name = validatedName;
         Category = validatedCategory;
         AcquiredOn = validatedDate;
         AcquisitionCost = validatedCost;
         ResidualValue = validatedResidual;
-        UsefulLifeMonths = ValidateLife(usefulLifeMonths);
-        Location = ValidateText(location, 120, "La ubicación es obligatoria.");
-        SourceReference = ValidateOptionalText(sourceReference, 160);
+        UsefulLifeMonths = validatedLife;
+        Location = validatedLocation;
+        SourceReference = validatedReference;
         Revision = checked(Revision + 1);
         MarkUpdated();
     }
@@ -131,7 +137,9 @@ public static class FixedAssetDepreciationCalculator
 {
     public static IReadOnlyList<FixedAssetDepreciationPeriod> Preview(DateOnly acquiredOn, decimal cost, decimal residual, int usefulLifeMonths)
     {
-        if (acquiredOn == default || cost <= 0 || residual < 0 || residual > cost || usefulLifeMonths is < 1 or > 600)
+        ValidateScheduleRange(acquiredOn, usefulLifeMonths);
+        if (cost <= 0 || residual < 0 || residual > cost ||
+            cost > 999999999999.99m || cost != decimal.Round(cost, 2) || residual != decimal.Round(residual, 2))
             throw new DomainException("Los datos del activo no permiten calcular una vista previa.");
 
         var baseAmount = cost - residual;
@@ -146,9 +154,16 @@ public static class FixedAssetDepreciationCalculator
             remaining = decimal.Round(remaining - amount, 2, MidpointRounding.AwayFromZero);
             result.Add(new FixedAssetDepreciationPeriod(date, sequence, amount,
                 decimal.Round(cost - (baseAmount - remaining), 2, MidpointRounding.AwayFromZero)));
-            date = date.AddMonths(1);
+            if (sequence < usefulLifeMonths) date = date.AddMonths(1);
         }
 
         return result;
+    }
+
+    internal static void ValidateScheduleRange(DateOnly date, int usefulLifeMonths)
+    {
+        if (date == default || usefulLifeMonths is < 1 or > 600 ||
+            (9999 - date.Year) * 12 + (12 - date.Month) < usefulLifeMonths - 1)
+            throw new DomainException("La fecha y vida útil deben permitir calcular todos los meses de depreciación.");
     }
 }

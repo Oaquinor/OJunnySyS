@@ -60,6 +60,36 @@ public sealed class FixedAssetTests
     }
 
     [TestMethod]
+    public void Schedule_RejectsOutOfRangeAndAllowsLastValidCalendarMonth()
+    {
+        var lastMonth = new DateOnly(9999, 12, 15);
+        Assert.ThrowsExactly<DomainException>(() => new FixedAsset(Guid.NewGuid(), "A", "Equipo", "IT",
+            lastMonth, 100m, 0m, 2, "Oficina"));
+        Assert.ThrowsExactly<DomainException>(() => FixedAssetDepreciationCalculator.Preview(lastMonth, 100m, 0m, 2));
+        Assert.ThrowsExactly<DomainException>(() => FixedAssetDepreciationCalculator.Preview(new DateOnly(2026, 1, 1), 100.001m, 0m, 1));
+        var periods = FixedAssetDepreciationCalculator.Preview(lastMonth, 100m, 10m, 1);
+        Assert.AreEqual(new DateOnly(9999, 12, 1), periods.Single().PeriodStart);
+        Assert.AreEqual(90m, periods.Single().DepreciationAmount);
+        Assert.AreEqual(10m, periods.Single().ClosingBookValue);
+    }
+
+    [TestMethod]
+    public void Revise_RejectsInvalidScheduleOrLocationWithoutPartialMutation()
+    {
+        var asset = NewAsset();
+        Assert.ThrowsExactly<DomainException>(() =>
+            asset.Revise("OTHER", "Otro", "OTRO", new DateOnly(9999, 12, 1), 1234m, 0m, 2, "Nueva oficina", null, 0));
+        Assert.ThrowsExactly<DomainException>(() =>
+            asset.Revise("OTHER", "Otro", "OTRO", new DateOnly(2026, 4, 1), 1234m, 0m, 12, "", null, 0));
+        Assert.AreEqual("EQ-001", asset.Code);
+        Assert.AreEqual("Server", asset.Name);
+        Assert.AreEqual(new DateOnly(2026, 2, 18), asset.AcquiredOn);
+        Assert.AreEqual(1000m, asset.AcquisitionCost);
+        Assert.AreEqual("Oficina", asset.Location);
+        Assert.AreEqual(0L, asset.Revision);
+    }
+
+    [TestMethod]
     public void Deactivation_IsReversibleAndRevisioned()
     {
         var asset = NewAsset();
