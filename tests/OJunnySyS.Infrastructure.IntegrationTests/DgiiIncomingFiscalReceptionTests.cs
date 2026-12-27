@@ -4,6 +4,7 @@ using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Application.Services;
 using OJunnySyS.Domain.Fiscal;
+using OJunnySyS.Domain.Common;
 using OJunnySyS.Domain.Tenancy;
 using OJunnySyS.Infrastructure.Fiscal;
 using OJunnySyS.Infrastructure.Persistence;
@@ -78,6 +79,30 @@ public sealed class DgiiIncomingFiscalReceptionTests
         var approvalResult = await approvalService.ReceiveAsync(signedApproval, isCommercialApproval: true);
         Assert.IsNull(approvalResult.SignedAcknowledgementXml);
         Assert.AreEqual(issuedDocumentId, approvalRepository.Stored!.RelatedIssuedDocumentId);
+    }
+
+    [TestMethod]
+    [DataRow("<ECF><Encabezado/><Encabezado/><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"/></ECF>", "Encabezado")]
+    [DataRow("<ECF><Encabezado><IdDoc><TipoeCF>31</TipoeCF><eNCF>E310000000001</eNCF></IdDoc><Emisor><RNCEmisor>101010101</RNCEmisor></Emisor><Comprador><RNCComprador>131123456</RNCComprador><RNCComprador>101010101</RNCComprador></Comprador></Encabezado><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"/></ECF>", "RNCComprador")]
+    [DataRow("<ACECF><DetalleAprobacionComercial><RNCEmisor>101010101</RNCEmisor><RNCComprador>131123456</RNCComprador><eNCF>E310000000001</eNCF><Estado>1</Estado><Estado>2</Estado></DetalleAprobacionComercial><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"/></ACECF>", "Estado")]
+    public void Duplicate_routing_fields_are_rejected_before_signature_or_storage(string xml, string field)
+    {
+        var verifier = new NeverVerifyDuplicateXml();
+        var parser = new DgiiIncomingFiscalDocumentParser(new DgiiElectronicFiscalXmlValidator(), verifier);
+        var exception = Assert.ThrowsException<DomainException>(() => parser.Parse(xml));
+        StringAssert.Contains(exception.Message, field);
+        StringAssert.Contains(exception.Message, "más de un elemento");
+        Assert.AreEqual(0, verifier.Calls);
+    }
+
+    private sealed class NeverVerifyDuplicateXml : IDgiiIncomingFiscalSignatureVerifier
+    {
+        public int Calls { get; private set; }
+        public void Verify(string signedXml, string expectedSignerRnc)
+        {
+            Calls++;
+            Assert.Fail("No debe comprobarse la firma de un XML ambiguo.");
+        }
     }
 
     private static X509Certificate2 CreateSigner(X509Certificate2 root, string rnc)
