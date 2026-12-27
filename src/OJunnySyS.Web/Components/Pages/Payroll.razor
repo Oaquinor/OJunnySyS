@@ -59,7 +59,7 @@
         @if (board.Employees.Count > 0)
         {
             <section class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
-                <label class="grid min-w-0 gap-1">Empleado<select class="@Input" @bind="employee">
+                <label class="grid min-w-0 gap-1">Empleado<select id="payroll-employee" aria-label="Empleado" class="@Input" @bind="employee">
                     @foreach (var person in board.Employees) { <option value="@person.Id">@person.Code · @person.Name</option> }
                 </select></label>
                 <label class="grid gap-1">Desde<input class="@Input" type="date" @bind="fromDate" /></label>
