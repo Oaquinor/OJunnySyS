@@ -89,7 +89,7 @@ public sealed class DgiiIncomingFiscalReceptionTests
     {
         var verifier = new NeverVerifyDuplicateXml();
         var parser = new DgiiIncomingFiscalDocumentParser(new DgiiElectronicFiscalXmlValidator(), verifier);
-        var exception = Assert.ThrowsException<DomainException>(() => parser.Parse(xml));
+        var exception = Assert.Throws<DomainException>(() => parser.Parse(xml));
         StringAssert.Contains(exception.Message, field);
         StringAssert.Contains(exception.Message, "más de un elemento");
         Assert.AreEqual(0, verifier.Calls);
