@@ -10,10 +10,39 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/tailwind.css" />
+    <link rel="stylesheet" href="~/ojunnysy-brand.css" />
 </head>
-<body class="grid min-h-screen place-items-center bg-canvas px-4 py-8 font-sans text-ink antialiased">
-    <main class="w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-xl sm:p-9">
-        @RenderBody()
-    </main>
+<body class="account-body grid min-h-screen place-items-center px-4 py-6 font-sans text-ink antialiased">
+    <div class="account-experience">
+        <aside class="account-brand-panel" aria-label="OJunnySyS, gestión comercial conectada">
+            <div>
+                <span class="account-brand-kicker">GESTIÓN COMERCIAL CONECTADA</span>
+                <svg class="account-route-mark" viewBox="0 0 360 144" fill="none" aria-hidden="true">
+                    <path d="M24 104H105C134 104 139 43 174 43H226C258 43 257 104 290 104H336" stroke="#84d6a6" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 8" />
+                    <path d="M24 119H87C125 119 135 58 174 58H226C263 58 268 119 307 119H336" stroke="#ffffff" stroke-opacity=".24" stroke-width="1" />
+                    <circle cx="24" cy="104" r="7" fill="#d8a84e" />
+                    <circle cx="174" cy="43" r="7" fill="#d8a84e" />
+                    <circle cx="336" cy="104" r="7" fill="#d8a84e" />
+                    <rect x="151" y="80" width="43" height="32" rx="4" stroke="#d6edde" stroke-opacity=".7" />
+                    <path d="M160 89h25M160 96h18M160 103h21" stroke="#d6edde" stroke-width="1.4" stroke-linecap="round" />
+                    <rect x="204" y="15" width="43" height="32" rx="4" stroke="#d6edde" stroke-opacity=".7" />
+                    <path d="M213 24h25M213 31h18M213 38h21" stroke="#d6edde" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+                <p class="account-brand-title">Tu negocio.<br /><span>En orden.</span></p>
+                <p class="account-brand-copy">Clientes, ventas y operación conectados en un espacio claro, para que puedas enfocarte en hacer crecer lo tuyo.</p>
+                <div class="account-brand-flow" aria-hidden="true">
+                    <span>CLIENTES</span><i class="account-brand-flow__dot"></i>
+                    <span>OPERACIÓN</span><i class="account-brand-flow__dot"></i>
+                    <span>RESULTADOS</span>
+                </div>
+            </div>
+            <small class="account-brand-footer">OJunnySyS <span aria-hidden="true">·</span> SISTEMA DE GESTIÓN</small>
+        </aside>
+        <div class="account-form-stage">
+            <main class="w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-xl sm:p-9">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
 </body>
 </html>
