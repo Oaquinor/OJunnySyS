@@ -6,6 +6,8 @@
 @using OJunnySyS.Application.Services
 @using OJunnySyS.Domain.Common
 @inject FixedAssetService AssetManager
+@inject AccountingService AccountingManager
+@using OJunnySyS.Domain.Accounting
 
 <PageTitle>Activos fijos · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="CONTABILIDAD / CONTROL DE BIENES" Title="Activos fijos"
@@ -96,6 +98,24 @@
                 <tbody class="divide-y divide-slate-100">@foreach (var period in _preview.Periods) { <tr><td class="py-2">@period.PeriodStart.ToString("yyyy-MM")</td><td class="py-2">@period.Sequence</td><td class="py-2 text-right">@Money(period.DepreciationAmount)</td><td class="py-2 text-right">@Money(period.ClosingBookValue)</td></tr> }</tbody>
             </table>
         </div>
+        <div class="border-t border-slate-200 p-4">
+            <h3 class="font-display text-lg font-bold text-ink">Propuesta de asiento</h3>
+            <p class="text-sm text-muted">Selecciona cuentas activas existentes. No se guardan preferencias ni se contabiliza automáticamente.</p>
+            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                <label class="grid gap-1 text-sm font-semibold">Período<select @bind="_draftSequence"><option value="0">Seleccionar</option>@foreach (var period in _preview.Periods.Where(x => x.DepreciationAmount > 0m)) { <option value="@period.Sequence">@period.PeriodStart.ToString("yyyy-MM")</option> }</select></label>
+                <label class="grid gap-1 text-sm font-semibold">Cuenta de gasto<select @bind="_expenseId"><option value="@Guid.Empty">Seleccionar</option>@foreach (var account in _accounts.Where(x => x.IsActive && x.Type == AccountType.Expense)) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
+                <label class="grid gap-1 text-sm font-semibold">Cuenta de depreciación acumulada<select @bind="_accumulatedId"><option value="@Guid.Empty">Seleccionar</option>@foreach (var account in _accounts.Where(x => x.IsActive && x.Type == AccountType.Asset)) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
+            </div>
+            <button type="button" class="button button-secondary mt-3" @onclick="BuildAccountingDraftAsync">Revisar propuesta</button>
+            @if (_accountingDraft is { } draft && draft.Sequence == _draftSequence && draft.ExpenseAccount.Id == _expenseId && draft.AccumulatedAccount.Id == _accumulatedId)
+            {
+                <div class="mt-3 grid gap-2 rounded border border-slate-200 p-3">
+                    <p class="text-sm text-amber-800">@draft.Disclaimer</p>
+                    <div class="flex flex-wrap justify-between gap-2 text-sm"><span>Débito · @draft.ExpenseAccount.Code · @draft.ExpenseAccount.Name</span><strong>@Money(draft.Amount)</strong></div>
+                    <div class="flex flex-wrap justify-between gap-2 text-sm"><span>Crédito · @draft.AccumulatedAccount.Code · @draft.AccumulatedAccount.Name</span><strong>@Money(draft.Amount)</strong></div>
+                </div>
+            }
+        </div>
     </section>
 }
 
@@ -106,6 +126,11 @@
     private Guid? _editing;
     private long _revision;
     private FixedAssetDepreciationPreviewDto? _preview;
+    private IReadOnlyList<ChartAccountDto> _accounts = [];
+    private FixedAssetAccountingDraftDto? _accountingDraft;
+    private int _draftSequence;
+    private Guid _expenseId;
+    private Guid _accumulatedId;
     private string? _error;
     private string? _notice;
     private bool _loading;
@@ -172,6 +197,7 @@
         try
         {
             await AssetManager.SetActiveAsync(asset.Id, new SetFixedAssetActiveRequest(!asset.IsActive, asset.Revision));
+            if (_preview?.AssetId == asset.Id) { _preview = null; _accountingDraft = null; }
             _notice = asset.IsActive ? "Activo desactivado; el registro se conserva." : "Activo reactivado.";
             await LoadAsync();
         }
@@ -181,8 +207,31 @@
     private async Task PreviewAsync(Guid id)
     {
         _error = null;
+        _accountingDraft = null;
+        _draftSequence = 0;
+        _expenseId = Guid.Empty;
+        _accumulatedId = Guid.Empty;
         _preview = await AssetManager.PreviewAsync(id);
+        _accounts = await AccountingManager.GetChartOfAccountsAsync();
         if (_preview is null) _error = "El activo ya no existe en esta empresa.";
+    }
+
+    private async Task BuildAccountingDraftAsync()
+    {
+        _accountingDraft = null;
+        _error = null;
+        if (_preview is null) return;
+        try
+        {
+            var asset = await AssetManager.GetAsync(_preview.AssetId);
+            if (asset is null || !asset.IsActive) throw new DomainException("El activo ya no está vigente.");
+            var current = await AssetManager.PreviewAsync(asset.Id);
+            if (current is null) throw new DomainException("El activo ya no existe.");
+            _preview = current;
+            _accounts = await AccountingManager.GetChartOfAccountsAsync();
+            _accountingDraft = FixedAssetAccountingDraft.Build(current, _draftSequence, _expenseId, _accumulatedId, _accounts);
+        }
+        catch (DomainException ex) { _error = ex.Message; }
     }
 
     private void ResetForm()
