@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OJunnySyS.Domain.Audit;
 using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Common;
@@ -63,10 +64,42 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
         await tx.CommitAsync();
     }
 
-    public Task ReviewAsync(Guid id) => AdvanceAsync(id, false);
+    public async Task ReviseAsync(Guid id, string expectedToken, DateOnly from, DateOnly to, int days, decimal bonus, decimal deduction,
+        IReadOnlyCollection<PayrollAdjustmentInput>? adjustments = null)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        await Authorize(db);
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        var employeeId = await db.PayrollAccruals.Where(p => p.Id == id).Select(p => (Guid?)p.EmployeeId).SingleOrDefaultAsync()
+            ?? throw new DomainException("No se encontró el período.");
+        var person = await db.PayrollEmployees.FromSqlInterpolated(
+            $"SELECT * FROM PayrollEmployees WHERE TenantId={Tenant} AND Id={employeeId} FOR UPDATE").SingleOrDefaultAsync()
+            ?? throw new DomainException("No se encontró el empleado.");
+        var period = await db.PayrollAccruals.FromSqlInterpolated(
+            $"SELECT * FROM PayrollAccruals WHERE TenantId={Tenant} AND Id={id} FOR UPDATE").SingleOrDefaultAsync()
+            ?? throw new DomainException("No se encontró el período.");
+        await db.Entry(period).Collection(p => p.Adjustments).LoadAsync();
+        period.RequireDraft(expectedToken);
+        if (await db.PayrollAccruals.AnyAsync(p => p.EmployeeId == employeeId && p.Id != id && p.StartsOn <= to && p.EndsOn >= from))
+            throw new DomainException("Ya existe un período coincidente para este empleado.");
+        var candidate = new PayrollAccrual(person, from, to, days, bonus, deduction, Actor);
+        foreach (var adjustment in adjustments ?? Array.Empty<PayrollAdjustmentInput>())
+            candidate.AddAdjustment(adjustment.Type, adjustment.Description, adjustment.Amount);
+        var originals = period.Adjustments.ToArray();
+        period.ReplaceDraft(candidate, expectedToken);
+        db.PayrollAdjustments.RemoveRange(originals);
+        db.PayrollAdjustments.AddRange(period.Adjustments);
+        db.TenantAuditEvents.Add(new TenantAuditEvent(Tenant, Actor, null, AuditAction.Updated, "Nómina",
+            "Nómina", nameof(PayrollAccrual), id, clock.UtcNow, "Succeeded", null, "PayrollDraftRevised",
+            null, null, null));
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public Task ReviewAsync(Guid id, string expectedToken) => AdvanceAsync(id, false, expectedToken);
     public Task PostAsync(Guid id) => AdvanceAsync(id, true);
 
-    private async Task AdvanceAsync(Guid id, bool post)
+    private async Task AdvanceAsync(Guid id, bool post, string? expectedToken = null)
     {
         await using var db = await factory.CreateDbContextAsync();
         await Authorize(db);
@@ -77,7 +110,11 @@ public sealed class EfPayrollRepository(IDbContextFactory<StoreDbContext> factor
             $"SELECT * FROM PayrollAccruals WHERE TenantId={Tenant} AND Id={id} FOR UPDATE").SingleOrDefaultAsync()
             ?? throw new DomainException("No se encontró el período.");
         await db.Entry(period).Collection(p => p.Adjustments).LoadAsync();
-        if (!post) period.Review(Actor, clock.UtcNow);
+        if (!post)
+        {
+            period.RequireDraft(expectedToken ?? "");
+            period.Review(Actor, clock.UtcNow);
+        }
         else
         {
             if (period.EndsOn > DateOnly.FromDateTime(clock.ToBusinessTime(clock.UtcNow).DateTime))

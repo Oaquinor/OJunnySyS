@@ -77,6 +77,40 @@ public sealed class PayrollAccrual : TenantEntity
         Adjustments.Add(adjustment);
         MarkUpdated();
     }
+    public string DraftToken()
+    {
+        var snapshot = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Id, EmployeeId, StartsOn, EndsOn, DailyRate, Days, Bonus, Deduction, Stage, PreparedBy,
+            Adjustments = Adjustments.OrderBy(x => x.Id).Select(x => new { x.Id, x.Type, x.Description, x.Amount })
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(snapshot)));
+    }
+
+    public void RequireDraft(string expectedToken)
+    {
+        if (Stage != PayrollStage.Calculated || !string.Equals(DraftToken(), expectedToken, StringComparison.Ordinal))
+            throw new ConcurrencyConflictException("El cálculo cambió o ya fue revisado. Actualiza la nómina.");
+    }
+
+    public void ReplaceDraft(PayrollAccrual candidate, string expectedToken)
+    {
+        RequireDraft(expectedToken);
+        if (candidate.TenantId != TenantId || candidate.EmployeeId != EmployeeId ||
+            candidate.Stage != PayrollStage.Calculated || candidate.DailyRate != DailyRate)
+            throw new DomainException("La corrección debe conservar el empleado y la tarifa original.");
+        var replacements = candidate.Adjustments.Select(x => new PayrollAdjustment(this, x.Type, x.Description, x.Amount)).ToArray();
+        StartsOn = candidate.StartsOn;
+        EndsOn = candidate.EndsOn;
+        Days = candidate.Days;
+        Bonus = candidate.Bonus;
+        Deduction = candidate.Deduction;
+        PreparedBy = candidate.PreparedBy;
+        Adjustments.Clear();
+        foreach (var adjustment in replacements) Adjustments.Add(adjustment);
+        MarkUpdated();
+    }
+
     public Guid PreparedBy { get; private set; }
     public Guid? ReviewedBy { get; private set; }
     public DateTimeOffset? ReviewedAt { get; private set; }

@@ -59,7 +59,7 @@
         @if (board.Employees.Count > 0)
         {
             <section class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
-                <label class="grid min-w-0 gap-1">Empleado<select id="payroll-employee" aria-label="Empleado" class="@Input" @bind="employee">
+                <label class="grid min-w-0 gap-1">Empleado<select id="payroll-employee" aria-label="Empleado" class="@Input" @bind="employee" disabled="@(editingId != null)">
                     @foreach (var person in board.Employees) { <option value="@person.Id">@person.Code · @person.Name</option> }
                 </select></label>
                 <label class="grid gap-1">Desde<input class="@Input" type="date" @bind="fromDate" /></label>
@@ -107,7 +107,12 @@
                     }
                     <span class="text-slate-600">Los campos generales son ajustes históricos; los conceptos adicionales se agregan una sola vez. Todo es manual y no fiscal: aquí no se calculan retenciones, aportes legales ni pagos.</span>
                 </section>
-                <button class="button button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled="@(!validDraft)" @onclick="Calculate">Calcular período</button>
+                @if (editingId != null)
+                {
+                    <p role="status" class="text-sm font-semibold">Corrigiendo cálculo pendiente de revisión. No se crean asientos.</p>
+                    <button class="button button-secondary" @onclick="CancelEdit">Cancelar edición</button>
+                }
+                <button class="button button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled="@(!validDraft)" @onclick="Calculate">@(editingId == null ? "Calcular período" : "Guardar corrección")</button>
             </section>
         }
         <h2 class="text-lg font-semibold">Últimos 100 cálculos</h2>
@@ -150,7 +155,8 @@
                     <strong>Neto @Money(item.Net)</strong>
                     @if (item.Stage == PayrollStage.Calculated)
                     {
-                        <button class="button button-secondary" @onclick='() => Run(() => PayrollData.ReviewAsync(item.Id), "Revisión registrada.")'>Confirmar revisión</button>
+                        <button class="button button-secondary" disabled="@(editingId != null)" @onclick="() => Edit(item)">Corregir cálculo</button>
+                        <button class="button button-secondary" disabled="@(editingId != null)" @onclick='() => Run(() => PayrollData.ReviewAsync(item.Id, item.DraftToken()), "Revisión registrada.")'>Confirmar revisión</button>
                     }
                     else if (item.Stage == PayrollStage.Reviewed)
                     {
@@ -219,8 +225,42 @@
         code = name = "";
         rate = 0;
     }, "Empleado registrado.");
-    private Task Calculate() => Run(() => PayrollData.CalculateAsync(employee, fromDate, toDate, days, bonus, deduction,
-        adjustments.Select(x => new PayrollAdjustmentInput(x.Type, x.Description, x.Amount)).ToArray()), "Cálculo preparado para revisión.");
+    private Guid? editingId;
+    private string? editingToken;
+    private void Edit(PayrollAccrual item)
+    {
+        editingId = item.Id;
+        editingToken = item.DraftToken();
+        employee = item.EmployeeId;
+        fromDate = item.StartsOn;
+        toDate = item.EndsOn;
+        days = item.Days;
+        bonus = item.Bonus;
+        deduction = item.Deduction;
+        adjustments.Clear();
+        adjustments.AddRange(item.Adjustments.OrderBy(x => x.Type)
+            .Select(x => new PayrollAdjustmentDraft { Type = x.Type, Description = x.Description, Amount = x.Amount }));
+        error = notice = null;
+    }
+    private void CancelEdit()
+    {
+        editingId = null;
+        editingToken = null;
+        adjustments.Clear();
+        days = 1;
+        bonus = deduction = 0;
+        toDate = fromDate = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+    }
+    private Task Calculate() => Run(async () =>
+    {
+        var inputs = adjustments.Select(x => new PayrollAdjustmentInput(x.Type, x.Description, x.Amount)).ToArray();
+        if (editingId is Guid id)
+        {
+            await PayrollData.ReviseAsync(id, editingToken!, fromDate, toDate, days, bonus, deduction, inputs);
+            CancelEdit();
+        }
+        else await PayrollData.CalculateAsync(employee, fromDate, toDate, days, bonus, deduction, inputs);
+    }, "Cálculo preparado para revisión.");
     private async Task Run(Func<Task>? action, string? message)
     {
         if (busy) return;

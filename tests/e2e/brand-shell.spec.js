@@ -28,12 +28,27 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
       probe.textContent = 'Pendiente';
       document.body.append(probe);
       const style = getComputedStyle(probe);
-      const result = { background: style.backgroundColor, color: style.color };
+      // Canvas converts CSS Color 4 (e.g. oklch()) to display sRGB.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+      const rgb = value => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = value;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+      };
+      const result = { background: rgb(style.backgroundColor), color: rgb(style.color) };
       probe.remove();
       return result;
     });
-    expect(warningTone.background).toBe('rgb(255, 251, 235)');
-    expect(warningTone.color).toBe('rgb(146, 64, 14)');
+    // Require the amber palette (with tolerance for CSS color conversion).
+    for (const [index, expected] of [255, 251, 235].entries()) {
+      expect(Math.abs(warningTone.background[index] - expected)).toBeLessThanOrEqual(6);
+    }
+    for (const [index, expected] of [146, 64, 14].entries()) {
+      expect(Math.abs(warningTone.color[index] - expected)).toBeLessThanOrEqual(6);
+    }
     expect(contrastRatio(warningTone.color, warningTone.background)).toBeGreaterThanOrEqual(4.5);
 
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -85,7 +100,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     if (viewport.width < 768 && !(await primaryNav.isVisible())) await mobileMenu.click();
     const productsGroup = primaryNav.locator('details').filter({ has: primaryNav.getByText('Productos e inventario', { exact: true }) });
     await expect(productsGroup).toBeVisible();
-    await productsGroup.locator('summary').click();
+    if (!(await productsGroup.evaluate(element => element.open))) await productsGroup.locator('summary').click();
     const productsLink = productsGroup.getByRole('link', { name: 'Productos', exact: true });
     await expect(productsLink).toBeVisible();
     await productsLink.click();
@@ -96,7 +111,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
 
     const activeLinkColor = await primaryNav.locator('a.is-current').evaluate(element => getComputedStyle(element).color);
     expect(activeLinkColor).toBe('rgb(255, 255, 255)');
-    expect(contrastRatio(activeLinkColor, 'rgb(26, 105, 75)')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio([255, 255, 255], [26, 105, 75])).toBeGreaterThanOrEqual(4.5);
     const sidebarOverflow = await page.locator('.workspace-sidebar').evaluate(element => ({
       x: getComputedStyle(element).overflowX,
       y: getComputedStyle(element).overflowY
@@ -115,7 +130,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
 
 function contrastRatio(foreground, background) {
   const luminance = value => {
-    const channels = value.match(/\\d+/g).slice(0, 3).map(Number).map(channel => channel / 255);
+    const channels = value.map(channel => channel / 255);
     const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
   };

@@ -1244,6 +1244,13 @@ test('payroll itemized manual adjustments preview once and persist by period', a
   await expect(period).toContainText('Turno extra');
   await expect(period).toContainText('Anticipo manual');
   await expect(period).toContainText('Neto RD$110.00');
+  await period.getByRole('button', { name: 'Corregir cálculo' }).click();
+  await expect(employeeSelect).toBeDisabled();
+  await page.getByLabel('Bonificación general manual (legado)').fill('30');
+  await expect(preview).toContainText('Neto estimado: RD$115.00');
+  await page.getByRole('button', { name: 'Guardar corrección' }).click();
+  await expect(period).toContainText('Neto RD$115.00');
+  await expect(period).toHaveCount(1);
   await period.getByRole('button', { name: 'Confirmar revisión' }).click();
   await expect(page.getByText('Revisión registrada.')).toBeVisible();
   await expect(period).toContainText('Revisada');
