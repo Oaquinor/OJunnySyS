@@ -22,7 +22,7 @@
 .workspace-sidebar {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  overflow-x: clip;
   background-color: var(--oj-forest) !important;
   border-color: #284b40 !important;
 }
@@ -244,10 +244,6 @@
 }
 .workspace-shell .eyebrow {
   color: var(--oj-jade);
-}
-.workspace-shell .status-pill {
-  background: #edf6ee;
-  color: #176543;
 }
 .workspace-shell .result-count {
   color: #587064;
