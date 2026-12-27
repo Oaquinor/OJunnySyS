@@ -15,7 +15,9 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await page.goto('/account/login?returnUrl=%2Fapp');
     await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
     await page.getByLabel('Contraseña').fill('E2e-local-2026!');
+    const interactive = waitForInteractiveRender(page);
     await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await interactive;
     await page.waitForURL(/\/app(?:\?.*)?$/);
     await waitForInteractiveShell(page);
     await expect(page.getByRole('heading', { name: 'Resumen del negocio', exact: true })).toBeVisible();
@@ -57,7 +59,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(pageWidth, `sin desbordamiento horizontal en ${viewport.name}`).toBeLessThanOrEqual(viewport.width);
 
-    const primaryNav = page.getByRole('navigation', { name: 'Navegación principal' });
+    const primaryNav = page.locator('#primary-navigation');
     const mobileMenu = page.locator('label[for="primary-navigation-toggle"]');
     if (viewport.width < 768) {
       await expect(mobileMenu).toBeVisible();
@@ -76,6 +78,8 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await expect(moduleSwitcher).toBeVisible();
     await moduleSwitcher.getByRole('link', { name: /Ventas y caja/ }).click();
     await page.waitForURL(/\/app\/pos$/);
+    await expect(moduleSwitcher).toBeHidden();
+    await expect(page.locator('#primary-navigation')).toContainText('VENTAS Y CAJA');
     await waitForInteractiveShell(page);
     await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
     await expect(page.getByLabel('Buscar productos')).toBeVisible();
@@ -84,7 +88,7 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     if (viewport.width < 768) {
       if (!(await primaryNav.isVisible())) await mobileMenu.click();
       await expect(primaryNav).toBeVisible();
-      const salesGroup = primaryNav.locator('details').filter({ has: primaryNav.getByText('Caja y terminales', { exact: true }) });
+      const salesGroup = primaryNav.locator('details', { hasText: 'Caja y terminales' });
       await expect(salesGroup).toBeVisible();
       if (!(await salesGroup.evaluate(element => element.open))) await salesGroup.locator('summary').click();
       await expect(salesGroup.getByRole('link', { name: 'Restaurante', exact: true })).toBeVisible();
@@ -99,9 +103,11 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await expect(moduleSwitcher).toBeVisible();
     await moduleSwitcher.getByRole('link', { name: /Gestión comercial/ }).click();
     await page.waitForURL(/\/app$/);
+    await expect(moduleSwitcher).toBeHidden();
+    await expect(page.locator('#primary-navigation')).toContainText('GESTIÓN COMERCIAL');
     await waitForInteractiveShell(page);
     if (viewport.width < 768 && !(await primaryNav.isVisible())) await mobileMenu.click();
-    const productsGroup = primaryNav.locator('details').filter({ has: primaryNav.getByText('Productos e inventario', { exact: true }) });
+    const productsGroup = primaryNav.locator('details', { hasText: 'Productos e inventario' });
     await expect(productsGroup).toBeVisible();
     if (!(await productsGroup.evaluate(element => element.open))) await productsGroup.locator('summary').click();
     const productsLink = productsGroup.getByRole('link', { name: 'Productos', exact: true });
@@ -112,6 +118,10 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
+    await expect(primaryNav).toContainText('GESTIÓN COMERCIAL');
+    if (viewport.width < 768 && !(await primaryNav.isVisible())) await mobileMenu.click();
+    await expect(primaryNav).toBeVisible();
+    await expect(primaryNav.getByRole('link', { name: 'Productos', exact: true })).toHaveAttribute('aria-current', 'page');
     const activeLinkColor = await primaryNav.locator('a.is-current').evaluate(element => getComputedStyle(element).color);
     expect(activeLinkColor).toBe('rgb(255, 255, 255)');
     expect(contrastRatio([255, 255, 255], [26, 105, 75])).toBeGreaterThanOrEqual(4.5);
@@ -145,4 +155,24 @@ async function waitForInteractiveShell(page) {
   await expect(page.locator('.workspace-shell')).toBeVisible();
   await expect(page.locator('#blazor-error-ui')).toBeHidden();
   await expect(page.locator('body')).not.toContainText('An unhandled error has occurred');
+}
+
+// Mirrors the established navigation.spec.js hydration boundary.
+function waitForInteractiveRender(page) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => finish(new Error('Blazor no completó el render interactivo.')), 15_000);
+    const onWebSocket = socket => {
+      if (!socket.url().includes('/_blazor')) return;
+      socket.on('framereceived', frame => {
+        if (String(frame.payload).includes('JS.EndUpdateRootComponents')) finish();
+      });
+    };
+    const finish = error => {
+      clearTimeout(timeout);
+      page.off('websocket', onWebSocket);
+      if (error) reject(error);
+      else resolve();
+    };
+    page.on('websocket', onWebSocket);
+  });
 }
