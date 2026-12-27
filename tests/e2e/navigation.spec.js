@@ -1210,7 +1210,10 @@ test('payroll itemized manual adjustments preview once and persist by period', a
   await page.getByRole('button', { name: 'Guardar empleado' }).click();
   await expect(page.getByText('Empleado registrado.')).toBeVisible();
 
-  await page.getByLabel('Empleado', { exact: true }).selectOption({ label: `${employeeCode} · ${employeeName}` });
+  const employeeSelect = page.locator('#payroll-employee');
+  await expect(employeeSelect).toBeVisible();
+  await expect(employeeSelect.locator('option').filter({ hasText: employeeCode })).toHaveCount(1);
+  await employeeSelect.selectOption({ label: `${employeeCode} · ${employeeName}` });
   const dates = page.locator('input[type="date"]');
   await dates.nth(0).fill('2026-12-01');
   await dates.nth(1).fill('2026-12-01');
