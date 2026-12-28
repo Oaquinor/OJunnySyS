@@ -383,7 +383,9 @@ public sealed class PurchaseAccountingIntegrationTests
             await db.SaveChangesAsync();
         }
 
-        var clock = new FixedClock(date);
+        // Sales capture their real UTC creation timestamp; keep accounting conversion on the
+        // same simulated business day even when the integration test crosses UTC midnight.
+        var clock = new FixedClock(date, freezeBusinessDate: true);
         var tenantContext = new PurchaseTestTenantContext(tenant.Id, user.Id);
         var factory = new PurchaseTestContextFactory(options);
         var repository = new EfSalesRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
@@ -664,6 +666,9 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(ParkedSaleStatus.Completed, persistedParked.Status);
         Assert.AreEqual(completedParkedSale.Id, persistedParked.ConvertedSaleId);
 
+        var postedDates = await verify.JournalEntries.Where(x => x.SourceType == "SALE" || x.SourceType == "SALERETURN")
+            .Select(x => x.EntryDate).Distinct().ToArrayAsync();
+        CollectionAssert.AreEquivalent(new[] { date }, postedDates, "Todas las operaciones usan el día contable simulado.");
         var report = await new EfAccountingRepository(factory, tenantContext).GetCostCenterSalesAsync(date, date);
         var centerSummary = report.Centers.Single();
         Assert.AreEqual(costCenter.Id, centerSummary.CostCenterId);
@@ -1143,10 +1148,11 @@ public sealed class PurchaseAccountingIntegrationTests
         public void SetUser(Guid? value) => CurrentUserId = value;
     }
 
-    private sealed class FixedClock(DateOnly date) : IBusinessClock
+    private sealed class FixedClock(DateOnly date, bool freezeBusinessDate = false) : IBusinessClock
     {
         public DateTimeOffset UtcNow => new(date.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
-        public DateTimeOffset ToBusinessTime(DateTimeOffset instantUtc) => instantUtc;
+        public DateTimeOffset ToBusinessTime(DateTimeOffset instantUtc) =>
+            freezeBusinessDate ? new DateTimeOffset(date.ToDateTime(TimeOnly.FromDateTime(instantUtc.UtcDateTime)), TimeSpan.Zero) : instantUtc;
         public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) CurrentBusinessDayUtc => GetUtcRange(date, date);
         public (DateTimeOffset StartUtc, DateTimeOffset EndUtc) GetUtcRange(DateOnly startInclusive, DateOnly endInclusive) =>
             (new DateTimeOffset(startInclusive.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
