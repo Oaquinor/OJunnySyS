@@ -4,7 +4,7 @@ namespace OJunnySyS.Domain.Cooperatives;
 
 public enum CooperativeMovementKind { Deposit, Withdrawal }
 public enum CooperativeDocumentStatus { Draft, Confirmed, Cancelled }
-public enum CooperativeLoanStatus { Draft, Submitted, Cancelled }
+public enum CooperativeLoanStatus { Draft, Submitted, Cancelled, ReviewedFavorable, ReviewedUnfavorable }
 
 public static class CooperativeRules
 {
@@ -139,6 +139,10 @@ public sealed class CooperativeLoanRequest : TenantEntity
     public string Purpose { get; private set; } = "";
     public Guid CreatedBy { get; private set; }
     public CooperativeLoanStatus Status { get; private set; }
+    public Guid? ReviewedBy { get; private set; }
+    public DateTimeOffset? ReviewedAtUtc { get; private set; }
+    public string? ReviewReason { get; private set; }
+    public string? ReviewEvidence { get; private set; }
     public long Revision { get; private set; }
     public void Submit(long expectedRevision)
     {
@@ -146,10 +150,25 @@ public sealed class CooperativeLoanRequest : TenantEntity
         if (Status != CooperativeLoanStatus.Draft) throw new DomainException("La solicitud ya no es un borrador.");
         Status = CooperativeLoanStatus.Submitted; Revision++; MarkUpdated();
     }
+    public void Review(Guid actor, bool favorable, string reason, string evidence, long expectedRevision, DateTimeOffset now)
+    {
+        CooperativeRules.Revision(Revision, expectedRevision);
+        CooperativeRules.Actor(actor);
+        if (Status != CooperativeLoanStatus.Submitted) throw new DomainException("Solo se puede dictaminar una solicitud enviada a revisión.");
+        if (actor == CreatedBy) throw new DomainException("El dictamen debe registrarlo otra persona autorizada.");
+        var validatedReason = CooperativeRules.Text(reason, 500, "el motivo del dictamen");
+        var validatedEvidence = CooperativeRules.Text(evidence, 160, "la referencia del soporte revisado");
+        ReviewedBy = actor;
+        ReviewedAtUtc = now.ToUniversalTime();
+        ReviewReason = validatedReason;
+        ReviewEvidence = validatedEvidence;
+        Status = favorable ? CooperativeLoanStatus.ReviewedFavorable : CooperativeLoanStatus.ReviewedUnfavorable;
+        Revision++; MarkUpdated();
+    }
     public void Cancel(long expectedRevision)
     {
         CooperativeRules.Revision(Revision, expectedRevision);
-        if (Status == CooperativeLoanStatus.Cancelled) throw new DomainException("La solicitud ya está cancelada.");
+        if (Status is not (CooperativeLoanStatus.Draft or CooperativeLoanStatus.Submitted)) throw new DomainException("Solo se puede cancelar una solicitud pendiente, no un dictamen registrado.");
         Status = CooperativeLoanStatus.Cancelled; Revision++; MarkUpdated();
     }
 }

@@ -13,6 +13,7 @@ public sealed class CooperativeService(ICooperativeRepository repository)
     public Task CancelMovementAsync(Guid id, long revision, CancellationToken ct = default) => repository.CancelMovementAsync(id, revision, ct);
     public Task<Guid> DraftLoanAsync(CreateCooperativeLoanRequest request, CancellationToken ct = default) => repository.DraftLoanAsync(request, ct);
     public Task SubmitLoanAsync(Guid id, long revision, CancellationToken ct = default) => repository.SubmitLoanAsync(id, revision, ct);
+    public Task ReviewLoanAsync(Guid id, ReviewCooperativeLoanRequest request, CancellationToken ct = default) => repository.ReviewLoanAsync(id, request, ct);
     public Task CancelLoanAsync(Guid id, long revision, CancellationToken ct = default) => repository.CancelLoanAsync(id, revision, ct);
     public Task<CooperativeStatement> StatementAsync(Guid accountId, CancellationToken ct = default) => repository.StatementAsync(accountId, ct);
 }

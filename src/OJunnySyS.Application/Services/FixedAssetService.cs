@@ -42,6 +42,9 @@ public sealed class FixedAssetService(IFixedAssetRepository repository)
         return repository.SetActiveAsync(id, request, ct);
     }
 
+    public Task<FixedAssetApprovalDto?> GetApprovalAsync(Guid id, CancellationToken ct = default) => repository.GetApprovalAsync(id, ct);
+    public Task<FixedAssetApprovalDto> ApproveAsync(Guid id, ApproveFixedAssetRequest request, CancellationToken ct = default) => repository.ApproveAsync(id, request, ct);
+
     public async Task<FixedAssetDepreciationPreviewDto?> PreviewAsync(Guid id, CancellationToken ct = default)
     {
         var asset = await GetAsync(id, ct);

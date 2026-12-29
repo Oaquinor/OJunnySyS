@@ -12,3 +12,10 @@ Este cambio **no persiste una aprobación** ni habilita contabilización. Antes 
 - Validar pruebas integrales: aprobación sin duplicados, dos usuarios simultáneos, dos tenants, período cerrado, cuenta inactiva, cambio de ficha concurrente, error a mitad de operación, reversión única, conciliación del auxiliar con el libro mayor y ausencia de posting en simulación.
 
 La arquitectura admite la fase durable, pero no se debe habilitar hasta crear su persistencia, permisos y pruebas de integración.
+
+
+## Fase durable implementada
+
+La autorización explícita persiste `FixedAssetApproval` sin crear asientos. Exige permiso Contabilidad vigente y actor de la empresa, revisión exacta, asiento fuente contabilizado y tres cuentas válidas. Se mantiene una aprobación por activo y un vínculo exclusivo al asiento de adquisición. Los datos de base, método, inicio, revisión, usuario y fecha son históricos e inmutables. Se bloquea la edición y baja del activo aprobado hasta disponer de un proceso de corrección. La simulación existente sigue siendo una estimación independiente; no consume la aprobación ni contabiliza.
+
+No existe posting, movimiento mensual ni reversión automática. Antes de habilitarlos deben comprobarse nuevamente cuentas y fuente, períodos, vínculo y política contable/fiscal. No se crean aprobaciones históricas por migración. La documentación de aprobación no modifica períodos históricos ni asientos publicados.

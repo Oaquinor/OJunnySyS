@@ -105,6 +105,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
     public DbSet<ChartAccount> ChartAccounts => Set<ChartAccount>();
     public DbSet<BudgetAllocation> BudgetAllocations => Set<BudgetAllocation>();
+    public DbSet<FixedAssetApproval> FixedAssetApprovals => Set<FixedAssetApproval>();
     public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
     public DbSet<AccountingPeriodControl> AccountingPeriodControls => Set<AccountingPeriodControl>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
@@ -421,6 +422,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
 
     private void EnforceTenantBoundary()
     {
+        if (ChangeTracker.Entries<FixedAssetApproval>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new DomainException("La aprobación contable del activo conserva su historial; no puede modificarse ni eliminarse.");
         foreach (var entry in ChangeTracker.Entries<TenantEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
             if (CurrentTenantId is not { } tenantId || entry.Entity.TenantId != tenantId)
@@ -564,6 +567,7 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<CostCenter>(modelBuilder);
         ApplyTenantQueryFilter<BudgetAllocation>(modelBuilder);
         ApplyTenantQueryFilter<FixedAsset>(modelBuilder);
+        ApplyTenantQueryFilter<FixedAssetApproval>(modelBuilder);
         ApplyTenantQueryFilter<CooperativeMember>(modelBuilder);
         ApplyTenantQueryFilter<CooperativeAccount>(modelBuilder);
         ApplyTenantQueryFilter<CooperativeMovement>(modelBuilder);

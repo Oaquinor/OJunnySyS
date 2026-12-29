@@ -208,11 +208,18 @@ public sealed class SaleLine
     }
 
     private SaleLine() { }
-    public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, decimal quantity, decimal taxRate = 0m, decimal unitCost = 0m, decimal uncostedQuantity = 0, decimal discountPercent = 0m, DgiiTaxIndicator? dgiiTaxIndicator = null)
+    public SaleLine(Guid productId, string sku, string productName, decimal unitPrice, decimal quantity, decimal taxRate = 0m, decimal unitCost = 0m, decimal uncostedQuantity = 0, decimal discountPercent = 0m, DgiiTaxIndicator? dgiiTaxIndicator = null, decimal? catalogUnitPrice = null, string? manualPriceReason = null, string? manualPriceCurrency = null)
     {
         InventoryQuantity.Validate(quantity);
         if (quantity <= 0) throw new DomainException("La cantidad debe ser mayor que cero.");
         if (unitPrice < 0) throw new DomainException("El precio no puede ser negativo.");
+        if (catalogUnitPrice is not null)
+        {
+            if (catalogUnitPrice < 0 || catalogUnitPrice > 9999999999.99m || catalogUnitPrice != decimal.Round(catalogUnitPrice.Value, 2) || unitPrice > 9999999999.99m || unitPrice != decimal.Round(unitPrice, 2) || string.IsNullOrWhiteSpace(manualPriceReason) || manualPriceReason.Trim().Length > 300 || manualPriceCurrency is null || manualPriceCurrency.Length != 3 || manualPriceCurrency.Any(c => !char.IsAsciiLetterUpper(c)))
+                throw new DomainException("El precio manual exige referencia de catálogo, motivo y moneda válidos.");
+        }
+        else if (manualPriceReason is not null || manualPriceCurrency is not null) throw new DomainException("El precio manual no está completo.");
+        CatalogUnitPrice = catalogUnitPrice; ManualPriceReason = manualPriceReason?.Trim(); ManualPriceCurrency = manualPriceCurrency;
         if (taxRate is < 0 or > 1) throw new DomainException("La tasa de impuesto del artículo debe estar entre 0 y 100 por ciento.");
         if (unitCost is < 0 or > 9999999999.9999m) throw new DomainException("El costo unitario del artículo no es válido.");
         if (discountPercent is < 0 or > 100) throw new DomainException("El descuento debe estar entre 0 y 100 por ciento.");
@@ -231,6 +238,9 @@ public sealed class SaleLine
     public string Sku { get; private set; } = "";
     public string ProductName { get; private set; } = "";
     public decimal UnitPrice { get; private set; }
+    public decimal? CatalogUnitPrice { get; private set; }
+    public string? ManualPriceReason { get; private set; }
+    public string? ManualPriceCurrency { get; private set; }
     public decimal UnitCost { get; private set; }
     public decimal UncostedQuantity { get; private set; }
     public decimal CostedQuantity => Quantity - UncostedQuantity;

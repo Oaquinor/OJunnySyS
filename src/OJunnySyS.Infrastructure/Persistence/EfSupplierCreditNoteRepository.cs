@@ -161,6 +161,7 @@ public sealed class EfSupplierCreditNoteRepository(
             .ToDictionaryAsync(x => x.LineId, x => x.Quantity, cancellationToken);
         var requestedTotal = 0m;
         var noteLines = new List<SupplierCreditNoteLine>(requested.Length);
+        var inventoryMovements = new List<InventoryMovement>();
         var inventoryValue = 0m;
         var taxValue = 0m;
 
@@ -191,10 +192,11 @@ public sealed class EfSupplierCreditNoteRepository(
             requestedTotal += line.LineTotal + line.TaxAmount;
             taxValue += line.TaxAmount;
             var cost = product.ConsumeInventory(item.Quantity);
-            inventoryValue += decimal.Round(cost.UnitCost * (item.Quantity - cost.UncostedQuantity), 2, MidpointRounding.AwayFromZero);
+            var valuationAmount = decimal.Round(cost.UnitCost * (item.Quantity - cost.UncostedQuantity), 2, MidpointRounding.AwayFromZero);
+            inventoryValue += valuationAmount;
             warehouseStock.Adjust(-item.Quantity);
-            db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.SupplierReturn,
-                -item.Quantity, warehouseStock.Quantity, $"Nota {request.CreditNoteNumber.Trim()}", order.WarehouseId));
+            inventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.SupplierReturn,
+                -item.Quantity, warehouseStock.Quantity, $"Nota {request.CreditNoteNumber.Trim()}", order.WarehouseId, cost.UnitCost, item.Quantity - cost.UncostedQuantity, valuationAmount));
         }
 
         var payments = await db.SupplierPayments.AsNoTracking().Where(x => x.SupplierInvoiceId == invoice.Id)
@@ -211,6 +213,8 @@ public sealed class EfSupplierCreditNoteRepository(
         var note = new SupplierCreditNote(tenantId, invoice.Id, order.Id, order.Number, invoice.SupplierId,
             invoice.SupplierName, invoice.InvoiceNumber, request.CreditNoteNumber, today, actorId,
             request.IdempotencyKey, fingerprint, request.Reference, appliedToInvoice, unappliedAmount, noteLines);
+        foreach (var movement in inventoryMovements) movement.LinkSourceDocument(note.Id);
+        db.InventoryMovements.AddRange(inventoryMovements);
         var requiredCodes = new List<string>();
         if (appliedToInvoice > 0m) requiredCodes.Add("2000");
         if (unappliedAmount > 0m) requiredCodes.Add("1210");

@@ -191,7 +191,7 @@ public sealed partial class EfInventoryOperationsRepository(
         db.InventoryAdjustments.Add(adjustment);
         if (quantityDelta != 0)
             db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.StockAdjustment,
-                quantityDelta, stock.Quantity, number, warehouse.Id));
+                quantityDelta, stock.Quantity, number, warehouse.Id, unitCost, costedQuantity, valuationAmount, adjustment.Id));
 
         if (journalEntryNumber is not null)
         {
@@ -224,6 +224,7 @@ public sealed partial class EfInventoryOperationsRepository(
         var tenantId = tenantContext.GetRequiredTenantId();
         var (startUtc, endUtc) = businessClock.GetUtcRange(from, to);
         await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken);
 
         var product = await db.Products.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Id == productId)
@@ -245,16 +246,26 @@ public sealed partial class EfInventoryOperationsRepository(
             .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
             .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
         var inPeriod = ledger.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc);
-        var total = await inPeriod.CountAsync(cancellationToken);
+        var totals = await inPeriod.GroupBy(_ => 1).Select(group => new
+        {
+            Count = group.Count(),
+            Evidence = group.Count(x => x.ValuationAmountSnapshot != null),
+            Quantity = group.Sum(x => Math.Abs(x.QuantityDelta)),
+            Costed = group.Sum(x => x.CostedQuantitySnapshot ?? 0m),
+            Incoming = group.Sum(x => x.QuantityDelta > 0 ? x.ValuationAmountSnapshot ?? 0m : 0m),
+            Outgoing = group.Sum(x => x.QuantityDelta < 0 ? x.ValuationAmountSnapshot ?? 0m : 0m)
+        }).SingleOrDefaultAsync(cancellationToken);
+        var total = totals?.Count ?? 0;
         var size = Math.Clamp(pageSize, 1, 100);
         var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
         var resolvedPage = Math.Clamp(page, 1, pages);
         var entries = await inPeriod.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .Skip((resolvedPage - 1) * size).Take(size)
-            .Select(x => new InventoryKardexMovement(x.Id, x.CreatedAtUtc, x.Type, x.QuantityDelta, x.BalanceAfter, x.Reference))
+            .Select(x => new InventoryKardexMovement(x.Id, x.CreatedAtUtc, x.Type, x.QuantityDelta, x.BalanceAfter, x.Reference, x.UnitCostSnapshot, x.CostedQuantitySnapshot, x.ValuationAmountSnapshot, x.SourceDocumentId))
             .ToListAsync(cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return new InventoryKardexPageData(productId, product.Sku, product.Name, warehouseId, warehouseName,
-            from, to, opening, closing, entries, resolvedPage, size, total);
+            from, to, opening, closing, entries, resolvedPage, size, total, totals?.Evidence ?? 0, totals?.Quantity ?? 0m, totals?.Costed ?? 0m, totals?.Incoming ?? 0m, totals?.Outgoing ?? 0m);
     }
 }

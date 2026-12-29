@@ -121,6 +121,14 @@ public sealed class PurchaseAccountingIntegrationTests
         verify.CurrentTenantId = tenant.Id;
         Assert.AreEqual(5, await verify.InventoryAdjustments.CountAsync());
         Assert.AreEqual(4, await verify.InventoryMovements.CountAsync(x => x.Type == InventoryMovementType.StockAdjustment));
+        var valuedAdjustments = await verify.InventoryMovements.Where(x => x.Type == InventoryMovementType.StockAdjustment).ToListAsync();
+        var adjustmentDocuments = await verify.InventoryAdjustments.ToListAsync();
+        foreach (var valued in valuedAdjustments)
+        {
+            var document = adjustmentDocuments.Single(x => x.Id == valued.SourceDocumentId);
+            Assert.AreEqual(document.UnitCost, valued.UnitCostSnapshot);
+            Assert.AreEqual(document.ValuationAmount, valued.ValuationAmountSnapshot);
+        }
         Assert.AreEqual(10, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity);
         var persistedProduct = await verify.Products.SingleAsync(x => x.Id == product.Id);
         Assert.AreEqual(10, persistedProduct.StockOnHand);
@@ -257,6 +265,9 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(8, (await verify.WarehouseStocks.SingleAsync(x => x.WarehouseId == warehouse.Id && x.ProductId == product.Id)).Quantity);
         Assert.AreEqual(1, await verify.Sales.CountAsync(x => x.SalesQuoteId == quote.Id));
         Assert.AreEqual(1, await verify.InventoryMovements.CountAsync(x => x.Reference == sale.Number));
+        var valuedSale = await verify.InventoryMovements.SingleAsync(x => x.Reference == sale.Number);
+        Assert.AreEqual(sale.Id, valuedSale.SourceDocumentId);
+        Assert.AreEqual(sale.Lines.Single().CostTotal, valuedSale.ValuationAmountSnapshot);
         var entry = await verify.JournalEntries.Include(x => x.Lines).SingleAsync(x => x.SourceType == "SALE" && x.SourceId == sale.Id);
         Assert.AreEqual(today, entry.EntryDate, "La venta se contabiliza en la fecha local definida para la empresa.");
         Assert.AreEqual(entry.Lines.Sum(x => x.Debit), entry.Lines.Sum(x => x.Credit));
@@ -971,6 +982,11 @@ public sealed class PurchaseAccountingIntegrationTests
         Assert.AreEqual(1, persistedCreditNote.Lines.Single().Quantity);
         var supplierReturn = await verify.InventoryMovements.SingleAsync(x => x.Type == InventoryMovementType.SupplierReturn);
         Assert.AreEqual(-1, supplierReturn.QuantityDelta);
+        Assert.AreEqual(creditNote.Id, supplierReturn.SourceDocumentId);
+        Assert.IsNotNull(supplierReturn.ValuationAmountSnapshot);
+        var receiptMovements = await verify.InventoryMovements.Where(x => x.Reference == order.Number).ToListAsync();
+        var receiptBatchIds = await verify.PurchaseReceiptBatches.Where(x => x.PurchaseOrderId == order.Id).Select(x => x.Id).ToListAsync();
+        Assert.IsTrue(receiptMovements.All(x => x.SourceDocumentId.HasValue && receiptBatchIds.Contains(x.SourceDocumentId.Value) && x.CostedQuantitySnapshot == x.QuantityDelta));
         var creditNoteJournal = await verify.JournalEntries.Include(x => x.Lines)
             .SingleAsync(x => x.SourceType == "SUPPLIERCREDITNOTE" && x.SourceId == creditNote.Id);
         Assert.AreEqual(creditNoteJournal.Lines.Sum(x => x.Debit), creditNoteJournal.Lines.Sum(x => x.Credit),

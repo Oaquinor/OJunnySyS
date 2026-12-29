@@ -18,6 +18,7 @@ public static class CooperativeEndpoints
         api.MapPost("/movements/{id:guid}/cancel", (Guid id, CooperativeRevisionRequest request, CooperativeService service, CancellationToken ct) => ChangeAsync(() => service.CancelMovementAsync(id, request.ExpectedRevision, ct)));
         api.MapPost("/loans", (CreateCooperativeLoanRequest request, CooperativeService service, CancellationToken ct) => CreateAsync(() => service.DraftLoanAsync(request, ct)));
         api.MapPost("/loans/{id:guid}/submit", (Guid id, CooperativeRevisionRequest request, CooperativeService service, CancellationToken ct) => ChangeAsync(() => service.SubmitLoanAsync(id, request.ExpectedRevision, ct)));
+        api.MapPost("/loans/{id:guid}/review", (Guid id, ReviewCooperativeLoanRequest request, CooperativeService service, CancellationToken ct) => ChangeAsync(() => service.ReviewLoanAsync(id, request, ct)));
         api.MapPost("/loans/{id:guid}/cancel", (Guid id, CooperativeRevisionRequest request, CooperativeService service, CancellationToken ct) => ChangeAsync(() => service.CancelLoanAsync(id, request.ExpectedRevision, ct)));
     }
     private static async Task<IResult> CreateAsync(Func<Task<Guid>> action)

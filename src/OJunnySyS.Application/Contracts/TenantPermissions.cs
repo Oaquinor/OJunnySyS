@@ -10,6 +10,7 @@ public static class TenantPermissions
     public const string CooperativeRead = "cooperative.read";
     public const string CooperativeManage = "cooperative.manage";
     public const string CooperativeConfirm = "cooperative.confirm";
+    public const string CooperativeLoanReview = "cooperative.loan.review";
     public const string CustomersManage = "customers.manage";
     public const string ProductsManage = "products.manage";
     public const string RecruitmentRead = "hr.candidates.read";
@@ -47,6 +48,7 @@ public static class TenantPermissions
     public const string CompanyManage = "company.manage";
     public const string PaymentMethodsManage = "payment-methods.manage";
     public const string DiscountsApply = "sales.discounts.apply";
+    public const string SalesPricesOverride = "sales.prices.override";
     public const string AuditRead = "audit.read";
     public const string DocumentRetentionManage = "documents.retention.manage";
 
@@ -54,6 +56,7 @@ public static class TenantPermissions
     [
         new(CooperativeRead, "Consultar cooperativa", "Consultar afiliados, ahorro y solicitudes de préstamo.", "Cooperativa"),
         new(CooperativeManage, "Preparar cooperativa", "Registrar afiliados, cuentas y borradores; no permite confirmar movimientos.", "Cooperativa"),
+        new(CooperativeLoanReview, "Dictaminar solicitudes de préstamo", "Registrar dictamen interno de otra persona; no autoriza desembolsos ni contratos.", "Cooperativa"),
         new(CooperativeConfirm, "Confirmar ahorro", "Confirmar movimientos preparados por otra persona. Requiere consulta de cooperativa.", "Cooperativa"),
         new(CustomersManage, "Clientes", "Consultar, crear y actualizar clientes y su actividad.", "CRM"),
         new(RecruitmentRead, "Leer candidaturas", "Consultar candidatos, agenda e informes de selección.", "RRHH"),
@@ -92,6 +95,7 @@ public static class TenantPermissions
         new(CompanyManage, "Empresa e impuestos", "Cambiar datos, impuestos y configuración del negocio.", "Empresa"),
         new(PaymentMethodsManage, "Medios de pago", "Configurar medios de pago y sus cuentas contables.", "Empresa"),
         new(DiscountsApply, "Descuentos", "Autorizar descuentos en POS y facturación administrativa.", "Ventas"),
+        new(SalesPricesOverride, "Precios manuales", "Modificar precios por artículo al emitir facturas administrativas.", "Ventas"),
         new(AuditRead, "Auditoría", "Consultar el historial de cambios y sus responsables.", "Administración"),
         new(DocumentRetentionManage, "Conservación documental", "Consultar soportes privados y gestionar bloqueos legales de conservación.", "Administración")
     ];
@@ -99,7 +103,7 @@ public static class TenantPermissions
     public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch
     {
         "Administrator" => All.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
-        "Manager" => All.Where(x => x.Code is not (PayrollManage or PayrollPost or ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead or CooperativeRead or CooperativeManage or CooperativeConfirm)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Manager" => All.Where(x => x.Code is not (PayrollManage or PayrollPost or ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead or CooperativeRead or CooperativeManage or CooperativeConfirm or CooperativeLoanReview or SalesPricesOverride)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
         "Salesperson" => new HashSet<string>([CustomersManage, CrmManage, SalesQuotesManage, ReceivablesManage], StringComparer.Ordinal),
         "Cashier" => new HashSet<string>([CustomersManage, PosUse, SalesRead, SalesReturn, ReceivablesManage], StringComparer.Ordinal),
         "PurchasingAgent" => new HashSet<string>([PurchasesManage], StringComparer.Ordinal),

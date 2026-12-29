@@ -83,6 +83,7 @@ public sealed partial class EfPurchaseOrderRepository
                 throw new DomainException("La clave de idempotencia ya se usó para otra recepción.");
             return order;
         }
+        var batch = new PurchaseReceiptBatch(tenantId, order.Id, request.IdempotencyKey, requestFingerprint);
         var receivedLines = new List<(PurchaseOrderLine Line, decimal Subtotal, decimal Tax)>();
         foreach (var receipt in receiptLines)
         {
@@ -98,9 +99,9 @@ public sealed partial class EfPurchaseOrderRepository
             product.ApplyPurchaseCost(receipt.Quantity, line.UnitCost);
             warehouseStock.Adjust(receipt.Quantity);
             product.AdjustStock(receipt.Quantity);
-            db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.PurchaseReceipt, receipt.Quantity, warehouseStock.Quantity, order.Number, order.WarehouseId));
+            db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.PurchaseReceipt, receipt.Quantity, warehouseStock.Quantity, order.Number, order.WarehouseId, line.UnitCost, receipt.Quantity, line.ReceivedSubtotal - subtotalBefore, batch.Id));
         }
-        var batch = new PurchaseReceiptBatch(tenantId, order.Id, request.IdempotencyKey, requestFingerprint);
+
         db.PurchaseReceiptBatches.Add(batch);
         await PostPurchaseReceiptJournalEntryAsync(db, tenantId, order, batch.Id, receivedLines, receivedByUserId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

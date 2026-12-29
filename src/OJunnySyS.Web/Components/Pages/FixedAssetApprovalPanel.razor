@@ -1,0 +1,62 @@
+@using OJunnySyS.Domain.Accounting
+@inject FixedAssetService AssetManager
+@inject AccountingService Accounting
+<section class="panel mt-4 grid gap-3 p-4" aria-label="Aprobación de base contable">
+    <h2 class="font-display text-lg font-bold">Base contable · @Asset.Code</h2>
+    <p class="text-sm text-amber-800">Esta autorización documenta la base y bloquea la edición de la ficha. No contabiliza depreciación ni valida una política fiscal.</p>
+    @if (_error is not null) { <p role="alert" class="inline-error">@_error</p> }
+    @if (_approval is { } approval)
+    {
+        <p role="status" class="font-semibold text-emerald-700">Base aprobada · revisión @approval.AssetRevision · @approval.ApprovedAtUtc.ToString("dd/MM/yyyy HH:mm 'UTC'")</p>
+        <p>Asiento fuente: @NameOfJournal(approval.AcquisitionJournalId) · Inicio: @approval.StartDate.ToString("dd/MM/yyyy")</p>
+        <p>Adquisición: @NameOfAccount(approval.AcquisitionAccountId) · Acumulada: @NameOfAccount(approval.AccumulatedAccountId) · Gasto: @NameOfAccount(approval.ExpenseAccountId)</p>
+        <p>Costo @approval.Cost.ToString("N2") · residual @approval.Residual.ToString("N2") · @approval.LifeMonths meses. Método lineal por mes completo.</p>
+    }
+    else if (!_loaded) { <p role="status">Cargando base contable…</p> }
+    else if (!Asset.IsActive) { <p>El activo debe estar vigente para autorizar.</p> }
+    else
+    {
+        <fieldset disabled="@_busy" class="grid gap-3 sm:grid-cols-2">
+            <label class="grid gap-1">Asiento de adquisición<select @bind="_journal"><option value="@Guid.Empty">Seleccionar asiento</option>@foreach (var j in _journals) { <option value="@j.Id">@j.Number · @j.Description</option> }</select></label>
+            <label class="grid gap-1">Cuenta del activo<select @bind="_asset"><option value="@Guid.Empty">Seleccionar</option>@foreach (var a in _accounts.Where(x => x.Type == AccountType.Asset && x.IsActive)) { <option value="@a.Id">@a.Code · @a.Name</option> }</select></label>
+            <label class="grid gap-1">Cuenta contra-activo<select @bind="_accumulated"><option value="@Guid.Empty">Seleccionar</option>@foreach (var a in _accounts.Where(x => x.Type == AccountType.Asset && x.IsActive)) { <option value="@a.Id">@a.Code · @a.Name</option> }</select></label>
+            <label class="grid gap-1">Cuenta de gasto<select @bind="_expense"><option value="@Guid.Empty">Seleccionar</option>@foreach (var a in _accounts.Where(x => x.Type == AccountType.Expense && x.IsActive)) { <option value="@a.Id">@a.Code · @a.Name</option> }</select></label>
+            <label class="grid gap-1">Primer día del mes de inicio<input type="date" @bind="_start" /></label>
+            <label class="flex items-center gap-2"><input type="checkbox" @bind="_straight" />Confirmo el método lineal por mes completo.</label>
+            <label class="flex items-center gap-2 sm:col-span-2"><input type="checkbox" @bind="_contra" />Confirmo la naturaleza contra-activo de la cuenta acumulada.</label>
+        </fieldset>
+        <button type="button" class="button button-primary justify-self-start" disabled="@(_busy || !_straight || !_contra || _journal == Guid.Empty || _asset == Guid.Empty || _accumulated == Guid.Empty || _expense == Guid.Empty)" @onclick="Approve">Autorizar base sin contabilizar</button>
+    }
+</section>
+@code {
+    [Parameter, EditorRequired] public FixedAssetDto Asset { get; set; } = default!;
+    private FixedAssetApprovalDto? _approval;
+    private IReadOnlyList<ChartAccountDto> _accounts = [];
+    private IReadOnlyList<JournalEntryDto> _journals = [];
+    private Guid _journal, _asset, _accumulated, _expense;
+    private DateOnly _start;
+    private bool _straight, _contra, _loaded, _busy;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _approval = await AssetManager.GetApprovalAsync(Asset.Id);
+            _accounts = await Accounting.GetChartOfAccountsAsync();
+            _journals = await Accounting.GetJournalEntriesAsync(Asset.AcquiredOn, Asset.AcquiredOn, 250);
+            _start = new(Asset.AcquiredOn.Year, Asset.AcquiredOn.Month, 1);
+            _loaded = true;
+        }
+        catch (Exception ex) when (ex is DomainException or TenantAccessException) { _error = ex.Message; }
+    }
+    private string NameOfAccount(Guid id) => _accounts.FirstOrDefault(x => x.Id == id) is { } a ? a.Code + " · " + a.Name : id.ToString();
+    private string NameOfJournal(Guid id) => _journals.FirstOrDefault(x => x.Id == id) is { } j ? j.Number : id.ToString();
+    private async Task Approve()
+    {
+        if (_busy) return;
+        _busy = true; _error = null;
+        try { _approval = await AssetManager.ApproveAsync(Asset.Id, new(Asset.Revision, _journal, _asset, _accumulated, _expense, _start, _straight, _contra)); }
+        catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException or TenantAccessException) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

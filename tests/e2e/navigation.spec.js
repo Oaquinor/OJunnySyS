@@ -625,6 +625,158 @@ test(`facturación registra y recupera un cobro inicial ${split ? 'dividido' : '
 });
 }
 
+test('precio manual conserva motivo, referencia, borrador y recuperación sin doble emisión', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const suffix = randomUUID().slice(0, 8);
+  const customers = await page.request.post('/api/v1/customers', { data: {
+    firstName: `Factura ${suffix}`, lastName: 'Administrativa', email: `invoice-${suffix}@example.test`, phone: '8095553344',
+  } });
+  expect(customers.status()).toBe(201);
+  const customer = await customers.json();
+  const registers = await (await page.request.get('/api/v1/pos/registers')).json();
+  const registerResponse = await page.request.post('/api/v1/pos/registers', { data: {
+    code: `FA${suffix}`, name: `Facturación ${suffix}`, warehouseId: registers[0].warehouseId,
+  } });
+  expect(registerResponse.status()).toBe(201);
+  const register = await registerResponse.json();
+  const productResponse = await page.request.post('/api/v1/products', { data: {
+    sku: `FA-${suffix}`, name: `Artículo factura ${suffix}`, category: 'Pruebas', unitPrice: 100,
+    stockOnHand: 10, initialUnitCost: 25, taxRateOverride: 0.18, initialWarehouseId: register.warehouseId,
+  } });
+  expect(productResponse.status()).toBe(201);
+  const product = await productResponse.json();
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith('ojunny:invoice-submission:v1:')) window.__invoiceSubmission = { key, value };
+      return set.call(this, key, value);
+    };
+  });
+  const interactive = waitForInteractiveRender(page);
+  await page.goto('/app/sales/invoices/new'); await interactive;
+  await page.getByLabel('Punto de facturación').selectOption(register.code);
+  await page.locator('#invoice-customer-search').fill(customer.email);
+  await expect(page.locator('#invoice-customer-search').locator('..').locator('..').getByRole('status')).toContainText('1 clientes');
+  await page.getByRole('combobox', { name: 'Cliente', exact: true }).selectOption(customer.id);
+  await page.locator('#invoice-product-search').fill(product.sku);
+  await expect(page.locator('#invoice-product-search').locator('..').locator('..').getByRole('status')).toContainText('1 productos');
+  await page.getByRole('combobox', { name: 'Artículo', exact: true }).selectOption(product.id);
+  await page.getByLabel('Cantidad', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Agregar artículo' }).click();
+  const draftTitle = `Borrador factura ${suffix}`;
+  await page.getByRole('button', { name: 'Usar precio manual', exact: true }).click();
+  // Apply both real change events without waiting for an intermediate Blazor render.
+  // A stale immutable line snapshot must not discard the second edit.
+  const priceField = await page.getByLabel(`Precio manual de ${product.name}`, { exact: true }).elementHandle();
+  const reasonField = await page.getByLabel('Motivo del precio').elementHandle();
+  await page.evaluate(([price, reason]) => {
+    price.value = '90';
+    reason.value = 'Acuerdo de precio autorizado';
+    price.dispatchEvent(new Event('change', { bubbles: true }));
+    reason.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [priceField, reasonField]);
+  await page.getByLabel('Nombre del borrador').fill(draftTitle);
+  await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+  await expect(page.getByText('Borrador guardado en la empresa.')).toBeVisible();
+  const draftResponse = await page.request.get('/api/v1/sales/invoices/drafts');
+  const draft = (await draftResponse.json()).items.find(item => item.title === draftTitle);
+  expect(draft).toBeTruthy();
+  const draftReload = waitForInteractiveRender(page);
+  await page.reload(); await draftReload;
+  const drafts = page.getByRole('region', { name: 'Borradores de facturación' });
+  await drafts.locator('div.rounded-xl').filter({ hasText: draftTitle }).getByRole('button', { name: 'Abrir borrador' }).click();
+  await expect(page.getByText('Borrador recuperado. Guarda cualquier cambio antes de emitir.')).toBeVisible();
+  await expect(page.getByLabel(`Precio manual de ${product.name}`, { exact: true })).toHaveValue('90');
+  await expect(page.getByLabel('Motivo del precio')).toHaveValue('Acuerdo de precio autorizado');
+  await page.getByLabel('Nombre del borrador').fill(`${draftTitle} revisado`);
+  await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+  await expect(page.getByText('Borrador guardado en la empresa.')).toBeVisible();
+  const revisedDraft = await (await page.request.get(`/api/v1/sales/invoices/drafts/${draft.id}`)).json();
+  expect(revisedDraft.revision).toBe(1);
+  expect(revisedDraft.title).toBe(`${draftTitle} revisado`);
+
+  await expect(page.getByRole('combobox', { name: 'Cliente', exact: true })).toHaveValue(customer.id);
+  await page.getByRole('button', { name: 'Revisar factura' }).click();
+  const review = page.getByRole('complementary', { name: 'Resumen de facturación' });
+  await expect(review).toContainText('RD$212.40');
+  await expect(page.getByRole('region', { name: 'Detalle revisado' })).toContainText('Precio manual');
+  await expect(page.getByRole('region', { name: 'Detalle revisado' })).toContainText('Acuerdo de precio autorizado');
+  await expect(page.getByRole('region', { name: 'Detalle revisado' })).toContainText(product.name);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'artifacts/invoice-mobile-review.png', fullPage: true });
+  await page.getByRole('button', { name: 'Emitir factura', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Factura emitida' });
+  await expect(result).toBeVisible();
+  const heading = await result.getByRole('heading').innerText();
+  const saved = await page.evaluate(() => window.__invoiceSubmission);
+  expect(saved?.key).toBeTruthy();
+  const command = JSON.parse(saved.value).request;
+  const issued = await (await page.request.get('/api/v1/sales?limit=100')).json();
+  const invoice = issued.find(item => item.number === heading.replace('Factura ', '').replace(' emitida', ''));
+  expect(invoice.origin).toBe(1);
+  const emittedDraft = await (await page.request.get(`/api/v1/sales/invoices/drafts/${draft.id}`)).json();
+  expect(emittedDraft.status).toBe(1);
+  expect(emittedDraft.issuedSaleId).toBe(invoice.id);
+  expect(invoice.balanceDue).toBe(212.4);
+  const cash = await page.request.get(`/api/v1/cash/session?registerCode=${register.code}`);
+  expect(await cash.text()).toMatch(/^(null)?$/);
+  // Simulate a response lost after the server committed: the exact saved command is still pending.
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), saved);
+  const recovery = waitForInteractiveRender(page);
+  await page.reload(); await recovery;
+  await expect(page.getByText('Hay una emisión pendiente de confirmar.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Reintentar emisión' }).click();
+  await expect(page.getByRole('region', { name: 'Factura emitida' }).getByRole('heading')).toHaveText(heading);
+  const replay = await page.request.post('/api/v1/sales/invoices/', { data: command });
+  expect(replay.status()).toBe(200);
+  expect((await replay.json()).id).toBe(invoice.id);
+  const tampered = await page.request.post('/api/v1/sales/invoices/', { data: { ...command, invoice: { ...command.invoice, manualPrices: command.invoice.manualPrices.map(p => ({...p, reason: 'Otro motivo'})) } } });
+  expect([400,409]).toContain(tampered.status());
+  const catalog = await (await page.request.get(`/api/v1/products?search=${product.sku}`)).json();
+  expect(catalog[0].stockOnHand).toBe(8);
+  expect(await page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull();
+  await page.getByRole('link', { name: 'Ver e imprimir factura' }).click();
+  await expect(page.locator('#invoice-print-document')).toContainText(product.name);
+  await expect(page.locator('#invoice-print-document')).toContainText('RD$212.40');
+  await expect(page.locator('#invoice-print-document')).toContainText('Precio manual');
+  await expect(page.locator('#invoice-print-document')).not.toContainText('Acuerdo de precio autorizado');
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  const box = pdf.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+  expect(Number(box[1])).toBeCloseTo(595.28, 0);
+  expect(Number(box[2])).toBeCloseTo(841.89, 0);
+  const cancelTitle = `Descartar ${suffix}`;
+  const cancelResponse = await page.request.post('/api/v1/sales/invoices/drafts', { data: { title: cancelTitle, invoice: command.invoice } });
+  expect(cancelResponse.status()).toBe(201);
+  const cancelDraft = await cancelResponse.json();
+  const cancelInteractive = waitForInteractiveRender(page);
+  await page.goto('/app/sales/invoices/new'); await cancelInteractive;
+  const cancelRow = page.getByRole('region', { name: 'Borradores de facturación' }).locator('div.rounded-xl').filter({ hasText: cancelTitle });
+  await cancelRow.getByRole('button', { name: 'Abrir borrador' }).click();
+  await expect(page.getByLabel('Nombre del borrador')).toHaveValue(cancelTitle);
+  await cancelRow.getByRole('button', { name: 'Cancelar borrador' }).click();
+  const cancelDialog = page.getByRole('dialog', { name: 'Cancelar borrador' });
+  await cancelDialog.getByRole('button', { name: 'Volver', exact: true }).click();
+  expect((await (await page.request.get(`/api/v1/sales/invoices/drafts/${cancelDraft.id}`)).json()).status).toBe(0);
+  await cancelRow.getByRole('button', { name: 'Cancelar borrador' }).click();
+  await cancelDialog.getByRole('button', { name: 'Confirmar cancelación' }).click();
+  await expect(page.getByText('Borrador cancelado. Su historial se conserva.')).toBeVisible();
+  await expect(cancelRow).toHaveCount(0);
+  await page.getByLabel('Estado del borrador').selectOption('Cancelled');
+  await expect(cancelRow).toContainText('Cancelado');
+  await expect(cancelRow.getByRole('button', { name: 'Cancelar borrador' })).toHaveCount(0);
+
+  await expect(page.getByLabel('Nombre del borrador')).toHaveValue('Factura en preparación');
+  expect((await (await page.request.get(`/api/v1/sales/invoices/drafts/${cancelDraft.id}`)).json()).status).toBe(2);
+  expect((await (await page.request.get(`/api/v1/products?search=${product.sku}`)).json())[0].stockOnHand).toBe(8);
+
+
+});
+
 test('CRM reprograma tareas, conserva cambios y protege el historial completado', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);
@@ -1175,6 +1327,10 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   await expect(receipt).toContainText('Recepción de compra');
   await expect(receipt.locator('td').nth(3)).toHaveText('2');
   await expect(receipt.locator('td').nth(5)).toHaveText(/^[0-9]+/);
+  await expect(receipt.locator('td').nth(6)).toHaveText(/240[.,]0000/);
+  await expect(receipt.locator('td').nth(8)).toHaveText(/480[.,]00/);
+  await expect(receipt.locator('td').nth(9)).toHaveText('Con evidencia');
+  await expect(page.getByRole('region', { name: 'Cobertura de valoración' })).toBeVisible();
   const kardexExport = page.getByRole('link', { name: /Exportar página/ });
   const appliedKardexUrl = await kardexExport.getAttribute('href');
   await kardexFilters.getByLabel('Desde').fill('2000-01-01');
@@ -1182,6 +1338,10 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   const kardexCsv = await page.request.get(appliedKardexUrl);
   expect(kardexCsv.ok()).toBe(true);
   expect(await kardexCsv.text()).toContain(kardexOrderNumber);
+  const csvBody = await kardexCsv.text();
+  expect(csvBody).toContain('Costo unitario histórico');
+  const csvReceipt = csvBody.split(/\r?\n/).find(line => line.includes(kardexOrderNumber));
+  expect(csvReceipt).toContain(',240,2,480,Con evidencia,');
   // `request` has a separate unauthenticated cookie jar from page.request.
   for (const url of [appliedStatementUrl, appliedKardexUrl]) {
     const unauthorized = await anonymousRequest.get(url, { maxRedirects: 0 });
@@ -1708,7 +1868,8 @@ test('usuarios permite crear roles con permisos y asignar varios roles por perso
 
 async function createIsolatedPosProduct(page, prefix) {
   const suffix = randomUUID().slice(0, 8);
-  await expect(page.locator('#pos-register')).toHaveValue(/.+/);
+  // WASM renders the empty selector before the authenticated terminal query completes.
+  await expect(page.locator('#pos-register')).toHaveValue(/.+/, { timeout: 20_000 });
   const registerCode = await page.locator('#pos-register').inputValue();
   const terminalsResponse = await page.request.get('/api/v1/pos/client/terminals');
   expect(terminalsResponse.ok()).toBe(true);

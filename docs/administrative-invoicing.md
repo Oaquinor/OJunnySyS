@@ -21,7 +21,7 @@ El punto comparte la numeración, el almacén y el centro de costo configurados 
 
 ## Límites vigentes
 
-Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye todavía edición posterior del documento emitido, precios manuales ni una fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
+Este flujo emite documentos actuales a crédito con artículos existentes y precios del catálogo/lista. Incluye borradores administrativos guardados en MySQL. No incluye edición posterior del documento emitido ni fecha de emisión retroactiva. El almacenamiento de recuperación corresponde a una emisión pendiente, no sustituye un módulo de borradores. La firma/envío de e-CF continúa en el flujo fiscal existente y requiere la configuración y autorizaciones correspondientes; esta implementación no prueba certificación ni envío real ante DGII.
 
 ## Evidencia
 
@@ -68,3 +68,10 @@ La factura admite descuentos porcentuales entre 0 y 100 con el permiso `sales.di
 Todos los recibos se registran dentro de la transacción de emisión. El fallo de cualquier medio revierte factura, recibos, numeración, inventario y asientos. El marcador existente de cobro inicial guarda, para conjuntos, una huella determinista de claves, importes, medios, referencias y punto. Así el reintento acepta cambiar el orden del conjunto, pero rechaza agregar, quitar o modificar cobros. Para comandos individuales conserva la clave histórica. La recuperación del navegador restaura todos los medios y la impresión muestra cada recibo por separado.
 
 `SalesInvoiceCollectionRules` centraliza las validaciones de estructura, claves, medios, importes y punto para el servicio, el repositorio y la pantalla. Antes de conservar un comando pendiente, la pantalla comprueba también el total contra la revisión. Los errores de entrada conservan la revisión y permiten corregir el cobro; un rechazo del servidor después del envío libera el comando y exige revisar de nuevo. Los resultados inciertos siguen conservando el comando exacto.
+
+
+## Precio manual administrativo
+
+El permiso `sales.prices.override` es independiente de descuentos y POS. El usuario autorizado puede elegir explícitamente precio manual por artículo, indicar importe de cero o mayor con dos decimales y motivo obligatorio (hasta 300 caracteres) en la moneda de la empresa. Se puede restaurar el precio de catálogo antes de emitir. El servidor vuelve a comprobar permiso al guardar borrador, revisar y emitir una nueva factura. No se modifican precios de producto o lista.
+
+La línea conserva precio aplicado, referencia de catálogo/lista y motivo y moneda internos; la huella revisada incluye estos valores y detecta cambios del catálogo incluso si el precio manual no cambia. El reintento exacto de una emisión registrada recupera el documento previo, sin afectar stock, numeración ni contabilidad otra vez. El motivo no se muestra en la impresión al cliente, donde aparece la referencia y precio aplicado. Borradores anteriores sin precio manual siguen vigentes; migración aditiva sin backfill de valores inventados. La validación fiscal y emisión e-CF real quedan fuera de este cambio.

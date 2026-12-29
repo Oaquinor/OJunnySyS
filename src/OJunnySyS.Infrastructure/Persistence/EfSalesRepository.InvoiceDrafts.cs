@@ -23,6 +23,13 @@ public sealed partial class EfSalesRepository
     {
         await using var db = await CreateDbContextAsync(ct);
         await RequireInvoiceAccessAsync(db, actorId, ct);
+        var manualPrices = OJunnySyS.Application.Services.SalesInvoiceManualPriceRules.Validate(request.Invoice);
+        if (manualPrices.Count > 0)
+        {
+            await RequireManualPriceAccessAsync(db, actorId, ct);
+            var currency = await db.Tenants.Where(x => x.Id == tenantContext.GetRequiredTenantId()).Select(x => x.CurrencyCode).SingleAsync(ct);
+            EnsureManualPriceCurrency(manualPrices, currency);
+        }
         if (!await db.Customers.AnyAsync(x => x.Id == request.Invoice.CustomerId && x.IsActive, ct))
             throw new DomainException("Selecciona un cliente activo de esta empresa.");
         var productIds = request.Invoice.Lines.Select(x => x.ProductId).Distinct().ToArray();

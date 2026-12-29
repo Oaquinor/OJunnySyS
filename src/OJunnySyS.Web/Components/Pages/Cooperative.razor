@@ -100,12 +100,34 @@ else
             <label class="grid gap-1 text-sm">Propósito<textarea @bind="_purpose" maxlength="500"></textarea></label>
             <button class="button button-primary" disabled="@_busy" @onclick="DraftLoanAsync">Guardar solicitud en borrador</button>
         </section> }
-        <section class="panel p-5"><h2 class="font-display text-xl font-bold">Solicitudes recientes</h2><p class="text-xs text-muted">Hasta 100 solicitudes por página. Enviar a revisión no aprueba crédito ni crea una deuda.</p>
-            @foreach (var loan in _board.Loans) { <article class="grid gap-2 border-b border-line py-3"><strong>@loan.MemberName · @loan.Currency @loan.Principal.ToString("N2")</strong><p>@loan.Purpose</p><p class="text-sm text-muted">@LoanStatusName(loan.Status)</p><div class="flex flex-wrap gap-2">
+        <section class="panel p-5"><h2 class="font-display text-xl font-bold">Solicitudes recientes</h2><p class="text-xs text-muted">Hasta 100 solicitudes por página. Un dictamen interno no aprueba el contrato, crea una deuda ni autoriza desembolsos.</p>
+            @foreach (var loan in _board.Loans) { <article class="grid gap-2 border-b border-line py-3"><strong>@loan.MemberName · @loan.Currency @loan.Principal.ToString("N2")</strong><p>@loan.Purpose</p><p class="text-sm text-muted">@LoanStatusName(loan.Status)</p>
+                @if (loan.ReviewedBy.HasValue)
+                {
+                    <div class="rounded-lg border border-line bg-slate-50 p-3 text-sm">
+                        <p><strong>Dictamen de</strong> @(string.IsNullOrWhiteSpace(loan.ReviewerName) ? loan.ReviewedBy.Value.ToString() : loan.ReviewerName)</p>
+                        <p><strong>Fecha UTC:</strong> @loan.ReviewedAtUtc?.ToString("dd/MM/yyyy HH:mm")</p>
+                        <p><strong>Motivo:</strong> @loan.ReviewReason</p><p><strong>Soporte:</strong> @loan.ReviewEvidence</p>
+                    </div>
+                }
+                <div class="flex flex-wrap gap-2">
                 @if (_board.CanManage && loan.Status == CooperativeLoanStatus.Draft) { <button class="button button-secondary" disabled="@_busy" @onclick="() => SubmitLoanAsync(loan)">Enviar a revisión</button> }
-                @if (_board.CanManage && loan.Status != CooperativeLoanStatus.Cancelled) { <button class="button button-secondary" disabled="@_busy" @onclick="() => CancelLoanAsync(loan)">Cancelar solicitud</button> }
+                @if (_board.CanReviewLoan && loan.Status == CooperativeLoanStatus.Submitted && loan.CreatedBy != _board.CurrentActorId) { <button class="button button-primary" disabled="@_busy" @onclick="() => PrepareLoanReview(loan)">Registrar dictamen</button> }
+                @if (_board.CanManage && (loan.Status is CooperativeLoanStatus.Draft or CooperativeLoanStatus.Submitted)) { <button class="button button-secondary" disabled="@_busy" @onclick="() => CancelLoanAsync(loan)">Cancelar solicitud</button> }
             </div></article> }
         </section></div>
+    }
+    @if (_loanToReview is { } reviewing)
+    {
+        <section class="panel mt-4 grid gap-3 border-2 border-amber-400 p-5" role="region" aria-label="Dictamen de solicitud de préstamo">
+            <h2 class="font-display text-xl font-bold">Registrar dictamen interno de préstamo</h2>
+            <p>@reviewing.MemberName · @reviewing.Currency @reviewing.Principal.ToString("N2")</p><p>@reviewing.Purpose</p>
+            <p class="text-sm">Un dictamen favorable solo registra la revisión documental de la solicitud. No autoriza el contrato, tasas, cuotas ni entrega de fondos.</p>
+            <label class="grid gap-1 text-sm">Dictamen<select @bind="_reviewDecision"><option value="">Selecciona el dictamen</option><option value="favorable">Favorable</option><option value="unfavorable">No favorable</option></select></label>
+            <label class="grid gap-1 text-sm">Motivo del dictamen<textarea maxlength="500" @bind="_reviewReason"></textarea></label>
+            <label class="grid gap-1 text-sm">Referencia del soporte revisado<input maxlength="160" @bind="_reviewEvidence" /></label>
+            <div class="flex flex-wrap gap-2"><button class="button button-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_reviewDecision) || string.IsNullOrWhiteSpace(_reviewReason) || string.IsNullOrWhiteSpace(_reviewEvidence))" @onclick="ReviewLoanAsync">Guardar dictamen definitivo</button><button class="button button-secondary" disabled="@_busy" @onclick="() => _loanToReview = null">Volver sin dictaminar</button></div>
+        </section>
     }
     @if (_confirm is { } pending)
     {
@@ -124,6 +146,8 @@ else
 }
 @code {
     private CooperativeBoard? _board;
+    private CooperativeLoanDto? _loanToReview;
+    private string _reviewDecision = "", _reviewReason = "", _reviewEvidence = "";
     private CooperativeStatement? _statement;
     private CooperativeMovementDto? _confirm;
     private readonly string[] _sections = ["Afiliados", "Cuentas", "Movimientos", "Préstamos"];
@@ -140,7 +164,7 @@ else
     private bool _busy;
     private string? _error, _notice;
     protected override Task OnInitializedAsync() => ReloadAsync();
-    private async Task ReloadAsync() => await RunAsync(async () => { _board = await CooperativeManager.LoadAsync(_search, _page); _confirm = null; _statement = null; });
+    private async Task ReloadAsync() => await RunAsync(async () => { _board = await CooperativeManager.LoadAsync(_search, _page); _confirm = null; _statement = null; _loanToReview = null; });
     private async Task RunAsync(Func<Task> action)
     {
         if (_busy) return; _busy = true; _error = null; _notice = null;
@@ -164,9 +188,21 @@ else
     private Task CancelMovementAsync(CooperativeMovementDto movement) => RunAsync(async () => { await CooperativeManager.CancelMovementAsync(movement.Id, movement.Revision); _confirm = null; await RefreshAfterAsync("Borrador cancelado sin modificar el saldo."); });
     private Task DraftLoanAsync() => RunAsync(async () => { await CooperativeManager.DraftLoanAsync(new(_loanMember, _loanRequest, _principal, _loanCurrency, _purpose)); _loanRequest = Guid.NewGuid(); _purpose = ""; _principal = 0; await RefreshAfterAsync("Solicitud guardada; no se ha creado deuda ni desembolso."); });
     private Task SubmitLoanAsync(CooperativeLoanDto loan) => RunAsync(async () => { await CooperativeManager.SubmitLoanAsync(loan.Id, loan.Revision); await RefreshAfterAsync("Solicitud enviada a revisión, sin aprobación crediticia."); });
+    private void PrepareLoanReview(CooperativeLoanDto loan)
+    {
+        _loanToReview = loan; _reviewDecision = ""; _reviewReason = ""; _reviewEvidence = "";
+    }
+    private Task ReviewLoanAsync() => RunAsync(async () =>
+    {
+        if (_loanToReview is not { } loan) return;
+        bool? favorable = _reviewDecision switch { "favorable" => true, "unfavorable" => false, _ => null };
+        await CooperativeManager.ReviewLoanAsync(loan.Id, new(favorable, _reviewReason, _reviewEvidence, loan.Revision));
+        _loanToReview = null; _reviewReason = ""; _reviewEvidence = "";
+        await RefreshAfterAsync("Dictamen interno registrado. No se ha creado una deuda ni autorizado un desembolso.");
+    });
     private Task CancelLoanAsync(CooperativeLoanDto loan) => RunAsync(async () => { await CooperativeManager.CancelLoanAsync(loan.Id, loan.Revision); await RefreshAfterAsync("Solicitud cancelada."); });
     private Task StatementAsync(Guid id) => RunAsync(async () => _statement = await CooperativeManager.StatementAsync(id));
     private static string KindName(CooperativeMovementKind kind) => kind == CooperativeMovementKind.Deposit ? "Depósito" : "Retiro";
     private static string StatusName(CooperativeDocumentStatus status) => status switch { CooperativeDocumentStatus.Draft => "Borrador", CooperativeDocumentStatus.Confirmed => "Confirmado", _ => "Cancelado" };
-    private static string LoanStatusName(CooperativeLoanStatus status) => status switch { CooperativeLoanStatus.Draft => "Borrador", CooperativeLoanStatus.Submitted => "En revisión", _ => "Cancelada" };
+    private static string LoanStatusName(CooperativeLoanStatus status) => status switch { CooperativeLoanStatus.Draft => "Borrador", CooperativeLoanStatus.Submitted => "En revisión", CooperativeLoanStatus.ReviewedFavorable => "Dictamen favorable", CooperativeLoanStatus.ReviewedUnfavorable => "Dictamen no favorable", CooperativeLoanStatus.Cancelled => "Cancelada", _ => "Estado desconocido" };
 }

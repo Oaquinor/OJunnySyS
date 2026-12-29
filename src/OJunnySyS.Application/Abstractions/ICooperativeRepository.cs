@@ -12,6 +12,7 @@ public interface ICooperativeRepository
     Task CancelMovementAsync(Guid id, long revision, CancellationToken ct = default);
     Task<Guid> DraftLoanAsync(CreateCooperativeLoanRequest request, CancellationToken ct = default);
     Task SubmitLoanAsync(Guid id, long revision, CancellationToken ct = default);
+    Task ReviewLoanAsync(Guid id, ReviewCooperativeLoanRequest request, CancellationToken ct = default);
     Task CancelLoanAsync(Guid id, long revision, CancellationToken ct = default);
     Task<CooperativeStatement> StatementAsync(Guid accountId, CancellationToken ct = default);
 }

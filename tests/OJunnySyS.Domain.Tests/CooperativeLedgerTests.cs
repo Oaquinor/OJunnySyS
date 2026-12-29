@@ -81,4 +81,34 @@ public sealed class CooperativeLedgerTests
         Assert.ThrowsExactly<DomainException>(() => new CooperativeLoanRequest(_tenant, Guid.NewGuid(), Guid.Empty, 1, "DOP", "X", _creator));
         Assert.ThrowsExactly<DomainException>(() => new CooperativeLoanRequest(_tenant, Guid.NewGuid(), Guid.NewGuid(), 1, "DOP", "X", Guid.Empty));
     }
+    [TestMethod] public void Loan_review_requires_submission_distinct_actor_and_evidence()
+    {
+        var loan = new CooperativeLoanRequest(_tenant, Guid.NewGuid(), Guid.NewGuid(), 1000, "DOP", "Solicitud", _creator);
+        var now = new DateTimeOffset(2026, 12, 29, 9, 30, 0, TimeSpan.FromHours(-4));
+        Assert.ThrowsExactly<DomainException>(() => loan.Review(_reviewer, true, "Motivo", "E-1", 0, now));
+        loan.Submit(0);
+        Assert.ThrowsExactly<DomainException>(() => loan.Review(_creator, true, "Motivo", "E-1", 1, now));
+        Assert.ThrowsExactly<DomainException>(() => loan.Review(Guid.Empty, true, "Motivo", "E-1", 1, now));
+        Assert.ThrowsExactly<DomainException>(() => loan.Review(_reviewer, true, " ", "E-1", 1, now));
+        Assert.ThrowsExactly<DomainException>(() => loan.Review(_reviewer, true, "Motivo", " ", 1, now));
+        Assert.AreEqual(1L, loan.Revision); Assert.IsNull(loan.ReviewedBy);
+        loan.Review(_reviewer, true, "  Revisado  ", "  E-1  ", 1, now);
+        Assert.AreEqual(CooperativeLoanStatus.ReviewedFavorable, loan.Status);
+        Assert.AreEqual(_reviewer, loan.ReviewedBy); Assert.AreEqual(now.ToUniversalTime(), loan.ReviewedAtUtc);
+        Assert.AreEqual("Revisado", loan.ReviewReason); Assert.AreEqual("E-1", loan.ReviewEvidence);
+        Assert.AreEqual(1000m, loan.Principal); Assert.AreEqual("DOP", loan.Currency);
+        Assert.ThrowsExactly<ConcurrencyConflictException>(() => loan.Review(_reviewer, false, "Otro", "E-2", 1, now));
+        Assert.ThrowsExactly<DomainException>(() => loan.Review(_reviewer, false, "Otro", "E-2", 2, now));
+        Assert.ThrowsExactly<DomainException>(() => loan.Cancel(2));
+    }
+    [TestMethod] public void Unfavorable_loan_review_is_terminal_without_financial_effect()
+    {
+        var loan = new CooperativeLoanRequest(_tenant, Guid.NewGuid(), Guid.NewGuid(), 500, "USD", "Solicitud", _creator);
+        loan.Submit(0);
+        loan.Review(_reviewer, false, "Falta respaldo", "E-2", 1, DateTimeOffset.UtcNow);
+        Assert.AreEqual(CooperativeLoanStatus.ReviewedUnfavorable, loan.Status);
+        Assert.AreEqual(500m, loan.Principal); Assert.AreEqual("USD", loan.Currency);
+        Assert.ThrowsExactly<DomainException>(() => loan.Cancel(2));
+        Assert.ThrowsExactly<DomainException>(() => loan.Submit(2));
+    }
 }
