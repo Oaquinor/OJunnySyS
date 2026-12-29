@@ -225,7 +225,7 @@ public sealed record SaleReturnDto(Guid Id, string Number, decimal Subtotal, dec
 public sealed record SaleReturnLineDto(Guid SaleLineId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal TaxRate, decimal LineTotal, decimal TaxAmount, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m, bool IsDamaged = false);
 public sealed record ReceiptBranchPrintDetailsDto(string? LegalName, string? TaxIdentifier, string? BusinessPhone, string? BusinessAddress, string? Header, string? Footer, PosReceiptLayoutDto? Layout = null);
 public sealed record SaleReceiptDto(Guid Id, string Number, string CustomerName, decimal Subtotal, decimal TaxRate, decimal TaxAmount, decimal Total, PaymentMethod PaymentMethod, SaleStatus Status, DateTimeOffset CreatedAtUtc, string? RegisterCode, IReadOnlyList<ReceiptLineDto> Lines, IReadOnlyList<SalePaymentDto>? Payments = null, string? SellerName = null, IReadOnlyList<SaleReturnDto>? Returns = null, decimal BalanceDue = 0m, decimal DiscountAmount = 0m, string? PriceListName = null, ReceiptBranchPrintDetailsDto? BranchPrintDetails = null, string? FiscalNcfType = null, string? FiscalNcf = null, SaleOrigin Origin = SaleOrigin.PointOfSale, DateOnly? DueDate = null, IReadOnlyList<CustomerReceiptHistoryDto>? Collections = null);
-public sealed record ReceiptLineDto(Guid SaleLineId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m);
+public sealed record ReceiptLineDto(Guid SaleLineId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal LineTotal, decimal TaxRate = 0m, decimal TaxAmount = 0m, decimal DiscountPercent = 0m, decimal DiscountAmount = 0m, decimal? CatalogUnitPrice = null, string? ManualPriceReason = null, string? ManualPriceCurrency = null);
 public sealed record SalesReport(DateOnly From, DateOnly To, int SalesCount, decimal Subtotal, decimal TaxAmount, decimal Total,
     IReadOnlyList<PaymentBreakdown> Payments, IReadOnlyList<ProductSalesSummary> TopProducts, IReadOnlyList<DailySalesSummary> DailySales,
     IReadOnlyList<SellerSalesSummary>? Sellers = null, IReadOnlyList<CustomerSalesSummary>? Customers = null,
@@ -247,10 +247,12 @@ public sealed record CreateCrmActivityRequest(Guid CustomerId, Guid? Opportunity
 public sealed record UpdateCrmTaskRequest(string Subject, string? Details, DateTimeOffset? DueAtUtc, Guid? AssignedToUserId, string ExpectedVersion);
 
 public sealed record InventoryKardexMovement(Guid Id, DateTimeOffset OccurredAtUtc, InventoryMovementType Type,
-    decimal QuantityDelta, decimal BalanceAfter, string Reference);
+    decimal QuantityDelta, decimal BalanceAfter, string Reference, decimal? UnitCostSnapshot = null, decimal? CostedQuantitySnapshot = null,
+    decimal? ValuationAmountSnapshot = null, Guid? SourceDocumentId = null);
 public sealed record InventoryKardexPageData(Guid ProductId, string ProductSku, string ProductName, Guid WarehouseId,
     string WarehouseName, DateOnly From, DateOnly To, decimal OpeningBalance, decimal ClosingBalance,
-    IReadOnlyList<InventoryKardexMovement> Entries, int Page, int PageSize, int TotalEntries);
+    IReadOnlyList<InventoryKardexMovement> Entries, int Page, int PageSize, int TotalEntries,
+    int EvidencedEntries = 0, decimal AbsoluteQuantity = 0, decimal CostedQuantity = 0, decimal KnownIncomingAmount = 0, decimal KnownOutgoingAmount = 0);
 public enum SupplierStatementEntryType { Invoice, Payment, CreditNote, CreditApplication, AdvanceApplication }
 public sealed record SupplierStatementMovement(Guid Id, DateTimeOffset OccurredAtUtc, string Reference,
     SupplierStatementEntryType Type, string Description, decimal Debit, decimal Credit);

@@ -410,6 +410,9 @@ public sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
         entity.Property(x => x.Sku).HasMaxLength(40).IsRequired();
         entity.Property(x => x.ProductName).HasMaxLength(160).IsRequired();
         entity.Property(x => x.UnitPrice).HasPrecision(12, 2);
+        entity.Property(x => x.CatalogUnitPrice).HasPrecision(12, 2);
+        entity.Property(x => x.ManualPriceReason).HasMaxLength(300);
+        entity.Property(x => x.ManualPriceCurrency).HasMaxLength(3);
         entity.Property(x => x.DiscountPercent).HasPrecision(5, 2).HasDefaultValue(0m);
         entity.Property(x => x.DiscountAmount).HasPrecision(14, 2).HasDefaultValue(0m);
         entity.Property(x => x.UnitCost).HasPrecision(14, 4).HasDefaultValue(0m);

@@ -839,6 +839,86 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.ToTable("ExpenseApprovalRequests");
                 });
 
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAssetApproval", b =>
+                {
+                    b.Property<Guid>("AccumulatedAccountId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AcquisitionAccountId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AcquisitionJournalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset>("ApprovedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("ApprovedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<long>("AssetRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ConfirmedContraAsset")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("ExpenseAccountId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("LifeMonths")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<decimal>("Residual")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedBy");
+
+                    b.HasIndex("TenantId", "AccumulatedAccountId");
+
+                    b.HasIndex("TenantId", "AcquisitionAccountId");
+
+                    b.HasIndex("TenantId", "AcquisitionJournalId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "AssetId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "ExpenseAccountId");
+
+                    b.ToTable("FixedAssetApprovals");
+                });
+
             modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAsset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1934,6 +2014,20 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(500)");
 
                     b.Property<Guid>("RequestId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ReviewEvidence")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid?>("ReviewedBy")
                         .HasColumnType("char(36)");
 
                     b.Property<long>("Revision")
@@ -3507,10 +3601,6 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
-                    b.Property<string>("Objective")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
@@ -3532,6 +3622,10 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<string>("ManagerDecision")
                         .HasColumnType("longtext");
 
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("char(36)");
 
@@ -3546,11 +3640,11 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("RequestedBy")
                         .HasColumnType("char(36)");
 
-                    b.Property<bool>("RequiresManagerApproval")
-                        .HasColumnType("tinyint(1)");
-
                     b.Property<DateTime?>("RequiredBy")
                         .HasColumnType("date");
+
+                    b.Property<bool>("RequiresManagerApproval")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("RulesJson")
                         .IsRequired()
@@ -3597,15 +3691,15 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
-                    b.Property<string>("Objective")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
                     b.Property<int>("Filled")
                         .HasColumnType("int");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasColumnType("longtext");
 
                     b.Property<int>("Slots")
                         .HasColumnType("int");
@@ -4275,6 +4369,10 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<decimal?>("CostedQuantitySnapshot")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetime");
 
@@ -4290,14 +4388,25 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<Guid?>("SourceDocumentId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("char(36)");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("UnitCostSnapshot")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("decimal(14,4)");
+
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("datetime");
+
+                    b.Property<decimal?>("ValuationAmountSnapshot")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("decimal(14,2)");
 
                     b.Property<Guid>("WarehouseId")
                         .HasColumnType("char(36)");
@@ -6187,6 +6296,18 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DiningRecipeId")
                         .HasColumnType("char(36)");
 
+                    b.Property<decimal?>("CatalogUnitPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("ManualPriceCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<string>("ManualPriceReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
                     b.Property<decimal>("DiscountAmount")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(14, 2)
@@ -7645,6 +7766,55 @@ namespace OJunnySyS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId", "TaxProfileId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAssetApproval", b =>
+                {
+                    b.HasOne("OJunnySyS.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.FixedAsset", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AssetId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("FK_FixedAssetApprovals_Asset")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.JournalEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AcquisitionJournalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("FK_FixedAssetApprovals_Journal")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.ChartAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AcquisitionAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("FK_FixedAssetApprovals_Acquisition")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.ChartAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AccumulatedAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("FK_FixedAssetApprovals_Accumulated")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OJunnySyS.Domain.Accounting.ChartAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ExpenseAccountId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("FK_FixedAssetApprovals_Expense")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("OJunnySyS.Domain.Accounting.FixedAsset", b =>

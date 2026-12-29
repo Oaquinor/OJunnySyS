@@ -28,8 +28,9 @@ public sealed partial class EfSalesRepository
     private async Task<Sale> CheckoutCoreAsync(CheckoutRequest request, Guid cashierUserId, SaleOrigin origin,
         string? expectedPricingVersion, CancellationToken cancellationToken, Guid? invoiceDraftId = null,
         long? expectedDraftRevision = null, string? invoiceDraftJson = null, CustomerReceiptRequest? initialReceipt = null,
-        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null, Guid? diningOrderId = null, long diningRevision = 0)
+        IReadOnlyList<CustomerReceiptRequest>? initialReceipts = null, Guid? diningOrderId = null, long diningRevision = 0, IReadOnlyDictionary<Guid, SalesInvoiceManualPrice>? manualPrices = null)
     {
+        if (manualPrices is { Count: > 0 } && origin != SaleOrigin.AdministrativeInvoice) throw new DomainException("Los precios manuales solo están habilitados en facturación administrativa.");
         if (request.Lines.Count == 0) throw new DomainException("Agrega productos antes de cobrar.");
         if (request.Lines.Count > 200 || request.Lines.Any(x => x.ProductId == Guid.Empty || x.Quantity <= 0)) throw new DomainException("La venta debe tener hasta 200 líneas con productos y cantidades válidas.");
         if (request.Lines.Any(x => x.DiscountPercent is < 0 or > 100)) throw new DomainException("Cada descuento debe estar entre 0 y 100 por ciento.");
@@ -61,7 +62,7 @@ public sealed partial class EfSalesRepository
         {
             invoiceDraft = await db.SalesInvoiceDrafts.FromSqlInterpolated($"SELECT * FROM SalesInvoiceDrafts WHERE TenantId = {tenantId} AND Id = {draftId} FOR UPDATE")
                 .SingleOrDefaultAsync(cancellationToken) ?? throw new DomainException("El borrador no existe en esta empresa.");
-            if (origin != SaleOrigin.AdministrativeInvoice || invoiceDraft.DocumentJson != invoiceDraftJson)
+            if (origin != SaleOrigin.AdministrativeInvoice || !InvoiceDraftMatches(invoiceDraft.DocumentJson, invoiceDraftJson))
                 throw new ConcurrencyConflictException("Los datos no coinciden con el borrador guardado. Guarda y revisa los cambios antes de emitir.");
             if (invoiceDraft.Status == SalesInvoiceDraftStatus.Cancelled)
                 throw new DomainException("El borrador está cancelado.");
@@ -104,6 +105,7 @@ public sealed partial class EfSalesRepository
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
             EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
             EnsureInitialReceiptReplay(priorSale, initialReceipt, initialReceipts);
+            EnsureManualPricesReplay(priorSale, manualPrices);
             if (invoiceDraft is not null && invoiceDraft.IssuedSaleId != priorSale.Id)
                 throw new DomainException("La clave de emisión ya pertenece a otra factura.");
             await transaction.CommitAsync(cancellationToken);
@@ -147,6 +149,7 @@ public sealed partial class EfSalesRepository
         {
             await RequireDiscountAccessAsync(db, cashierUserId, cancellationToken);
         }
+        if (manualPrices is { Count: > 0 }) await RequireManualPriceAccessAsync(db, cashierUserId, cancellationToken);
         var warehouseId = register.WarehouseId;
         if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive, cancellationToken))
             throw new DomainException("El almacén asignado al terminal no existe o está inactivo.");
@@ -160,6 +163,7 @@ public sealed partial class EfSalesRepository
             EnsureSameCheckout(priorSale, request, cashierUserId, registerCode);
             EnsureInvoiceReview(priorSale, origin, expectedPricingVersion);
             EnsureInitialReceiptReplay(priorSale, initialReceipt, initialReceipts);
+            EnsureManualPricesReplay(priorSale, manualPrices);
             if (invoiceDraft is not null && invoiceDraft.IssuedSaleId != priorSale.Id)
                 throw new DomainException("La clave de emisión ya pertenece a otra factura.");
             await transaction.CommitAsync(cancellationToken);
@@ -181,6 +185,7 @@ public sealed partial class EfSalesRepository
 
         var tenant = await db.Tenants.SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken)
             ?? throw new DomainException("No se encontró la empresa activa.");
+        EnsureManualPriceCurrency(manualPrices, tenant.CurrencyCode);
         var lines = new List<SaleLine>();
         var recipeVersions = dining == null ? new Dictionary<Guid, Guid>() : Ticket(dining).Lines
             .Where(l => l.PaidSaleId == null && l.RecipeId.HasValue)
@@ -188,7 +193,7 @@ public sealed partial class EfSalesRepository
         var versionIds = recipeVersions.Values.ToArray();
         var recipes = await db.DiningRecipes.AsNoTracking().Where(r => versionIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, cancellationToken);
-        var stockMovements = new List<(Product Product, decimal Quantity, decimal WarehouseBalance)>();
+        var stockMovements = new List<(Product Product, decimal Quantity, decimal WarehouseBalance, InventoryCostSnapshot Cost)>();
         var taxProfilesById = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, cancellationToken);
         foreach (var groupedLine in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
         {
@@ -205,7 +210,7 @@ public sealed partial class EfSalesRepository
                     throw new DomainException($"Existencias insuficientes de {input.Sku} en el almacén de la terminal.");
                 stock.Adjust(-units);
                 var snapshot = input.ConsumeInventory(units);
-                stockMovements.Add((input, units, stock.Quantity));
+                stockMovements.Add((input, units, stock.Quantity, snapshot));
                 return snapshot;
             }
 
@@ -245,8 +250,10 @@ public sealed partial class EfSalesRepository
                     intentLine.UnitPriceSnapshot is null || intentLine.TaxRateSnapshot is null)
                     throw new ConcurrencyConflictException($"El precio o impuesto de {product.Sku} cambió después de revisar la venta (revisado {requestedLine.ExpectedUnitPrice}/{requestedLine.ExpectedTaxRate}; vigente {pricing.UnitPrice}/{pricing.TaxRate}). Actualiza el POS antes de cobrar.");
             }
-            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, pricing.UnitPrice, quantity,
-                pricing.TaxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], pricing.DgiiTaxIndicator));
+            var manual = manualPrices?.GetValueOrDefault(product.Id);
+            lines.Add(new SaleLine(product.Id, quoteLine?.Sku ?? product.Sku, quoteLine?.ProductName ?? product.DisplayName, manual?.UnitPrice ?? pricing.UnitPrice, quantity,
+                pricing.TaxRate, costSnapshot.UnitCost, costSnapshot.UncostedQuantity, discounts[0], pricing.DgiiTaxIndicator,
+                manual is null ? null : pricing.UnitPrice, manual?.Reason, manual?.CurrencyCode));
             if (recipeId != Guid.Empty) lines[^1].LinkRecipe(recipeId);
         }
 
@@ -255,6 +262,7 @@ public sealed partial class EfSalesRepository
             throw new DomainException("El vencimiento del crédito no puede ser anterior a hoy.");
         var sale = new Sale(tenantId, register.NextSaleNumber(), customer, request.PaymentMethod, lines, cashSession?.Id, cashierUserId, tenant.DefaultTaxRate, request.IdempotencyKey, registerCode, warehouseId, request.DueDate, salesQuote?.Id, parkedSale?.Id, selectedPriceList?.Id, selectedPriceList?.Name, origin);
         EnsureInvoiceReview(sale, origin, expectedPricingVersion);
+        if (origin == SaleOrigin.AdministrativeInvoice) OJunnySyS.Application.Services.SalesInvoiceManualPriceRules.ValidateTotal(sale.Total);
         if (InitialCollectionKey(initialReceipt, initialReceipts) is { } collectionKey) sale.AssignInitialReceiptKey(collectionKey);
         if (fiscalNcf is not null) sale.AssignFiscalNcf(fiscalNcfType!, fiscalNcf);
         sale.AssignSeller(request.SellerUserId, sellerName);
@@ -285,7 +293,7 @@ public sealed partial class EfSalesRepository
         parkedSale?.Complete(sale.Id);
         if (dining != null) ApplyDiningPayment(dining, sale, cashierUserId);
         foreach (var movement in stockMovements)
-            db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId));
+            db.InventoryMovements.Add(new InventoryMovement(tenantId, movement.Product.Id, InventoryMovementType.Sale, -movement.Quantity, movement.WarehouseBalance, sale.Number, warehouseId, movement.Cost.UnitCost, movement.Quantity - movement.Cost.UncostedQuantity, decimal.Round(movement.Cost.UnitCost * (movement.Quantity - movement.Cost.UncostedQuantity), 2, MidpointRounding.AwayFromZero), sale.Id));
         if (sale.Total > 0m) customer?.RecordPurchase(sale.Total);
         db.Sales.Add(sale);
         await PostSaleJournalEntryAsync(db, tenantId, sale, cashierUserId, register.DefaultCostCenterId, cancellationToken);
@@ -445,7 +453,7 @@ public sealed partial class EfSalesRepository
                 layout.MarginLeftMm, layout.MarginRightMm, layout.ShowCustomer, layout.ShowSku, layout.ShowTax,
                 layout.ShowUnitPrice, layout.ShowLineTotals) : null);
         var receiptLines = sale.Lines.Select(x => new ReceiptLineDto(x.Id, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.LineTotal,
-            x.TaxRate, x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray();
+            x.TaxRate, x.TaxAmount, x.DiscountPercent, x.DiscountAmount, x.CatalogUnitPrice, x.ManualPriceReason, x.ManualPriceCurrency)).ToArray();
         var unallocatedTax = sale.TaxAmount - receiptLines.Sum(x => x.TaxAmount);
         if (receiptLines.Length > 0 && unallocatedTax != 0)
             receiptLines[^1] = receiptLines[^1] with { TaxAmount = receiptLines[^1].TaxAmount + unallocatedTax };

@@ -26,6 +26,14 @@ public sealed class FixedAssetAccountingBasisTests
         Assert.AreEqual(1000m, candidate.Cost);
         Assert.AreEqual(100m, candidate.Residual);
         Assert.AreEqual(start, candidate.StartDate);
+        var approver = Guid.NewGuid();
+        var approval = new FixedAssetApproval(candidate, approver);
+        Assert.AreEqual(approver, approval.ApprovedBy);
+        Assert.AreEqual(candidate.AssetRevision, approval.AssetRevision);
+        Assert.AreEqual(candidate.AcquisitionJournalId, approval.AcquisitionJournalId);
+        Assert.AreEqual("StraightLineFullMonth", approval.Method);
+        Assert.IsTrue(approval.ConfirmedContraAsset);
+        Assert.ThrowsExactly<DomainException>(() => new FixedAssetApproval(candidate, Guid.Empty));
 
         Assert.ThrowsExactly<DomainException>(() => FixedAssetAccountingBasis.ValidateCandidate(asset, 0, Entry(999m), acquisition, accumulated, expense, start, true, true));
         Assert.ThrowsExactly<DomainException>(() => FixedAssetAccountingBasis.ValidateCandidate(asset, 0, source, acquisition, accumulated, expense, start, false, true));

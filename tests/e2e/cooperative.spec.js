@@ -62,6 +62,7 @@ test('cooperativa conecta afiliado, cuenta, borrador, banco protegido y solicitu
   const loan = page.getByRole('article').filter({ hasText: `Solicitud-${suffix}` });
   await loan.getByRole('button', { name: 'Enviar a revisión' }).click();
   await expect(loan).toContainText('En revisión');
+  await expect(loan.getByRole('button', { name: 'Registrar dictamen' })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await expect(page.getByRole('heading', { name: 'Solicitudes recientes' })).toBeVisible();

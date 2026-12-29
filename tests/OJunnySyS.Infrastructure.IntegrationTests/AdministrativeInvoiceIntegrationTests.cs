@@ -21,6 +21,106 @@ namespace OJunnySyS.Infrastructure.IntegrationTests;
 public sealed class AdministrativeInvoiceIntegrationTests
 {
     [TestMethod]
+    public async Task ManualPriceRequiresPermissionAndPreservesOriginalReviewAndReplay()
+    {
+        var connection = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connection)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection!).Options;
+        var tenant = new Tenant("Empresa facturación", "manual-invoice-it", "manual-invoice-it@example.test", "America/Santo_Domingo");
+        var otherTenant = new Tenant("Empresa privada facturación", "manual-invoice-private-it", "manual-invoice-private-it@example.test", "America/Santo_Domingo");
+        var user = new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Facturador",
+            EmailConfirmed = true, UserName = "manual-invoice-it@example.test", NormalizedUserName = "MANUAL-INVOICE-IT@EXAMPLE.TEST", Email = "manual-invoice-it@example.test",
+            SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var roleId = Guid.NewGuid();
+        var customer = new Customer(tenant.Id, "Cliente", "Factura", "customer-invoice@example.test", "8095550104");
+        var privateCustomer = new Customer(otherTenant.Id, "Cliente", "Privado", "private-invoice@example.test", "8095550105");
+        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
+        var register = new PosRegister(tenant.Id, "MAIN", "Facturación central", warehouse.Id);
+        var product = new Product(tenant.Id, "INVOICE-ITEM", "Artículo de factura", "Pruebas", 100m, 10, initialUnitCost: 25m);
+        var list = new PriceList(tenant.Id, "Mayorista");
+        var price = new ProductPrice(tenant.Id, list.Id, product.Id, 80m);
+        var clock = new TestClock();
+        var sequence = new NcfSequence(tenant.Id, "B02", 1, 100, clock.Today.AddYears(1));
+        var bank = new ChartAccount(tenant.Id, "1010", "Banco", AccountType.Asset);
+        var payment = new TenantPaymentMethod(tenant.Id, "transfer", "Transferencia", PaymentMethodType.Transfer, ledgerAccountId: bank.Id);
+        var cardMethod = new TenantPaymentMethod(tenant.Id, "card", "Tarjeta", PaymentMethodType.Card, ledgerAccountId: bank.Id);
+        var cashLedger = new ChartAccount(tenant.Id, "1000", "Caja", AccountType.Asset);
+        var cashMethod = new TenantPaymentMethod(tenant.Id, "cash", "Efectivo", PaymentMethodType.Cash, ledgerAccountId: cashLedger.Id);
+        var destinationLedger = new ChartAccount(tenant.Id, "1020", "Banco del punto", AccountType.Asset);
+        var destinationBank = new OJunnySyS.Domain.Banking.BankAccount(tenant.Id, "Cuenta del punto", "Banco de prueba", "1234", tenant.CurrencyCode, destinationLedger.Id);
+        register.SetPaymentDestinations([(payment.Id, destinationBank.Id)], register.Revision);
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync(); db.CurrentTenantId = tenant.Id;
+            db.Tenants.AddRange(tenant, otherTenant); db.Users.Add(user);
+            db.Roles.Add(new IdentityRole<Guid> { Id = roleId, Name = TenantRoleIdentity.CustomRoleName(tenant.Id, roleId) });
+            db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = roleId });
+            db.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesInvoicesManage }); db.Customers.Add(customer);
+            db.Warehouses.Add(warehouse); db.PosRegisters.Add(register); db.Products.Add(product);
+            db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
+            db.PriceLists.Add(list); db.ProductPrices.Add(price); db.NcfSequences.Add(sequence);
+            db.TenantPaymentMethods.AddRange(payment, cashMethod, cardMethod);
+            db.BankAccounts.Add(destinationBank);
+            db.ChartAccounts.AddRange(bank, destinationLedger, cashLedger,
+                new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
+                new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
+                new ChartAccount(tenant.Id, "2100", "Impuesto por pagar", AccountType.Liability),
+                new ChartAccount(tenant.Id, "4000", "Ventas", AccountType.Revenue),
+                new ChartAccount(tenant.Id, "5000", "Costo de ventas", AccountType.Expense));
+            await db.SaveChangesAsync();
+        }
+        await using (var otherDb = new StoreDbContext(options) { CurrentTenantId = otherTenant.Id })
+        { otherDb.Customers.Add(privateCustomer); await otherDb.SaveChangesAsync(); }
+        var context = new TestTenant(tenant.Id, user.Id); var factory = new TestFactory(options);
+        var access = new TenantAccessGuard(factory, clock);
+        var repository = new EfSalesRepository(factory, context, access, clock);
+        var service = new SalesInvoiceService(repository, clock);
+        var input = new PrepareSalesInvoiceRequest(customer.Id, register.Code, clock.Today.AddDays(30),
+            [new CheckoutLine(product.Id, 2)], PriceListId: list.Id, FiscalNcfType: "B02");
+        var manual = input with { ManualPrices = [new SalesInvoiceManualPrice(product.Id, 70m, "Acuerdo de precio", tenant.CurrencyCode)] };
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => service.PrepareAsync(manual,user.Id));
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => service.SaveDraftAsync(null,new("Sin autorización",manual),user.Id));
+        await using (var grant = new StoreDbContext(options))
+        {
+            grant.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesPricesOverride });
+            await grant.SaveChangesAsync();
+        }
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.PrepareAsync(manual with { ManualPrices = [manual.ManualPrices![0] with { CurrencyCode = "USD" }] },user.Id));
+        var draft = await service.SaveDraftAsync(null,new("Manual",manual),user.Id);
+        Assert.AreEqual(70m,(await service.GetDraftAsync(draft.Id,user.Id))!.Invoice.ManualPrices![0].UnitPrice);
+        var review = await service.PrepareAsync(manual,user.Id);
+        Assert.AreEqual(165.20m,review.Total); Assert.AreEqual(80m,review.Lines[0].CatalogUnitPrice);
+        await using (var db = new StoreDbContext(options){ CurrentTenantId=tenant.Id })
+        { (await db.ProductPrices.SingleAsync()).SetUnitPrice(81m); await db.SaveChangesAsync(); }
+        var key = Guid.NewGuid();
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.IssueAsync(new(key,manual,review.PricingVersion,draft.Id,draft.Revision),user.Id));
+        review = await service.PrepareAsync(manual,user.Id);
+        var cmd = new IssueSalesInvoiceRequest(key,manual,review.PricingVersion,draft.Id,draft.Revision);
+        await using (var revoke = new StoreDbContext(options))
+        {
+            var claim = await revoke.RoleClaims.SingleAsync(x => x.RoleId == roleId && x.ClaimValue == TenantPermissions.SalesPricesOverride);
+            revoke.RoleClaims.Remove(claim); await revoke.SaveChangesAsync();
+        }
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => service.IssueAsync(cmd,user.Id));
+        await using (var restore = new StoreDbContext(options))
+        {
+            restore.RoleClaims.Add(new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesPricesOverride }); await restore.SaveChangesAsync();
+        }
+        var sale = await service.IssueAsync(cmd,user.Id);
+        Assert.AreEqual(sale.Id,(await service.IssueAsync(cmd,user.Id)).Id);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.IssueAsync(cmd with { Invoice = manual with { ManualPrices = [manual.ManualPrices![0] with { Reason="Otro motivo" }] } },user.Id));
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.IssueAsync(cmd with { Invoice = manual with { ManualPrices = [manual.ManualPrices![0] with { UnitPrice=71m }] } },user.Id));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.IssueAsync(cmd with { DraftId=null, ExpectedDraftRevision=null,
+            Invoice = manual with { ManualPrices = [manual.ManualPrices![0] with { Reason="Otro motivo" }] } },user.Id));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.IssueAsync(cmd with { DraftId=null, ExpectedDraftRevision=null,
+            Invoice = manual with { ManualPrices = [manual.ManualPrices![0] with { UnitPrice=71m }] } },user.Id));
+        await using var verify = new StoreDbContext(options){ CurrentTenantId = tenant.Id };
+        var persisted = await verify.Sales.Include(x=>x.Lines).SingleAsync(); var line = persisted.Lines.Single();
+        Assert.AreEqual(81m,line.CatalogUnitPrice); Assert.AreEqual(70m,line.UnitPrice); Assert.AreEqual("Acuerdo de precio",line.ManualPriceReason);
+        Assert.AreEqual(tenant.CurrencyCode,line.ManualPriceCurrency); Assert.AreEqual(8m,(await verify.WarehouseStocks.SingleAsync()).Quantity);
+    }
+
+    [TestMethod]
     public async Task Invoice_ReviewsBeforeIssuingRollsBackStalePricesAndPostsExactlyOnceWithoutOpeningCash()
     {
         var connection = IntegrationTestDatabase.GetConnectionString();

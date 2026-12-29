@@ -28,7 +28,7 @@ public sealed class InventoryKardexIntegrationTests
         var otherWarehouse = new Warehouse(other.Id, "MAIN", "Privado");
         var otherProduct = new Product(other.Id, "KX-" + suffix, "Producto privado", "Pruebas", 1m, 99);
         var opening = new InventoryMovement(tenant.Id, product.Id, InventoryMovementType.StockAdjustment, 10m, 10m, "Saldo inicial", warehouse.Id);
-        var during = new InventoryMovement(tenant.Id, product.Id, InventoryMovementType.PurchaseReceipt, 3m, 13m, "RC-KX", warehouse.Id);
+        var during = new InventoryMovement(tenant.Id, product.Id, InventoryMovementType.PurchaseReceipt, 3m, 13m, "RC-KX", warehouse.Id, 2.3456m, 3m, 7.04m, Guid.NewGuid());
         var foreign = new InventoryMovement(other.Id, otherProduct.Id, InventoryMovementType.StockAdjustment, 99m, 99m, "Privado", otherWarehouse.Id);
 
         await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
@@ -58,6 +58,17 @@ public sealed class InventoryKardexIntegrationTests
         Assert.AreEqual(13m, period.ClosingBalance);
         Assert.AreEqual(1, period.TotalEntries);
         Assert.AreEqual(3m, period.Entries.Single().QuantityDelta);
+        Assert.AreEqual(2.3456m, period.Entries.Single().UnitCostSnapshot);
+        Assert.AreEqual(7.04m, period.KnownIncomingAmount);
+        Assert.AreEqual(1, period.EvidencedEntries);
+        var both = await repository.GetKardexPageAsync(product.Id, warehouse.Id, new DateOnly(2026, 12, 9), new DateOnly(2026, 12, 10), 1, 1);
+        Assert.AreEqual(2, both.TotalEntries); Assert.AreEqual(1, both.EvidencedEntries);
+        Assert.AreEqual(13m, both.AbsoluteQuantity); Assert.AreEqual(3m, both.CostedQuantity);
+        Assert.IsNull(both.Entries.Single().ValuationAmountSnapshot);
+        Assert.AreEqual(7.04m, both.KnownIncomingAmount, "Totales del período, no solo de la página.");
+        var second = await repository.GetKardexPageAsync(product.Id, warehouse.Id, new DateOnly(2026, 12, 9), new DateOnly(2026, 12, 10), 2, 1);
+        Assert.AreEqual(both.KnownIncomingAmount, second.KnownIncomingAmount);
+        Assert.AreEqual(7.04m, second.Entries.Single().ValuationAmountSnapshot);
         var empty = await repository.GetKardexPageAsync(product.Id, warehouse.Id, new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 11), 1, 50);
         Assert.AreEqual(0, empty.TotalEntries);
         Assert.AreEqual(13m, empty.OpeningBalance);

@@ -24,17 +24,20 @@ public sealed partial class EfSalesRepository
                 throw new TenantAccessException("El cobro inicial requiere permiso de cuentas por cobrar.");
         }
         var invoice = request.Invoice;
+        var manualPrices = SalesInvoiceManualPriceRules.Validate(invoice);
         var checkout = new CheckoutRequest(invoice.CustomerId, PaymentMethod.Credit, invoice.Lines,
             request.IdempotencyKey, invoice.RegisterCode, [], invoice.SellerUserId, invoice.DueDate,
             PriceListId: invoice.PriceListId, FiscalNcfType: invoice.FiscalNcfType);
         return await CheckoutCoreAsync(checkout, actorId, SaleOrigin.AdministrativeInvoice, request.ExpectedPricingVersion, ct, request.DraftId, request.ExpectedDraftRevision,
-            System.Text.Json.JsonSerializer.Serialize(invoice), request.InitialReceipt, request.InitialReceipts);
+            System.Text.Json.JsonSerializer.Serialize(invoice), request.InitialReceipt, request.InitialReceipts, manualPrices: manualPrices);
     }
 
     public async Task<SalesInvoicePreview> PrepareAsync(PrepareSalesInvoiceRequest request, Guid actorId, CancellationToken ct = default)
     {
         await using var db = await CreateDbContextAsync(ct);
         await RequireInvoiceAccessAsync(db, actorId, ct);
+        var manualPrices = SalesInvoiceManualPriceRules.Validate(request);
+        if (manualPrices.Count > 0) await RequireManualPriceAccessAsync(db, actorId, ct);
         var tenantId = tenantContext.GetRequiredTenantId();
         if (request.Lines.Any(x => x.DiscountPercent > 0m))
             await RequireDiscountAccessAsync(db, actorId, ct);
@@ -54,6 +57,7 @@ public sealed partial class EfSalesRepository
                 ?? throw new DomainException("La lista de precios no existe o está inactiva.")
             : null;
         var tenant = await db.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId, ct);
+        EnsureManualPriceCurrency(manualPrices, tenant.CurrencyCode);
         var taxProfiles = await db.TaxProfiles.AsNoTracking().ToDictionaryAsync(x => x.Id, ct);
         var lines = new List<SaleLine>();
         foreach (var group in request.Lines.GroupBy(x => x.ProductId).OrderBy(x => x.Key))
@@ -67,14 +71,45 @@ public sealed partial class EfSalesRepository
                 .Select(x => (decimal?)x.Quantity).SingleOrDefaultAsync(ct) ?? 0;
             if (available < quantity) throw new DomainException($"Existencia insuficiente de {product.DisplayName} en {warehouse.Name}.");
             var pricing = await ResolveLinePricingAsync(db, product, null, list?.Id, tenant.DefaultTaxRate, taxProfiles, ct);
-            lines.Add(new SaleLine(product.Id, product.Sku, product.DisplayName, pricing.UnitPrice, quantity,
-                pricing.TaxRate, discountPercent: discounts[0], dgiiTaxIndicator: pricing.DgiiTaxIndicator));
+            manualPrices.TryGetValue(product.Id, out var manual);
+            lines.Add(new SaleLine(product.Id, product.Sku, product.DisplayName, manual?.UnitPrice ?? pricing.UnitPrice, quantity,
+                pricing.TaxRate, discountPercent: discounts[0], dgiiTaxIndicator: pricing.DgiiTaxIndicator,
+                catalogUnitPrice: manual is null ? null : pricing.UnitPrice, manualPriceReason: manual?.Reason, manualPriceCurrency: manual?.CurrencyCode));
         }
         var subtotal = lines.Sum(x => x.LineTotal); var tax = lines.Sum(x => x.TaxAmount);
+        SalesInvoiceManualPriceRules.ValidateTotal(subtotal + tax);
         return new(customer.FullName, register.Name, warehouse.Name,
             lines.Select(x => new SalesInvoicePreviewLine(x.ProductId, x.Sku, x.ProductName, x.Quantity,
-                x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray(),
+                x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount, x.CatalogUnitPrice, x.ManualPriceReason, x.ManualPriceCurrency)).ToArray(),
             subtotal, tax, subtotal + tax, SalesInvoicePricing.Version(lines));
+    }
+
+    private static void EnsureManualPriceCurrency(IReadOnlyDictionary<Guid, SalesInvoiceManualPrice>? prices, string currency)
+    {
+        if (prices is not null && prices.Values.Any(x => x.CurrencyCode != currency))
+            throw new DomainException("Los precios manuales deben estar en la moneda de la empresa.");
+    }
+    private async Task RequireManualPriceAccessAsync(StoreDbContext db, Guid actorId, CancellationToken ct)
+    {
+        if (!await TenantPermissionQueries.UsersWithPermission(db, tenantContext.GetRequiredTenantId(), TenantPermissions.SalesPricesOverride, businessClock.UtcNow).AnyAsync(x => x.Id == actorId, ct))
+            throw new TenantAccessException("Tu usuario no tiene permiso para modificar precios de facturación.");
+    }
+    private static bool InvoiceDraftMatches(string stored, string? requested)
+    {
+        if (requested is null) return false;
+        static string Canonical(string json)
+        {
+            var doc = System.Text.Json.JsonSerializer.Deserialize<PrepareSalesInvoiceRequest>(json) ?? throw new DomainException("Borrador inválido.");
+            var prices = SalesInvoiceManualPriceRules.Validate(doc).Values.OrderBy(x => x.ProductId).ToArray();
+            return System.Text.Json.JsonSerializer.Serialize(doc with { ManualPrices = prices.Length == 0 ? null : prices });
+        }
+        return Canonical(stored) == Canonical(requested);
+    }
+    private static void EnsureManualPricesReplay(Sale sale, IReadOnlyDictionary<Guid, SalesInvoiceManualPrice>? prices)
+    {
+        var stored = sale.Lines.Where(x => x.CatalogUnitPrice is not null).ToArray();
+        if (stored.Length != (prices?.Count ?? 0) || stored.Any(x => prices is null || !prices.TryGetValue(x.ProductId, out var value) || value.UnitPrice != x.UnitPrice || value.Reason != x.ManualPriceReason || value.CurrencyCode != x.ManualPriceCurrency))
+            throw new DomainException("Los precios manuales no coinciden con la emisión original.");
     }
 
     private async Task RequireInvoiceAccessAsync(StoreDbContext db, Guid actorId, CancellationToken ct)

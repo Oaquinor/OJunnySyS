@@ -55,7 +55,7 @@ public sealed class EfCooperativeRepository(IDbContextFactory<StoreDbContext> fa
             where term == "" || loan.Purpose.Contains(term) || member.Code.Contains(term) || customer.FirstName.Contains(term) || customer.LastName.Contains(term)
             orderby loan.CreatedAtUtc descending, loan.Id
             select new CooperativeLoanDto(loan.Id, loan.MemberId, loan.Principal, loan.Currency, loan.Purpose, loan.Status, loan.Revision,
-                member.Code + " · " + customer.FirstName + " " + customer.LastName)).Skip(skip).Take(101).ToArrayAsync(ct);
+                member.Code + " · " + customer.FirstName + " " + customer.LastName, loan.CreatedBy, loan.ReviewedBy, loan.ReviewedAtUtc, loan.ReviewReason, loan.ReviewEvidence, db.Users.Where(u => u.TenantId == db.CurrentTenantId && u.Id == loan.ReviewedBy).Select(u => u.DisplayName).FirstOrDefault())).Skip(skip).Take(101).ToArrayAsync(ct);
         var banks = await (from bank in db.CooperativeMemberBankAccounts.AsNoTracking()
             join member in db.CooperativeMembers on bank.MemberId equals member.Id
             join customer in db.Customers on member.CustomerId equals customer.Id
@@ -65,7 +65,7 @@ public sealed class EfCooperativeRepository(IDbContextFactory<StoreDbContext> fa
                 member.Code + " · " + customer.FirstName + " " + customer.LastName)).Skip(skip).Take(101).ToArrayAsync(ct);
         return new(members.Take(100).ToArray(), accounts.Take(100).ToArray(), movements.Take(100).ToArray(), loans.Take(100).ToArray(), banks.Take(100).ToArray(),
             await AllowedAsync(db, TenantPermissions.CooperativeManage, ct), await AllowedAsync(db, TenantPermissions.CooperativeConfirm, ct), page,
-            members.Length > 100, accounts.Length > 100 || banks.Length > 100, movements.Length > 100, loans.Length > 100);
+            members.Length > 100, accounts.Length > 100 || banks.Length > 100, movements.Length > 100, loans.Length > 100, await AllowedAsync(db, TenantPermissions.CooperativeLoanReview, ct), Actor(db));
     }
     public async Task<CooperativeOptionPage> LookupAsync(string kind, string? search = null, int page = 1, Guid? selectedId = null, CancellationToken ct = default)
     {
@@ -180,6 +180,20 @@ public sealed class EfCooperativeRepository(IDbContextFactory<StoreDbContext> fa
     }
     public Task SubmitLoanAsync(Guid id, long revision, CancellationToken ct = default) => ChangeLoanAsync(id, revision, false, ct);
     public Task CancelLoanAsync(Guid id, long revision, CancellationToken ct = default) => ChangeLoanAsync(id, revision, true, ct);
+    public async Task ReviewLoanAsync(Guid id, ReviewCooperativeLoanRequest request, CancellationToken ct = default)
+    {
+        if (request.Favorable is not { } favorable) throw new DomainException("Selecciona un dictamen favorable o no favorable.");
+        await using var db = await OpenAsync(TenantPermissions.CooperativeLoanReview, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
+        await LockTenantAsync(db, ct);
+        await guard.EnsureCanOperateAsync(Tenant(db), Actor(db), ct);
+        if (!await AllowedAsync(db, TenantPermissions.CooperativeRead, ct) || !await AllowedAsync(db, TenantPermissions.CooperativeLoanReview, ct))
+            throw new DomainException("Tu autorización para dictaminar ya no está vigente.");
+        var loan = await db.CooperativeLoanRequests.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new DomainException("La solicitud no existe en esta empresa.");
+        await RequireMemberAsync(db, loan.MemberId, ct);
+        loan.Review(Actor(db), favorable, request.Reason, request.Evidence, request.ExpectedRevision, DateTimeOffset.UtcNow);
+        await SaveAsync(db, ct); await tx.CommitAsync(ct);
+    }
     private async Task ChangeLoanAsync(Guid id, long revision, bool cancel, CancellationToken ct)
     {
         await using var db = await OpenAsync(TenantPermissions.CooperativeManage, ct);

@@ -22,3 +22,10 @@ public sealed record FixedAssetDepreciationPreviewDto(Guid AssetId, string Asset
     string Disclaimer);
 
 public sealed record FixedAssetSummaryDto(int RegisteredCount, int ActiveCount, decimal ActiveAcquisitionCost);
+
+public sealed record ApproveFixedAssetRequest(long ExpectedRevision, Guid AcquisitionJournalId, Guid AcquisitionAccountId,
+    Guid AccumulatedAccountId, Guid ExpenseAccountId, DateOnly StartDate, bool ConfirmedStraightLineFullMonth,
+    bool ConfirmedContraAsset);
+public sealed record FixedAssetApprovalDto(Guid Id, Guid AssetId, long AssetRevision, Guid AcquisitionJournalId,
+    Guid AcquisitionAccountId, Guid AccumulatedAccountId, Guid ExpenseAccountId, DateOnly StartDate,
+    decimal Cost, decimal Residual, int LifeMonths, Guid ApprovedBy, DateTimeOffset ApprovedAtUtc, string Method);

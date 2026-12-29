@@ -56,7 +56,7 @@ else
     private ReportDesignDocument PageOptions => _pageOptions ??= Definition ?? new();
     private void ResetPaper() => _pageOptions = null;
     private ReportPaperSettings Paper => ReportPaperSettings.From(PageOptions);
-    private RenderFragment InvoiceLines => @<SalesInvoiceLines Compact="@(Paper.WidthMm - 2 * Paper.MarginMm < 155)" CurrencyCode="@_settings!.CurrencyCode" Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount)).ToArray())" />;
+    private RenderFragment InvoiceLines => @<SalesInvoiceLines Compact="@(Paper.WidthMm - 2 * Paper.MarginMm < 155)" CurrencyCode="@_settings!.CurrencyCode" Lines="@(_receipt!.Lines.Select(x => new SalesInvoicePreviewLine(Guid.Empty, x.Sku, x.ProductName, x.Quantity, x.UnitPrice, x.TaxRate, x.LineTotal, x.TaxAmount, x.LineTotal + x.TaxAmount, x.DiscountPercent, x.DiscountAmount, x.CatalogUnitPrice, null, x.ManualPriceCurrency)).ToArray())" />;
     private IReadOnlyDictionary<string, string> DocumentFields => new Dictionary<string, string>
     {
         ["empresa.nombre"] = BusinessName, ["empresa.rnc"] = _settings!.TaxIdentifier, ["empresa.direccion"] = _settings.BusinessAddress,

@@ -39,7 +39,8 @@ public sealed class CooperativeIntegrationTests
             db.CurrentTenantId = other.Id; db.Customers.Add(otherCustomer); await db.SaveChangesAsync();
             var managerRole = NewRole(db, tenant.Id, TenantPermissions.CooperativeRead, TenantPermissions.CooperativeManage, TenantPermissions.CooperativeConfirm);
             var readerRole = NewRole(db, tenant.Id, TenantPermissions.CooperativeRead);
-            foreach (var (id, roleId) in new[] { (creator, managerRole), (reviewer, managerRole), (reader, readerRole) })
+            var loanReviewRole = NewRole(db, tenant.Id, TenantPermissions.CooperativeRead, TenantPermissions.CooperativeManage, TenantPermissions.CooperativeConfirm, TenantPermissions.CooperativeLoanReview);
+            foreach (var (id, roleId) in new[] { (creator, managerRole), (reviewer, loanReviewRole), (reader, readerRole) })
             {
                 db.Users.Add(new ApplicationUser { Id = id, TenantId = tenant.Id, UserName = id + "@example.test", NormalizedUserName = (id + "@example.test").ToUpperInvariant(), Email = id + "@example.test", EmailConfirmed = true });
                 db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = id, RoleId = roleId });
@@ -94,6 +95,24 @@ public sealed class CooperativeIntegrationTests
         var loanRequest = new CreateCooperativeLoanRequest(member, Guid.NewGuid(), 1000m, "DOP", "Solicitud de prueba");
         var loan = await service.DraftLoanAsync(loanRequest); Assert.AreEqual(loan, await service.DraftLoanAsync(loanRequest));
         await service.SubmitLoanAsync(loan, 0); Assert.AreEqual(CooperativeLoanStatus.Submitted, (await service.LoadAsync()).Loans.Single().Status);
+        Assert.IsFalse((await service.LoadAsync()).CanReviewLoan);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.ReviewLoanAsync(loan, new(true, "Motivo", "Soporte", 1)));
+        scope.UserId = reviewer;
+        Assert.IsTrue((await service.LoadAsync()).CanReviewLoan);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.ReviewLoanAsync(loan, new(null, "Motivo", "Soporte", 1)));
+        await service.ReviewLoanAsync(loan, new(true, "Revisión documental", "DOC-QA", 1));
+        var reviewed = (await service.LoadAsync()).Loans.Single();
+        Assert.AreEqual(CooperativeLoanStatus.ReviewedFavorable, reviewed.Status);
+        Assert.AreEqual(reviewer, reviewed.ReviewedBy); Assert.IsNotNull(reviewed.ReviewedAtUtc);
+        Assert.AreEqual("DOC-QA", reviewed.ReviewEvidence);
+        Assert.AreEqual(1000m, reviewed.Principal);
+        await Assert.ThrowsExactlyAsync<ConcurrencyConflictException>(() => service.ReviewLoanAsync(loan, new(false, "Otro", "DOC-2", 1)));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.ReviewLoanAsync(loan, new(false, "Otro", "DOC-2", 2)));
+        scope.UserId = creator;
+        await Assert.ThrowsExactlyAsync<DomainException>(() => service.CancelLoanAsync(loan, 2));
+        Assert.AreEqual(20m, (await service.StatementAsync(account)).Account.Balance);
+        await using (var audit = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+            Assert.IsTrue(await audit.TenantAuditEvents.AnyAsync(x => x.EntityId == loan && x.ActorUserId == reviewer));
         scope.UserId = creator;
         var blocked = await service.DraftMovementAsync(new(account, Guid.NewGuid(), CooperativeMovementKind.Deposit, 10, new DateOnly(2026,12,28), "Revalidación pendiente"));
         scope.UserId = reviewer;

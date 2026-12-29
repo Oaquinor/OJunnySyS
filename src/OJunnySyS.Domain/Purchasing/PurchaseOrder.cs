@@ -175,13 +175,34 @@ public enum InventoryMovementType { PurchaseReceipt, Sale, SaleReturn, StockAdju
 public sealed class InventoryMovement : TenantEntity
 {
     private InventoryMovement() { }
-    public InventoryMovement(Guid tenantId, Guid productId, InventoryMovementType type, decimal quantityDelta, decimal balanceAfter, string reference, Guid warehouseId = default) : base(tenantId)
+    public InventoryMovement(Guid tenantId, Guid productId, InventoryMovementType type, decimal quantityDelta, decimal balanceAfter, string reference, Guid warehouseId = default, decimal? unitCostSnapshot = null, decimal? costedQuantitySnapshot = null, decimal? valuationAmountSnapshot = null, Guid? sourceDocumentId = null) : base(tenantId)
     {
         InventoryQuantity.Validate(balanceAfter);
         InventoryQuantity.Validate(quantityDelta);
         if (productId == Guid.Empty || warehouseId == Guid.Empty || quantityDelta == 0 || balanceAfter < 0) throw new DomainException("El movimiento de inventario no es válido.");
         if (string.IsNullOrWhiteSpace(reference) || reference.Length > 100) throw new DomainException("La referencia del movimiento no es válida.");
         ProductId = productId; WarehouseId = warehouseId; Type = type; QuantityDelta = quantityDelta; BalanceAfter = balanceAfter; Reference = reference;
+        if (unitCostSnapshot is not null || costedQuantitySnapshot is not null || valuationAmountSnapshot is not null)
+        {
+            if (unitCostSnapshot is not { } cost || costedQuantitySnapshot is not { } quantity || valuationAmountSnapshot is not { } amount)
+                throw new DomainException("La evidencia de valoración debe registrarse completa.");
+            InventoryQuantity.Validate(quantity);
+            if (cost < 0 || cost > 9999999999.9999m || cost != decimal.Round(cost, 4) || quantity < 0 || quantity > Math.Abs(quantityDelta) ||
+                amount < 0 || amount > 999999999999.99m || amount != decimal.Round(amount, 2) || (quantity == 0 && amount != 0) ||
+                (cost == 0 && amount != 0)) throw new DomainException("La evidencia de valoración no es válida.");
+            UnitCostSnapshot = cost; CostedQuantitySnapshot = quantity; ValuationAmountSnapshot = amount;
+        }
+        if (sourceDocumentId == Guid.Empty) throw new DomainException("El documento de origen no es válido.");
+        SourceDocumentId = sourceDocumentId;
+    }
+    public decimal? UnitCostSnapshot { get; private set; }
+    public decimal? CostedQuantitySnapshot { get; private set; }
+    public decimal? ValuationAmountSnapshot { get; private set; }
+    public Guid? SourceDocumentId { get; private set; }
+    public void LinkSourceDocument(Guid documentId)
+    {
+        if (documentId == Guid.Empty || SourceDocumentId is not null) throw new DomainException("El documento de origen ya está fijado o no es válido.");
+        SourceDocumentId = documentId;
     }
     public Guid ProductId { get; private set; }
     public Guid WarehouseId { get; private set; }

@@ -344,6 +344,9 @@ public sealed class InventoryMovementConfiguration : IEntityTypeConfiguration<In
     public void Configure(EntityTypeBuilder<InventoryMovement> entity)
     {
         entity.Property(x => x.QuantityDelta).HasPrecision(18, 4);
+        entity.Property(x => x.UnitCostSnapshot).HasPrecision(14, 4);
+        entity.Property(x => x.CostedQuantitySnapshot).HasPrecision(18, 4);
+        entity.Property(x => x.ValuationAmountSnapshot).HasPrecision(14, 2);
         entity.Property(x => x.BalanceAfter).HasPrecision(18, 4);
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => new { x.TenantId, x.WarehouseId, x.ProductId, x.CreatedAtUtc });

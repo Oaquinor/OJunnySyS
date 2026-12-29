@@ -46,5 +46,6 @@ public sealed class SalesInvoiceService(ISalesInvoiceRepository repository, IBus
         if (request.Lines is null || request.Lines.Count is < 1 or > 200 ||
             request.Lines.Any(line => line.ProductId == Guid.Empty || line.Quantity <= 0 || line.DiscountPercent is < 0m or > 100m))
             throw new DomainException("La factura debe tener entre 1 y 200 líneas válidas y descuentos entre 0 y 100 por ciento.");
+        SalesInvoiceManualPriceRules.Validate(request);
     }
 }

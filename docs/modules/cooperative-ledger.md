@@ -10,13 +10,13 @@
 - Confirmación por otra persona autorizada, referencia de soporte obligatoria, control de revisión y saldo insuficiente. El movimiento y el saldo se guardan en una transacción y se conserva auditoría con el usuario activo.
 - Cancelación solo de borradores de ahorro; no se editan ni borran movimientos confirmados. Una corrección requiere un nuevo documento de contrapartida identificado y aprobado; no existe reverso automático.
 - Estado de cuenta con movimientos confirmados, leído en una transacción consistente.
-- Solicitudes de préstamo con principal y moneda declarados: borrador, envío a revisión y cancelación. No representan una deuda ni una aprobación crediticia.
+- Solicitudes de préstamo con principal y moneda declarados: borrador, envío a revisión, cancelación pendiente y dictamen interno favorable o no favorable. Solo otra persona autorizada puede registrar el dictamen, con motivo y referencia del soporte obligatorios; el dictamen final permanece inmutable. No representa una deuda, autorización de contrato ni desembolso.
 
 ## Acceso
 
 La entrada es `/app/cooperative` en el lanzador de módulos. La API está en `/api/v1/cooperative`.
 
-Permisos nuevos: `cooperative.read`, `cooperative.manage` y `cooperative.confirm`. Solo el rol Administrador los recibe inicialmente. Un rol personalizado necesita consulta y el permiso de la operación. La autorización se comprueba nuevamente en la base de datos en cada operación: no depende únicamente de los permisos que tenga cargados el navegador.
+Permisos nuevos: `cooperative.read`, `cooperative.manage` y `cooperative.confirm` y `cooperative.loan.review`. Solo el rol Administrador los recibe inicialmente. Un rol personalizado necesita consulta y el permiso de la operación. La autorización se comprueba nuevamente en la base de datos en cada operación: no depende únicamente de los permisos que tenga cargados el navegador.
 
 Las relaciones usan claves compuestas por empresa. Las cuentas, afiliados y movimientos no son accesibles desde otra empresa. La confirmación propia está prohibida incluso para un administrador.
 
@@ -35,3 +35,5 @@ La pantalla tiene búsqueda en servidor y páginas de 100 registros por apartado
 Las cuentas bancarias no se exportan ni se devuelven completas desde la API. El registro de una cuenta no constituye una validación de titularidad o elegibilidad bancaria.
 
 La confirmación vuelve a validar acceso y permiso después de adquirir el bloqueo del libro, con aislamiento ReadCommitted. La administración global de roles no usa ese mismo bloqueo: una revocación que se confirme después de esta última comprobación aún puede coincidir con una confirmación en curso. Cerrar esa ventana requiere un protocolo compartido de autorización/bloqueo revisado para todos los módulos; no se presenta aquí como una garantía absoluta.
+
+La migración de dictamen agrega cuatro columnas nullable a solicitudes existentes. El actor se fija en servidor y se registra con la fecha UTC, motivo y soporte textual; el cambio no modifica ahorro, saldo bancario, caja ni asientos. El actor de creación no puede dictaminar su solicitud; el permiso de confirmar ahorro no concede el de dictaminar. No se inventan tasas, plazos ni reglas de crédito.

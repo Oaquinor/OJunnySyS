@@ -110,7 +110,7 @@ public sealed partial class EfSalesRepository
             warehouseStock.Adjust(line.Quantity);
             product.RestockReturnedInventory(line.Quantity, line.CostedQuantity, line.UnitCost);
             db.InventoryMovements.Add(new InventoryMovement(tenantId, product.Id, InventoryMovementType.SaleReturn, line.Quantity,
-                warehouseStock.Quantity, $"Devolución {sale.Number}", sale.WarehouseId));
+                warehouseStock.Quantity, $"Devolución {sale.Number}", sale.WarehouseId, line.UnitCost, line.CostedQuantity, line.CostTotal, returnId));
         }
 
         var creditNote = new SaleReturn(tenantId, returnId, sale.Id,

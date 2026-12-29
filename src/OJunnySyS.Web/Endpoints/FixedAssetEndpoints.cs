@@ -47,6 +47,19 @@ public static class FixedAssetEndpoints
             }
         });
 
+        api.MapGet("/{id:guid}/approval", async (Guid id, FixedAssetService service, CancellationToken ct) =>
+        {
+            try { var approval = await service.GetApprovalAsync(id, ct); return approval is null ? Results.NotFound() : Results.Ok(approval); }
+            catch (OJunnySyS.Domain.Tenancy.TenantAccessException) { return Results.Forbid(); }
+        });
+        api.MapPost("/{id:guid}/approval", async (Guid id, ApproveFixedAssetRequest request, FixedAssetService service, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await service.ApproveAsync(id, request, ct)); }
+            catch (OJunnySyS.Domain.Tenancy.TenantAccessException) { return Results.Forbid(); }
+            catch (ConcurrencyConflictException ex) { return Results.Conflict(new { error = ex.Message }); }
+            catch (DomainException ex) { return Results.ValidationProblem(new Dictionary<string,string[]> { ["approval"] = [ex.Message] }); }
+        });
+
         api.MapPost("/", async (CreateFixedAssetRequest request, FixedAssetService service, CancellationToken ct) =>
         {
             try

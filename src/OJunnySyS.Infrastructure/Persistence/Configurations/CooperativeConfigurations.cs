@@ -46,6 +46,7 @@ public sealed class CooperativeLoanRequestConfiguration : IEntityTypeConfigurati
         b.HasOne<CooperativeMember>().WithMany().HasForeignKey(x => new { x.TenantId, x.MemberId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.TenantId, x.RequestId }).IsUnique();
         b.Property(x => x.Principal).HasPrecision(14, 2); b.Property(x => x.Currency).HasMaxLength(3); b.Property(x => x.Purpose).HasMaxLength(500); b.Property(x => x.Revision).IsConcurrencyToken();
+        b.Property(x => x.ReviewReason).HasMaxLength(500); b.Property(x => x.ReviewEvidence).HasMaxLength(160);
     }
 }
 public sealed class CooperativeMemberBankAccountConfiguration : IEntityTypeConfiguration<CooperativeMemberBankAccount>
