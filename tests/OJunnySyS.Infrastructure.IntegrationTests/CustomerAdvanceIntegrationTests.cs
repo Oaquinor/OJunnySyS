@@ -83,6 +83,20 @@ public sealed class CustomerAdvanceIntegrationTests
         Assert.AreEqual(15m, (await repository.GetAvailableAsync(customer.FullName)).Single().RemainingAmount);
         Assert.AreEqual(40m, (await repository.GetOpenSalesAsync(customer.Id)).Single().BalanceDue);
         Assert.AreEqual(sale.Number, (await repository.GetRecentApplicationsAsync(10)).Single().SaleNumber);
+
+        var salesRepository = new EfSalesRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
+        var saleDate = DateOnly.FromDateTime(sale.CreatedAtUtc.UtcDateTime);
+        var (start, end) = clock.GetUtcRange(saleDate, saleDate);
+        var reportSource = await salesRepository.GetSalesReportSourceAsync(start, end, documentNumber: sale.Number);
+        Assert.AreEqual(1, reportSource.Sales.Count);
+        Assert.AreEqual(60m, reportSource.AppliedAdvances[sale.Id]);
+        var report = OJunnySyS.Application.Services.SalesReportBuilder.Build(saleDate, saleDate, start, end,
+            reportSource.Sales, clock, reportSource.AppliedAdvances);
+        Assert.AreEqual(100m, report.Total);
+        var reportDocument = report.Documents!.Single();
+        Assert.AreEqual(60m, reportDocument.AppliedAdvance);
+        Assert.AreEqual(0m, reportDocument.Collected, "El anticipo aplicado no es un cobro nuevo de la factura.");
+        Assert.AreEqual(40m, reportDocument.Balance, "El saldo actual debe coincidir con cuentas por cobrar.");
         await Assert.ThrowsExactlyAsync<OJunnySyS.Domain.Common.DomainException>(() => repository.ApplyAsync(
             new CreateCustomerAdvanceApplicationRequest(Guid.NewGuid(), created.Id, sale.Id, 50m), user.Id, new DateOnly(2026, 11, 30)));
 

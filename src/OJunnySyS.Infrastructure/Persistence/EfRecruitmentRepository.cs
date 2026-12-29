@@ -45,16 +45,23 @@ public sealed partial class EfRecruitmentRepository(IDbContextFactory<StoreDbCon
             manage ? await db.SelectionEvidence.AsNoTracking().OrderByDescending(x => x.Sequence).ThenByDescending(x => x.CreatedAtUtc)
                 .Select(x => new EvidenceSummary(x.Id, x.CandidacyId, x.Stage, x.Comment, x.Fulfilled,
                     x.Reviewer, x.CreatedAtUtc, x.ProtectedFile != null, x.WorkflowVersion, x.Step, x.Sequence, x.Kind)).ToListAsync() : [],
-            await db.SelectionWorkflows.AsNoTracking().OrderByDescending(x => x.Version).ToListAsync());
+            await db.SelectionWorkflows.AsNoTracking().OrderByDescending(x => x.Version).ToListAsync()) { ActorId = Actor };
     }
 
-    public async Task<Guid> OpenAsync(string title, int slots)
+    public async Task<Vacancy?> FindVacancyAsync(Guid vacancy)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        await AuthorizeAsync(db, false);
+        return await db.Vacancies.AsNoTracking().SingleOrDefaultAsync(x => x.Id == vacancy);
+    }
+
+    public async Task<Guid> OpenAsync(string title, int slots, string objective = "", IReadOnlyList<CompetencyRequirement>? competencies = null)
     {
         await using var db = await factory.CreateDbContextAsync();
         await AuthorizeAsync(db);
         if (!await AllowedAsync(db, TenantPermissions.RecruitmentHire))
             throw new DomainException("Solicita la aprobación de la vacante.");
-        var vacancy = new Vacancy(Tenant, title, slots);
+        var vacancy = new Vacancy(Tenant, title, slots, objective, competencies);
         db.Vacancies.Add(vacancy);
         await db.SaveChangesAsync();
         return vacancy.Id;

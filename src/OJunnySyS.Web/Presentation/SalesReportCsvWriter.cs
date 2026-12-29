@@ -20,7 +20,7 @@ public static class SalesReportCsvWriter
         if (report.Documents is { Count: > 0 })
         {
             csv.AppendLine();
-            csv.AppendLine("Número,Documento relacionado,Tipo,Fecha,Cliente,Vendedor,Forma de pago,Subtotal,Impuestos,Total,Cobrado,Saldo actual");
+            csv.AppendLine("Número,Documento relacionado,Tipo,Fecha,Cliente,Vendedor,Forma de pago,Subtotal,Impuestos,Total,Cobrado,Saldo actual,Estado del documento,Anticipos aplicados");
             foreach (var item in report.Documents)
                 csv.Append(Csv(item.Number)).Append(',').Append(Csv(item.RelatedSaleNumber ?? "")).Append(',').Append(Csv(item.Type)).Append(',')
                     .Append(Csv(item.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))).Append(',').Append(Csv(item.CustomerName)).Append(',')
@@ -29,7 +29,7 @@ public static class SalesReportCsvWriter
                     .Append(item.TaxAmount.ToString("0.00", CultureInfo.InvariantCulture)).Append(',')
                     .Append(item.Total.ToString("0.00", CultureInfo.InvariantCulture)).Append(',')
                     .Append(item.Collected.ToString("0.00", CultureInfo.InvariantCulture)).Append(',')
-                    .Append(item.Balance.ToString("0.00", CultureInfo.InvariantCulture)).AppendLine();
+                    .Append(item.Balance.ToString("0.00", CultureInfo.InvariantCulture)).Append(',').Append(Csv(item.Status)).Append(',').Append(item.AppliedAdvance.ToString("0.00", CultureInfo.InvariantCulture)).AppendLine();
         }
 
         var content = Encoding.UTF8.GetBytes(csv.ToString());

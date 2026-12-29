@@ -1,0 +1,21 @@
+@using OJunnySyS.Domain.HumanResources
+@using OJunnySyS.Web.Presentation
+<details class="grid min-w-0 gap-3 rounded-xl border border-line p-3">
+    <summary class="cursor-pointer font-semibold">Perfil del puesto · objetivo y competencias</summary>
+    <div class="mt-3 grid min-w-0 gap-3">
+        <label class="grid gap-1">Objetivo del puesto<textarea class="min-h-11 min-w-0 w-full rounded-xl border border-slate-300 px-3 py-2 text-base" maxlength="2000" @bind="Profile.Objective"></textarea></label>
+        @foreach (var requirement in Profile.Competencies)
+        {
+            <div @key="requirement" class="grid min-w-0 items-end gap-2 sm:grid-cols-3">
+                <label class="grid min-w-0 gap-1">Competencia<input class="min-h-11 min-w-0 w-full rounded-xl border border-slate-300 px-3 py-2 text-base" maxlength="120" @bind="requirement.Name" /></label>
+                <label class="grid min-w-0 gap-1">Nivel requerido<select class="min-h-11 min-w-0 w-full rounded-xl border border-slate-300 px-3 py-2 text-base" @bind="requirement.Level">
+                    @foreach (var level in Enum.GetValues<CompetencyLevel>()) { <option value="@level">@level</option> }
+                </select></label>
+                <button type="button" class="button button-secondary" @onclick="() => Profile.Competencies.Remove(requirement)">Quitar competencia</button>
+            </div>
+        }
+        <button type="button" class="button button-secondary justify-self-start" disabled="@(Profile.Competencies.Count >= 20)" @onclick="() => Profile.Competencies.Add(new())">Añadir competencia</button>
+        <p class="text-sm text-slate-600">Se conserva el perfil aprobado en la vacante. Las evaluaciones y la decisión de contratación son humanas.</p>
+    </div>
+</details>
+@code { [Parameter, EditorRequired] public RecruitmentProfileInput Profile { get; set; } = default!; }

@@ -66,6 +66,9 @@ public static class ModuleNavigationCatalog
             "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
             [Item("/app/hr/recruitment", "Reclutamiento", "people", [TenantPermissions.RecruitmentRead], section: "Selección"),
              Item("/app/hr/payroll", "Nómina", "money", [TenantPermissions.PayrollManage], section: "Personal")]),
+        new("cooperative", "Cooperativa", "Afiliados, ahorro y solicitudes de préstamo", "bank",
+            "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
+            [Item("/app/cooperative", "Cooperativa", "bank", [TenantPermissions.CooperativeRead], section: "Afiliados y ahorro")]),
         new("management", "Gestión comercial", "CRM, clientes, productos y compras", "home",
             "hover:border-brand-500 hover:bg-brand-50/40", "bg-brand-50 text-brand-600",
             [

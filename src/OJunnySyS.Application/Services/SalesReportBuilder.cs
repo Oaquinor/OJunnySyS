@@ -8,7 +8,7 @@ namespace OJunnySyS.Application.Services;
 public static class SalesReportBuilder
 {
     public static SalesReport Build(DateOnly from, DateOnly to, DateTimeOffset startUtc, DateTimeOffset endUtc,
-        IReadOnlyCollection<Sale> sales, IBusinessClock clock)
+        IReadOnlyCollection<Sale> sales, IBusinessClock clock, IReadOnlyDictionary<Guid, decimal>? appliedAdvances = null)
     {
         var completed = sales.Where(x => x.Status == SaleStatus.Completed).ToArray();
         var issued = completed.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc).ToArray();
@@ -76,13 +76,14 @@ public static class SalesReportBuilder
                     groupIssued.Sum(x => x.Total) - groupReturns.Sum(x => x.Credit.Total));
             }).OrderByDescending(x => x.Total).ToArray();
 
+        decimal AppliedAdvance(Sale sale) => appliedAdvances?.GetValueOrDefault(sale.Id) ?? 0m;
         var documents = issued.Select(sale => new SalesDocumentSummary(sale.Number, null, "Venta", sale.CreatedAtUtc,
                 sale.CustomerName, sale.SellerName, sale.Subtotal, sale.TaxAmount, sale.Total, sale.AmountPaid,
-                sale.BalanceDue, sale.Payments.Count == 0 ? "Crédito" : string.Join(" + ", sale.Payments.Select(x => x.MethodName).Distinct())))
+                Math.Max(0m, sale.BalanceDue - AppliedAdvance(sale)), sale.Payments.Count == 0 ? "Crédito" : string.Join(" + ", sale.Payments.Select(x => x.MethodName).Distinct()), sale.Returns.Count > 0 ? "Con devolución" : "Emitida", AppliedAdvance(sale)))
             .Concat(returns.Select(x => new SalesDocumentSummary(x.Credit.Number, x.Sale.Number, "Nota de crédito",
                 x.Credit.CreatedAtUtc, x.Sale.CustomerName, x.Sale.SellerName, -x.Credit.Subtotal, -x.Credit.TaxAmount,
                 -x.Credit.Total, -x.Credit.RefundAmount, 0m,
-                x.Credit.PaymentMethodName is { Length: > 0 } method ? $"Reembolso · {method}" : "Aplicada a cuenta")))
+                x.Credit.PaymentMethodName is { Length: > 0 } method ? $"Reembolso · {method}" : "Aplicada a cuenta", x.Credit.RefundAmount > 0m ? (x.Credit.ReceivableCredit > 0m ? "Aplicada y reembolsada" : "Reembolsada") : "Aplicada")))
             .OrderBy(x => x.Date).ThenBy(x => x.Number, StringComparer.Ordinal).ToArray();
 
         return new SalesReport(from, to, issued.Length,

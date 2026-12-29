@@ -1,0 +1,35 @@
+@page "/app/hr/recruitment/vacancies/{Id:guid}/print"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "RecruitmentRead")]
+@using OJunnySyS.Domain.HumanResources
+@inject IRecruitmentRepository Hiring
+@inject IJSRuntime JS
+<PageTitle>Ficha de vacante · OJunnySyS</PageTitle>
+@if (_error is not null) { <p role="alert">@_error</p> }
+else if (_job is null) { <p role="status">Cargando ficha de vacante…</p> }
+else
+{
+    <article id="vacancy-print-document" class="quote-printable mx-auto grid w-full max-w-4xl gap-6 bg-white p-5 text-slate-900 sm:p-8">
+        <header class="grid gap-2 border-b border-slate-300 pb-4"><p class="text-sm font-bold uppercase tracking-widest text-emerald-800">OJunnySyS · Recursos humanos</p><h1 class="text-3xl font-bold">@_job.Title</h1><p>Ficha de vacante · @(_job.Slots - _job.Filled) plazas disponibles de @_job.Slots</p></header>
+        <section class="grid gap-2"><h2 class="text-xl font-bold">Objetivo del puesto</h2><p class="whitespace-pre-wrap [overflow-wrap:anywhere]">@(string.IsNullOrWhiteSpace(_job.Objective) ? "Sin objetivo documentado." : _job.Objective)</p></section>
+        <section class="grid gap-2"><h2 class="text-xl font-bold">Competencias requeridas</h2>
+            @if (_job.Competencies().Count == 0) { <p>Sin competencias documentadas.</p> }
+            else { <dl class="grid gap-3">@foreach (var requirement in _job.Competencies()) { <div class="grid gap-1 border-b border-slate-200 pb-2 sm:grid-cols-2"><dt class="font-semibold [overflow-wrap:anywhere]">@requirement.Name</dt><dd>@requirement.Level</dd></div> }</dl> }
+        </section>
+        <p class="text-sm text-slate-600">Documento interno. Los requisitos describen el puesto; no constituyen una evaluación ni decisión sobre candidatos.</p>
+        <div class="flex flex-wrap gap-3 print:hidden"><button class="button button-primary" @onclick="Print">Imprimir o guardar como PDF</button><a class="button button-secondary" href="/app/hr/recruitment">Volver a reclutamiento</a></div>
+    </article>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private Task Print() => JS.InvokeVoidAsync("printReportDocument", "#vacancy-print-document", 210, 297, 12, false).AsTask();
+    private Vacancy? _job;
+    private string? _error;
+    protected override async Task OnParametersSetAsync()
+    {
+        _job = null; _error = null;
+        try { _job = await Hiring.FindVacancyAsync(Id); if (_job is null) _error = "La vacante no está disponible en esta empresa."; }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception) { _error = "No se pudo cargar la ficha. Vuelve a intentarlo."; }
+    }
+}

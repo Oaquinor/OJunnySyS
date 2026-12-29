@@ -168,6 +168,7 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("ExpensesAccess", policy => policy.RequireAssertion(context =>
                 context.User.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesManage)
                 || context.User.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ExpensesApprove)));
+            options.AddPolicy("CooperativeRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CooperativeRead));
             options.AddPolicy("BankingManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.BankingManage));
             options.AddPolicy("CompanyManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.CompanyManage));
             options.AddPolicy("PaymentMethodsManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PaymentMethodsManage));
@@ -233,6 +234,7 @@ public static class WebServiceCollectionExtensions
         services.AddScoped<AccountingService>();
         services.AddScoped<BudgetService>();
         services.AddScoped<FixedAssetService>();
+        services.AddScoped<CooperativeService>();
         services.AddScoped<AccountingPeriodService>();
         services.AddScoped<BankingService>();
         services.AddScoped<ReportTemplateService>();

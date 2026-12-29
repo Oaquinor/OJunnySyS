@@ -102,7 +102,7 @@ public sealed record SellerSalesSummary(string SellerName, int Sales, decimal Re
 public sealed record DailySalesSummary(DateOnly Date, decimal Total);
 public sealed record CustomerSalesSummary(Guid? CustomerId, string CustomerName, int Sales, decimal Subtotal, decimal TaxAmount, decimal Total);
 public sealed record WarehouseSalesSummary(Guid WarehouseId, int Sales, decimal Subtotal, decimal TaxAmount, decimal Total);
-public sealed record SalesDocumentSummary(string Number, string? RelatedSaleNumber, string Type, DateTimeOffset Date, string CustomerName, string? SellerName, decimal Subtotal, decimal TaxAmount, decimal Total, decimal Collected, decimal Balance, string PaymentMethod);
+public sealed record SalesDocumentSummary(string Number, string? RelatedSaleNumber, string Type, DateTimeOffset Date, string CustomerName, string? SellerName, decimal Subtotal, decimal TaxAmount, decimal Total, decimal Collected, decimal Balance, string PaymentMethod, string Status, decimal AppliedAdvance = 0m);
 public sealed record SupplierDto(Guid Id, string Name, string? TaxIdentifier, string Email, string Phone, string? Notes, long Revision, bool IsActive = true);
 public sealed record SupplierCatalogSummaryDto(int ActiveSuppliers, int InactiveSuppliers);
 public sealed record SetSupplierActiveRequest(bool IsActive, long ExpectedRevision);

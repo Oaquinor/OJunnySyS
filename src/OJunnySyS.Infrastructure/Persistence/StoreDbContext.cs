@@ -1,3 +1,4 @@
+using OJunnySyS.Domain.Cooperatives;
 using OJunnySyS.Domain.HumanResources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -27,6 +28,11 @@ namespace OJunnySyS.Infrastructure.Persistence;
 public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<CooperativeMember> CooperativeMembers => Set<CooperativeMember>();
+    public DbSet<CooperativeAccount> CooperativeAccounts => Set<CooperativeAccount>();
+    public DbSet<CooperativeMovement> CooperativeMovements => Set<CooperativeMovement>();
+    public DbSet<CooperativeLoanRequest> CooperativeLoanRequests => Set<CooperativeLoanRequest>();
+    public DbSet<CooperativeMemberBankAccount> CooperativeMemberBankAccounts => Set<CooperativeMemberBankAccount>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<PriceList> PriceLists => Set<PriceList>();
     public DbSet<ProductPrice> ProductPrices => Set<ProductPrice>();
@@ -558,6 +564,11 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options)
         ApplyTenantQueryFilter<CostCenter>(modelBuilder);
         ApplyTenantQueryFilter<BudgetAllocation>(modelBuilder);
         ApplyTenantQueryFilter<FixedAsset>(modelBuilder);
+        ApplyTenantQueryFilter<CooperativeMember>(modelBuilder);
+        ApplyTenantQueryFilter<CooperativeAccount>(modelBuilder);
+        ApplyTenantQueryFilter<CooperativeMovement>(modelBuilder);
+        ApplyTenantQueryFilter<CooperativeLoanRequest>(modelBuilder);
+        ApplyTenantQueryFilter<CooperativeMemberBankAccount>(modelBuilder);
         ApplyTenantQueryFilter<ChartAccount>(modelBuilder);
         ApplyTenantQueryFilter<AccountingPeriodControl>(modelBuilder);
         ApplyTenantQueryFilter<InventoryAdjustment>(modelBuilder);

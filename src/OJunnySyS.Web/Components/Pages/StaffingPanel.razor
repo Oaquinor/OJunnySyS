@@ -3,6 +3,7 @@
 @inject IRecruitmentRepository Hiring
 <section class="my-4 grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 text-sm" aria-label="Solicitudes de personal">
     <h2 class="text-lg font-bold">Solicitudes de personal</h2>
+    <p>Las nuevas solicitudes requieren autorización del responsable y aprobación de RRHH por otra persona antes de abrir la vacante.</p>
     @if (Board.CanManage)
     {
         <details>
@@ -25,6 +26,7 @@
                         <label class="grid gap-1">Cantidad de plazas<input type="number" class="@Input" min="1" max="500" @bind="line.Slots" /></label>
                         <button type="button" class="button button-secondary" disabled="@(positions.Count == 1)" @onclick="() => positions.Remove(line)">Quitar posición</button>
                     </div>
+                    <RecruitmentProfileFields Profile="line.Profile" />
                 }
                 <button type="button" class="button button-secondary justify-self-start" disabled="@(positions.Count >= 20)" @onclick="AddPosition"><AppIcon Name="add" />Añadir posición</button>
                 <h3 class="font-bold">Requisitos y plazos por etapa</h3>
@@ -63,7 +65,7 @@
     @foreach (var item in matches)
     {
         <details @key="item.Id" class="min-w-0 rounded-xl border border-line p-3 [overflow-wrap:anywhere]">
-            <summary class="cursor-pointer font-semibold">@item.Title · @item.Slots plazas · @item.Status · @item.OwnerName · @(item.RequiredBy?.ToString("dd/MM/yyyy") ?? "Sin fecha")
+            <summary class="cursor-pointer font-semibold">@item.Title · @item.Slots plazas · @StatusLabel(item) · @item.OwnerName · @(item.RequiredBy?.ToString("dd/MM/yyyy") ?? "Sin fecha")
                 @if (item.IsOverdue(today)) { <span class="rounded-lg bg-red-50 px-2 py-1 text-red-800">Vencida</span> }
             </summary>
             <div class="mt-2 grid gap-2">
@@ -96,14 +98,27 @@
                 {
                     <button type="button" class="button button-secondary justify-self-start" @onclick="() => OpenVacancy.InvokeAsync(vacancy)">Ver expediente de vacante</button>
                 }
+                @if (!string.IsNullOrWhiteSpace(item.Objective)) { <p><strong>Objetivo del puesto:</strong> @item.Objective</p> }
+                @foreach (var competency in item.Competencies()) { <p>@competency.Name · @competency.Level</p> }
                 @foreach (var r in item.Rules()) { <p>@r.Stage · @r.Days días · @(string.IsNullOrWhiteSpace(r.Requirement) ? "Sin requisito" : r.Requirement) @(r.RequireFile ? "· PDF obligatorio" : "")</p> }
+                @if (item.ManagerApprovedBy.HasValue)
+                {
+                    <p>Responsable autorizó · @(item.ManagerApprovedAtUtc is { } approvedAt ? TimeZoneInfo.ConvertTimeBySystemTimeZoneId(approvedAt, Board.TimeZoneId).ToString("dd/MM/yyyy HH:mm") : "") · @Board.TimeZoneId · @item.ManagerDecision</p>
+                }
                 @if (item.Status != StaffingStatus.Pendiente) { <p>Resolución · @item.Decision</p> }
-                else if (Board.CanManage && Board.CanHire && editing?.Id != item.Id)
+                else if (Board.CanManage && editing?.Id != item.Id && (Board.CanHire || item.RequiresManagerApproval && item.OwnerId == Board.ActorId && !item.ManagerApprovedBy.HasValue))
                 {
                     <label class="grid gap-1">Motivo de la decisión<input class="@Input" maxlength="500" value="@decisions.GetValueOrDefault(item.Id)" @oninput="e => decisions[item.Id] = e.Value?.ToString() ?? string.Empty" /></label>
                     <div class="flex flex-wrap gap-2">
-                        <button type="button" disabled="@busy" class="button button-primary" @onclick="() => Decide(item.Id, true)">Aprobar y abrir vacante</button>
-                        <button type="button" disabled="@busy" class="button button-secondary" @onclick="() => Decide(item.Id, false)">Rechazar solicitud</button>
+                        @if (item.RequiresManagerApproval && !item.ManagerApprovedBy.HasValue && item.OwnerId == Board.ActorId)
+                        {
+                            <button type="button" disabled="@busy" class="button button-primary" @onclick="() => ApproveManager(item.Id)">Autorizar como responsable</button>
+                        }
+                        @if (Board.CanHire)
+                        {
+                            <button type="button" disabled="@(busy || item.RequiresManagerApproval && (!item.ManagerApprovedBy.HasValue || item.ManagerApprovedBy == Board.ActorId))" class="button button-primary" @onclick="() => Decide(item.Id, true)">@(item.RequiresManagerApproval ? "Aprobar en RRHH y abrir vacante" : "Aprobar y abrir vacante")</button>
+                            <button type="button" disabled="@busy" class="button button-secondary" @onclick="() => Decide(item.Id, false)">Rechazar solicitud</button>
+                        }
                     </div>
                 }
             </div>
@@ -131,10 +146,12 @@
         if (editing is not { } original) return;
         await Hiring.AssignAsync(original.Id, original.OwnerId, original.RequiredBy, newOwner, newTarget);
         editing = null;
-        notice = "Asignación guardada.";
+        notice = original.OwnerId != newOwner && original.ManagerApprovedBy.HasValue
+            ? "Asignación guardada. El nuevo responsable debe autorizar la solicitud de nuevo."
+            : "Asignación guardada.";
     });
     private const string Input = "min-h-11 w-full min-w-0 rounded-xl border border-slate-300 px-3 py-2 text-base";
-    private sealed class Position { public string Title = ""; public int Slots = 1; }
+    private sealed class Position { public string Title = ""; public int Slots = 1; public RecruitmentProfileInput Profile = new(); }
     private sealed class Rule(HiringStage stage) { public HiringStage Stage = stage; public string Text = ""; public int Days = 5; public bool Required; }
     private static Rule[] Defaults() => Enum.GetValues<HiringStage>().Where(x => x < HiringStage.Contratación).Select(x => new Rule(x)).ToArray();
     private Rule[] rules = Defaults();
@@ -149,10 +166,19 @@
     private Task Submit() => Execute(async () =>
     {
         await Hiring.RequestAsync(new(group, owner, requiredBy, reason,
-            positions.Select(x => new RequestedPosition(x.Title, x.Slots)).ToArray(),
+            positions.Select(x => new RequestedPosition(x.Title, x.Slots, x.Profile.Objective, x.Profile.Requirements())).ToArray(),
             rules.Select(x => new StageRule(x.Stage, x.Text.Trim(), x.Days, x.Required)).ToArray()));
         positions = [new()]; group = Guid.NewGuid(); rules = Defaults(); reason = ""; requiredBy = null;
         notice = "Solicitud registrada para aprobación.";
+    });
+    private static string StatusLabel(StaffingRequest item) => item.Status == StaffingStatus.Pendiente && item.RequiresManagerApproval
+        ? item.ManagerApprovedBy.HasValue ? "Pendiente de RRHH" : "Pendiente del responsable"
+        : item.Status.ToString();
+    private Task ApproveManager(Guid id) => Execute(async () =>
+    {
+        await Hiring.ApproveManagerAsync(id, decisions.GetValueOrDefault(id) ?? "");
+        decisions.Remove(id);
+        notice = "Autorización del responsable registrada. Falta la aprobación de RRHH por otra persona.";
     });
     private Task Decide(Guid id, bool accept) => Execute(async () =>
     {

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using OJunnySyS.Application.Abstractions;
 using OJunnySyS.Application.Contracts;
 using OJunnySyS.Domain.Sales;
 
@@ -38,6 +40,31 @@ public sealed partial class EfSalesRepository
         Guid? sellerUserId = null, string? documentNumber = null, CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
+        return await SalesInPeriod(db, from, to, warehouseId, sellerUserId, documentNumber).ToListAsync(cancellationToken);
+    }
+
+    public async Task<SalesReportSource> GetSalesReportSourceAsync(DateTimeOffset from, DateTimeOffset to,
+        Guid? warehouseId = null, Guid? sellerUserId = null, string? documentNumber = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        var query = SalesInPeriod(db, from, to, warehouseId, sellerUserId, documentNumber);
+        var sales = await query.ToListAsync(cancellationToken);
+        var selectedSales = query.Where(x => x.Status == SaleStatus.Completed && x.PaymentMethod == PaymentMethod.Credit)
+            .Select(x => x.Id);
+        var advances = await db.CustomerAdvanceApplications.AsNoTracking()
+            .Where(x => selectedSales.Contains(x.SaleId))
+            .GroupBy(x => x.SaleId)
+            .Select(group => new { SaleId = group.Key, Amount = group.Sum(x => x.Amount) })
+            .ToDictionaryAsync(x => x.SaleId, x => x.Amount, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new SalesReportSource(sales, advances);
+    }
+
+    private static IQueryable<Sale> SalesInPeriod(StoreDbContext db, DateTimeOffset from, DateTimeOffset to,
+        Guid? warehouseId, Guid? sellerUserId, string? documentNumber)
+    {
         var query = db.Sales.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts)
             .Include(x => x.Returns).ThenInclude(x => x.Lines)
             .Where(x => (x.CreatedAtUtc >= from && x.CreatedAtUtc < to)
@@ -49,6 +76,6 @@ public sealed partial class EfSalesRepository
             var term = documentNumber.Trim();
             query = query.Where(x => x.Number.Contains(term) || x.Returns.Any(credit => credit.Number.Contains(term)));
         }
-        return await query.ToListAsync(cancellationToken);
+        return query;
     }
 }

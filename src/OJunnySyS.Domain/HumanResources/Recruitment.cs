@@ -8,11 +8,15 @@ public enum HiringStage { Postulación, Entrevista, Evaluación, Oferta, Contrat
 public sealed class Vacancy : TenantEntity
 {
     private Vacancy() { }
-    public Vacancy(Guid tenantId, string title, int slots) : base(tenantId)
+    public Vacancy(Guid tenantId, string title, int slots, string objective = "", IReadOnlyList<CompetencyRequirement>? competencies = null) : base(tenantId)
     {
+        (Objective, CompetenciesJson) = RecruitmentProfile.Normalize(objective, competencies);
         Title = Required(title, 120);
         Slots = slots is >= 1 and <= 500 ? slots : throw new DomainException("Indica entre 1 y 500 plazas.");
     }
+    public string Objective { get; private set; } = "";
+    public string CompetenciesJson { get; private set; } = "[]";
+    public IReadOnlyList<CompetencyRequirement> Competencies() => RecruitmentProfile.Read(CompetenciesJson);
     public string Title { get; private set; } = "";
     public int Slots { get; private set; }
     public int Filled { get; private set; }
