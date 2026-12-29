@@ -79,8 +79,9 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     await moduleSwitcher.getByRole('link', { name: /Ventas y caja/ }).click();
     await page.waitForURL(/\/app\/pos$/);
     await expect(moduleSwitcher).toBeHidden();
-    await expect(page.locator('#primary-navigation')).toContainText('VENTAS Y CAJA');
+    // The POS WASM shell loads after the route changes; wait for it before checking its navigation.
     await expect(page.locator('.pos-ui-shell')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#primary-navigation')).toContainText('VENTAS Y CAJA', { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Punto de venta' })).toBeVisible();
     await expect(page.locator('.pos-ui-shell > header')).toHaveCSS('background-color', 'rgb(16, 47, 40)');
     await expect(page.getByLabel('Buscar productos')).toBeVisible();

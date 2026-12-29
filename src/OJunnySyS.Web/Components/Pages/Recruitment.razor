@@ -28,6 +28,7 @@ else
                 <h2 class="text-lg font-bold">Abrir vacante</h2>
                 <label class="grid gap-1">Puesto<input required maxlength="120" class="@Input" @bind="_title" /></label>
                 <label class="grid gap-1">Plazas<input required type="number" min="1" max="500" class="@Input" @bind="_slots" /></label>
+                <RecruitmentProfileFields Profile="_profile" />
                 <button class="button button-primary"><AppIcon Name="add" />Crear vacante</button>
             </form>
             }
@@ -45,6 +46,12 @@ else
             @if (_board.Vacancies.FirstOrDefault(x => x.Id == _vacancy) is { } selected)
             {
                 <h2 tabindex="-1" @ref="_vacancyTitle" class="text-xl font-bold">@selected.Title</h2>
+                <a class="button button-secondary justify-self-start" href="@($"/app/hr/recruitment/vacancies/{selected.Id}/print")" target="_blank" rel="noopener">Ficha imprimible de vacante</a>
+                @if (!string.IsNullOrWhiteSpace(selected.Objective)) { <p>@selected.Objective</p> }
+                @if (selected.Competencies().Count > 0)
+                {
+                    <ul class="grid list-disc gap-1 pl-5">@foreach (var competency in selected.Competencies()) { <li>@competency.Name · @competency.Level</li> }</ul>
+                }
                 @if (_board.CanManage && _board.CanHire)
                 {
                     <WorkflowEditor @key="(selected.Id, _board.Latest(selected.Id))" Board="_board" Job="selected" Changed="Refresh" />
@@ -178,6 +185,7 @@ else
     }, $"Entrevista · {action}");
     private void ClearInterview() { _when = null; _interviewer = Guid.Empty; _note = ""; }
     private int _slots = 1;
+    private RecruitmentProfileInput _profile = new();
     private bool _busy, _focusFile;
     private ElementReference _fileTitle;
     private void OpenFile(Candidacy person)
@@ -220,9 +228,10 @@ else
     private void SelectCandidate(Guid id) { _candidate = id; ClearInterview(); _error = _notice = null; }
     private Task Open() => Execute(async () =>
     {
-        SelectVacancy(await Hiring.OpenAsync(_title, _slots));
+        SelectVacancy(await Hiring.OpenAsync(_title, _slots, _profile.Objective, _profile.Requirements()));
         _title = "";
         _slots = 1;
+        _profile = new();
     }, "Vacante creada.");
     private Task Apply() => Execute(async () =>
     {

@@ -27,8 +27,8 @@ public sealed class StoreService(ISalesRepository salesRepository, ICashSessionR
         if (to.DayNumber - from.DayNumber > 365) throw new OJunnySyS.Domain.Common.DomainException("El período máximo del informe es de 366 días.");
         var (startUtc, endUtc) = clock.GetUtcRange(from, to);
         if (documentNumber?.Trim().Length > 64) throw new OJunnySyS.Domain.Common.DomainException("La búsqueda por numeración no puede superar 64 caracteres.");
-        var sales = await salesRepository.GetSalesInPeriodAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
-        return SalesReportBuilder.Build(from, to, startUtc, endUtc, sales, clock);
+        var source = await salesRepository.GetSalesReportSourceAsync(startUtc, endUtc, warehouseId, sellerUserId, documentNumber, ct);
+        return SalesReportBuilder.Build(from, to, startUtc, endUtc, source.Sales, clock, source.AppliedAdvances);
     }
 
     public async Task<ProductProfitabilityReportDto> GetProductProfitabilityReportAsync(DateOnly from, DateOnly to,

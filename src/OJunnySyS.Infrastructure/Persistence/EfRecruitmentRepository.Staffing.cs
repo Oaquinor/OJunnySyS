@@ -25,7 +25,7 @@ public sealed partial class EfRecruitmentRepository
             throw new DomainException("La solicitud ya fue registrada. Actualiza la lista.");
         foreach (var position in request.Positions)
             db.StaffingRequests.Add(new StaffingRequest(Tenant, request.Group, Actor, owner.Id, owner.DisplayName,
-                request.RequiredBy, request.Reason, position.Title, position.Slots, request.Rules));
+                request.RequiredBy, request.Reason, position.Title, position.Slots, request.Rules, requiresManagerApproval: true, objective: position.Objective, competencies: position.Competencies));
         await db.SaveChangesAsync();
     }
 
@@ -48,6 +48,20 @@ public sealed partial class EfRecruitmentRepository
         await tx.CommitAsync();
     }
 
+    public async Task ApproveManagerAsync(Guid request, string reason)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        await AuthorizeAsync(db);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var line = await db.StaffingRequests.FromSqlInterpolated(
+            $"SELECT * FROM StaffingRequests WHERE TenantId={Tenant} AND Id={request} FOR UPDATE")
+            .SingleOrDefaultAsync() ?? throw new DomainException("Solicitud no disponible.");
+        await AuthorizeAsync(db);
+        line.ApproveManager(Actor, reason);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
     public async Task DecideAsync(Guid request, bool accept, string reason)
     {
         await using var db = await factory.CreateDbContextAsync();
@@ -58,10 +72,18 @@ public sealed partial class EfRecruitmentRepository
         var line = await db.StaffingRequests.FromSqlInterpolated(
             $"SELECT * FROM StaffingRequests WHERE TenantId={Tenant} AND Id={request} FOR UPDATE")
             .SingleOrDefaultAsync() ?? throw new DomainException("Solicitud no disponible.");
+        await AuthorizeAsync(db);
+        if (!await AllowedAsync(db, TenantPermissions.RecruitmentHire))
+            throw new DomainException("Tu permiso para aprobar solicitudes ya no está activo.");
         if (accept && !await Interviewers(db).AnyAsync(x => x.Id == line.OwnerId))
             throw new DomainException("El responsable ya no está autorizado. Edita la asignación antes de aprobar.");
         var vacancy = line.Decide(Actor, accept, reason);
-        if (vacancy != null) db.Vacancies.Add(vacancy);
+        if (vacancy != null)
+        {
+            db.Vacancies.Add(vacancy);
+            if (line.RequiresManagerApproval)
+                db.SelectionWorkflows.Add(new SelectionWorkflow(vacancy, Actor, 1, line.Decision!, line.Rules()));
+        }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
     }

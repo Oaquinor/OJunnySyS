@@ -1905,6 +1905,8 @@ test('reporte de ventas distingue venta neta de cobro y exporta los filtros visi
   const saleRow = page.getByRole('row').filter({ hasText: sale.number });
   await expect(saleRow.locator('td').nth(8)).toContainText('RD$100');
   await expect(saleRow.locator('td').nth(9)).toContainText('RD$0');
+  await expect(page.getByRole('columnheader', { name: 'ESTADO DEL DOCUMENTO' })).toBeVisible();
+  await expect(saleRow.getByText('Emitida', { exact: true })).toBeVisible();
 
   const exportUrl = new URL(await csv.getAttribute('href'), page.url());
   expect(exportUrl.searchParams.get('from')).toBe(await from.inputValue());
@@ -1917,7 +1919,10 @@ test('reporte de ventas distingue venta neta de cobro y exporta los filtros visi
   expect((await downloadPromise).suggestedFilename()).toMatch(/ojunny-ventas-.*\.csv$/);
   const exported = await page.request.get(exportUrl.toString());
   expect(exported.status()).toBe(200);
-  expect(await exported.text()).toContain(sale.number);
+  const exportedCsv = await exported.text();
+  expect(exportedCsv).toContain(sale.number);
+  expect(exportedCsv).toContain('Saldo actual,Estado del documento');
+  expect(exportedCsv).toContain('"Emitida"');
 });
 
 test('C-01 estado de cuenta y CSV compensan una devolución reembolsada', async ({ page }) => {

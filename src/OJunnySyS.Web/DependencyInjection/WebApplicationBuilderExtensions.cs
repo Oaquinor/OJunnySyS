@@ -35,7 +35,8 @@ public static class WebApplicationBuilderExtensions
             if (string.IsNullOrWhiteSpace(certificatePath))
                 throw new InvalidOperationException("Si DataProtection:KeyRingDirectory está configurado, define también un certificado PFX para cifrar el anillo de claves.");
             var password = configuration["DataProtection:KeyEncryptionCertificatePassword"];
-            using var certificate = X509CertificateLoader.LoadPkcs12FromFile(certificatePath, password,
+            // Data Protection retains the certificate for key generation and rotation during the host lifetime.
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(certificatePath, password,
                 X509KeyStorageFlags.EphemeralKeySet);
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyRingDirectory));
             dataProtection.ProtectKeysWithCertificate(certificate);

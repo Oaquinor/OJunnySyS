@@ -1,0 +1,45 @@
+@using OJunnySyS.Application.Contracts
+@using OJunnySyS.Application.Services
+@using OJunnySyS.Domain.Common
+@inject CooperativeService CooperativeManager
+<div class="grid gap-2">
+    <label class="grid gap-1 text-sm">@Label
+        <select aria-label="@Label" value="@Value" @onchange="SelectAsync" disabled="@_loading">
+            <option value="@Guid.Empty">@(Optional ? "Sin asignar" : "Selecciona una opción")</option>
+            @if (Value != Guid.Empty && !_items.Any(x => x.Id == Value)) { <option value="@Value">@_selectedName</option> }
+            @foreach (var option in _items) { <option value="@option.Id">@option.Name</option> }
+        </select>
+    </label>
+    <div class="flex flex-wrap gap-2"><input @bind="_search" maxlength="100" aria-label="@($"Buscar {Label}")" placeholder="Buscar por nombre o código" /><button type="button" class="button button-secondary" disabled="@_loading" @onclick="SearchAsync">Buscar @Label</button></div>
+    <div class="flex flex-wrap items-center gap-2 text-xs text-muted"><span>@_total resultados · página @_page</span><button type="button" class="button button-secondary" disabled="@(_loading || _page <= 1)" @onclick="PreviousAsync">Anterior @Label</button><button type="button" class="button button-secondary" disabled="@(_loading || (long)_page * 25 >= _total)" @onclick="NextAsync">Siguiente @Label</button></div>
+    @if (_error is not null) { <p class="text-sm text-red-800" role="alert">@_error</p> }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Kind { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public Guid Value { get; set; }
+    [Parameter] public EventCallback<Guid> ValueChanged { get; set; }
+    private IReadOnlyList<CooperativeOption> _items = [];
+    private string _search = "", _selectedName = "Selección conservada";
+    private string? _error;
+    private int _page = 1, _total;
+    private bool _loading;
+    protected override Task OnInitializedAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        if (_loading) return; _loading = true; _error = null;
+        try { var result = await CooperativeManager.LookupAsync(Kind, _search, _page, Value); _items = result.Items; _total = result.TotalCount; if (Value != Guid.Empty) _selectedName = result.Selected?.Name ?? "Selección no disponible; elige otra"; }
+        catch (DomainException ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+    private Task SearchAsync() { _page = 1; return LoadAsync(); }
+    private Task PreviousAsync() { _page = Math.Max(1, _page - 1); return LoadAsync(); }
+    private Task NextAsync() { _page++; return LoadAsync(); }
+    private async Task SelectAsync(ChangeEventArgs args)
+    {
+        if (!Guid.TryParse(args.Value?.ToString(), out var selected)) return;
+        _selectedName = _items.FirstOrDefault(x => x.Id == selected)?.Name ?? _selectedName;
+        await ValueChanged.InvokeAsync(selected);
+    }
+}

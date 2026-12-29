@@ -7,6 +7,9 @@ public static class TenantPermissions
     public const string ClaimType = "ojunnysy:permission";
     public const string RoleDisplayNameClaimType = "ojunnysy:role-name";
 
+    public const string CooperativeRead = "cooperative.read";
+    public const string CooperativeManage = "cooperative.manage";
+    public const string CooperativeConfirm = "cooperative.confirm";
     public const string CustomersManage = "customers.manage";
     public const string ProductsManage = "products.manage";
     public const string RecruitmentRead = "hr.candidates.read";
@@ -49,6 +52,9 @@ public static class TenantPermissions
 
     public static readonly IReadOnlyList<TenantPermission> All =
     [
+        new(CooperativeRead, "Consultar cooperativa", "Consultar afiliados, ahorro y solicitudes de préstamo.", "Cooperativa"),
+        new(CooperativeManage, "Preparar cooperativa", "Registrar afiliados, cuentas y borradores; no permite confirmar movimientos.", "Cooperativa"),
+        new(CooperativeConfirm, "Confirmar ahorro", "Confirmar movimientos preparados por otra persona. Requiere consulta de cooperativa.", "Cooperativa"),
         new(CustomersManage, "Clientes", "Consultar, crear y actualizar clientes y su actividad.", "CRM"),
         new(RecruitmentRead, "Leer candidaturas", "Consultar candidatos, agenda e informes de selección.", "RRHH"),
         new(DraftRead, "Leer borradores de empleados", "Consultar borradores de RRHH desde Reclutamiento.", "RRHH"),
@@ -93,7 +99,7 @@ public static class TenantPermissions
     public static IReadOnlySet<string> ForBuiltInRole(string role) => role switch
     {
         "Administrator" => All.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
-        "Manager" => All.Where(x => x.Code is not (PayrollManage or PayrollPost or ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+        "Manager" => All.Where(x => x.Code is not (PayrollManage or PayrollPost or ReceiptReverse or PaymentMethodsManage or RecruitmentHire or DraftRead or CooperativeRead or CooperativeManage or CooperativeConfirm)).Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
         "Salesperson" => new HashSet<string>([CustomersManage, CrmManage, SalesQuotesManage, ReceivablesManage], StringComparer.Ordinal),
         "Cashier" => new HashSet<string>([CustomersManage, PosUse, SalesRead, SalesReturn, ReceivablesManage], StringComparer.Ordinal),
         "PurchasingAgent" => new HashSet<string>([PurchasesManage], StringComparer.Ordinal),

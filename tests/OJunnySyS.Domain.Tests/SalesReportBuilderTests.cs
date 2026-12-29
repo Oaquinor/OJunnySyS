@@ -50,6 +50,63 @@ public sealed class SalesReportBuilderTests
         Assert.AreEqual("NC-REPORT", report.Documents[1].Number);
         Assert.AreEqual(-59m, report.Documents[1].Total);
         Assert.AreEqual("V-REPORT", report.Documents[1].RelatedSaleNumber);
+        Assert.AreEqual("Con devolución", report.Documents[0].Status);
+        Assert.AreEqual("Reembolsada", report.Documents[1].Status);
+    }
+
+    [TestMethod]
+    public void Build_ReportsDocumentLifecycleWithoutChangingFinancialTotals()
+    {
+        var tenantId = Guid.NewGuid();
+        var customer = new Customer(tenantId, "Cliente", "Prueba", "qa@example.test", "8095550101");
+        var date = DateOnly.FromDateTime(DateTime.UtcNow);
+        Sale Create(string number) => new(tenantId, number, customer, PaymentMethod.Credit,
+            [new SaleLine(Guid.NewGuid(), "SKU", "Artículo", 100m, 1)], null, Guid.NewGuid(),
+            idempotencyKey: Guid.NewGuid(), warehouseId: Guid.NewGuid(), dueDate: date.AddDays(30));
+        var issued = Create("V-EMITIDA");
+        var applied = Create("V-APLICADA");
+        var mixed = Create("V-MIXTA");
+        var voided = Create("V-ANULADA");
+        voided.Void();
+        mixed.RecordReceivablePayment(new CustomerReceipt(tenantId, mixed.Id, customer.Id, Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), 70m, "Transferencia", PaymentMethodType.Transfer, null, Guid.NewGuid()));
+
+        void Return(Sale sale, decimal credit, decimal refund)
+        {
+            var line = sale.Lines.Single();
+            var id = Guid.NewGuid();
+            var returnedLine = new SaleReturnLine(tenantId, Guid.NewGuid(), id, line.Id, line.ProductId,
+                line.Sku, line.ProductName, 1, 1, line.UnitPrice, line.TaxRate, line.UnitCost);
+            sale.RecordReturn(new SaleReturn(tenantId, id, sale.Id, "NC-" + sale.Number, Guid.NewGuid(),
+                [returnedLine], credit, refund, refund > 0 ? Guid.NewGuid() : null,
+                refund > 0 ? "Transferencia" : null, refund > 0 ? Guid.NewGuid() : null,
+                refund > 0 ? PaymentMethodType.Transfer : null, null));
+        }
+        Return(applied, 100m, 0m);
+        Return(mixed, 30m, 70m);
+
+        var clock = new UtcBusinessClock();
+        var (start, end) = clock.GetUtcRange(date.AddDays(-1), date.AddDays(1));
+        var report = SalesReportBuilder.Build(date.AddDays(-1), date.AddDays(1), start, end,
+            [issued, applied, mixed, voided], clock);
+        Assert.AreEqual(3, report.SalesCount);
+        Assert.AreEqual(100m, report.Total);
+        var documents = report.Documents!.ToDictionary(x => x.Number);
+        Assert.AreEqual("Emitida", documents["V-EMITIDA"].Status);
+        Assert.AreEqual(100m, documents["V-EMITIDA"].Balance);
+        Assert.AreEqual("Con devolución", documents["V-APLICADA"].Status);
+        Assert.AreEqual("Aplicada", documents["NC-V-APLICADA"].Status);
+        Assert.AreEqual("Aplicada y reembolsada", documents["NC-V-MIXTA"].Status);
+        Assert.AreEqual(-70m, documents["NC-V-MIXTA"].Collected);
+        Assert.IsFalse(documents.ContainsKey("V-ANULADA"));
+
+        var reportWithAdvance = SalesReportBuilder.Build(date.AddDays(-1), date.AddDays(1), start, end,
+            [issued, applied, mixed, voided], clock, new Dictionary<Guid, decimal> { [issued.Id] = 40m });
+        var advancedDocument = reportWithAdvance.Documents!.Single(x => x.Number == "V-EMITIDA");
+        Assert.AreEqual(40m, advancedDocument.AppliedAdvance);
+        Assert.AreEqual(60m, advancedDocument.Balance);
+        Assert.AreEqual(0m, advancedDocument.Collected);
+        Assert.AreEqual(report.Total, reportWithAdvance.Total);
     }
 
     [TestMethod]

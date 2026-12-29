@@ -24,7 +24,7 @@ module.exports = defineConfig({
     command: 'node tests/e2e/start-server.js',
     url: `${baseURL}/account/login`,
     reuseExistingServer: false,
-    timeout: 180_000,
+    timeout: Number(process.env.OJUNNYSYS_E2E_STARTUP_TIMEOUT_MS || 180_000),
     env: {
       ASPNETCORE_ENVIRONMENT: 'Development',
       ASPNETCORE_URLS: baseURL,
@@ -37,7 +37,7 @@ module.exports = defineConfig({
       // Several shared-IP browser tests accept real invitations; production retains 5/15min.
       'RateLimiting__Registration__PermitLimit': '100',
       'Email__Smtp__Host': process.env.OJUNNYSYS_E2E_SMTP_HOST || '',
-      'Email__Smtp__Port': process.env.OJUNNYSYS_E2E_SMTP_HOST ? '1025' : '587',
+      'Email__Smtp__Port': process.env.OJUNNYSYS_E2E_SMTP_HOST ? (process.env.OJUNNYSYS_E2E_SMTP_PORT || '1025') : '587',
       'Email__Smtp__FromAddress': 'no-reply@ojunny.test',
       'Email__Smtp__FromName': 'OJunnySyS E2E',
       'Email__Smtp__EnableSsl': process.env.OJUNNYSYS_E2E_SMTP_HOST ? 'false' : 'true',

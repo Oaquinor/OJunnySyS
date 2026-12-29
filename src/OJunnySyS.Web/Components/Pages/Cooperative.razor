@@ -1,0 +1,172 @@
+@page "/app/cooperative"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CooperativeRead")]
+@using OJunnySyS.Application.Contracts
+@using OJunnySyS.Application.Services
+@using OJunnySyS.Domain.Cooperatives
+@using OJunnySyS.Domain.Common
+@inject CooperativeService CooperativeManager
+
+<PageTitle>Cooperativa · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="COOPERATIVA / AFILIADOS Y AHORRO" Title="Una cuenta clara para cada afiliado"
+    Description="Afiliación, libro auxiliar de ahorro y solicitudes de préstamo. Cada confirmación conserva su responsable y referencia.">
+    <Actions><button class="button button-secondary" @onclick="ReloadAsync" disabled="@_busy">Actualizar</button></Actions>
+</PageHeader>
+<p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="note">Libro auxiliar de gestión: confirmar un movimiento no mueve fondos bancarios ni registra asientos. Los préstamos solo se solicitan; no se calculan tasas, cuotas ni desembolsos sin una política aprobada.</p>
+@if (_error is not null) { <p class="inline-error" role="alert">@_error</p> }
+@if (_notice is not null) { <p class="success-banner" role="status">@_notice</p> }
+@if (_board is null) { <p class="p-5">Cargando cooperativa…</p> }
+else
+{
+    <section class="my-4 flex flex-wrap items-end gap-2" aria-label="Buscar en cooperativa">
+        <label class="grid gap-1 text-sm">Nombre, código o referencia<input @bind="_search" maxlength="100" /></label><button class="button button-secondary" disabled="@_busy" @onclick="SearchBoardAsync">Buscar registros</button>
+        <button class="button button-secondary" disabled="@_busy" @onclick="ClearSearchAsync">Limpiar búsqueda</button>
+        <button class="button button-secondary" disabled="@(_busy || _page <= 1)" @onclick="PreviousPageAsync">Página anterior</button><span class="text-sm">Página @_page</span><button class="button button-secondary" disabled="@(_busy || !HasMore)" @onclick="NextPageAsync">Página siguiente</button>
+    </section>
+    <nav class="my-4 flex flex-wrap gap-2" aria-label="Apartados de cooperativa">
+        @foreach (var tabName in _sections) { <button class="button button-secondary" aria-pressed="@(_section == tabName)" @onclick="() => SetSectionAsync(tabName)">@tabName</button> }
+    </nav>
+    @if (_section == "Afiliados")
+    {
+        <div class="grid items-start gap-4 lg:grid-cols-2">
+        @if (_board.CanManage)
+        {
+            <section class="panel grid gap-3 p-5"><h2 class="font-display text-xl font-bold">Afiliar un cliente</h2>
+                <CooperativeLookup Kind="customers" Label="Cliente" @bind-Value="_customer" />
+                <p class="text-xs text-muted"><a href="/app/customers">Gestionar clientes</a></p>
+                <label class="grid gap-1 text-sm">Código de afiliado<input @bind="_memberCode" maxlength="32" /></label>
+                <label class="grid gap-1 text-sm">Patrono (opcional)<input @bind="_employer" maxlength="120" /></label>
+                <CooperativeLookup Kind="cost-centers" Label="Centro de costo" Optional="true" @bind-Value="_costCenter" />
+                <button class="button button-primary" disabled="@_busy" @onclick="AddMemberAsync">Guardar afiliación</button>
+            </section>
+        }
+        <section class="panel p-5"><h2 class="font-display text-xl font-bold">Afiliados registrados</h2><p class="mb-3 text-xs text-muted">Página de hasta 100 afiliados; busca o cambia de página para consultar otros.</p>
+            @if (_board.Members.Count == 0) { <p>Aún no hay afiliados. No se crean datos de ejemplo.</p> }
+            @foreach (var m in _board.Members) { <article class="border-b border-line py-3"><strong>@m.Code · @m.Name</strong><p class="text-sm text-muted">@(m.Employer ?? "Sin patrono indicado")</p></article> }
+        </section></div>
+    }
+    @if (_section == "Cuentas")
+    {
+        <div class="grid items-start gap-4 lg:grid-cols-2">
+        @if (_board.CanManage)
+        {
+            <section class="panel grid gap-3 p-5"><h2 class="font-display text-xl font-bold">Abrir cuenta de ahorro</h2>
+                <CooperativeLookup Kind="members" Label="Afiliado" @bind-Value="_member" />
+                <label class="grid gap-1 text-sm">Código de cuenta<input @bind="_accountCode" maxlength="32" /></label>
+                <label class="grid gap-1 text-sm">Moneda (tres letras)<input @bind="_currency" maxlength="3" placeholder="Moneda acordada" /></label>
+                <button class="button button-primary" disabled="@_busy" @onclick="AddAccountAsync">Abrir con saldo cero</button>
+                <h3 class="mt-4 font-semibold">Cuenta bancaria del afiliado</h3>
+                <label class="grid gap-1 text-sm">Banco<input @bind="_bank" maxlength="100" /></label>
+                <label class="grid gap-1 text-sm">Número de cuenta<input @bind="_bankNumber" maxlength="50" autocomplete="off" type="password" /></label>
+                <p class="text-xs text-muted">Se guarda protegida. Solo se muestran sus últimos cuatro caracteres; no se realizan transferencias.</p>
+                <button class="button button-secondary" disabled="@_busy" @onclick="AddBankAsync">Registrar cuenta bancaria</button>
+            </section>
+        }
+        <section class="panel p-5"><h2 class="font-display text-xl font-bold">Saldos por cuenta</h2><p class="text-xs text-muted">Página de hasta 100 cuentas. Las monedas no se suman ni convierten.</p>
+            @foreach (var a in _board.Accounts) { <article class="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3"><div><strong>@a.Code</strong><p class="text-sm text-muted">@a.MemberName</p><b>@a.Currency @a.Balance.ToString("N2")</b></div><button class="button button-secondary" @onclick="() => StatementAsync(a.Id)">Estado de cuenta</button></article> }
+            <h3 class="mt-5 font-semibold">Cuentas bancarias protegidas</h3>
+            @foreach (var a in _board.BankAccounts) { <p class="mt-2 text-sm">@a.MemberName · @a.Bank · @a.MaskedNumber</p> }
+        </section></div>
+    }
+    @if (_section == "Movimientos")
+    {
+        @if (_board.CanManage)
+        {
+            <section class="panel mb-4 grid gap-3 p-5"><h2 class="font-display text-xl font-bold">Preparar depósito o retiro</h2><p class="text-sm text-muted">El borrador no cambia el saldo. Otra persona autorizada debe revisar y confirmar el soporte.</p>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <CooperativeLookup Kind="accounts" Label="Cuenta" @bind-Value="_account" />
+                <label class="grid gap-1 text-sm">Operación<select @bind="_kind"><option value="Deposit">Depósito</option><option value="Withdrawal">Retiro</option></select></label>
+                <label class="grid gap-1 text-sm">Importe<InputNumber @bind-Value="_amount" min="0.01" step="0.01" /></label>
+                <label class="grid gap-1 text-sm">Fecha<InputDate @bind-Value="_date" /></label>
+                <label class="grid gap-1 text-sm sm:col-span-2">Referencia del soporte<input @bind="_reference" maxlength="160" /></label>
+                </div><button class="button button-primary justify-self-start" disabled="@_busy" @onclick="DraftMovementAsync">Guardar borrador</button>
+            </section>
+        }
+        <section class="panel overflow-x-auto p-5"><h2 class="font-display text-xl font-bold">Movimientos recientes</h2><p class="mb-3 text-xs text-muted">Hasta 100 documentos por página. Cancelados y borradores no afectan el estado de cuenta.</p>
+        <table class="min-w-full text-left text-sm"><thead><tr><th class="p-2">Fecha / cuenta</th><th class="p-2">Operación / soporte</th><th class="p-2">Importe</th><th class="p-2">Estado</th><th class="p-2">Acciones</th></tr></thead><tbody>
+        @foreach (var m in _board.Movements) { <tr class="border-t border-line"><td class="p-2">@m.OccurredOn.ToString("dd/MM/yyyy")<br />@m.AccountCode · @m.Currency</td><td class="p-2">@KindName(m.Kind)<br />@m.Reference</td><td class="p-2">@m.Amount.ToString("N2")</td><td class="p-2">@StatusName(m.Status)</td><td class="p-2"><div class="flex flex-wrap gap-2">
+            @if (m.Status == CooperativeDocumentStatus.Draft && _board.CanConfirm) { <button class="button button-primary" disabled="@_busy" @onclick="() => PrepareConfirmation(m)">Revisar y confirmar</button> }
+            @if (m.Status == CooperativeDocumentStatus.Draft && _board.CanManage) { <button class="button button-secondary" disabled="@_busy" @onclick="() => CancelMovementAsync(m)">Cancelar borrador</button> }
+        </div></td></tr> }
+        </tbody></table></section>
+    }
+    @if (_section == "Préstamos")
+    {
+        <div class="grid items-start gap-4 lg:grid-cols-2">
+        @if (_board.CanManage) { <section class="panel grid gap-3 p-5"><h2 class="font-display text-xl font-bold">Solicitud de préstamo</h2>
+            <CooperativeLookup Kind="members" Label="Afiliado" @bind-Value="_loanMember" />
+            <label class="grid gap-1 text-sm">Principal solicitado<InputNumber @bind-Value="_principal" min="0.01" step="0.01" /></label>
+            <label class="grid gap-1 text-sm">Moneda<input @bind="_loanCurrency" maxlength="3" /></label>
+            <label class="grid gap-1 text-sm">Propósito<textarea @bind="_purpose" maxlength="500"></textarea></label>
+            <button class="button button-primary" disabled="@_busy" @onclick="DraftLoanAsync">Guardar solicitud en borrador</button>
+        </section> }
+        <section class="panel p-5"><h2 class="font-display text-xl font-bold">Solicitudes recientes</h2><p class="text-xs text-muted">Hasta 100 solicitudes por página. Enviar a revisión no aprueba crédito ni crea una deuda.</p>
+            @foreach (var loan in _board.Loans) { <article class="grid gap-2 border-b border-line py-3"><strong>@loan.MemberName · @loan.Currency @loan.Principal.ToString("N2")</strong><p>@loan.Purpose</p><p class="text-sm text-muted">@LoanStatusName(loan.Status)</p><div class="flex flex-wrap gap-2">
+                @if (_board.CanManage && loan.Status == CooperativeLoanStatus.Draft) { <button class="button button-secondary" disabled="@_busy" @onclick="() => SubmitLoanAsync(loan)">Enviar a revisión</button> }
+                @if (_board.CanManage && loan.Status != CooperativeLoanStatus.Cancelled) { <button class="button button-secondary" disabled="@_busy" @onclick="() => CancelLoanAsync(loan)">Cancelar solicitud</button> }
+            </div></article> }
+        </section></div>
+    }
+    @if (_confirm is { } pending)
+    {
+        <section class="panel mt-4 grid gap-3 border-2 border-amber-400 p-5" role="region" aria-label="Confirmar movimiento">
+            <h2 class="font-display text-xl font-bold">Verifica el soporte antes de confirmar</h2><p>@KindName(pending.Kind) · @_confirmAccount?.Code · @_confirmAccount?.Currency @pending.Amount.ToString("N2") · @pending.Reference</p>
+            <p class="text-sm">Esta confirmación modifica el saldo del libro auxiliar. No procesa pagos ni sustituye el comprobante externo.</p>
+            <div class="flex gap-2"><button class="button button-primary" disabled="@_busy" @onclick="ConfirmAsync">Confirmar movimiento</button><button class="button button-secondary" @onclick="() => _confirm = null">Volver sin confirmar</button></div>
+        </section>
+    }
+    @if (_statement is { } statement)
+    {
+        <section class="panel mt-4 overflow-x-auto p-5" aria-label="Estado de cuenta"><div class="flex flex-wrap justify-between gap-3"><h2 class="font-display text-xl font-bold">Estado de cuenta · @statement.Account.Code</h2><button class="button button-secondary" @onclick="() => _statement = null">Cerrar estado</button></div>
+        <p class="my-3">Saldo confirmado: <strong>@statement.Account.Currency @statement.Account.Balance.ToString("N2")</strong></p>
+        <table class="min-w-full text-left text-sm"><thead><tr><th class="p-2">Fecha</th><th class="p-2">Soporte</th><th class="p-2">Depósitos</th><th class="p-2">Retiros</th></tr></thead><tbody>@foreach (var m in statement.Entries) { <tr class="border-t border-line"><td class="p-2">@m.OccurredOn.ToString("dd/MM/yyyy")</td><td class="p-2">@m.Reference</td><td class="p-2">@(m.Kind == CooperativeMovementKind.Deposit ? m.Amount.ToString("N2") : "—")</td><td class="p-2">@(m.Kind == CooperativeMovementKind.Withdrawal ? m.Amount.ToString("N2") : "—")</td></tr> }</tbody></table></section>
+    }
+}
+@code {
+    private CooperativeBoard? _board;
+    private CooperativeStatement? _statement;
+    private CooperativeMovementDto? _confirm;
+    private readonly string[] _sections = ["Afiliados", "Cuentas", "Movimientos", "Préstamos"];
+    private string _section = "Afiliados", _memberCode = "", _employer = "", _accountCode = "", _currency = "", _bank = "", _bankNumber = "", _reference = "", _loanCurrency = "", _purpose = "";
+    private Guid _customer, _member, _account, _loanMember;
+    private Guid _costCenter;
+    private string _search = "";
+    private int _page = 1;
+    private CooperativeAccountDto? _confirmAccount;
+    private Guid _movementRequest = Guid.NewGuid(), _loanRequest = Guid.NewGuid();
+    private CooperativeMovementKind _kind;
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private decimal _amount, _principal;
+    private bool _busy;
+    private string? _error, _notice;
+    protected override Task OnInitializedAsync() => ReloadAsync();
+    private async Task ReloadAsync() => await RunAsync(async () => { _board = await CooperativeManager.LoadAsync(_search, _page); _confirm = null; _statement = null; });
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy) return; _busy = true; _error = null; _notice = null;
+        try { await action(); }
+        catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+    private bool HasMore => _board is not null && (_section switch { "Cuentas" => _board.AccountsHasMore, "Movimientos" => _board.MovementsHasMore, "Préstamos" => _board.LoansHasMore, _ => _board.MembersHasMore });
+    private Task SetSectionAsync(string sectionName) { _section = sectionName; _page = 1; return ReloadAsync(); }
+    private Task SearchBoardAsync() { _page = 1; return ReloadAsync(); }
+    private Task ClearSearchAsync() { _search = ""; _page = 1; return ReloadAsync(); }
+    private Task PreviousPageAsync() { _page = Math.Max(1, _page - 1); return ReloadAsync(); }
+    private Task NextPageAsync() { _page++; return ReloadAsync(); }
+    private async Task RefreshAfterAsync(string message) { _board = await CooperativeManager.LoadAsync(_search, _page); _statement = null; _notice = message; }
+    private Task AddMemberAsync() => RunAsync(async () => { await CooperativeManager.AddMemberAsync(new(_customer, _memberCode, _employer, _costCenter == Guid.Empty ? null : _costCenter)); _memberCode = ""; await RefreshAfterAsync("Afiliación registrada."); });
+    private Task AddAccountAsync() => RunAsync(async () => { await CooperativeManager.AddAccountAsync(new(_member, _accountCode, _currency)); _accountCode = ""; await RefreshAfterAsync("Cuenta abierta con saldo cero."); });
+    private Task AddBankAsync() => RunAsync(async () => { await CooperativeManager.AddBankAccountAsync(new(_member, _bank, _bankNumber)); _bankNumber = ""; await RefreshAfterAsync("Cuenta bancaria guardada de forma protegida."); });
+    private Task DraftMovementAsync() => RunAsync(async () => { await CooperativeManager.DraftMovementAsync(new(_account, _movementRequest, _kind, _amount, _date, _reference)); _movementRequest = Guid.NewGuid(); _amount = 0; _reference = ""; await RefreshAfterAsync("Borrador guardado. El saldo no ha cambiado."); });
+    private Task PrepareConfirmation(CooperativeMovementDto movement) => RunAsync(async () => { var statement = await CooperativeManager.StatementAsync(movement.AccountId); _confirmAccount = statement.Account; _confirm = movement; });
+    private Task ConfirmAsync() => RunAsync(async () => { if (_confirm is not { } movement || _board is null) return; var account = _confirmAccount ?? throw new DomainException("Vuelve a revisar la cuenta antes de confirmar."); await CooperativeManager.ConfirmMovementAsync(movement.Id, new(movement.Revision, account.Revision)); _confirm = null; await RefreshAfterAsync("Movimiento confirmado en el libro auxiliar."); });
+    private Task CancelMovementAsync(CooperativeMovementDto movement) => RunAsync(async () => { await CooperativeManager.CancelMovementAsync(movement.Id, movement.Revision); _confirm = null; await RefreshAfterAsync("Borrador cancelado sin modificar el saldo."); });
+    private Task DraftLoanAsync() => RunAsync(async () => { await CooperativeManager.DraftLoanAsync(new(_loanMember, _loanRequest, _principal, _loanCurrency, _purpose)); _loanRequest = Guid.NewGuid(); _purpose = ""; _principal = 0; await RefreshAfterAsync("Solicitud guardada; no se ha creado deuda ni desembolso."); });
+    private Task SubmitLoanAsync(CooperativeLoanDto loan) => RunAsync(async () => { await CooperativeManager.SubmitLoanAsync(loan.Id, loan.Revision); await RefreshAfterAsync("Solicitud enviada a revisión, sin aprobación crediticia."); });
+    private Task CancelLoanAsync(CooperativeLoanDto loan) => RunAsync(async () => { await CooperativeManager.CancelLoanAsync(loan.Id, loan.Revision); await RefreshAfterAsync("Solicitud cancelada."); });
+    private Task StatementAsync(Guid id) => RunAsync(async () => _statement = await CooperativeManager.StatementAsync(id));
+    private static string KindName(CooperativeMovementKind kind) => kind == CooperativeMovementKind.Deposit ? "Depósito" : "Retiro";
+    private static string StatusName(CooperativeDocumentStatus status) => status switch { CooperativeDocumentStatus.Draft => "Borrador", CooperativeDocumentStatus.Confirmed => "Confirmado", _ => "Cancelado" };
+    private static string LoanStatusName(CooperativeLoanStatus status) => status switch { CooperativeLoanStatus.Draft => "Borrador", CooperativeLoanStatus.Submitted => "En revisión", _ => "Cancelada" };
+}

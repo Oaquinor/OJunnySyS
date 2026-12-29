@@ -10,10 +10,12 @@ public sealed class StaffingRequest : TenantEntity
 {
     private StaffingRequest() { }
     public StaffingRequest(Guid tenant, Guid group, Guid creator, Guid owner, string ownerName,
-        DateOnly? requiredBy, string reason, string title, int slots, IReadOnlyList<StageRule> rules) : base(tenant)
+        DateOnly? requiredBy, string reason, string title, int slots, IReadOnlyList<StageRule> rules, bool requiresManagerApproval = false, string objective = "", IReadOnlyList<CompetencyRequirement>? competencies = null) : base(tenant)
     {
         if (group == Guid.Empty || owner == Guid.Empty || slots is < 1 or > 500)
             throw new DomainException("Revisa las plazas y el responsable.");
+        (Objective, CompetenciesJson) = RecruitmentProfile.Normalize(objective, competencies);
+        RequiresManagerApproval = requiresManagerApproval;
         GroupId = group;
         RequestedBy = creator;
         OwnerId = owner;
@@ -27,6 +29,9 @@ public sealed class StaffingRequest : TenantEntity
             throw new DomainException("Cada etapa requiere un plazo de 1 a 365 días. Describe el requisito si exige documento.");
         RulesJson = JsonSerializer.Serialize(rules);
     }
+    public string Objective { get; private set; } = "";
+    public string CompetenciesJson { get; private set; } = "[]";
+    public IReadOnlyList<CompetencyRequirement> Competencies() => RecruitmentProfile.Read(CompetenciesJson);
     public Guid GroupId { get; private set; }
     public Guid RequestedBy { get; private set; }
     public Guid OwnerId { get; private set; }
@@ -41,9 +46,32 @@ public sealed class StaffingRequest : TenantEntity
         if (Status != StaffingStatus.Pendiente) throw new DomainException("La solicitud ya fue resuelta.");
         if (owner == Guid.Empty || (due != RequiredBy && due < today))
             throw new DomainException("Revisa el responsable y la nueva fecha objetivo.");
+        var ownerName = Vacancy.Required(name, 200);
+        if (OwnerId != owner)
+        {
+            ManagerApprovedBy = null;
+            ManagerApprovedAtUtc = null;
+            ManagerDecision = null;
+        }
         OwnerId = owner;
-        OwnerName = Vacancy.Required(name, 200);
+        OwnerName = ownerName;
         RequiredBy = due;
+        MarkUpdated();
+    }
+    public bool RequiresManagerApproval { get; private set; }
+    public Guid? ManagerApprovedBy { get; private set; }
+    public DateTimeOffset? ManagerApprovedAtUtc { get; private set; }
+    public string? ManagerDecision { get; private set; }
+    public void ApproveManager(Guid actor, string reason)
+    {
+        if (!RequiresManagerApproval || Status != StaffingStatus.Pendiente || ManagerApprovedBy.HasValue)
+            throw new DomainException("La aprobación del responsable ya no está disponible. Actualiza la solicitud.");
+        if (actor != OwnerId)
+            throw new DomainException("Solo el responsable asignado puede autorizar esta solicitud.");
+        var decision = Vacancy.Required(reason, 500);
+        ManagerApprovedBy = actor;
+        ManagerApprovedAtUtc = DateTimeOffset.UtcNow;
+        ManagerDecision = decision;
         MarkUpdated();
     }
     public string Reason { get; private set; } = "";
@@ -58,10 +86,12 @@ public sealed class StaffingRequest : TenantEntity
     public Vacancy? Decide(Guid actor, bool accept, string reason)
     {
         if (Status != StaffingStatus.Pendiente) throw new DomainException("La solicitud ya fue resuelta.");
+        if (accept && RequiresManagerApproval && (!ManagerApprovedBy.HasValue || actor == ManagerApprovedBy))
+            throw new DomainException("Se requiere la aprobación del responsable y una segunda aprobación de RRHH por otra persona.");
         Decision = Vacancy.Required(reason, 500);
         DecidedBy = actor;
         Status = accept ? StaffingStatus.Aprobada : StaffingStatus.Rechazada;
-        var vacancy = accept ? new Vacancy(TenantId, Title, Slots) : null;
+        var vacancy = accept ? new Vacancy(TenantId, Title, Slots, Objective, Competencies()) : null;
         VacancyId = vacancy?.Id;
         MarkUpdated();
         return vacancy;
