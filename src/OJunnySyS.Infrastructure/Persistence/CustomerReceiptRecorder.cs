@@ -18,6 +18,7 @@ internal static class CustomerReceiptRecorder
         CustomerReceiptRequest request, IBusinessClock businessClock, CancellationToken cancellationToken)
     {
         if (request.IdempotencyKey == Guid.Empty || actorId == Guid.Empty) throw new DomainException("La clave del recibo y el usuario son obligatorios.");
+        await RequireCollectionAccessAsync(db, tenantId, actorId, businessClock, cancellationToken);
         var idempotent = await db.CustomerReceipts.AsNoTracking().SingleOrDefaultAsync(x => x.IdempotencyKey == request.IdempotencyKey, cancellationToken);
         if (idempotent is not null)
         {
@@ -50,6 +51,7 @@ internal static class CustomerReceiptRecorder
         if (method.Type == PaymentMethodType.Cash)
             cashSession = await db.CashSessions.FromSqlInterpolated($"SELECT * FROM CashSessions WHERE TenantId = {tenantId} AND RegisterCode = {registerCode} AND Status = {(int)CashSessionStatus.Open} FOR UPDATE").SingleOrDefaultAsync(cancellationToken)
                 ?? throw new DomainException("Abre el turno de caja para registrar un cobro en efectivo.");
+        await RequireCollectionAccessAsync(db, tenantId, actorId, businessClock, cancellationToken);
         var receipt = new CustomerReceipt(tenantId, sale.Id, sale.CustomerId.Value, actorId, request.IdempotencyKey, method.Id, request.Amount,
             method.Name, method.Type, request.Reference, destination.LedgerId, cashSession?.Id, register.NextCashReceiptNumber());
         sale.RecordReceivablePayment(receipt, advanceCredits);
@@ -66,5 +68,12 @@ internal static class CustomerReceiptRecorder
         db.JournalEntries.Add(entry);
         if (cashSession is not null) db.CashMovements.Add(new CashMovement(tenantId, cashSession.Id, actorId, CashMovementKind.CashIn, receipt.Amount, $"Cobro a cliente · {sale.Number}", number: receipt.Number));
         return sale;
+    }
+
+    private static async Task RequireCollectionAccessAsync(StoreDbContext db, Guid tenantId, Guid actorId, IBusinessClock clock, CancellationToken ct)
+    {
+        if (db.CurrentUserId != actorId || !await TenantPermissionQueries.UsersWithPermission(db,
+                tenantId, TenantPermissions.ReceivablesCollect, clock.UtcNow).AnyAsync(x => x.Id == actorId, ct))
+            throw new DomainException("No tienes permiso para registrar abonos.");
     }
 }

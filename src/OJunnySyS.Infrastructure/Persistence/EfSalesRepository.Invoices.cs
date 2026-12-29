@@ -20,7 +20,7 @@ public sealed partial class EfSalesRepository
         {
             await RequireInvoiceAccessAsync(db, actorId, ct);
             if (receipts.Count > 0 && !await TenantPermissionQueries.UsersWithPermission(db,
-                    tenantContext.GetRequiredTenantId(), TenantPermissions.ReceivablesManage, businessClock.UtcNow).AnyAsync(x => x.Id == actorId, ct))
+                    tenantContext.GetRequiredTenantId(), TenantPermissions.ReceivablesCollect, businessClock.UtcNow).AnyAsync(x => x.Id == actorId, ct))
                 throw new TenantAccessException("El cobro inicial requiere permiso de cuentas por cobrar.");
         }
         var invoice = request.Invoice;

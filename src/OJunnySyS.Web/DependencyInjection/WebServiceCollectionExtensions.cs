@@ -143,7 +143,11 @@ public static class WebServiceCollectionExtensions
             options.AddPolicy("SalesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead));
             options.AddPolicy("SalesQuoteManage", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesQuotesManage));
             options.AddPolicy("ReceivablesView", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesView)));
-            options.AddPolicy("ReceivablesRead", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage));
+            options.AddPolicy("ReceivablesRead", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesManage)));
+            options.AddPolicy("ReceivablesCollect", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesCollect)));
+            options.AddPolicy("ReceivablesHistory", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesHistory)));
+            options.AddPolicy("ReceivablesReverse", policy => policy.AddRequirements(
+                new CurrentReadAccess(TenantPermissions.ReceivablesHistory), new CurrentReadAccess(TenantPermissions.ReceiptReverse)));
             options.AddPolicy("CustomerStatementRead", policy => policy.AddRequirements(new CurrentReadAccess(TenantPermissions.ReceivablesView, statement: true)));
             options.AddPolicy("Checkout", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.PosUse));
             options.AddPolicy("SalesReturn", policy => policy.RequireClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn));

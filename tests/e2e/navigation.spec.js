@@ -589,6 +589,8 @@ test(`facturación registra y recupera un cobro inicial ${split ? 'dividido' : '
   }
   await page.getByRole('button', { name: 'Emitir factura', exact: true }).click();
   const result = page.getByRole('region', { name: 'Factura emitida' });
+  // Wait for atomic posting to finish before asserting its monetary result.
+  await result.waitFor({ state: 'visible', timeout: 30_000 });
   await expect(result).toContainText(split ? 'RD$136.00' : 'RD$156.00');
   await expect(result).toContainText(split ? 'Abonos registrados: RD$100.00' : 'Abonos registrados: RD$80.00');
   const saved = await page.evaluate(() => window.__invoiceSubmission);
@@ -608,6 +610,7 @@ test(`facturación registra y recupera un cobro inicial ${split ? 'dividido' : '
     await expect(page.getByRole('combobox', { name: 'Medio adicional', exact: true })).toHaveValue(card.id);
   }
   await page.getByRole('button', { name: 'Reintentar emisión' }).click();
+  await result.waitFor({ state: 'visible', timeout: 30_000 });
   await expect(page.getByRole('region', { name: 'Factura emitida' })).toContainText(invoice.number);
   const replay = await (await page.request.post('/api/v1/sales/invoices/', { data: command })).json();
   expect(replay.id).toBe(invoice.id);
@@ -1633,7 +1636,11 @@ test('POS emite B02 desde un rango disponible y lo conserva en el recibo', async
   await page.getByLabel('Válido hasta').fill('2030-12-31');
   await page.getByRole('button', { name: 'Registrar rango autorizado' }).click();
   await expect(page.getByRole('status')).toContainText(/registrad/i);
+  const ncfReady = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/pos/client/ncf-types');
   await page.goto('/app/pos');
+  const ncfResponse = await ncfReady;
+  expect(ncfResponse.ok()).toBe(true);
+  expect(await ncfResponse.json()).toContain('B02');
   const type = page.getByRole('combobox', { name: /Comprobante de venta/ });
   await expect(type.locator('option[value="B02"]')).toHaveCount(1);
   await type.selectOption('B02');
@@ -1688,8 +1695,12 @@ async function selectModule(page, moduleName) {
   }
   const moduleLink = moduleMenu.getByRole('link', { name: new RegExp(moduleName) });
   const destination = new URL(await moduleLink.getAttribute('href'), page.url()).href;
+  // POS is a WASM route: navigation data arrives asynchronously after the URL.
+  const navigationReady = new URL(destination).pathname === '/app/pos' && page.url() !== destination
+    ? page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/pos/client/navigation') : null;
   await moduleLink.click();
   await expect(page).toHaveURL(destination);
+  if (navigationReady) expect((await navigationReady).ok()).toBe(true);
   await expect(moduleMenu).toBeHidden();
   // The mobile navigation is initially collapsed on a new route. Wait for
   // the destination module before deciding whether its menu needs opening.
