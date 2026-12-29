@@ -37,6 +37,8 @@ public static class TenantPermissions
     public const string ReceiptReverse = "receivables.reverse";
     public const string ReceivablesView = "receivables.view";
     public const string ReceivablesManage = "receivables.manage";
+    public const string ReceivablesCollect = "receivables.collect";
+    public const string ReceivablesHistory = "receivables.history";
     public const string PurchasesManage = "purchases.manage";
     public const string PurchasesApprove = "purchases.approve";
     public const string PurchasesPay = "purchases.pay";
@@ -81,9 +83,11 @@ public static class TenantPermissions
         new(SalesQuotesManage, "Cotizaciones", "Crear, actualizar y convertir cotizaciones.", "Ventas"),
         new(PayrollManage, "Preparar nómina", "Gestionar empleados, calcular y revisar períodos.", "Recursos humanos"),
         new(PayrollPost, "Contabilizar nómina", "Registrar nómina revisada. Requiere preparar nómina.", "Recursos humanos"),
-        new(ReceiptReverse, "Revertir cobros", "Compensar recibos en efectivo de un turno abierto. Requiere gestión de cartera.", "Finanzas"),
+        new(ReceiptReverse, "Revertir cobros", "Compensar recibos en efectivo de un turno abierto. Requiere consultar el historial de cobros.", "Finanzas"),
         new(ReceivablesView, "Consultar cartera", "Consultar saldos y vencimientos sin registrar abonos.", "Finanzas"),
-        new(ReceivablesManage, "Cuentas por cobrar", "Consultar saldos y registrar abonos de clientes.", "Finanzas"),
+        new(ReceivablesHistory, "Historial de cobros", "Consultar recibos de clientes; no permite registrar ni revertir cobros.", "Finanzas"),
+        new(ReceivablesCollect, "Registrar cobros", "Registrar abonos de clientes y cobros iniciales de facturas; no permite revertirlos.", "Finanzas"),
+        new(ReceivablesManage, "Cuentas por cobrar (acceso integral)", "Consultar cartera e historial, registrar abonos y gestionar anticipos. Conserva el acceso existente.", "Finanzas"),
         new(PurchasesManage, "Compras y proveedores", "Gestionar proveedores, órdenes y recepciones.", "Compras"),
         new(PurchasesApprove, "Aprobar solicitudes de compra", "Aprobar o rechazar solicitudes antes de emitir órdenes.", "Compras"),
         new(PurchasesPay, "Pagos a proveedores", "Registrar abonos de cuentas por pagar.", "Compras"),

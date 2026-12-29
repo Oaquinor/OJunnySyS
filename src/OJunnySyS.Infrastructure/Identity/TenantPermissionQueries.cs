@@ -21,9 +21,12 @@ public static class TenantPermissionQueries
 
     public static IQueryable<ApplicationUser> UsersWithPermission(StoreDbContext db, Guid tenantId, string permission, DateTimeOffset now, bool statement = false)
     {
-        string[] accepted = permission == TenantPermissions.ReceivablesView
-            ? [TenantPermissions.ReceivablesManage, statement ? TenantPermissions.CustomersManage : TenantPermissions.ReceivablesView]
-            : [permission];
+        string[] accepted = permission switch
+        {
+            TenantPermissions.ReceivablesView => [TenantPermissions.ReceivablesManage, statement ? TenantPermissions.CustomersManage : TenantPermissions.ReceivablesView],
+            TenantPermissions.ReceivablesCollect or TenantPermissions.ReceivablesHistory => [permission, TenantPermissions.ReceivablesManage],
+            _ => [permission]
+        };
         var prefix = TenantRoleIdentity.CustomRolePrefix(tenantId);
         var active = db.Users.Where(user => user.TenantId == tenantId && user.EmailConfirmed &&
             (user.LockoutEnd == null || user.LockoutEnd <= now));

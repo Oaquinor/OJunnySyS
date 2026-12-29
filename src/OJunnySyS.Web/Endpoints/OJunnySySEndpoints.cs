@@ -79,7 +79,7 @@ api.MapPost("/sales/{id:guid}/receipts", async (Guid id, CustomerReceiptRequest 
 {
     try { return Results.Ok(await store.RecordCustomerReceiptAsync(id, CurrentActorId(user), request, ct)); }
     catch (DomainException ex) { return Results.BadRequest(new { error = ex.Message }); }
-}).RequireAuthorization("ReceivablesRead");
+}).RequireAuthorization("ReceivablesCollect");
 api.MapPost("/sales/{id:guid}/returns", async (Guid id, CreateSaleReturnRequest request, ClaimsPrincipal user, StoreService store, CancellationToken ct) =>
 {
     try { return Results.Ok(await store.ReturnSaleAsync(id, CurrentActorId(user), request, ct)); }

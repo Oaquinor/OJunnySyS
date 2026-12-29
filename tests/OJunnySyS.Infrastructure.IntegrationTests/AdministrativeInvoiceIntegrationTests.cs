@@ -21,6 +21,117 @@ namespace OJunnySyS.Infrastructure.IntegrationTests;
 public sealed class AdministrativeInvoiceIntegrationTests
 {
     [TestMethod]
+    public async Task ReceivablesActions_AreIndependentAndLegacyRolesRemainCompatible()
+    {
+        var connection = IntegrationTestDatabase.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connection)) Assert.Inconclusive("Define OJUNNYSYS_TEST_CONNECTION.");
+        var options = new DbContextOptionsBuilder<StoreDbContext>().UseMySQL(connection!).Options;
+        var tenant = new Tenant("Empresa cartera C08", "receivable-actions-c08", "receivable-actions-c08@example.test", "America/Santo_Domingo");
+        var actor = new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Operador C08",
+            EmailConfirmed = true, UserName = "receivable-c08@example.test", NormalizedUserName = "RECEIVABLE-C08@EXAMPLE.TEST",
+            Email = "receivable-c08@example.test", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var other = new ApplicationUser { Id = Guid.NewGuid(), TenantId = tenant.Id, DisplayName = "Otro operador C08",
+            EmailConfirmed = true, UserName = "receivable-other-c08@example.test", NormalizedUserName = "RECEIVABLE-OTHER-C08@EXAMPLE.TEST",
+            Email = "receivable-other-c08@example.test", SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString() };
+        var roleId = Guid.NewGuid();
+        var otherRoleId = Guid.NewGuid();
+        var customer = new Customer(tenant.Id, "Cliente", "C08", "customer-c08@example.test", "8095550114");
+        var warehouse = new Warehouse(tenant.Id, "MAIN", "Almacén principal");
+        var register = new PosRegister(tenant.Id, "MAIN", "Facturación central", warehouse.Id);
+        var product = new Product(tenant.Id, "C08ITEM", "Artículo C08", "Pruebas", 100m, 10, initialUnitCost: 25m);
+        var clock = new TestClock();
+        var cashLedger = new ChartAccount(tenant.Id, "1000", "Caja", AccountType.Asset);
+        var cash = new TenantPaymentMethod(tenant.Id, "cash", "Efectivo", PaymentMethodType.Cash, ledgerAccountId: cashLedger.Id);
+        await using (var db = new StoreDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+            db.CurrentTenantId = tenant.Id;
+            db.Tenants.Add(tenant);
+            db.Users.AddRange(actor, other);
+            db.Roles.AddRange(
+                new IdentityRole<Guid> { Id = roleId, Name = TenantRoleIdentity.CustomRoleName(tenant.Id, roleId) },
+                new IdentityRole<Guid> { Id = otherRoleId, Name = TenantRoleIdentity.CustomRoleName(tenant.Id, otherRoleId) });
+            db.UserRoles.AddRange(
+                new IdentityUserRole<Guid> { UserId = actor.Id, RoleId = roleId },
+                new IdentityUserRole<Guid> { UserId = other.Id, RoleId = otherRoleId });
+            db.RoleClaims.AddRange(
+                new IdentityRoleClaim<Guid> { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.SalesInvoicesManage },
+                new IdentityRoleClaim<Guid> { RoleId = otherRoleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = TenantPermissions.ReceivablesManage });
+            db.Customers.Add(customer); db.Warehouses.Add(warehouse); db.PosRegisters.Add(register); db.Products.Add(product);
+            db.WarehouseStocks.Add(new WarehouseStock(tenant.Id, warehouse.Id, product.Id, 10));
+            db.TenantPaymentMethods.Add(cash);
+            db.ChartAccounts.AddRange(cashLedger,
+                new ChartAccount(tenant.Id, "1100", "Cuentas por cobrar", AccountType.Asset),
+                new ChartAccount(tenant.Id, "1200", "Inventario", AccountType.Asset),
+                new ChartAccount(tenant.Id, "2100", "Impuesto por pagar", AccountType.Liability),
+                new ChartAccount(tenant.Id, "4000", "Ventas", AccountType.Revenue),
+                new ChartAccount(tenant.Id, "5000", "Costo de ventas", AccountType.Expense));
+            db.CashSessions.Add(new OJunnySyS.Domain.Cash.CashSession(tenant.Id, register.Code, 100m, actor.Id));
+            await db.SaveChangesAsync();
+        }
+        async Task SetPermissions(params string[] permissions)
+        {
+            await using var db = new StoreDbContext(options);
+            var old = await db.RoleClaims.Where(c => c.RoleId == roleId && c.ClaimType == TenantPermissions.ClaimType
+                && c.ClaimValue != TenantPermissions.SalesInvoicesManage).ToListAsync();
+            db.RoleClaims.RemoveRange(old);
+            db.RoleClaims.AddRange(permissions.Select(permission => new IdentityRoleClaim<Guid>
+                { RoleId = roleId, ClaimType = TenantPermissions.ClaimType, ClaimValue = permission }));
+            await db.SaveChangesAsync();
+        }
+        var context = new TestTenant(tenant.Id, actor.Id); var factory = new TestFactory(options);
+        var access = new TenantAccessGuard(factory, clock);
+        var repository = new EfSalesRepository(factory, context, access, clock);
+        var sales = new SalesInvoiceService(repository, clock);
+        var receivables = new EfReceivablesRepository(factory, context, access, clock);
+        var input = new PrepareSalesInvoiceRequest(customer.Id, register.Code, clock.Today.AddDays(15), [new CheckoutLine(product.Id, 2)]);
+        var preview = await sales.PrepareAsync(input, actor.Id);
+        var request = new CustomerReceiptRequest(Guid.NewGuid(), 25m, cash.Id, "C08 cobro", register.Code);
+        var command = new IssueSalesInvoiceRequest(Guid.NewGuid(), input, preview.PricingVersion);
+        await SetPermissions(TenantPermissions.ReceivablesView);
+        await Assert.ThrowsExactlyAsync<TenantAccessException>(() => sales.IssueAsync(command with { InitialReceipt = request }, actor.Id));
+        var sale = await sales.IssueAsync(command, actor.Id);
+        Assert.AreEqual(preview.Total, sale.BalanceDue);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.RecordCustomerReceiptAsync(sale.Id, actor.Id, request));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.HistoryAsync(actor.Id, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.RecordCustomerReceiptAsync(sale.Id, other.Id, request),
+            "El actor no puede suplantar a otro usuario autorizado de la misma empresa.");
+
+        await SetPermissions(TenantPermissions.ReceivablesView, TenantPermissions.ReceivablesCollect);
+        var paid = await receivables.RecordCustomerReceiptAsync(sale.Id, actor.Id, request);
+        Assert.AreEqual(preview.Total - 25m, paid.BalanceDue);
+        Assert.AreEqual(sale.Id, (await receivables.RecordCustomerReceiptAsync(sale.Id, actor.Id, request)).Id);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.HistoryAsync(actor.Id, CancellationToken.None),
+            "Registrar cobros no permite consultar los recibos de otros operadores.");
+
+        await SetPermissions(TenantPermissions.ReceivablesView, TenantPermissions.ReceivablesHistory);
+        var history = await receivables.HistoryAsync(actor.Id, CancellationToken.None);
+        var receipt = history.Single();
+        Assert.AreEqual(25m, receipt.Amount);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.RecordCustomerReceiptAsync(sale.Id, actor.Id, request with { IdempotencyKey = Guid.NewGuid() }));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.ReverseCashAsync(receipt.Id, actor.Id, "Motivo C08", CancellationToken.None));
+        await SetPermissions(TenantPermissions.ReceiptReverse);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.ReverseCashAsync(receipt.Id, actor.Id, "Motivo C08", CancellationToken.None));
+        await SetPermissions(TenantPermissions.ReceivablesView, TenantPermissions.ReceivablesHistory, TenantPermissions.ReceiptReverse);
+        var reverseNumber = await receivables.ReverseCashAsync(receipt.Id, actor.Id, "Motivo C08", CancellationToken.None);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(reverseNumber));
+        Assert.AreEqual(2, (await receivables.HistoryAsync(actor.Id, CancellationToken.None)).Count);
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.ReverseCashAsync(receipt.Id, actor.Id, "Motivo C08", CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<DomainException>(() => receivables.RecordCustomerReceiptAsync(sale.Id, actor.Id, request with { IdempotencyKey = Guid.NewGuid() }));
+
+        await SetPermissions(TenantPermissions.ReceivablesManage);
+        Assert.AreEqual(2, (await receivables.HistoryAsync(actor.Id, CancellationToken.None)).Count);
+        var legacy = await receivables.RecordCustomerReceiptAsync(sale.Id, actor.Id, request with { IdempotencyKey = Guid.NewGuid(), Amount = 10m });
+        Assert.AreEqual(preview.Total - 10m, legacy.BalanceDue);
+        await using var verify = new StoreDbContext(options) { CurrentTenantId = tenant.Id };
+        Assert.AreEqual(3, await verify.CustomerReceipts.CountAsync());
+        Assert.AreEqual(10m, await verify.CustomerReceipts.SumAsync(x => x.Amount));
+        Assert.AreEqual(3, await verify.CashMovements.CountAsync());
+        var entries = await verify.JournalEntries.Where(x => x.SourceType == "CUSTOMERRECEIPT").Include(x => x.Lines).ToListAsync();
+        Assert.AreEqual(3, entries.Count);
+        Assert.IsTrue(entries.All(x => x.TotalDebit == x.TotalCredit));
+    }
+    [TestMethod]
     public async Task ManualPriceRequiresPermissionAndPreservesOriginalReviewAndReplay()
     {
         var connection = IntegrationTestDatabase.GetConnectionString();

@@ -21,7 +21,7 @@ public sealed partial class EfReceivablesRepository
     public async Task<IReadOnlyList<ReceiptHistoryItem>> HistoryAsync(Guid actor, CancellationToken ct)
     {
         await using var db = await CreateDbContextAsync(ct);
-        await RequireCollectionAsync(db, actor, TenantPermissions.ReceivablesManage, ct);
+        await RequireCollectionAsync(db, actor, TenantPermissions.ReceivablesHistory, ct);
         return await (from r in db.CustomerReceipts.AsNoTracking()
             join s in db.Sales on r.SaleId equals s.Id
             join e in db.JournalEntries.Where(x => x.SourceType == "CUSTOMERRECEIPT") on (Guid?)r.Id equals e.SourceId into entries
@@ -40,7 +40,7 @@ public sealed partial class EfReceivablesRepository
         await using var db = await CreateDbContextAsync(ct);
         var tenant = tenantContext.GetRequiredTenantId();
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
-        await RequireCollectionAsync(db, actor, TenantPermissions.ReceivablesManage, ct);
+        await RequireCollectionAsync(db, actor, TenantPermissions.ReceivablesHistory, ct);
         await RequireCollectionAsync(db, actor, TenantPermissions.ReceiptReverse, ct);
         var original = await db.CustomerReceipts.FromSqlInterpolated(
             $"SELECT * FROM CustomerReceipts WHERE TenantId={tenant} AND Id={receiptId} FOR UPDATE").SingleOrDefaultAsync(ct)
@@ -65,6 +65,8 @@ public sealed partial class EfReceivablesRepository
             .SingleOrDefaultAsync(x => x.SourceType == "CUSTOMERRECEIPT" && x.SourceId == original.Id, ct);
         if (entry == null || entry.TotalDebit != original.Amount || entry.TotalCredit != original.Amount)
             throw new DomainException("El asiento no concilia con el recibo original.");
+        await RequireCollectionAsync(db, actor, TenantPermissions.ReceivablesHistory, ct);
+        await RequireCollectionAsync(db, actor, TenantPermissions.ReceiptReverse, ct);
         var reversal = original.ReverseCash(actor, reason, register.NextCashReceiptNumber());
         db.CustomerReceipts.Add(reversal);
         var description = $"Reversión {original.Number} · {sale.Number}";

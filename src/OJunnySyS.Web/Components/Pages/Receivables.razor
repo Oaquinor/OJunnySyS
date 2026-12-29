@@ -50,7 +50,7 @@
     </section>
 }
 
-@if (_canCollect && IsCurrent)
+@if (_canHistory && IsCurrent)
 {
     <section class="mt-5 grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4" aria-label="Historial de cobros">
         <h2 class="text-lg font-semibold">Últimos 50 recibos</h2>
@@ -101,7 +101,7 @@
 
 @code {
     private IReadOnlyList<OJunnySyS.Application.Abstractions.ReceiptHistoryItem> _history = [];
-    private bool _canReverse;
+    private bool _canHistory, _canReverse;
     private Guid? _selectedReceipt;
     private string _reason = "";
 
@@ -151,9 +151,7 @@
     {
         var user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(user.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier), out _userId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
-        _canCollect = user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceivablesManage);
-        _canReverse = _canCollect && user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReceiptReverse);
-        if (_canCollect) _methods = await PaymentMethods.GetAsync(false);
+
         await LoadAsync();
     }
 
@@ -181,11 +179,17 @@
             {
                 _report = null;
                 _history = [];
+                _canCollect = _canHistory = _canReverse = false;
+                _methods = [];
                 _error = "Ya no tienes acceso a la cartera.";
                 return;
             }
+            _canCollect = (await Authorization.AuthorizeAsync(state.User, null, "ReceivablesCollect")).Succeeded;
+            _canHistory = (await Authorization.AuthorizeAsync(state.User, null, "ReceivablesHistory")).Succeeded;
+            _canReverse = _canHistory && (await Authorization.AuthorizeAsync(state.User, null, "ReceivablesReverse")).Succeeded;
+            _methods = _canCollect ? await PaymentMethods.GetAsync(false) : [];
             _report = await ReceivablesData.GetAgingPageAsync(asOfDate: _appliedCutoff, page: _page, pageSize: PageSize); _page = _report.Page;
-            if (_canCollect && IsCurrent) _history = await ReceivablesData.HistoryAsync(_userId); else _history = [];
+            if (_canHistory && IsCurrent) _history = await ReceivablesData.HistoryAsync(_userId); else _history = [];
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la cartera de clientes."); _error = "No se pudo cargar la cartera de clientes."; }
         finally { _loading = false; }
