@@ -15,12 +15,12 @@
 }
 else if (_quote is null || _settings is null)
 {
-    <EmptyState Icon="◇" Title="No encontramos esta cotización" Description="El documento no existe o no pertenece a tu empresa." />
+    <EmptyState Icon="quote" Title="No encontramos esta cotización" Description="El documento no existe o no pertenece a tu empresa." />
 }
 else
 {
     <div class="mx-auto mb-5 flex max-w-5xl flex-col items-stretch justify-between gap-3 text-sm text-muted sm:flex-row sm:items-center print:hidden">
-        <a class="button button-secondary" href="/app/sales/quotes">← Volver a cotizaciones</a>
+        <a class="button button-secondary" href="/app/sales/quotes"><AppIcon Name="arrow-left" />Volver a cotizaciones</a>
         <span>Vista para cliente · puedes imprimir o guardar como PDF desde el navegador.</span>
         <button type="button" class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir / guardar PDF</button>
     </div>

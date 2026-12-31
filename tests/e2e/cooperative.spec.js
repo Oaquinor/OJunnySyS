@@ -29,7 +29,7 @@ test('cooperativa conecta afiliado, cuenta, borrador, banco protegido y solicitu
   const memberOption = page.getByLabel('Afiliado', { exact: true }).locator('option').filter({ hasText: `AF-${suffix}` });
   const member = await memberOption.getAttribute('value');
   await page.getByLabel('Afiliado', { exact: true }).selectOption(member);
-  await page.getByLabel('Código de cuenta').fill(`AH-${suffix}`);
+  await page.getByLabel('Código de cuenta', { exact: true }).fill(`AH-${suffix}`);
   await page.getByLabel('Moneda (tres letras)').fill('DOP');
   await page.getByRole('button', { name: 'Abrir con saldo cero' }).click();
   await expect(page.getByRole('status')).toContainText('saldo cero');
@@ -37,7 +37,9 @@ test('cooperativa conecta afiliado, cuenta, borrador, banco protegido y solicitu
   await page.getByLabel('Número de cuenta').fill('12345678');
   await page.getByRole('button', { name: 'Registrar cuenta bancaria' }).click();
   await expect(page.getByRole('status')).toContainText('protegida');
-  await expect(page.getByText(/Banco de prueba · •••• 5678/)).toBeVisible();
+  const protectedAccount = page.getByText(/Banco de prueba · •••• 5678/).filter({ hasText: new RegExp('AF-' + suffix, 'i') });
+  await expect(protectedAccount).toBeVisible();
+  await expect(protectedAccount).not.toContainText('12345678');
   await page.getByRole('button', { name: 'Movimientos', exact: true }).click();
   const accountOption = page.getByLabel('Cuenta', { exact: true }).locator('option').filter({ hasText: `AH-${suffix}` });
   await page.getByLabel('Cuenta', { exact: true }).selectOption(await accountOption.getAttribute('value'));
@@ -56,7 +58,7 @@ test('cooperativa conecta afiliado, cuenta, borrador, banco protegido y solicitu
   await page.getByLabel('Afiliado', { exact: true }).selectOption(member);
   await page.getByLabel('Principal solicitado').fill('500');
   await page.getByLabel('Moneda', { exact: true }).fill('DOP');
-  await page.getByLabel('Propósito').fill(`Solicitud-${suffix}`);
+  await page.getByLabel('Propósito', { exact: true }).fill(`Solicitud-${suffix}`);
   await page.getByRole('button', { name: 'Guardar solicitud en borrador' }).click();
   await expect(page.getByRole('status')).toContainText('no se ha creado deuda');
   const loan = page.getByRole('article').filter({ hasText: `Solicitud-${suffix}` });

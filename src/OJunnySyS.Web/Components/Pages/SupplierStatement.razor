@@ -7,28 +7,36 @@
 @inject ILogger<SupplierStatement> Logger
 
 <PageTitle>Estado de cuenta de proveedor · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ABASTECIMIENTO / CARTERA" Title="Estado de cuenta de proveedor" Description="Concilia facturas, pagos y créditos aplicados en un solo historial, con saldo corrido.">
-    <Actions><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a></Actions>
-</PageHeader>
+<ReportHeader Eyebrow="ABASTECIMIENTO / CARTERA" Title="Estado de cuenta de proveedor" Description="Concilia facturas, pagos y créditos aplicados en un solo historial, con saldo corrido."
+    Ready="@(!_loading && _statement is not null)" ExportUrl="@(_statement is null ? null : ExportUrl)">
+    <Tools>
+        <a href="/app/payables">Cuentas por pagar</a>
+    </Tools>
+</ReportHeader>
 
-<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1.4fr)_repeat(2,minmax(10rem,.75fr))_auto_auto] print:hidden" aria-label="Filtros del estado de proveedor">
-    <div class="grid gap-1.5 text-xs font-semibold text-slate-600">Proveedor
-        <div class="flex gap-2"><InputText class="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_query" placeholder="Buscar por nombre o RNC" /><button class="button button-secondary button-small" type="button" @onclick="SearchSuppliersAsync" disabled="@_loading">Buscar</button></div>
-        <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_supplierId">
+<section class="panel mb-5 grid min-w-0 grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 2xl:grid-cols-[minmax(16rem,1.4fr)_repeat(2,minmax(10rem,.75fr))_auto] print:hidden" aria-label="Filtros del estado de proveedor">
+    <div class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600"><label for="statement-supplier">Proveedor</label>
+        <div class="flex gap-2"><InputText aria-label="Buscar proveedor por nombre o RNC" class="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_query" placeholder="Buscar por nombre o RNC" /><button class="button button-secondary button-small" type="button" @onclick="SearchSuppliersAsync" disabled="@_loading"><AppIcon Name="search" />Buscar</button></div>
+        <InputSelect id="statement-supplier" class="min-h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_supplierId">
             <option value="@Guid.Empty">Selecciona proveedor</option>
             @foreach (var supplier in _suppliers) { <option value="@supplier.Id">@supplier.Name</option> }
         </InputSelect>
     </div>
-    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
-    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
+    <label class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
+    <label class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _supplierId == Guid.Empty)"><AppIcon Name="search" />@(_loading ? "Generando…" : "Generar estado")</button>
-    @if (!_loading && _statement is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }
+    @if (_statement is { } active && (_supplierId != active.SupplierId || _from != active.From || _to != active.To))
+    {
+        <p class="col-span-full m-0 rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
+            Filtros sin aplicar. El estado y el CSV corresponden a @active.SupplierName, del @active.From.ToString("dd/MM/yyyy") al @active.To.ToString("dd/MM/yyyy"). Pulsa Generar estado para actualizarlos.
+        </p>
+    }
 </section>
 
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
 @if (_statement is not null)
 {
-    <div class="mb-4"><span class="eyebrow">PROVEEDOR</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_statement.SupplierName</h2><p class="m-0 text-sm text-muted">Movimientos registrados entre @_statement.From.ToString("dd MMM yyyy") y @_statement.To.ToString("dd MMM yyyy") · DOP</p></div>
+    <div class="mb-4"><span class="eyebrow">PROVEEDOR</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_statement.SupplierName</h2><p class="m-0 text-sm text-muted">Movimientos registrados entre @_statement.From.ToString("dd/MM/yyyy") y @_statement.To.ToString("dd/MM/yyyy") · DOP</p></div>
     <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Resumen del proveedor">
         <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.OpeningBalance)</strong></article>
         <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">FACTURAS</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Invoiced)</strong></article>

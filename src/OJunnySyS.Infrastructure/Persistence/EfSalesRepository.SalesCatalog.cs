@@ -19,12 +19,24 @@ public sealed partial class EfSalesRepository
         CancellationToken cancellationToken = default)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
-        IQueryable<Sale> query = db.Sales.AsNoTracking().AsSplitQuery()
+        var term = search?.Trim() ?? "";
+        var folio = SalesFolio.FromSearch(term);
+        IQueryable<Sale> query = db.Sales;
+        if (folio is not null)
+        {
+            // Tenant and digits-only pattern are parameters. Filter before counting and paging.
+            var tenantId = tenantContext.GetRequiredTenantId();
+            var pattern = SalesFolio.Pattern(folio);
+            query = db.Sales.FromSqlInterpolated($"SELECT * FROM Sales WHERE TenantId = {tenantId} AND Number REGEXP {pattern}");
+        }
+        query = query.AsNoTracking().AsSplitQuery()
             .Include(x => x.Payments).Include(x => x.Receipts).Include(x => x.Returns);
         if (status is { } selectedStatus) query = query.Where(x => x.Status == selectedStatus);
-        if (!string.IsNullOrWhiteSpace(search))
+        if (folio is null && term.Length != 0)
         {
-            var term = search.Trim();
+            // Quoting a short number explicitly requests the original substring search.
+            if (term.Length > 2 && term[0] == '"' && term[^1] == '"' && SalesFolio.FromSearch(term[1..^1]) is not null)
+                term = term[1..^1];
             query = query.Where(x => x.Number.Contains(term) || x.CustomerName.Contains(term)
                 || (x.SellerName != null && x.SellerName.Contains(term))
                 || x.Returns.Any(returned => returned.Number.Contains(term)));
@@ -78,4 +90,29 @@ public sealed partial class EfSalesRepository
         }
         return query;
     }
+}
+
+/// <summary>Short references for the sales directory. Never used as keys or document numbers.</summary>
+public static class SalesFolio
+{
+    public static string? FromSearch(string? search)
+    {
+        var digits = search?.Trim();
+        if (string.IsNullOrEmpty(digits)) return null;
+        if (digits.StartsWith("VT-", StringComparison.OrdinalIgnoreCase)) digits = digits[3..];
+        else if (digits[0] == '#') digits = digits[1..].TrimStart();
+        if (digits.Length is 0 or > 64 || !digits.All(char.IsAsciiDigit)) return null;
+        var value = digits.TrimStart('0');
+        return value.Length == 0 ? "0" : value;
+    }
+
+    public static string? FromOfficialNumber(string number)
+    {
+        var start = number.Length;
+        while (start > 0 && char.IsAsciiDigit(number[start - 1])) start--;
+        return start == number.Length ? null : FromSearch(number[start..]);
+    }
+
+    public static string Pattern(string folio) =>
+        "(^|[^0-9])0*" + (FromSearch(folio) ?? throw new ArgumentException("Folio no válido.", nameof(folio))) + "$";
 }

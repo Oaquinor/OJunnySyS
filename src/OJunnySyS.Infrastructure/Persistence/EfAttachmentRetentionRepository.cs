@@ -20,33 +20,40 @@ public sealed class EfAttachmentRetentionRepository(
         db.CurrentTenantId = tenantId;
         db.CurrentUserId = tenantContext.CurrentUserId;
 
+        // Keep both sides of UNION ALL as scalar projections so MySQL can count, order and page before materialization.
         var supplierAttachments =
             from attachment in db.SupplierInvoiceAttachments.AsNoTracking()
             join invoice in db.SupplierInvoices.AsNoTracking()
                 on new { attachment.TenantId, InvoiceId = attachment.SupplierInvoiceId }
                 equals new { invoice.TenantId, InvoiceId = invoice.Id }
-            select new RetentionRow(attachment.Id, RetentionAttachmentKind.SupplierInvoice, invoice.InvoiceNumber,
-                attachment.FileName, attachment.SizeBytes, attachment.Sha256, invoice.IssuedOn,
-                attachment.CreatedAtUtc, attachment.IsUnderLegalHold, attachment.LegalHoldReason,
+            select new
+            {
+                attachment.Id, Kind = RetentionAttachmentKind.SupplierInvoice, ParentNumber = invoice.InvoiceNumber,
+                attachment.FileName, attachment.SizeBytes, attachment.Sha256, DocumentDate = invoice.IssuedOn,
+                UploadedAtUtc = attachment.CreatedAtUtc, attachment.IsUnderLegalHold, attachment.LegalHoldReason,
                 attachment.LegalHoldPlacedByUserId, attachment.LegalHoldPlacedAtUtc,
                 attachment.LegalHoldReleaseReason, attachment.LegalHoldReleasedByUserId,
-                attachment.LegalHoldReleasedAtUtc, attachment.Revision);
+                attachment.LegalHoldReleasedAtUtc, attachment.Revision
+            };
 
         var expenseAttachments =
             from attachment in db.ExpenseApprovalAttachments.AsNoTracking()
             join request in db.ExpenseApprovalRequests.AsNoTracking()
                 on new { attachment.TenantId, RequestId = attachment.ExpenseApprovalRequestId }
                 equals new { request.TenantId, RequestId = request.Id }
-            select new RetentionRow(attachment.Id, RetentionAttachmentKind.ExpenseApproval, request.Number,
-                attachment.FileName, attachment.SizeBytes, attachment.Sha256, request.IssuedOn,
-                attachment.CreatedAtUtc, attachment.IsUnderLegalHold, attachment.LegalHoldReason,
+            select new
+            {
+                attachment.Id, Kind = RetentionAttachmentKind.ExpenseApproval, ParentNumber = request.Number,
+                attachment.FileName, attachment.SizeBytes, attachment.Sha256, DocumentDate = request.IssuedOn,
+                UploadedAtUtc = attachment.CreatedAtUtc, attachment.IsUnderLegalHold, attachment.LegalHoldReason,
                 attachment.LegalHoldPlacedByUserId, attachment.LegalHoldPlacedAtUtc,
                 attachment.LegalHoldReleaseReason, attachment.LegalHoldReleasedByUserId,
-                attachment.LegalHoldReleasedAtUtc, attachment.Revision);
+                attachment.LegalHoldReleasedAtUtc, attachment.Revision
+            };
 
         var combined = supplierAttachments.Concat(expenseAttachments);
         var total = await combined.CountAsync(cancellationToken);
-        var rows = await combined.OrderByDescending(x => x.UploadedAtUtc).ThenBy(x => x.Id)
+        var rows = await combined.OrderByDescending(x => x.UploadedAtUtc).ThenBy(x => x.Id).ThenBy(x => x.Kind)
             .Skip((int)Math.Min(int.MaxValue, (long)(page - 1) * pageSize)).Take(pageSize)
             .ToListAsync(cancellationToken);
         return new(rows.Select(row => new AttachmentRetentionItemDto(row.Id, row.Kind, row.ParentNumber,
@@ -187,10 +194,4 @@ public sealed class EfAttachmentRetentionRepository(
             throw new ConcurrencyConflictException("Otro usuario cambió el bloqueo legal. Recarga antes de continuar.");
         }
     }
-
-    private sealed record RetentionRow(Guid Id, RetentionAttachmentKind Kind, string ParentNumber,
-        string FileName, int SizeBytes, string Sha256, DateOnly DocumentDate, DateTimeOffset UploadedAtUtc,
-        bool IsUnderLegalHold, string? LegalHoldReason, Guid? LegalHoldPlacedByUserId,
-        DateTimeOffset? LegalHoldPlacedAtUtc, string? LegalHoldReleaseReason,
-        Guid? LegalHoldReleasedByUserId, DateTimeOffset? LegalHoldReleasedAtUtc, long Revision);
 }

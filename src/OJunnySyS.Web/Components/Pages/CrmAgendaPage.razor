@@ -1,0 +1,117 @@
+@page "/app/crm/agenda"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "CrmWrite")]
+@inject CrmService Service
+@inject IBusinessClock Clock
+@inject ILogger<CrmAgendaPage> Logger
+
+<PageTitle>Agenda comercial · OJunnySyS</PageTitle>
+<PageHeader Eyebrow="CRM / TAREAS ABIERTAS" Title="Agenda comercial"
+            Description="Prioriza los compromisos por fecha de vencimiento y retoma la conversación con cada cliente.">
+    <Actions>
+        <a class="button button-secondary" href="/app/crm"><AppIcon Name="arrow-left" />Volver al CRM</a>
+        <button class="button button-secondary" disabled="@_loading" @onclick="LoadAsync"><AppIcon Name="refresh" />Actualizar</button>
+    </Actions>
+</PageHeader>
+
+<section class="panel min-w-0" aria-label="Pendientes comerciales" aria-busy="@(_loading ? "true" : "false")">
+    <nav class="flex flex-wrap gap-2 border-b border-line p-4" aria-label="Vencimiento">
+        @foreach (var option in Windows)
+        {
+            <a class="button @(option.Key == _selected.Key ? "button-primary" : "button-secondary")"
+               aria-current="@(option.Key == _selected.Key ? "page" : null)" href="@Url(option.Key, 1)"><AppIcon Name="@(option.Key switch { "abiertas" => "filter", "vencidas" => "warning", "sin-fecha" => "clock", _ => "calendar" })" />@option.Label</a>
+        }
+    </nav>
+    @if (_loading) { <p class="p-4 text-sm text-muted" role="status">Consultando tareas…</p> }
+    else if (_error) { <div class="inline-error m-4" role="alert">No se pudo abrir la agenda. Pulsa Actualizar para reintentar.</div> }
+    else if (_data is { } result)
+    {
+        <div class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
+            <h2 class="m-0 font-display text-lg font-bold text-ink">@_selected.Label · @result.TotalCount</h2>
+            <span class="text-sm text-muted">Día comercial @_today.ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"))</span>
+        </div>
+        @if (result.Items.Count == 0)
+        {
+            <EmptyState Icon="calendar" Title="Sin tareas en esta vista" Description="Prueba con otro vencimiento o registra una actividad de tipo tarea en el CRM." />
+        }
+        else
+        {
+            <ol class="m-0 list-none divide-y divide-line p-0">
+                @foreach (var item in result.Items)
+                {
+                    var due = item.DueAtUtc is { } date ? DateOnly.FromDateTime(Clock.ToBusinessTime(date).DateTime) : (DateOnly?)null;
+                    <li @key="item.Id" class="grid min-w-0 items-center gap-2 px-4 py-4 md:grid-cols-[9rem_minmax(0,1fr)_auto]">
+                        <div class="flex flex-wrap items-baseline gap-2 text-sm md:grid md:gap-1">
+                            <strong class="@(due < _today ? "text-rose-800" : "text-brand-700")">@When(due)</strong>
+                            @if (due is { } day) { <span class="tabular-nums text-muted">@day.ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"))</span> }
+                        </div>
+                        <div class="grid min-w-0 gap-1 break-words">
+                            <strong class="text-ink">@item.Subject</strong>
+                            <span class="text-sm text-muted">@item.CustomerName · @(item.AssignedToName ?? "Sin responsable visible")</span>
+                            @if (!string.IsNullOrWhiteSpace(item.Details))
+                            {
+                                <details class="text-sm"><summary class="cursor-pointer py-2 font-semibold text-brand-700">Detalles</summary>@item.Details</details>
+                            }
+                        </div>
+                        <div class="flex min-w-0 flex-wrap items-center gap-2 md:grid">
+                            <a class="button button-secondary" href="@($"/app/crm?customerId={item.CustomerId}&tarea={item.Id}&vista={_selected.Key}&pagina={result.Page}#seguimiento")"
+                               aria-label="Editar tarea de @item.CustomerName"><AppIcon Name="edit" />Editar tarea</a>
+                            <a class="inline-flex min-h-11 items-center justify-center gap-1 text-sm font-semibold text-brand-700 underline" href="@($"/app/crm?customerId={item.CustomerId}#seguimiento")"
+                               aria-label="Ver seguimiento de @item.CustomerName">Ver seguimiento<AppIcon Name="arrow-right" /></a>
+                        </div>
+                    </li>
+                }
+            </ol>
+            @if (result.TotalCount > result.PageSize)
+            {
+                <nav class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4" aria-label="Páginas de agenda">
+                    @if (result.Page > 1) { <a class="button button-secondary" href="@Url(_selected.Key, result.Page - 1)"><AppIcon Name="arrow-left" />Anterior</a> }
+                    <span class="text-sm">Página @result.Page de @Math.Ceiling(result.TotalCount / (decimal)result.PageSize)</span>
+                    @if (result.Page * result.PageSize < result.TotalCount) { <a class="button button-secondary" href="@Url(_selected.Key, result.Page + 1)"><AppIcon Name="arrow-right" />Siguiente</a> }
+                </nav>
+            }
+        }
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "vista")] public string? ViewKey { get; set; }
+    [SupplyParameterFromQuery(Name = "pagina")] public int? PageNumber { get; set; }
+    private sealed record Window(string Key, string Label, CrmDueWindow Period);
+    private static readonly Window[] Windows = [
+        new("abiertas", "Todas las abiertas", CrmDueWindow.All),
+        new("vencidas", "Vencidas", CrmDueWindow.Overdue),
+        new("hoy", "Hoy", CrmDueWindow.Today),
+        new("semana", "Próximos 7 días", CrmDueWindow.NextSevenDays),
+        new("sin-fecha", "Sin fecha", CrmDueWindow.Unscheduled)
+    ];
+    private Window _selected = Windows[0];
+    private CrmActivityPageDto? _data;
+    private bool _loading, _error;
+    private int _version;
+    private DateOnly _today;
+    private static string Url(string key, int page) => $"/app/crm/agenda?vista={key}&pagina={page}";
+    private string When(DateOnly? day) => day is null ? "Sin fecha" : day < _today ? "Vencida" : day == _today ? "Hoy" : "Programada";
+    protected override Task OnParametersSetAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        var version = ++_version;
+        _loading = true;
+        _error = false;
+        _data = null;
+        _selected = Windows.FirstOrDefault(w => w.Key == ViewKey) ?? Windows[0];
+        try
+        {
+            _today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+            var filter = CrmAgendaFilter.For(_selected.Period, _today, Clock);
+            var page = await Service.GetAgendaPageAsync(filter, PageNumber ?? 1);
+            if (version == _version) _data = page;
+        }
+        catch (Exception ex)
+        {
+            if (version == _version) _error = true;
+            Logger.LogError(ex, "No se pudo consultar la agenda comercial.");
+        }
+        finally { if (version == _version) _loading = false; }
+    }
+}

@@ -4,11 +4,11 @@
 <div class="grid min-w-0 gap-3">
     <div class="flex flex-wrap gap-2">
         <button type="button" class="button button-secondary" disabled="@busy" aria-expanded="@(report != null ? "true" : "false")" @onclick="Load">
-            <AppIcon Name="refresh" />@(report == null ? "Conciliar costo" : "Actualizar conciliación")
+            <AppIcon Name="report" />@(report == null ? "Conciliar costo" : "Actualizar conciliación")
         </button>
         @if (report != null)
         {
-            <button type="button" class="button button-secondary" @onclick="() => report = null">Ocultar detalle</button>
+            <button type="button" class="button button-secondary" @onclick="() => report = null"><AppIcon Name="arrow-up" />Ocultar detalle</button>
         }
     </div>
     @if (busy) { <p role="status">Consultando movimientos…</p> }
@@ -31,7 +31,11 @@
                 <small>Los totales se redondean a centavos después de sumar el lote completo.</small>
             }
             else { <p>No se pueden calcular los totales hasta aclarar los movimientos señalados.</p> }
-            @foreach (var line in report.Lines)
+            @if (report.Lines.Any(line => line.Issue is not null))
+            {
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" @bind="issuesOnly" />Solo incidencias · @report.Lines.Count(x => x.Issue is not null) líneas</label>
+            }
+            @foreach (var line in report.Lines.Where(x => !issuesOnly || x.Issue is not null))
             {
                 <div class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-3 text-sm">
                     <strong>@(line.Receipt ? "Entrada" : "Consumo") · @Product(line.ProductId)</strong>
@@ -63,7 +67,7 @@
     [Parameter, EditorRequired] public Func<Guid, string> Product { get; set; } = default!;
     private ManufacturingReconciliation? report;
     private string? error;
-    private bool busy;
+    private bool busy, issuesOnly;
     private static string Units(decimal? value) => value?.ToString("0.####") ?? "—";
     private static string Money(decimal? value) => value.HasValue ? DisplayFormat.Money(value.Value, showCents: true) : "—";
 
@@ -71,6 +75,7 @@
     {
         if (busy) return;
         busy = true;
+        issuesOnly = false;
         error = null;
         report = null;
         try { report = await Factory.ReconcileAsync(OrderId); }

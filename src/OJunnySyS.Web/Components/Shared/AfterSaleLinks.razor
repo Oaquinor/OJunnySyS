@@ -1,0 +1,17 @@
+@if (AfterSaleDocument.Eligible(Receipt).Length > 0)
+{
+    <AuthorizeView Policy="SalesRead">
+        <AuthorizeView Policy="SalesInvoiceManage" Context="issuer">
+            <nav class="action-pair mx-auto mb-3 max-w-xl print:hidden" aria-label="Documentos de posventa">
+                <a class="button button-secondary" href="@Url"><AppIcon Name="document" />Certificado de garantía</a>
+                <a class="button button-secondary" href="@(Url + "&gift=true")"><AppIcon Name="gift" />Ticket de regalo</a>
+            </nav>
+        </AuthorizeView>
+    </AuthorizeView>
+}
+
+@code {
+    [Parameter, EditorRequired] public SaleReceiptDto Receipt { get; set; } = default!;
+    [Parameter] public bool FromInvoice { get; set; }
+    private string Url => $"/app/receipts/{Receipt.Id}/after-sale?invoice={(FromInvoice ? "true" : "false")}";
+}

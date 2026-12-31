@@ -1,0 +1,42 @@
+@inject IJSRuntime JS
+<div class="report-heading">
+    <PageHeader Eyebrow="@Eyebrow" Title="@Title" Description="@Description">
+        <Actions>
+            @if (Ready)
+            {
+                <AppAction Label="@PrintLabel" Icon="print" Priority="AppAction.Kind.Primary" OnClick="PrintAsync" />
+                @if (!string.IsNullOrWhiteSpace(ExportUrl))
+                {
+                    <a class="button button-secondary" href="@ExportUrl" download data-enhance-nav="false"><AppIcon Name="download" />@ExportLabel</a>
+                }
+            }
+            @Extra
+            @if (Tools is not null)
+            {
+                <details class="report-tools">
+                    <summary aria-label="Herramientas del reporte" title="Herramientas del reporte">
+                        <AppIcon Name="settings" /><span>Herramientas</span>
+                    </summary>
+                    <nav aria-label="Herramientas del reporte">@Tools</nav>
+                </details>
+            }
+        </Actions>
+    </PageHeader>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Eyebrow { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Description { get; set; } = "";
+    [Parameter, EditorRequired] public bool Ready { get; set; }
+    [Parameter] public string? ExportUrl { get; set; }
+    [Parameter] public string ExportLabel { get; set; } = "Descargar CSV";
+    [Parameter] public string PrintLabel { get; set; } = "Imprimir";
+    [Parameter] public RenderFragment? Extra { get; set; }
+    [Parameter] public RenderFragment? Tools { get; set; }
+
+    private async Task PrintAsync()
+    {
+        if (Ready) await JS.InvokeVoidAsync("window.print");
+    }
+}

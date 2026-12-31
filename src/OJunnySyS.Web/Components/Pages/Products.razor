@@ -13,7 +13,7 @@
 <PageHeader Eyebrow="INVENTARIO / PRODUCTOS" Title="Productos" Description="Administra el catálogo sin perder las referencias del historial de ventas.">
     <Actions><a class="button button-secondary" href="/app/products/import"><AppIcon Name="document" />Importar CSV</a><button class="button button-primary" @onclick="OpenCreate"><AppIcon Name="add" />Nuevo producto</button></Actions>
 </PageHeader>
-<div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+<div class="atelier-purchase-ledger mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5" role="group" aria-label="Inventario de la empresa, sin filtros de búsqueda">
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">PRODUCTOS ACTIVOS</span><strong class="text-xl font-bold text-ink">@_summary.ActiveProducts</strong></article>
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">UNIDADES DISPONIBLES</span><strong class="text-xl font-bold text-ink">@_summary.AvailableUnits</strong></article>
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">INVENTARIO BAJO</span><strong class="text-xl font-bold @(_summary.LowStockProducts > 0 ? "text-amber-700" : "text-ink")">@_summary.LowStockProducts</strong></article>
@@ -21,36 +21,59 @@
     <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-[.7rem] font-bold tracking-wider text-slate-500">UNIDADES SIN COSTO</span><strong class="text-xl font-bold @(_valuation.UncostedUnits > 0 ? "text-amber-700" : "text-ink")">@_valuation.UncostedUnits</strong></article>
 </div>
 <div class="panel min-w-0 overflow-hidden rounded-2xl">
-    <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]"><SearchField @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Buscar producto, SKU, barras o variante…" /><label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><InputCheckbox @bind-Value="_includeInactive" @bind-Value:after="SearchAsync" /> Mostrar inactivos</label><span class="text-xs text-muted">@_totalProducts productos</span></div>
-    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4">@_error</div> }
+    <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]"><SearchField @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Buscar producto, SKU, barras o variante…" /><label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><InputCheckbox @bind-Value="_includeInactive" @bind-Value:after="SearchAsync" /> Mostrar inactivos</label><span class="text-xs text-muted" aria-live="polite">@(_listing ? "Buscando…" : $"{_totalProducts} productos")</span></div>
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4" role="alert">@_error</div> }
     <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th>SKU</th><th>GRUPO / SUBGRUPO</th><th>IMPUESTO</th><th class="text-right">PRECIO</th><th class="text-right">UNIDADES</th><th>ESTADO</th><th class="text-right">ACCIONES</th></tr></thead><tbody>
-        @foreach (var product in _products) { <tr class="@(!product.IsActive ? "opacity-70" : "")"><td><span class="flex min-w-40 items-center gap-3">@if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-50"><img class="size-full object-contain" src="@product.ImageUrl" alt="" loading="lazy" /></span> } else { <ProductCategoryIcon Category="@product.Category" ContainerClass="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700" IconClass="size-5" /> }<span class="grid min-w-0"><strong class="font-semibold text-ink">@product.Name</strong>@if (product.VariantLabel is not null) { <small class="text-xs text-muted">@product.VariantFamily · @product.VariantLabel</small> }</span></span></td><td class="font-mono text-xs text-slate-400">@product.Sku</td><td><span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">@ProductGroup(product.Category)</span>@if (ProductSubgroup(product.Category) is { Length: > 0 } subgroup) { <small class="ml-2 text-xs text-muted">/ @subgroup</small> }</td><td>@TaxLabel(product)</td><td class="text-right amount">@Money(product.UnitPrice)</td><td class="text-right"><strong class="@(product.IsActive && product.StockOnHand <= LowStockThreshold ? "text-amber-700" : "")">@product.StockOnHand</strong></td><td><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")"><span class="size-1.5 rounded-full @(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "bg-amber-500" : "bg-emerald-500" : "bg-slate-400")"></span>@(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "Reponer" : "Disponible" : "Inactivo")</span></td><td class="text-right"><div class="inline-flex flex-wrap justify-end gap-1.5"><button class="button button-secondary button-small" @onclick="() => OpenEdit(product)"><AppIcon Name="edit" />Editar</button><button class="button button-small border border-transparent bg-transparent @(product.IsActive ? "text-rose-700 hover:border-rose-200 hover:bg-rose-50" : "text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50")" @onclick="() => _pendingStatus = product"><AppIcon Name="clear" />@(product.IsActive ? "Desactivar" : "Activar")</button></div></td></tr> }
+        @foreach (var product in _products) { <tr @key="product.Id" class="@(!product.IsActive ? "opacity-70" : "")"><td><span class="flex min-w-40 items-center gap-3">@if (!string.IsNullOrWhiteSpace(product.ImageUrl)) { <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-brand-50"><img class="size-full object-contain" src="@product.ImageUrl" alt="" loading="lazy" /></span> } else { <ProductCategoryIcon Category="@product.Category" ContainerClass="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700" IconClass="size-5" /> }<span class="grid min-w-0"><strong class="font-semibold text-ink">@product.Name</strong>@if (product.VariantLabel is not null) { <small class="text-xs text-muted">@product.VariantFamily · @product.VariantLabel</small> }</span></span></td><td class="font-mono text-xs text-slate-400">@product.Sku</td><td><span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">@ProductGroup(product.Category)</span>@if (ProductSubgroup(product.Category) is { Length: > 0 } subgroup) { <small class="ml-2 text-xs text-muted">/ @subgroup</small> }</td><td>@TaxLabel(product)</td><td class="text-right amount">@Money(product.UnitPrice)</td><td class="text-right"><strong class="@(product.IsActive && product.StockOnHand <= LowStockThreshold ? "text-amber-700" : "")">@DisplayFormat.Quantity(product.StockOnHand)</strong>
+            @if (product.IsActive)
+            {
+                <AuthorizeView Policy="InventoryManage">
+                    <a class="flex min-h-9 items-center justify-end gap-1 text-xs font-semibold text-brand-700 underline" href="/app/inventory/kardex?sku=@Uri.EscapeDataString(product.Sku)" aria-label="Kardex de @product.Name"><AppIcon Name="report" />Kardex</a>
+                </AuthorizeView>
+            }
+            </td><td><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold @(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")"><span class="size-1.5 rounded-full @(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "bg-amber-500" : "bg-emerald-500" : "bg-slate-400")"></span>@(product.IsActive ? product.StockOnHand <= LowStockThreshold ? "Reponer" : "Disponible" : "Inactivo")</span></td><td class="text-right"><div class="inline-flex flex-wrap justify-end gap-1.5"><button class="button button-secondary button-small" @onclick="() => OpenEdit(product)"><AppIcon Name="edit" />Editar</button>
+                @if (product.IsActive)
+                {
+                    <button type="button" class="button button-small button-secondary" aria-label="Crear variante de @product.Name · @product.Sku"
+                            disabled="@(_saving || _uploading || _showForm)" @onclick="() => OpenVariant(product)"><AppIcon Name="add" />Crear variante</button>
+                }
+                <button class="button button-small border border-transparent bg-transparent @(product.IsActive ? "text-rose-700 hover:border-rose-200 hover:bg-rose-50" : "text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50")" @onclick="() => OpenStatus(product)"><AppIcon Name="clear" />@(product.IsActive ? "Desactivar" : "Activar")</button></div></td></tr> }
     </tbody></table></div>
-    @if (_products.Count == 0) { <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay productos que coincidan</strong><p class="m-0 max-w-prose text-sm text-muted">Prueba otra búsqueda o crea el primer artículo de tu catálogo.</p></div> }
+    @if (!_listing && _error is null && _products.Count == 0) { <div class="grid justify-items-center gap-2 p-10 text-center"><strong class="text-sm text-ink">No hay productos que coincidan</strong><p class="m-0 max-w-prose text-sm text-muted">Prueba otra búsqueda o crea el primer artículo de tu catálogo.</p></div> }
     <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de productos">
         <span class="text-sm text-muted">@(_totalProducts == 0 ? 0 : ((_page - 1) * _pageSize) + 1)–@Math.Min(_page * _pageSize, _totalProducts) de @_totalProducts</span>
-        <div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_page <= 1)" @onclick="PreviousPageAsync"><AppIcon Name="arrow-left" />Anterior</button><span class="min-w-24 text-center text-sm font-semibold text-ink">Página @_page de @TotalPages</span><button class="button button-secondary button-small" disabled="@(_page >= TotalPages)" @onclick="NextPageAsync">Siguiente<AppIcon Name="arrow-right" /></button></div>
+        <div class="flex items-center gap-2"><button class="button button-secondary button-small" disabled="@(_listing || _page <= 1)" @onclick="PreviousPageAsync"><AppIcon Name="arrow-left" />Anterior</button><span class="min-w-24 text-center text-sm font-semibold text-ink">Página @_page de @TotalPages</span><button class="button button-secondary button-small" disabled="@(_listing || _page >= TotalPages)" @onclick="NextPageAsync">Siguiente<AppIcon Name="arrow-right" /></button></div>
     </nav>
 </div>
     @if (_showForm)
     {
-        <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="CloseFormAsync">
-            <section class="grid max-h-[calc(100dvh-2rem)] w-full max-w-4xl content-start gap-4 overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-label="Editor de producto" @onclick:stopPropagation="true">
+        <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
+            <section class="grid min-w-0 grid-cols-1 max-h-[calc(100dvh-2rem)] w-full max-w-4xl scroll-pb-36 content-start gap-3 overflow-y-auto sm:scroll-pb-24 rounded-2xl border border-line bg-white p-4 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-label="@(_variantSourceSku is null ? "Editor de producto" : "Crear variante")" tabindex="-1" @ref="_editor" @onkeydown="HandleEditorKeyAsync" @onclick:stopPropagation="true">
                 <div class="flex items-start justify-between gap-4">
                     <div class="grid gap-1">
                         <span class="eyebrow">INVENTARIO · CATÁLOGO</span>
-                        <h2 class="m-0 font-display text-xl font-bold text-ink">@(_form.Id == Guid.Empty ? "Agregar producto" : "Editar producto")</h2>
-                        <p class="m-0 text-sm leading-6 text-muted">@(_form.Id == Guid.Empty ? "Define el artículo y registra las existencias iniciales." : "El stock se mantiene por movimientos de inventario y no se altera al editar el catálogo.")</p>
+                        <h2 class="m-0 font-display text-xl font-bold text-ink">@(_variantSourceSku is not null ? "Crear variante" : _form.Id == Guid.Empty ? "Agregar producto" : "Editar producto")</h2>
+                        @if (_variantSourceSku is not null)
+                        {
+                            <p class="m-0 text-sm leading-6 text-muted [overflow-wrap:anywhere]">Nuevo producto a partir de <strong>@_variantSourceSku</strong>. Asigna otro SKU y define los atributos. Las existencias empiezan en cero y el original se conserva.</p>
+                        }
+                        else
+                        {
+                            <p class="m-0 text-sm leading-6 text-muted">@(_form.Id == Guid.Empty ? "Elige el grupo y el precio. Si aún no hay unidades, deja las existencias en cero." : "El stock se mantiene por movimientos de inventario y no se altera al editar el catálogo.")</p>
+                        }
                     </div>
-                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-slate-500 hover:bg-slate-50" @onclick="CloseFormAsync" aria-label="Cerrar"><AppIcon Name="close" /></button>
+                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-slate-500 hover:bg-slate-50" disabled="@(_uploading || _saving)" @onclick="CloseFormAsync" aria-label="Cerrar"><AppIcon Name="close" /></button>
                 </div>
-                <EditForm Model="_form" OnValidSubmit="SaveAsync">
+                @if (_savedSku is not null) { <p role="status" class="m-0 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-950 [overflow-wrap:anywhere]">Guardado · @_savedSku. Puedes registrar el siguiente artículo.</p> }
+                <EditForm @key="_form" Model="_form" OnValidSubmit="SaveAsync">
                     <DataAnnotationsValidator />
-                    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 [&_label]:grid [&_label]:gap-1.5 [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-600 [&_input:not([type=file])]:min-h-10 [&_input:not([type=file])]:w-full [&_input:not([type=file])]:rounded-xl [&_input:not([type=file])]:border [&_input:not([type=file])]:border-slate-200 [&_input:not([type=file])]:bg-white [&_input:not([type=file])]:px-3 [&_input:not([type=file])]:text-sm [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-xl [&_select]:border [&_select]:border-slate-200 [&_select]:bg-white [&_select]:px-3 [&_select]:text-sm [&_input[type=file]]:min-h-10 [&_input[type=file]]:rounded-lg [&_input[type=file]]:border [&_input[type=file]]:border-dashed [&_input[type=file]]:border-slate-300 [&_input[type=file]]:p-2">
-                        <label>Nombre<InputText @bind-Value="_form.Name" placeholder="Nombre del producto" /></label>
-                        <label>SKU<InputText @bind-Value="_form.Sku" placeholder="Ej. CAF-006" /></label>
+                    <fieldset class="m-0 min-w-0 border-0 p-0" disabled="@(_saving || _uploading)" @oninput="() => _touched = true">
+                    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 [&_label]:grid [&_label]:min-w-0 [&_label]:content-start [&_label]:gap-1 [&_select]:min-w-0 [&_input]:min-w-0 [&_label]:text-xs [&_label]:font-semibold [&_label]:text-slate-600 [&_input:not([type=file])]:min-h-10 [&_input:not([type=file])]:w-full [&_input:not([type=file])]:rounded-xl [&_input:not([type=file])]:border [&_input:not([type=file])]:border-slate-200 [&_input:not([type=file])]:bg-white [&_input:not([type=file])]:px-3 [&_input:not([type=file])]:text-sm [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-xl [&_select]:border [&_select]:border-slate-200 [&_select]:bg-white [&_select]:px-3 [&_select]:text-sm [&_input[type=file]]:min-h-10 [&_input[type=file]]:rounded-lg [&_input[type=file]]:border [&_input[type=file]]:border-dashed [&_input[type=file]]:border-slate-300 [&_input[type=file]]:p-2">
+                        <h3 class="atelier-form-section md:col-span-2">Identificación y clasificación</h3>
+                        <label>Nombre<InputText @ref="_nameField" maxlength="160" @bind-Value="_form.Name" placeholder="Nombre del producto" /></label>
+                        <label>SKU<InputText maxlength="40" autocapitalize="characters" spellcheck="false" @bind-Value="_form.Sku" placeholder="Ej. CAF-006" /></label>
                         <label>Grupo de artículos
-                            <InputSelect @bind-Value="_form.Group" @bind:after="OnGroupChanged"><option value="">Selecciona un grupo</option>@foreach (var group in _groups) { <option value="@group">@group</option> }<option value="@NewGroupOption">＋ Crear grupo nuevo</option></InputSelect>
+                            <InputSelect @bind-Value="_form.Group" @bind-Value:after="OnGroupChanged"><option value="">Selecciona un grupo</option>@foreach (var group in _groups) { <option value="@group">@group</option> }<option value="@NewGroupOption">Crear grupo nuevo</option></InputSelect>
                         </label>
                         @if (_form.Group == NewGroupOption)
                         {
@@ -60,7 +83,7 @@
                         @if (_form.Group != NewGroupOption && !string.IsNullOrWhiteSpace(_form.Group))
                         {
                             <label>Subgrupo
-                                <InputSelect @bind-Value="_form.Subgroup"><option value="">Sin subgrupo</option>@foreach (var subgroup in SubgroupsFor(_form.Group)) { <option value="@subgroup">@subgroup</option> }<option value="@NewSubgroupOption">＋ Crear subgrupo nuevo</option></InputSelect>
+                                <InputSelect @bind-Value="_form.Subgroup"><option value="">Sin subgrupo</option>@foreach (var subgroup in SubgroupsFor(_form.Group)) { <option value="@subgroup">@subgroup</option> }<option value="@NewSubgroupOption">Crear subgrupo nuevo</option></InputSelect>
                             </label>
                             @if (_form.Subgroup == NewSubgroupOption)
                             {
@@ -68,60 +91,191 @@
                                 <button type="button" class="button button-secondary button-small self-end" @onclick="CreateSubgroupAsync"><AppIcon Name="save" />Guardar subgrupo</button>
                             }
                         }
-                        <label>Familia de variantes <span class="optional">Ej. Camiseta deportiva</span><InputText @bind-Value="_form.VariantFamily" maxlength="120" placeholder="Opcional" /></label>
-                        <label>Variante / atributos <span class="optional">Ej. Azul · talla M</span><InputText @bind-Value="_form.VariantLabel" maxlength="160" placeholder="Color, tamaño u otra combinación" /></label>
-                        <label>Código de barras <span class="optional">Opcional</span><InputText @bind-Value="_form.Barcode" placeholder="EAN / UPC" /></label>
-                        <label>Precio de venta<NumericInput @bind-Value="_form.UnitPrice" min="0" step="0.01" /></label>
+                        <div class="grid min-w-0 items-end gap-3 md:col-span-2 md:grid-cols-2">
+                            <label><OptionalFieldCaption Text="Código de barras" /><InputText maxlength="64" spellcheck="false" @bind-Value="_form.Barcode" placeholder="EAN / UPC" /></label>
+                            <details class="min-w-0 rounded-xl border border-line px-3 md:open:col-span-2" open="@(_variantSourceSku is not null || !string.IsNullOrWhiteSpace(_form.VariantFamily) || !string.IsNullOrWhiteSpace(_form.VariantLabel))">
+                                <summary class="min-h-10 cursor-pointer py-2 text-sm font-semibold text-ink">Variantes · color, talla u otros atributos</summary>
+                                <div class="grid min-w-0 gap-3 pb-3 md:grid-cols-2">
+                                    <label>Familia de variantes <span class="optional">Ej. Camiseta deportiva</span><InputText @bind-Value="_form.VariantFamily" maxlength="120" placeholder="Opcional" /></label>
+                                    <label>Variante / atributos <span class="optional">Ej. Azul · talla M</span><InputText @bind-Value="_form.VariantLabel" maxlength="160" placeholder="Color, tamaño u otra combinación" /></label>
+                                    @if (_variantSourceSku is null && IncompleteVariant)
+                                    {
+                                        <p role="alert" class="m-0 text-sm text-amber-900 md:col-span-2">Para guardar una variante, completa la familia y los atributos. Si no tiene variantes, deja ambos campos vacíos.</p>
+                                    }
+                                </div>
+                            </details>
+                        </div>
+                        <h3 class="atelier-form-section md:col-span-2">Precio e impuesto · @_currency</h3>
+                        <label>Precio de venta<NumericInput inputmode="decimal" @bind-Value="_form.UnitPrice" min="0" step="0.01" /></label>
                         <label>Impuesto
-                            <InputSelect @bind-Value="_form.TaxSelection"><option value="">Impuesto general de la empresa · @($"{_defaultTaxRate * 100m:0.##}%")</option>@foreach (var profile in _taxProfiles) { <option value="@profile.Id">@profile.Name · @($"{profile.Rate * 100m:0.##}%")</option> }<option value="custom">Tasa personalizada</option></InputSelect>
+                            <InputSelect @bind-Value="_form.TaxSelection">
+                                @if (_variantSourceSku is not null && Guid.TryParse(_form.TaxSelection, out var profileId) && !_taxProfiles.Any(t => t.Id == profileId))
+                                {
+                                    <option value="@_form.TaxSelection" disabled>Perfil no disponible. Elige otro impuesto.</option>
+                                }
+                                <option value="">Impuesto general de la empresa · @($"{_defaultTaxRate * 100m:0.##}%")</option>@foreach (var profile in _taxProfiles) { <option value="@profile.Id">@profile.Name · @($"{profile.Rate * 100m:0.##}%")</option> }<option value="custom">Tasa personalizada</option></InputSelect>
                         </label>
                         @if (_form.TaxSelection == "custom") { <label>Tasa personalizada (%)<NumericInput @bind-Value="_form.TaxRatePercent" min="0" max="100" step="0.01" /></label> }
                         @if (_form.Id == Guid.Empty)
                         {
-                            <label>Existencias iniciales<NumericInput @bind-Value="_form.Stock" min="0" /></label>
+                            <h3 class="atelier-form-section md:col-span-2">Inventario de apertura</h3>
+                            <label>Existencias iniciales<NumericInput @bind-Value="_form.Stock" inputmode="numeric" min="0" step="1" required /></label>
                             <label>Almacén inicial
                                 <InputSelect @bind-Value="_form.InitialWarehouseId"><option value="">Almacén principal por defecto</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name · @warehouse.Code</option> }</InputSelect>
                             </label>
-                            <label>Costo unitario inicial <span class="optional">Opcional si lo conoces</span><NumericInput @bind-Value="_form.InitialUnitCost" min="0" step="0.01" /></label>
+                            <label><span>Costo unitario inicial <span class="text-xs font-normal text-muted">Opcional · hasta 4 decimales</span></span><NumericInput @bind-Value="_form.InitialUnitCost" inputmode="decimal" min="0" max="9999999999.9999" step="0.0001" /></label>
+                            <div class="grid min-w-0 content-center gap-1 text-sm [overflow-wrap:anywhere]" role="status" aria-label="Valor de apertura">
+                                @if (_form.Stock > 0 && _form.InitialUnitCost is null)
+                                {
+                                    <span class="text-amber-900">@_form.Stock unidades quedarán sin costo registrado.</span>
+                                }
+                                else if (_form.Stock > 0 && _form.InitialUnitCost is >= 0m and <= 9999999999.9999m)
+                                {
+                                    <span>Valor de apertura · @_form.Stock unidades</span>
+                                    <strong class="tabular-nums">@Money(_form.Stock * decimal.Round(_form.InitialUnitCost.Value, 4, MidpointRounding.AwayFromZero))</strong>
+                                }
+                                else if (_form.Stock == 0)
+                                {
+                                    <span class="text-muted">Con cero unidades no se genera un movimiento inicial.</span>
+                                }
+                            </div>
+                            <details class="min-w-0 rounded-xl border border-line px-3 md:col-span-2">
+                                <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-ink">Calcular costo por unidad desde un lote</summary>
+                                <div class="grid grid-cols-1 items-end gap-3 pb-3 text-sm sm:grid-cols-2">
+                                    <label>Importe del lote · @_currency
+                                        <input type="text" inputmode="decimal" autocomplete="off" maxlength="23" @bind="_lotAmount" @bind:event="oninput" aria-describedby="lot-hint" />
+                                    </label>
+                                    <button type="button" class="button button-secondary" @onclick="ApplyLotCost" disabled="@(LotUnitCost is null)"><AppIcon Name="money" />Usar costo calculado</button>
+                                    <small id="lot-hint" class="text-muted sm:col-span-2">Usa hasta dos decimales, sin separadores de miles. El importe del lote solo sirve para el cálculo. El botón reemplaza el costo unitario.</small>
+                                    <div class="sm:col-span-2" aria-live="polite">
+                                        @if (_form.Stock <= 0)
+                                        {
+                                            <span>Indica cuántas unidades recibiste en Existencias iniciales.</span>
+                                        }
+                                        else if (LotUnitCost is { } unitCost)
+                                        {
+                                            <strong class="tabular-nums">@_form.Stock unidades · @unitCost.ToString("0.0000") @_currency por unidad</strong>
+                                            @if (_form.InitialUnitCost != unitCost)
+                                            {
+                                                <p class="m-0 text-muted">Pendiente de aplicar. Se guardará el costo del campo superior.</p>
+                                            }
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(_lotAmount))
+                                        {
+                                            <span class="text-rose-800">Comprueba el importe. Debe ser positivo y el costo unitario debe caber entre 0,0001 y 9.999.999.999,9999.</span>
+                                        }
+                                    </div>
+                                </div>
+                            </details>
                         }
-                        <label class="min-w-0 grid-cols-1 md:col-span-2">Imagen del producto <span class="optional">Carga PNG, JPEG o WebP (máximo 5 MB), o usa un enlace</span><InputText @bind-Value="_form.ImageUrl" type="text" inputmode="url" autocomplete="url" maxlength="500" placeholder="https://.../producto.jpg" /><InputFile class="min-w-0 w-full max-w-full" aria-label="Seleccionar imagen del producto" OnChange="UploadImageAsync" accept="image/png,image/jpeg,image/webp" /></label>
+                        <div class="grid min-w-0 gap-2 md:col-span-2">
+                            <label>Imagen del producto
+                                <InputFile class="min-w-0 w-full max-w-full" aria-label="Seleccionar imagen del producto" OnChange="UploadImageAsync" accept="image/png,image/jpeg,image/webp" />
+                            </label>
+                            <span class="text-xs text-muted">PNG, JPEG o WebP de hasta 5 MB. También puedes pegar un enlace.</span>
+                            <InputText aria-label="Enlace de la imagen" @bind-Value="_form.ImageUrl" type="text" inputmode="url" autocomplete="url" maxlength="500" placeholder="https://.../producto.jpg" />
+                        </div>
                         @if (_form.ImageUrl is { Length: > 0 }) { <div class="grid place-items-center rounded-xl border border-line bg-slate-50 p-3 md:col-span-2"><img class="max-h-52 max-w-full rounded-lg object-contain" src="@_form.ImageUrl" alt="Vista previa de @_form.Name" loading="lazy" /></div> }
                     </div>
-                    <small class="report-filter-note mt-3 block">El grupo organiza el catálogo; el subgrupo refina la búsqueda. Cada combinación de variante conserva SKU, código de barras, precio, impuestos, imagen y existencias propios y se busca por familia o atributos.</small>
+
+                    </fieldset>
+                    @if (_uploading) { <p class="text-sm" role="status">Guardando imagen…</p> }
+                    @if (_confirmDiscard)
+                    {
+                        <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" role="alert">
+                            <strong>Hay cambios del producto sin guardar.</strong>
+                            <button type="button" class="button button-secondary" @onclick="() => _confirmDiscard = false"><AppIcon Name="edit" />Seguir editando</button>
+                            <button type="button" class="button button-secondary" @onclick="DiscardAsync"><AppIcon Name="clear" />Descartar cambios</button>
+                        </div>
+                    }
                     <ValidationSummary />
-                    @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3">@_formError</div> }
-                    <div class="workspace-editor-actions mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseFormAsync"><AppIcon Name="cancel" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar producto")</button></div>
+                    @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3" role="alert">@_formError</div> }
+                    <div class="workspace-editor-actions mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+                        @if (_form.Id == Guid.Empty && _variantSourceSku is null)
+                        {
+                            <label class="mr-auto flex min-h-10 w-full items-center gap-2 text-sm sm:w-auto">
+                                <input type="checkbox" class="size-4 accent-brand-700" @bind="_continueEntry" disabled="@(_saving || _uploading || _confirmDiscard)" />
+                                Seguir en este grupo y almacén
+                            </label>
+                        }
+                        <button type="button" class="button button-secondary" @onclick="CloseFormAsync" disabled="@(_saving || _uploading)"><AppIcon Name="cancel" />Cancelar</button>
+                        <button type="submit" class="button button-primary" disabled="@(_saving || _uploading || _confirmDiscard)"><AppIcon Name="save" />@(_saving ? "Guardando…" : _variantSourceSku is not null ? "Guardar variante" : _continueEntry ? "Guardar y seguir" : "Guardar producto")</button>
+                    </div>
                 </EditForm>
                 @if (_form.Id != Guid.Empty) { <CustomFieldsEditor @key="_form.Id" EntityType="CustomFieldEntityType.Product" EntityId="_form.Id" CanEdit="true" /> }
             </section>
         </div>
     }
-@if (_pendingStatus is { } pending) { <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="() => _pendingStatus = null"><section class="grid w-full max-w-lg gap-5 rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-6" @onclick:stopPropagation="true"><div class="flex items-start justify-between gap-4"><div class="grid gap-2"><span class="eyebrow">INVENTARIO · ESTADO</span><h2 class="m-0 font-display text-xl font-bold text-ink">@(pending.IsActive ? "Desactivar producto" : "Reactivar producto")</h2><p class="m-0 text-sm leading-6 text-muted">@(pending.IsActive ? $"«{pending.Name}» dejará de aparecer para nuevas ventas y compras. Su stock y sus referencias históricas se conservarán." : $"«{pending.Name}» volverá a estar disponible en ventas y compras.")</p></div><button class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-lg text-slate-500 hover:bg-slate-50" aria-label="Cerrar" @onclick="() => _pendingStatus = null"><AppIcon Name="close" /></button></div>@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }<div class="flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button class="button button-secondary" @onclick="() => _pendingStatus = null"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" disabled="@_saving" @onclick="ChangeStatusAsync"><AppIcon Name="clear" />@(pending.IsActive ? "Desactivar" : "Reactivar")</button></div></section></div> }
-@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
+@if (_pendingStatus is { } pending) { <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="CloseStatus" @onkeydown="CloseStatusOnEscape"><section role="dialog" aria-modal="true" aria-labelledby="product-status-title" class="grid w-full max-w-lg gap-5 rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-6" @onclick:stopPropagation="true"><div class="flex items-start justify-between gap-4"><div class="grid gap-2"><span class="eyebrow">INVENTARIO · ESTADO</span><h2 id="product-status-title" class="m-0 font-display text-xl font-bold text-ink">@(pending.IsActive ? "Desactivar producto" : "Reactivar producto")</h2><p class="m-0 text-sm leading-6 text-muted">@(pending.IsActive ? $"«{pending.Name}» dejará de aparecer para nuevas ventas y compras. Su stock y sus referencias históricas se conservarán." : $"«{pending.Name}» volverá a estar disponible en ventas y compras.")</p></div><button class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-lg text-slate-500 hover:bg-slate-50" aria-label="Cerrar" disabled="@_saving" @onclick="CloseStatus"><AppIcon Name="close" /></button></div>@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }<div class="flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button @ref="_cancelStatus" class="button button-secondary" disabled="@_saving" @onclick="CloseStatus"><AppIcon Name="close" />Cancelar</button><button class="button @(pending.IsActive ? "bg-rose-700 text-white hover:bg-rose-800" : "button-primary")" disabled="@_saving" @onclick="ChangeStatusAsync"><AppIcon Name="clear" />@(pending.IsActive ? "Desactivar" : "Reactivar")</button></div></section></div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
 
 @code {
     private List<ProductDto> _products = [];
     private IReadOnlyList<WarehouseDto> _warehouses = [];
     private IReadOnlyList<TaxProfileDto> _taxProfiles = [];
     private List<string> _categoryPaths = [];
+    private IEnumerable<string> EditorCategoryPaths => _variantSourceSku is null || string.IsNullOrWhiteSpace(_form.Group)
+        || _form.Group == NewGroupOption ? _categoryPaths
+        : _categoryPaths.Append(string.IsNullOrWhiteSpace(_form.Subgroup) || _form.Subgroup == NewSubgroupOption
+            ? _form.Group : $"{_form.Group} / {_form.Subgroup}");
     private const string NewGroupOption = "__new_group__";
     private const string NewSubgroupOption = "__new_subgroup__";
     private IReadOnlyList<ProductCategoryDto> _productCategories = [];
-    private IReadOnlyList<string> _groups => _productCategories.Where(x => x.ParentCategoryId is null).Select(x => x.Name).Concat(_categoryPaths.Select(x => x.Split(" / ", 2)[0])).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
-    private IEnumerable<string> SubgroupsFor(string group) => _productCategories.Where(x => x.ParentName?.Equals(group, StringComparison.OrdinalIgnoreCase) == true).Select(x => x.Name).Concat(_categoryPaths.Select(x => x.Split(" / ", 2)).Where(x => x.Length == 2 && x[0].Equals(group, StringComparison.OrdinalIgnoreCase)).Select(x => x[1])).Distinct(StringComparer.OrdinalIgnoreCase).Order();
+    private IReadOnlyList<string> _groups => _productCategories.Where(x => x.ParentCategoryId is null).Select(x => x.Name).Concat(EditorCategoryPaths.Select(x => x.Split(" / ", 2)[0])).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+    private IEnumerable<string> SubgroupsFor(string group) => _productCategories.Where(x => x.ParentName?.Equals(group, StringComparison.OrdinalIgnoreCase) == true).Select(x => x.Name).Concat(EditorCategoryPaths.Select(x => x.Split(" / ", 2)).Where(x => x.Length == 2 && x[0].Equals(group, StringComparison.OrdinalIgnoreCase)).Select(x => x[1])).Distinct(StringComparer.OrdinalIgnoreCase).Order();
     private ProductDto? _pendingStatus;
     private string _search = "";
-    private bool _includeInactive, _showForm, _saving;
+    private bool _includeInactive, _showForm, _saving, _listing, _uploading, _confirmDiscard;
+    private long _listVersion;
+    private ProductForm _initial = new();
     private string? _error, _formError, _notice;
+    private bool _continueEntry;
+    private string? _savedSku;
+    private InputText? _nameField;
+    private ElementReference _cancelStatus;
+    private bool _focusStatus;
     private ProductForm _form = new();
-    private string? _originalImageUrl, _stagedImageUrl;
+    private string? _originalImageUrl, _stagedImageUrl, _variantSourceSku;
     private const int PageSize = 25;
     private const int LowStockThreshold = ProductCatalogPolicy.LowStockThreshold;
     private int _page = 1, _totalProducts;
     private const int _pageSize = PageSize;
     private ProductCatalogSummaryDto _summary = new(0, 0, 0);
     private decimal _defaultTaxRate = 0.18m;
-    protected override async Task OnInitializedAsync() { _defaultTaxRate = (await TenantSettings.GetAsync()).DefaultTaxRate; _taxProfiles = await TaxProfiles.GetAsync(); _warehouses = await Warehouses.GetAsync(includeInactive: false); await LoadAsync(); }
+    private string _currency = "DOP", _lotAmount = "";
+    private bool _touched, _focusEditor;
+    private ElementReference _editor;
+    private bool IncompleteVariant => _variantSourceSku is not null
+        ? string.IsNullOrWhiteSpace(_form.VariantFamily) || string.IsNullOrWhiteSpace(_form.VariantLabel)
+        : string.IsNullOrWhiteSpace(_form.VariantFamily) != string.IsNullOrWhiteSpace(_form.VariantLabel);
+    private decimal? LotUnitCost
+    {
+        get
+        {
+            if (_form.Stock <= 0) return null;
+            var input = _lotAmount.Trim().Replace(',', '.');
+            if (!System.Text.RegularExpressions.Regex.IsMatch(input, @"^[0-9]{1,20}(?:\.[0-9]{1,2})?$")
+                || !decimal.TryParse(input, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var total)) return null;
+            var unitCost = decimal.Round(total / _form.Stock, 4, MidpointRounding.AwayFromZero);
+            return unitCost is > 0m and <= 9999999999.9999m ? unitCost : null;
+        }
+    }
+    private void ApplyLotCost()
+    {
+        if (!_saving && !_uploading && LotUnitCost is { } cost) _form.InitialUnitCost = cost;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusStatus && _pendingStatus is not null) { _focusStatus = false; await _cancelStatus.FocusAsync(); }
+        if (_focusEditor && _showForm && !_saving && !_uploading)
+        {
+            _focusEditor = false;
+            if (_savedSku is not null && _nameField?.Element is { } field) await field.FocusAsync();
+            else await _editor.FocusAsync();
+        }
+    }
+    private Task HandleEditorKeyAsync(KeyboardEventArgs args) => args.Key == "Escape" ? CloseFormAsync() : Task.CompletedTask;
+    protected override async Task OnInitializedAsync() { var settings = await TenantSettings.GetAsync(); _defaultTaxRate = settings.DefaultTaxRate; _currency = settings.CurrencyCode; _taxProfiles = await TaxProfiles.GetAsync(); _warehouses = await Warehouses.GetAsync(includeInactive: false); await LoadAsync(); }
     private InventoryValuationDto _valuation = new(0m, 0);
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalProducts / (double)_pageSize));
     private Task SearchAsync() { _page = 1; return LoadAsync(); }
@@ -129,20 +283,77 @@
     private async Task NextPageAsync() { if (_page < TotalPages) { _page++; await LoadAsync(); } }
     private async Task LoadAsync()
     {
-        var productPage = await ProductCatalog.GetPageAsync(_search, _includeInactive, _page, _pageSize);
-        _products = productPage.Items.ToList();
-        _page = productPage.Page;
-        _totalProducts = productPage.TotalCount;
-        _summary = await ProductCatalog.GetSummaryAsync();
-        _productCategories = await CategoryService.GetAsync();
-        _categoryPaths = _productCategories.Select(x => x.DisplayPath).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-        _valuation = await ProductCatalog.GetValuationAsync();
+        var version = ++_listVersion;
+        _listing = true;
+        try
+        {
+            var productPage = await ProductCatalog.GetPageAsync(_search, _includeInactive, _page, _pageSize);
+            if (version != _listVersion) return;
+            var summary = await ProductCatalog.GetSummaryAsync();
+            var categories = await CategoryService.GetAsync();
+            var valuation = await ProductCatalog.GetValuationAsync();
+            if (version != _listVersion) return;
+            _products = productPage.Items.ToList();
+            _page = productPage.Page;
+            _totalProducts = productPage.TotalCount;
+            _summary = summary;
+            _productCategories = categories;
+            _categoryPaths = categories.Select(x => x.DisplayPath).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            _valuation = valuation;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo actualizar el catálogo.");
+            if (version == _listVersion) _error = "No se pudo actualizar el catálogo. Repite la búsqueda antes de continuar.";
+        }
+        finally { if (version == _listVersion) _listing = false; }
     }
-    private void OpenCreate() { _form = new() { TaxRatePercent = _defaultTaxRate * 100m, InitialWarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id }; _originalImageUrl = _stagedImageUrl = null; _formError = null; _showForm = true; }
-    private void OpenEdit(ProductDto product) { var parts = product.Category.Split(" / ", 2); _form = new() { Id = product.Id, ExpectedRevision = product.Revision, Sku = product.Sku, Name = product.Name, Group = parts[0], Subgroup = parts.Length > 1 ? parts[1] : "", ProductCategoryId = product.ProductCategoryId, Barcode = product.Barcode, UnitPrice = product.UnitPrice, ImageUrl = product.ImageUrl, VariantFamily = product.VariantFamily, VariantLabel = product.VariantLabel, TaxSelection = product.TaxProfileId?.ToString() ?? (product.TaxRateOverride is null ? "" : "custom"), TaxRatePercent = (product.TaxRateOverride ?? product.TaxProfileRate ?? _defaultTaxRate) * 100m }; _originalImageUrl = product.ImageUrl; _stagedImageUrl = null; _formError = null; _showForm = true; }
-    private async Task CloseFormAsync() { if (_saving) return; _showForm = false; await ImageStorage.DeleteAsync(_stagedImageUrl); _stagedImageUrl = null; }
+    private void BeginEdit(string? variantSourceSku = null) { _notice = _savedSku = null; _continueEntry = false; _variantSourceSku = variantSourceSku; _lotAmount = ""; _touched = false; _focusEditor = true; _initial = _form with { }; _confirmDiscard = false; _formError = null; _showForm = true; }
+    private Guid? InitialWarehouse => _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id;
+    private void OpenCreate()
+    {
+        if (_saving || _uploading || _showForm || _pendingStatus is not null) return;
+        _form = new() { TaxRatePercent = _defaultTaxRate * 100m, InitialWarehouseId = InitialWarehouse };
+        _originalImageUrl = _stagedImageUrl = null;
+        BeginEdit();
+    }
+    private void OpenVariant(ProductDto product)
+    {
+        if (_saving || _uploading || _showForm || !product.IsActive) return;
+        _notice = null;
+        var group = ProductGroup(product.Category);
+        var subgroup = ProductSubgroup(product.Category);
+        // Only copy editable catalog defaults. Identity, revision, images and inventory belong to the source.
+        _form = new()
+        {
+            Name = product.Name, Group = group, Subgroup = subgroup, ProductCategoryId = product.ProductCategoryId,
+            VariantFamily = product.VariantFamily ?? (product.Name.Length <= 120 ? product.Name : null),
+            UnitPrice = product.UnitPrice, InitialWarehouseId = InitialWarehouse,
+            TaxSelection = product.TaxProfileId?.ToString() ?? (product.TaxRateOverride is null ? "" : "custom"),
+            TaxRatePercent = (product.TaxRateOverride ?? product.TaxProfileRate ?? _defaultTaxRate) * 100m
+        };
+        _originalImageUrl = _stagedImageUrl = null;
+        BeginEdit(product.Sku);
+    }
+    private void OpenEdit(ProductDto product) { if (_saving || _uploading || _showForm) return; var parts = product.Category.Split(" / ", 2); _form = new() { Id = product.Id, ExpectedRevision = product.Revision, Sku = product.Sku, Name = product.Name, Group = parts[0], Subgroup = parts.Length > 1 ? parts[1] : "", ProductCategoryId = product.ProductCategoryId, Barcode = product.Barcode, UnitPrice = product.UnitPrice, ImageUrl = product.ImageUrl, VariantFamily = product.VariantFamily, VariantLabel = product.VariantLabel, TaxSelection = product.TaxProfileId?.ToString() ?? (product.TaxRateOverride is null ? "" : "custom"), TaxRatePercent = (product.TaxRateOverride ?? product.TaxProfileRate ?? _defaultTaxRate) * 100m }; _originalImageUrl = product.ImageUrl; _stagedImageUrl = null; BeginEdit(); }
+    private async Task CloseFormAsync()
+    {
+        if (_saving || _uploading) return;
+        if (_touched || _form != _initial) { _confirmDiscard = true; return; }
+        await DiscardAsync();
+    }
+    private async Task DiscardAsync()
+    {
+        if (_saving || _uploading) return;
+        var staged = _stagedImageUrl;
+        _stagedImageUrl = null;
+        _showForm = false;
+        await ImageStorage.DeleteAsync(staged);
+    }
     private async Task UploadImageAsync(InputFileChangeEventArgs args)
     {
+        if (_saving || _uploading || !_showForm) return;
+        _uploading = true;
         _formError = null;
         try
         {
@@ -153,19 +364,83 @@
         }
         catch (DomainException ex) { _formError = ex.Message; }
         catch (IOException) { _formError = "No se pudo guardar la imagen. Inténtalo de nuevo."; }
+        finally { _uploading = false; }
     }
     private async Task SaveAsync()
     {
+        if (_saving || _uploading || !_showForm || _confirmDiscard) return;
+        if (_variantSourceSku is not null && string.Equals(_form.Sku.Trim(), _variantSourceSku, StringComparison.OrdinalIgnoreCase))
+        {
+            _formError = "Usa un SKU distinto al del producto original.";
+            return;
+        }
+        if (IncompleteVariant) { _formError = "Completa la familia y los atributos de la variante antes de guardar."; return; }
         _saving = true; _formError = null;
-        try { var previousImage = _originalImageUrl; var savedImage = _form.ImageUrl; var group = _form.Group.Trim(); if (string.IsNullOrWhiteSpace(group) || group == NewGroupOption) throw new DomainException("Selecciona y guarda un grupo antes de continuar."); var subgroup = _form.Subgroup == NewSubgroupOption ? "" : _form.Subgroup.Trim(); if (_form.Subgroup == NewSubgroupOption) throw new DomainException("Guarda primero el subgrupo nuevo para continuar."); var category = string.IsNullOrWhiteSpace(subgroup) ? group : $"{group} / {subgroup}"; _form.ProductCategoryId = await EnsureCategoryAsync(group, subgroup); decimal? taxOverride = _form.TaxSelection == "custom" ? _form.TaxRatePercent / 100m : null; var taxProfileId = Guid.TryParse(_form.TaxSelection, out var parsedTaxId) ? parsedTaxId : (Guid?)null; if (_form.Id == Guid.Empty) await ProductCatalog.CreateAsync(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Stock, _form.Barcode, taxOverride, _form.InitialUnitCost, taxProfileId, _form.ImageUrl, _form.InitialWarehouseId, _form.ProductCategoryId, variantFamily: _form.VariantFamily, variantLabel: _form.VariantLabel); else await ProductCatalog.UpdateAsync(_form.Id, new(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Barcode, _form.ExpectedRevision, taxOverride, taxProfileId, _form.ImageUrl, _form.ProductCategoryId, _form.VariantFamily, _form.VariantLabel)); _showForm = false; if (!string.Equals(previousImage, savedImage, StringComparison.Ordinal)) await ImageStorage.DeleteAsync(previousImage); if (!string.Equals(_stagedImageUrl, savedImage, StringComparison.Ordinal)) await ImageStorage.DeleteAsync(_stagedImageUrl); _originalImageUrl = _stagedImageUrl = null; _notice = _form.Id == Guid.Empty ? "Producto agregado correctamente" : "Producto actualizado correctamente"; _error = null; await LoadAsync(); }
+        try
+        {
+            var previousImage = _originalImageUrl;
+            var savedImage = _form.ImageUrl;
+            var group = _form.Group.Trim();
+            if (string.IsNullOrWhiteSpace(group) || group == NewGroupOption) throw new DomainException("Selecciona y guarda un grupo antes de continuar.");
+            if (_form.Subgroup == NewSubgroupOption) throw new DomainException("Guarda primero el subgrupo nuevo para continuar.");
+            var subgroup = _form.Subgroup.Trim();
+            var category = string.IsNullOrWhiteSpace(subgroup) ? group : $"{group} / {subgroup}";
+            _form.ProductCategoryId = await EnsureCategoryAsync(group, subgroup);
+            decimal? taxOverride = _form.TaxSelection == "custom" ? _form.TaxRatePercent / 100m : null;
+            var taxProfileId = Guid.TryParse(_form.TaxSelection, out var parsedTaxId) ? parsedTaxId : (Guid?)null;
+            var creating = _form.Id == Guid.Empty;
+            if (creating)
+                await ProductCatalog.CreateAsync(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Stock, _form.Barcode, taxOverride, _form.InitialUnitCost, taxProfileId, _form.ImageUrl, _form.InitialWarehouseId, _form.ProductCategoryId, variantFamily: _form.VariantFamily, variantLabel: _form.VariantLabel);
+            else
+                await ProductCatalog.UpdateAsync(_form.Id, new(_form.Sku, _form.Name, category, _form.UnitPrice, _form.Barcode, _form.ExpectedRevision, taxOverride, taxProfileId, _form.ImageUrl, _form.ProductCategoryId, _form.VariantFamily, _form.VariantLabel));
+
+            // The write succeeded. A failed image cleanup must never invite a second submission.
+            var stagedImage = _stagedImageUrl;
+            _originalImageUrl = _stagedImageUrl = null;
+            _error = null;
+            if (creating && _variantSourceSku is null && _continueEntry)
+            {
+                var sku = _form.Sku.Trim();
+                _form = new()
+                {
+                    Group = group, Subgroup = subgroup, ProductCategoryId = _form.ProductCategoryId,
+                    InitialWarehouseId = _form.InitialWarehouseId, TaxRatePercent = _defaultTaxRate * 100m
+                };
+                BeginEdit();
+                _continueEntry = true;
+                _savedSku = sku;
+            }
+            else
+            {
+                _showForm = false;
+                _notice = _variantSourceSku is not null ? "Variante creada correctamente" : creating ? "Producto agregado correctamente" : "Producto actualizado correctamente";
+            }
+            foreach (var imageUrl in new[] { previousImage, stagedImage }.Distinct(StringComparer.Ordinal))
+            {
+                if (string.IsNullOrWhiteSpace(imageUrl) || string.Equals(imageUrl, savedImage, StringComparison.Ordinal)) continue;
+                try { await ImageStorage.DeleteAsync(imageUrl); }
+                catch (Exception ex) { Logger.LogWarning(ex, "Producto guardado. Quedó pendiente limpiar una imagen anterior."); }
+            }
+            await LoadAsync();
+        }
         catch (DomainException ex) { _formError = ex.Message; }
         catch (ConcurrencyConflictException ex) { _formError = ex.Message; await LoadAsync(); }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo guardar el producto."); _formError = "No se pudo guardar el producto. Inténtalo de nuevo."; }
         finally { _saving = false; }
     }
+    private void OpenStatus(ProductDto product)
+    {
+        if (_saving || _showForm || _pendingStatus is not null) return;
+        _error = _notice = null;
+        _pendingStatus = product;
+        _focusStatus = true;
+    }
+    private void CloseStatus() { if (!_saving) _pendingStatus = null; }
+    private void CloseStatusOnEscape(KeyboardEventArgs args) { if (args.Key == "Escape") CloseStatus(); }
+
     private async Task ChangeStatusAsync()
     {
-        if (_pendingStatus is not { } product) return;
+        if (_saving || _pendingStatus is not { } product) return;
         _saving = true; _error = null;
         try { await ProductCatalog.SetActiveAsync(product.Id, new(!product.IsActive, product.Revision)); _notice = product.IsActive ? "Producto desactivado; el historial se conservó" : "Producto reactivado"; _pendingStatus = null; await LoadAsync(); }
         catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; await LoadAsync(); }
@@ -173,7 +448,7 @@
         finally { _saving = false; }
     }
     private string TaxLabel(ProductDto product) => product.TaxProfileId is not null ? $"{product.TaxProfileName ?? "Perfil"} · {((product.TaxProfileRate ?? _defaultTaxRate) * 100m):0.##}%" : product.TaxRateOverride is { } rate ? rate == 0 ? "Exento · 0%" : $"{rate * 100m:0.##}% · personalizado" : $"General · {_defaultTaxRate * 100m:0.##}%";
-    private static string Money(decimal amount) => DisplayFormat.Money(amount);
+    private string Money(decimal amount) => DisplayFormat.Money(amount, _currency, showCents: true);
     private static string ProductGroup(string category) => category.Split(" / ", 2)[0];
     private static string ProductSubgroup(string category) { var parts = category.Split(" / ", 2); return parts.Length > 1 ? parts[1] : ""; }
     private void OnGroupChanged() { _form.Subgroup = ""; _form.NewSubgroup = ""; }
@@ -208,7 +483,7 @@
         }
         catch (DomainException ex) { _formError = ex.Message; }
     }
-    private sealed class ProductForm
+    private sealed record ProductForm
     {
         public Guid Id { get; set; }
         public long ExpectedRevision { get; set; }

@@ -1,6 +1,7 @@
 @page "/app/fiscal/incoming"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PurchasingWrite")]
+@inject IBusinessClock Clock
 @inject DgiiIncomingFiscalDocumentService IncomingFiscal
 @inject ILogger<IncomingFiscalDocuments> Logger
 
@@ -8,7 +9,7 @@
 <PageHeader Eyebrow="COMPRAS / FISCAL" Title="Buzón de e-CF" Description="Consulta los comprobantes fiscales recibidos por tu empresa y descarga el XML y el acuse firmado para tu expediente.">
 </PageHeader>
 
-<section class="mb-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen de documentos fiscales recibidos">
+<section class="atelier-purchase-ledger mb-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen de documentos fiscales recibidos">
     <article class="grid gap-1 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">DOCUMENTOS RECIBIDOS</span><strong class="text-xl font-bold text-ink">@_documents.Count</strong></article>
     <article class="grid gap-1 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">e-CF DE PROVEEDORES</span><strong class="text-xl font-bold text-ink">@_documents.Count(item => item.DocumentType != "ACECF")</strong></article>
     <article class="grid gap-1 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">RESPUESTAS COMERCIALES</span><strong class="text-xl font-bold text-ink">@_documents.Count(item => item.DocumentType == "ACECF")</strong></article>
@@ -17,51 +18,83 @@
 <section class="panel min-w-0 overflow-hidden rounded-2xl" aria-labelledby="incoming-fiscal-heading">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
         <div class="grid gap-1"><h2 id="incoming-fiscal-heading" class="m-0 text-base font-bold text-ink">Actividad fiscal entrante</h2><p class="m-0 text-sm text-muted">Se muestran hasta 100 mensajes más recientes, separados por empresa.</p></div>
-        <button type="button" class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button>
+        <div class="flex min-w-0 flex-wrap items-center gap-3">
+            @if (_lastReadUtc is { } readAt)
+            {
+                <span role="status" class="text-xs text-muted">Última consulta correcta · <time datetime="@readAt.ToString("O", CultureInfo.InvariantCulture)">@Clock.ToBusinessTime(readAt).ToString("dd/MM/yyyy HH:mm:ss")</time></span>
+            }
+            <button type="button" class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button>
+        </div>
     </div>
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4" role="alert">@_error</div> }
     @if (_loading)
     {
         <div class="grid min-h-40 place-items-center p-6 text-sm text-muted" role="status">Cargando documentos fiscales…</div>
     }
-    else if (_documents.Count == 0)
+    else if (_documents.Count == 0 && _error is null)
     {
         <EmptyState Icon="document" Title="Todavía no hay documentos recibidos" Description="Cuando la empresa reciba e-CF o aprobaciones comerciales en sus endpoints registrados, aparecerán aquí con su XML y acuse disponible para descarga." />
     }
-    else
+    else if (_documents.Count > 0)
     {
-        <div class="overflow-x-auto"><table class="w-full min-w-[58rem]">
+        var matches = _documents.Where(Matches).ToArray();
+        <div class="grid items-end gap-3 border-b border-line p-4 sm:grid-cols-3">
+            <label class="grid gap-1 text-sm font-semibold">e-NCF o RNC
+                <input type="search" class="min-h-10 rounded-lg border border-line px-3" @bind="_query" @bind:event="oninput" />
+            </label>
+            <label class="grid gap-1 text-sm font-semibold">Tipo de mensaje
+                <select class="min-h-10 rounded-lg border border-line px-3" @bind="_type">
+                    <option value="">Todos</option><option value="invoice">e-CF de proveedores</option><option value="response">Respuestas comerciales</option>
+                </select>
+            </label>
+            <span class="text-sm" role="status">@matches.Length de @_documents.Count mensajes recientes</span>
+        </div>
+        @if (matches.Length == 0) { <p class="p-4 text-sm">Sin coincidencias en los mensajes consultados.</p> }
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Documentos fiscales recientes"><table class="w-full min-w-[58rem]">
             <thead><tr><th>DOCUMENTO</th><th>EMISOR</th><th>COMPRADOR</th><th>ESTADO COMERCIAL</th><th>RECIBIDO</th><th class="text-right">ARCHIVOS</th></tr></thead>
             <tbody>
-                @foreach (var document in _documents)
+                @foreach (var document in matches)
                 {
                     <tr>
                         <td><strong class="font-mono text-xs font-bold text-ink">@(document.DocumentType == "ACECF" ? "ACECF" : "E" + document.DocumentType)</strong><span class="mt-1 block font-mono text-xs text-muted">@document.ElectronicNcf</span></td>
                         <td class="font-mono text-xs text-slate-600">@document.IssuerRnc</td>
                         <td class="font-mono text-xs text-slate-600">@document.BuyerRnc</td>
                         <td><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold @CommercialStateClass(document)">@CommercialStateName(document)</span></td>
-                        <td class="text-sm text-slate-600">@document.ReceivedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="text-sm text-slate-600">@Clock.ToBusinessTime(document.ReceivedAtUtc).ToString("dd/MM/yyyy HH:mm")</td>
                         <td><div class="flex flex-wrap justify-end gap-2"><a class="button button-secondary button-small" href="@DocumentUrl(document.Id)"><AppIcon Name="download" />XML firmado</a>@if (document.DocumentType != "ACECF") { <a class="button button-secondary button-small" href="@AcknowledgementUrl(document.Id)"><AppIcon Name="download" />ARECF</a> }</div></td>
                     </tr>
                 }
             </tbody>
         </table></div>
-        <p class="m-0 border-t border-line px-4 py-3 text-xs leading-5 text-muted">Huella SHA-256 y tenant se conservan para trazabilidad. Relaciona el comprobante con su factura de proveedor en el flujo de compras.</p>
+        <p class="m-0 border-t border-line px-4 py-3 text-xs leading-5 text-muted">El registro conserva la huella del archivo y la empresa de origen. Relaciona el comprobante con su factura de proveedor en el flujo de compras.</p>
     }
 </section>
 
 @code {
     private IReadOnlyList<ReceivedElectronicFiscalDocumentDto> _documents = [];
+    private string _query = "", _type = "";
+    private bool Matches(ReceivedElectronicFiscalDocumentDto item)
+    {
+        if (_type.Length > 0 && (_type == "response") != (item.DocumentType == "ACECF")) return false;
+        var term = _query.Trim();
+        return term.Length == 0 || item.ElectronicNcf.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || item.IssuerRnc.Contains(term, StringComparison.OrdinalIgnoreCase) || item.BuyerRnc.Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
     private bool _loading = true;
     private string? _error;
 
+    private DateTimeOffset? _lastReadUtc;
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         _loading = true;
         _error = null;
-        try { _documents = await IncomingFiscal.GetRecentAsync(100); }
+        try
+        {
+            _documents = await IncomingFiscal.GetRecentAsync(100);
+            _lastReadUtc = Clock.UtcNow;
+        }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Failed to load incoming fiscal documents for the active tenant.");

@@ -74,7 +74,7 @@ test('activos fijos se registra desde la interfaz y muestra una estimación sin 
   await lines.nth(0).locator('td').nth(2).locator('input').fill('1200');
   await lines.nth(1).locator('td').nth(3).locator('input').fill('1200');
   await journalForm.getByRole('button', { name: 'Publicar asiento' }).click();
-  await expect(page.getByRole('status')).toContainText('quedó publicado y balanceado');
+  await expect(page.getByRole('status').filter({ hasText: 'quedó publicado y balanceado' })).toBeVisible();
 
   const approvalReady = waitForInteractiveRender(page);
   await page.goto('/app/accounting/fixed-assets');

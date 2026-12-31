@@ -1,0 +1,65 @@
+const {test,expect} = require('@playwright/test');
+const {randomUUID} = require('node:crypto');
+const {openLocalWorkspace} = require('./local-workspace');
+
+test('CRM revisa respuestas, evita duplicados del lote y prepara una oportunidad sin enviar mensajes', async ({page,baseURL},info) => {
+  test.setTimeout(115000);
+  await page.setViewportSize({width:390,height:844});
+  await openLocalWorkspace(page,baseURL,'/app/crm');
+  const key = randomUUID().slice(0,8), email='consulta-'+key+'@example.test';
+  const response=await page.request.post('/api/v1/customers',{data:{
+    firstName:'Marina', lastName:'Ensayo', email, phone:'8095550150'
+  }});
+  expect(response.status()).toBe(201);
+  const customer=await response.json();
+  const lookup = async () => {
+    const res=await page.request.get('/api/v1/crm/opportunities/page?customerId='+customer.id);
+    expect(res.ok()).toBeTruthy();
+    return (await res.json()).totalCount;
+  };
+  await page.locator('summary').filter({hasText:'Respuestas de formularios'}).click();
+  const region=page.getByRole('region',{name:'Revisar respuestas'});
+  const file=region.locator('input[type=file]');
+  const read=s=>file.setInputFiles({name:'respuestas.csv',mimeType:'text/csv',buffer:Buffer.from(s,'utf8')});
+  await read('Nombre,Correo\nPrueba,sin-correo');
+  await expect(region.getByRole('alert')).toBeVisible();
+  await read('Nombre,Correo electrónico,Interés,Campaña,Acepta marketing\nMarina Ensayo,'+email+',Molino de café,Café de origen,Sí\nMarina Ensayo,'+email.toUpperCase()+',Muestra,Café de origen,No\nOtro,otra-'+key+'@example.test,Accesorios,,No');
+  const choice=region.getByRole('combobox',{name:'Respuesta',exact:true});
+  const prepare=region.getByRole('button',{name:'Buscar y preparar oportunidad'});
+  await expect(choice).toBeVisible();
+  await expect(region).toContainText('Falta verificar el consentimiento');
+  await choice.selectOption('1');
+  await expect(region.getByRole('status')).toContainText('Correo repetido');
+  await expect(prepare).toHaveCount(0);
+  await choice.selectOption('2');
+  await prepare.click();
+  await expect(region.getByRole('alert')).toContainText('único cliente activo');
+  await choice.selectOption('0');
+  await expect(region.getByRole('alert')).toHaveCount(0);
+  await region.evaluate(e=>e.scrollIntoView({block:'center'}));
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({path:info.outputPath('formularios-390.png'),animations:'disabled'});
+  await prepare.click();
+  const dialog=page.getByRole('dialog',{name:'Nueva oportunidad'});
+  await expect(dialog.getByLabel('Cliente',{exact:true})).toHaveValue(customer.id);
+  await expect(dialog.getByLabel('Cliente',{exact:true})).toBeDisabled();
+  await expect(dialog.getByLabel('Nombre del negocio')).toHaveValue('Molino de café');
+  await expect(dialog.getByLabel(/Descripción/)).toHaveValue(/Google Forms.*Café de origen/s);
+  await dialog.getByRole('button',{name:'Cancelar'}).click();
+  expect(await lookup()).toBe(0);
+  await page.setViewportSize({width:1366,height:850});
+  await prepare.click();
+  await expect(dialog).toBeVisible();
+  const close=dialog.getByRole('button',{name:'Cerrar',exact:true});
+  await expect(close).toBeInViewport();
+  await close.click({trial:true});
+  await expect.poll(()=>dialog.evaluate(d=>Math.abs(d.getBoundingClientRect().left+d.clientWidth/2-innerWidth/2))).toBeLessThan(4);
+  await page.screenshot({path:info.outputPath('oportunidad-1366.png'),animations:'disabled'});
+  await dialog.getByRole('button',{name:'Crear oportunidad',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(region.getByRole('status')).toContainText('Ya se creó');
+  expect(await lookup()).toBe(1);
+  await region.getByRole('button',{name:'Descartar archivo'}).click();
+  await expect(file).toBeVisible();
+  await expect(region).not.toContainText(email);
+});

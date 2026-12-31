@@ -28,18 +28,19 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/tailwind.css" />
 </head>
-<body class="min-h-screen bg-canvas font-sans text-ink">
+<body class="standalone-form min-h-screen bg-canvas font-sans text-ink">
+    <a class="sr-only z-50 rounded-lg bg-white px-4 py-3 text-brand-700 focus:not-sr-only focus:fixed focus:top-2 focus:left-2" href="#form-content">Saltar al contenido</a>
     <div class="grid min-h-screen lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside class="flex flex-col gap-6 bg-[#12322e] p-5 text-emerald-50 sm:p-6">
+        <aside class="flex flex-col gap-6 bg-[#172d35] p-5 text-emerald-50 sm:p-6">
             <div class="w-fit"><img src="/images/branding/ojunnysy-logo.png" alt="OJunnySyS" class="h-auto w-36 max-w-full object-contain" /></div>
             <nav class="grid gap-2" aria-label="Administración de plataforma">
                 <span class="px-3 text-xs font-bold tracking-widest text-emerald-200">PLATAFORMA</span>
-                <a class="rounded-xl px-3 py-2.5 text-sm text-emerald-100 hover:bg-white/10" href="/platform/tenants">▣ &nbsp; Empresas y planes</a>
-                <a class="rounded-xl bg-lime-200 px-3 py-2.5 text-sm font-bold text-emerald-950" href="/platform/billing">$ &nbsp; Suscripciones y cobros</a>
-                <a class="rounded-xl px-3 py-2.5 text-sm text-emerald-100 hover:bg-white/10" href="/app">↗ &nbsp; Espacio de trabajo</a>
+                <a class="flex rounded-xl px-3 py-2.5 text-sm text-emerald-100 hover:bg-white/10 items-center gap-2" href="/platform/tenants"><partial name="_AppIcon" model='@("company")' />Empresas y planes</a>
+                <a class="flex rounded-xl bg-lime-200 px-3 py-2.5 text-sm font-bold text-emerald-950 items-center gap-2" href="/platform/billing"><partial name="_AppIcon" model='@("money")' />Suscripciones y cobros</a>
+                <a class="flex rounded-xl px-3 py-2.5 text-sm text-emerald-100 hover:bg-white/10 items-center gap-2" href="/app"><partial name="_AppIcon" model='@("modules")' />Espacio de trabajo</a>
             </nav>
         </aside>
-        <main class="min-w-0">
+        <main id="form-content" tabindex="-1" class="min-w-0">
             <header class="flex min-h-16 items-center justify-between gap-4 border-b border-line bg-white px-4 sm:px-7">
                 <span class="text-sm font-semibold">Administración central</span>
                 <a class="text-sm font-semibold text-brand-600 hover:underline" href="/platform/tenants">Empresas</a>
@@ -63,11 +64,18 @@
                             {
                                 <article class="grid min-w-0 gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,.8fr)] lg:items-center">
                                     <div class="grid min-w-0 gap-1"><strong class="text-sm">@payment.TenantName · @payment.InvoiceNumber</strong><span class="text-sm">@payment.CurrencyCode @payment.Amount.ToString("N2") · @payment.Method</span><span class="break-all font-mono text-xs text-slate-600">Referencia: @payment.Reference</span><small class="text-xs text-slate-500">Reportado @payment.SubmittedAtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm") · Responsable @payment.TenantName</small></div>
-                                    <form method="post" action="/platform/billing/payments/@payment.Id/review" class="grid gap-2 rounded-lg bg-white p-3">
-                                        @Html.AntiForgeryToken()
-                                        <label class="grid gap-1 text-xs font-semibold text-slate-700">Nota de conciliación <input class="min-h-10 min-w-0 rounded-lg border border-line px-3 text-sm font-normal" name="note" maxlength="240" placeholder="Banco, fecha o motivo de rechazo" /></label>
-                                        <div class="flex flex-wrap justify-end gap-2"><button class="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50" type="submit" name="confirm" value="false">Rechazar pago</button><button class="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800" type="submit" name="confirm" value="true">Confirmar pago</button></div>
-                                    </form>
+                                    @if (payment.Method == OJunnySyS.Domain.Tenancy.SubscriptionPaymentMethod.Cardnet)
+                                    {
+                                        <p class="m-0 text-sm text-slate-600">Pendiente de conciliación con CardNET. Se requiere el resultado del proveedor.</p>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" action="/platform/billing/payments/@payment.Id/review" class="grid gap-2 rounded-lg bg-white p-3">
+                                            @Html.AntiForgeryToken()
+                                            <label class="grid gap-1 text-xs font-semibold text-slate-700">Nota de conciliación <input class="min-h-10 min-w-0 rounded-lg border border-line px-3 text-sm font-normal" name="note" maxlength="240" placeholder="Banco, fecha o motivo de rechazo" /></label>
+                                            <div class="flex flex-wrap justify-end gap-2"><button class="inline-flex min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 items-center justify-center gap-2" type="submit" name="confirm" value="false"><partial name="_AppIcon" model='@("cancel")' />Rechazar pago</button><button class="inline-flex min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 items-center justify-center gap-2" type="submit" name="confirm" value="true"><partial name="_AppIcon" model='@("check")' />Confirmar pago</button></div>
+                                        </form>
+                                    }
                                 </article>
                             }
                         </div>

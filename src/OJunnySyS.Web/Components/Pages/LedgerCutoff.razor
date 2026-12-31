@@ -1,0 +1,29 @@
+<section class="ledger-cutoff mb-4 flex flex-wrap items-end gap-2" aria-label="Corte de cartera">
+    <label class="grid gap-1 text-sm">Fecha de corte<InputDate class="min-h-10 rounded-xl border border-line px-3" Value="Selected" ValueChanged="SelectedChanged" ValueExpression="() => Selected" disabled="@Busy" max="@Today.ToString("yyyy-MM-dd")" /></label>
+    <button type="button" class="button button-secondary" disabled="@(Busy)" @onclick="ApplyCutoff"><AppIcon Name="calendar" />Consultar corte</button>
+    <button type="button" class="button button-secondary" disabled="@(Busy)" @onclick="ResetCutoff"><AppIcon Name="return" />Volver a hoy</button>
+    @if (Applied.HasValue && !Busy)
+    {
+        <AgingDownload Route="@Route" Cutoff="Applied.Value" Count="Count" Page="Page" Pages="Pages" />
+    }
+    @if (Applied.HasValue && (Selected ?? Today) != Applied.Value)
+    {
+        <p class="m-0 text-sm text-amber-900" role="status">Fecha sin aplicar. La cartera y el CSV conservan el corte del @Applied.Value.ToString("dd/MM/yyyy").</p>
+    }
+    @if (Applied.HasValue && !IsCurrent) { <p class="m-0 text-sm text-muted" role="status">Corte histórico de solo consulta.</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Route { get; set; } = "";
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public DateOnly? Selected { get; set; }
+    [Parameter] public EventCallback<DateOnly?> SelectedChanged { get; set; }
+    [Parameter] public DateOnly? Applied { get; set; }
+    [Parameter] public bool IsCurrent { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Page { get; set; }
+    [Parameter] public int Pages { get; set; }
+    [Parameter, EditorRequired] public EventCallback ApplyCutoff { get; set; }
+    [Parameter, EditorRequired] public EventCallback ResetCutoff { get; set; }
+}

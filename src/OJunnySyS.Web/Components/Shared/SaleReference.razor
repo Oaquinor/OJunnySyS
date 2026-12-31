@@ -1,0 +1,13 @@
+@using OJunnySyS.Infrastructure.Persistence
+@* VT puede repetirse entre cajas. El número oficial permanece visible y distingue las ventas. *@
+<span class="ledger-sale-reference">
+    @if (SalesFolio.FromOfficialNumber(Number) is { } folio)
+    {
+        <strong dir="ltr" class="font-bold tabular-nums text-ink">VT-@folio</strong>
+    }
+    <span class="select-all font-mono" dir="ltr">@Number</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Number { get; set; } = "";
+}

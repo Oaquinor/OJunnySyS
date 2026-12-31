@@ -89,6 +89,8 @@ public sealed class EfExpenseApprovalRepository(IDbContextFactory<StoreDbContext
         if (attachment is null)
         {
             attachment = entity.AddAttachment(actorId, request.FileName, request.ContentType, request.Content);
+            // El documento existe y el dominio ya generó el Id. Registrar el adjunto como nuevo.
+            db.ExpenseApprovalAttachments.Add(attachment);
             db.ExpenseApprovalAttachmentContents.Add(new ExpenseApprovalAttachmentContent(tenantId, attachment.Id, request.Content));
             await db.SaveChangesAsync(ct);
         }

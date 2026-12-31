@@ -14,7 +14,7 @@
 
 <PageTitle>Cotizaciones · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="VENTAS / COTIZACIONES" Title="Cotizaciones" Description="Prepara ofertas con precios e impuestos guardados. Convierte las aceptadas en una venta a crédito con trazabilidad.">
-    <Actions><a class="button button-secondary" href="/app/sales">Historial de ventas</a><a class="button button-primary" href="/app/pos" data-enhance-nav="false">Abrir POS</a></Actions>
+    <Actions><AuthorizeView Policy="SalesRead" Context="linkAuthorization"><a class="button button-secondary" href="/app/sales"><AppIcon Name="clock" />Historial de ventas</a></AuthorizeView><AuthorizeView Policy="PosAccess" Context="linkAuthorization"><a class="button button-primary" href="/app/pos" data-enhance-nav="false"><AppIcon Name="pos" />Abrir POS</a></AuthorizeView></Actions>
 </PageHeader>
 @if (_error is not null && _editingId is null && _conversionQuote is null) { <div class="inline-error mb-3" role="alert">@_error</div> }
 
@@ -23,30 +23,53 @@
         <div class="panel-heading mb-4 p-0"><div><span class="eyebrow">@(_editingId is null ? "NUEVA OFERTA" : "BORRADOR")</span><h2 class="my-1.5 font-display text-lg font-bold text-ink">@(_editingId is null ? "Preparar cotización" : "Editar cotización")</h2><p class="m-0 text-[.8125rem] leading-6 text-muted">Una cotización no reserva inventario ni constituye una factura fiscal.</p></div></div>
         <EditForm Model="_form" OnValidSubmit="SaveDraftAsync">
             <DataAnnotationsValidator />
-            <div class="mb-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8.75rem,.7fr)]">
+            <div class="mb-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,.7fr)] xl:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_10rem]">
                 <PagedSearchLookup TItem="CustomerDto" InputId="quote-customer-search" EntityName="clientes" SelectionLabel="Cliente" Placeholder="Nombre, correo o teléfono…" LoadPageAsync="LoadCustomerOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" SelectedLabel="_customerLabel" @bind-SelectedId="_form.CustomerId" SelectedItemChanged="CustomerSelected" />
-                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Válida hasta<InputDate @bind-Value="_form.ValidUntil" /></label>
+                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Válida hasta<InputDate class="min-w-0 w-full" @bind-Value="_form.ValidUntil" /></label>
                 <label class="col-span-full grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Notas para el cliente<InputTextArea class="min-h-20 resize-y" @bind-Value="_form.Notes" maxlength="1000" placeholder="Alcance, condiciones o detalles de la oferta" /></label>
             </div>
-            <div class="mb-4 grid min-w-0 grid-cols-1 items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 xl:grid-cols-[minmax(9.375rem,1.5fr)_minmax(4.6875rem,.55fr)_minmax(6.875rem,.8fr)_auto]">
+            <div class="mb-3 grid min-w-0 grid-cols-1 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-2 xl:grid-cols-1">
                 <PagedSearchLookup TItem="ProductDto" InputId="quote-product-search" EntityName="productos" SelectionLabel="Producto" Placeholder="Nombre, SKU o código de barras…" LoadPageAsync="LoadProductOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" SelectedItemChanged="ProductSelected" @bind-SelectedId="_selectedProductId" />
-                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Cantidad<NumericInput @bind-Value="_lineQuantity" min="0.0001" step="0.0001" /></label>
-                <label class="grid min-w-0 content-start gap-1.5 text-[.8125rem] font-semibold text-slate-700">Precio cotizado<NumericInput @bind-Value="_linePrice" min="0" step="0.01" /></label>
-                <button type="button" class="button button-secondary min-h-10 whitespace-nowrap" @onclick="AddLine" disabled="@(_selectedProductId == Guid.Empty)"><AppIcon Name="add" />Agregar línea</button>
+                <div class="flex min-w-0 items-center gap-2">
+                    <div class="grid min-w-0 flex-1 grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)] items-end gap-2">
+                        <label class="grid min-w-0 gap-1 text-[.8125rem] font-semibold text-slate-700">Cantidad<NumericInput class="w-full min-w-0 px-1.5" inputmode="decimal" @bind-Value="_lineQuantity" min="0.0001" step="0.0001" /></label>
+                        <label class="grid min-w-0 gap-1 text-[.8125rem] font-semibold text-slate-700">Precio cotizado<NumericInput class="w-full min-w-0 px-1.5" inputmode="decimal" @bind-Value="_linePrice" min="0" step="0.01" /></label>
+                        <button type="button" class="button button-secondary col-span-full min-h-11 min-w-0 px-2" @onclick="AddLine" disabled="@(_selectedProductId == Guid.Empty)"><AppIcon Name="add" />Agregar línea</button>
+                    </div>
+                    @if (_selectedProduct is { } selectedProduct)
+                    {
+                        <SalesProductPhoto @key="selectedProduct.Id" ImageUrl="@selectedProduct.ImageUrl" Name="@selectedProduct.Name" Sku="@selectedProduct.Sku" />
+                    }
+                </div>
             </div>
             @if (_form.Lines.Count > 0)
             {
-                <div class="table-wrap max-h-64 overflow-auto rounded-xl border border-slate-200"><table class="min-w-[31.25rem]"><thead><tr><th>PRODUCTO</th><th class="text-right">CANT.</th><th class="text-right">PRECIO</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th><th></th></tr></thead><tbody>
+                <ul class="m-0 grid max-h-64 min-w-0 list-none grid-cols-1 divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200 p-0"
+                    aria-label="Artículos de la cotización" tabindex="0">
                     @foreach (var line in _form.Lines)
                     {
-                        <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-xs text-slate-500">@line.Sku · Tasa @(line.TaxRate * 100m)%</small></td><td class="text-right">@line.Quantity</td><td class="text-right">@Money(line.UnitPrice)</td><td class="text-right">@Money(line.LineTotal * line.TaxRate)</td><td class="text-right amount">@Money(line.LineTotal * (1 + line.TaxRate))</td><td><button type="button" class="grid size-8 place-items-center rounded-lg bg-rose-50 text-lg text-rose-800 hover:bg-rose-100" @onclick="() => RemoveLine(line.ProductId)" aria-label="Quitar @line.ProductName"><AppIcon Name="clear" /></button></td></tr>
+                        <li @key="line.ProductId" class="grid min-w-0 gap-1.5 p-2.5">
+                            <div class="flex min-w-0 items-center gap-2">
+                                <SalesProductPhoto ImageUrl="@line.ImageUrl" Name="@line.ProductName" Sku="@line.Sku" Compact />
+                                <div class="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
+                                    <strong class="text-sm text-ink">@line.ProductName</strong>
+                                    <small class="text-xs text-muted">@line.Sku · @line.Quantity × @Money(line.UnitPrice)</small>
+                                </div>
+                                <button type="button" class="grid size-11 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-800 hover:bg-rose-100"
+                                        @onclick="() => RemoveLine(line.ProductId)" aria-label="Quitar @line.ProductName"><AppIcon Name="clear" /></button>
+                            </div>
+                            <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs tabular-nums">
+                                <span class="text-muted">Impuesto (@(line.TaxRate * 100m)%) @Money(line.LineTotal * line.TaxRate)</span>
+                                <strong class="text-sm text-ink">Total @Money(line.LineTotal * (1 + line.TaxRate))</strong>
+                            </div>
+                        </li>
                     }
-                </tbody></table></div>
+                </ul>
                 <div class="flex flex-col gap-2 px-0.5 py-3 text-[.8125rem] text-slate-500 sm:flex-row sm:items-center sm:justify-between"><span>Subtotal @Money(_form.Lines.Sum(x => x.LineTotal)) · Impuesto @Money(_form.Lines.Sum(x => x.LineTotal * x.TaxRate))</span><strong class="whitespace-nowrap text-sm font-bold text-ink">Total @Money(_form.Lines.Sum(x => x.LineTotal * (1 + x.TaxRate)))</strong></div>
             }
             <ValidationSummary />
             @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-            <div class="mt-4 flex flex-wrap gap-2"><button class="button button-primary" disabled="@(_saving || _form.CustomerId == Guid.Empty || _form.Lines.Count == 0)"><AppIcon Name="refresh" />@(_saving ? "Guardando…" : _editingId is null ? "Guardar borrador" : "Actualizar borrador")</button>@if (_editingId is not null) { <button type="button" class="button button-secondary" @onclick="CancelEdit" disabled="@_saving"><AppIcon Name="close" />Cancelar</button> }</div>
+            <div class="mt-4 flex flex-wrap gap-2"><button type="submit" class="button button-primary" disabled="@(_saving || _form.CustomerId == Guid.Empty || _form.Lines.Count == 0)"><AppIcon Name="refresh" />@(_saving ? "Guardando…" : _editingId is null ? "Guardar borrador" : "Actualizar borrador")</button>@if (_editingId is not null) { <button type="button" class="button button-secondary" @onclick="CancelEdit" disabled="@_saving"><AppIcon Name="close" />Cancelar</button> }</div>
         </EditForm>
         <p class="mt-3 text-[.8125rem] text-muted">Si no encuentras al cliente, agrégalo en <a class="font-bold text-brand-600" href="/app/customers">Clientes</a> y vuelve a buscar.</p>
     </section>
@@ -54,40 +77,43 @@
     <section class="panel min-w-0">
         <div class="panel-heading"><div><span class="eyebrow">SEGUIMIENTO COMERCIAL</span><h2>Cotizaciones</h2><p>@_totalQuotes documento(s) · las opciones dependen del estado y vigencia.</p></div></div>
         @if (_notice is not null) { <div class="success-banner mx-4 mb-3 sm:mx-5" role="status">@_notice</div> }
-        <div class="grid gap-3 border-b border-slate-100 px-4 pb-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.5fr)] sm:px-5">
-            <SearchField InputId="quote-search" @bind-Value="_quoteSearch" @bind-Value:after="SearchQuotesAsync" Placeholder="Número, cliente o notas…" />
-            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_quoteStatus" @bind-Value:after="SearchQuotesAsync"><option value="">Todos los estados</option>@foreach (var status in Enum.GetValues<SalesQuoteStatus>()) { <option value="@status">@StatusName(status)</option> }</InputSelect>
+        <div class="grid min-w-0 grid-cols-1 items-start gap-3 border-b border-slate-100 px-4 pb-3 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.5fr)] sm:px-5">
+            <div class="grid min-w-0 gap-1">
+                <SearchField InputId="quote-search" @bind-Value="_quoteSearch" @bind-Value:after="SearchQuotesAsync" Placeholder="Número, cliente o notas…" />
+                <label for="quote-search" class="text-xs leading-5 text-muted">Busca por las 4 últimas cifras del folio. La secuencia se reinicia cada día.</label>
+            </div>
+            <InputSelect aria-label="Estado de la cotización" class="min-h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_quoteStatus" @bind-Value:after="SearchQuotesAsync"><option value="">Todos los estados</option>@foreach (var status in Enum.GetValues<SalesQuoteStatus>()) { <option value="@status">@StatusName(status)</option> }</InputSelect>
         </div>
         @if (_quotes.Count == 0)
         {
-            <EmptyState Icon="◇" Title="No hay cotizaciones para mostrar" Description="Prueba otros filtros o crea una oferta para guardar precios antes de enviarla al cliente." />
+            <EmptyState Icon="quote" Title="No hay cotizaciones para mostrar" Description="Prueba otros filtros o crea una oferta para guardar precios antes de enviarla al cliente." />
         }
         else
         {
-            <div class="table-wrap"><table class="min-w-[45rem]"><thead><tr><th>NÚMERO / CLIENTE</th><th>VIGENCIA</th><th>ESTADO</th><th class="text-right">TOTAL</th><th>ACCIONES</th></tr></thead><tbody>
+            <div class="w-full min-w-0 overflow-x-auto tabular-nums focus-visible:outline-2 focus-visible:outline-brand-600" tabindex="0" role="region" aria-label="Cotizaciones por cliente y folio"><table class="block w-full min-w-0 2xl:table"><thead class="sr-only 2xl:not-sr-only"><tr><th>NÚMERO / CLIENTE</th><th>VIGENCIA</th><th>ESTADO</th><th class="text-right">TOTAL</th><th>ACCIONES</th></tr></thead><tbody class="block w-full min-w-0 2xl:table-row-group">
             @foreach (var quote in _quotes)
             {
-                <tr class="@(quote.Id == _selectedQuote?.Id ? "bg-brand-50/60" : "")"><td class="align-middle"><button type="button" class="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-sm font-bold text-brand-600 hover:underline" @onclick="() => SelectQuote(quote)"><AppIcon Name="document" />@quote.Number</button><small class="mt-1 block text-xs text-slate-500">@quote.CustomerName</small></td><td class="align-middle">@quote.ValidUntil.ToString("dd/MM/yyyy")</td><td class="align-middle"><span class="status-pill @StatusClass(quote)"><i></i>@StatusName(quote)</span></td><td class="align-middle text-right tabular-nums">@Money(quote.Total)</td><td class="align-middle"><div class="flex min-w-[11.25rem] flex-wrap justify-end gap-1.5 max-sm:justify-start">
-                    <a class="button button-secondary button-small min-h-7 whitespace-nowrap px-2 text-xs" href="/app/sales/quotes/@quote.Id/print" target="_blank" rel="noopener">Ver / imprimir</a>
+                <tr class="grid min-w-0 grid-cols-2 items-center gap-2 border-b border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] 2xl:table-row 2xl:p-0 [&>td]:min-w-0 [&>td]:p-0 2xl:[&>td]:p-2.5 @(quote.Id == _selectedQuote?.Id ? "bg-brand-50/60" : "")"><td class="col-span-2 align-middle [overflow-wrap:anywhere] sm:col-span-1"><button type="button" class="inline-flex max-w-full items-center gap-1.5 border-0 bg-transparent p-0 text-left text-sm font-bold text-brand-600 hover:underline" @onclick="() => SelectQuote(quote)"><AppIcon Name="document" /><CommercialFolio Number="@quote.Number" /></button><small class="mt-1 block text-xs text-slate-500">@quote.CustomerName</small></td><td class="align-middle"><span class="block text-xs text-muted 2xl:hidden">Vigencia</span>@quote.ValidUntil.ToString("dd/MM/yyyy")</td><td class="align-middle"><span class="status-pill @StatusClass(quote)"><i></i>@StatusName(quote)</span></td><td class="col-span-2 align-middle text-right tabular-nums sm:col-span-1"><span class="mr-1 text-xs text-muted 2xl:hidden">Total</span>@Money(quote.Total)</td><td class="col-span-full align-middle"><div class="flex min-w-0 flex-wrap justify-end gap-1.5 max-sm:justify-start">
+                    <a class="button button-secondary button-small min-h-7 whitespace-nowrap px-2 text-xs" href="/app/sales/quotes/@quote.Id/print" target="_blank" rel="noopener"><AppIcon Name="print" />Ver / imprimir</a>
                     @if (quote.Status == SalesQuoteStatus.Draft) { <button type="button" class="button button-secondary button-small" @onclick="() => Edit(quote)"><AppIcon Name="edit" />Editar</button><button type="button" class="button button-primary button-small" @onclick="() => MarkSentAsync(quote)" disabled="@_saving"><AppIcon Name="arrow-right" />Marcar enviada</button> }
                     @if (quote.Status == SalesQuoteStatus.Sent && !IsExpired(quote)) { <button type="button" class="button button-secondary button-small" @onclick="() => AcceptAsync(quote)" disabled="@_saving"><AppIcon Name="check" />Aceptar</button><button type="button" class="button button-secondary button-small" @onclick="() => RejectAsync(quote)" disabled="@_saving"><AppIcon Name="clear" />Rechazar</button> }
                     @if (quote.Status is SalesQuoteStatus.Draft or SalesQuoteStatus.Sent or SalesQuoteStatus.Accepted) { <button type="button" class="button button-quiet-danger button-small" @onclick="() => CancelAsync(quote)" disabled="@_saving"><AppIcon Name="close" />Cancelar</button> }
                     @if (quote.Status == SalesQuoteStatus.Accepted) { <button type="button" class="button button-primary button-small" @onclick="() => PrepareConversion(quote)"><AppIcon Name="check" />Convertir a venta</button> }
-                    @if (quote.Status == SalesQuoteStatus.Converted && quote.ConvertedSaleId is { } saleId) { <a class="button button-secondary button-small" href="/app/receipts/@saleId">Abrir venta</a> }
+                    @if (quote.Status == SalesQuoteStatus.Converted && quote.ConvertedSaleId is { } saleId) { <a class="button button-secondary button-small" href="/app/receipts/@saleId"><AppIcon Name="document" />Abrir venta</a> }
                 </div></td></tr>
             }
             </tbody></table></div>
-            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cotizaciones"><span class="text-sm text-muted">Mostrando @_quotes.Count de @_totalQuotes · página @_quotePage de @QuoteTotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousQuotePageAsync" disabled="@(_quotePage <= 1 || _quotesLoading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextQuotePageAsync" disabled="@(_quotePage >= QuoteTotalPages || _quotesLoading)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cotizaciones"><span class="text-sm text-muted" aria-live="polite" aria-atomic="true">Mostrando @_quotes.Count de @_totalQuotes · página @_quotePage de @QuoteTotalPages</span><div class="flex gap-2"><PageControls Previous="PreviousQuotePageAsync" Next="NextQuotePageAsync" PreviousDisabled="@(_quotePage <= 1 || _quotesLoading)" NextDisabled="@(_quotePage >= QuoteTotalPages || _quotesLoading)" /></div></nav>
         }
     </section>
 </div>
 
 @if (_conversionQuote is not null)
 {
-    <div class="modal-backdrop" @onclick="CloseConversion"><section class="modal-card w-[min(33.75rem,calc(100vw-1.75rem))]" @onclick:stopPropagation="true">
-        <div class="modal-heading"><div><span class="eyebrow">CUENTA POR COBRAR</span><h2>Convertir @_conversionQuote.Number</h2><p>Creará una venta a crédito, descontará existencias y publicará la cuenta por cobrar.</p></div><button type="button" class="icon-button" aria-label="Cerrar" @onclick="CloseConversion"><AppIcon Name="close" /></button></div>
+    <div class="modal-backdrop"><section class="modal-card w-[min(33.75rem,calc(100vw-1.75rem))]" role="dialog" aria-modal="true" aria-labelledby="salesquotes-dialog-1" @onclick:stopPropagation="true">
+        <div class="modal-heading"><div><span class="eyebrow">CUENTA POR COBRAR</span><h2 id="salesquotes-dialog-1">Convertir @_conversionQuote.Number</h2><p>Creará una venta a crédito, descontará existencias y publicará la cuenta por cobrar.</p></div><button type="button" class="icon-button" aria-label="Cerrar" @onclick="CloseConversion"><AppIcon Name="close" /></button></div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Terminal<InputSelect @bind-Value="_conversionRegister"><option value="">Selecciona terminal</option>@foreach (var register in _registers) { <option value="@register.Code">@register.Name · @register.Code</option> }</InputSelect></label><label>Vencimiento del crédito<InputDate @bind-Value="_conversionDueDate" /></label></div>
-        @if (_registers.Count == 0) { <div class="inline-error">Configura un terminal POS activo antes de convertir la cotización.</div> }
+        @if (_registers.Count == 0) { <div class="inline-error" role="alert">Configura un terminal POS activo antes de convertir la cotización.</div> }
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
         <div class="modal-actions"><button type="button" class="button button-secondary" @onclick="CloseConversion"><AppIcon Name="arrow-left" />Volver</button><button type="button" class="button button-primary" @onclick="ConvertAsync" disabled="@(_saving || string.IsNullOrWhiteSpace(_conversionRegister))"><AppIcon Name="add" />@(_saving ? "Convirtiendo…" : "Crear venta · " + Money(_conversionQuote.Total))</button></div>
     </section></div>
@@ -136,6 +162,7 @@
         try
         {
             var page = await Quotes.GetPageAsync(_quoteSearch, _quoteStatus, _quotePage, QuotePageSize, currentLoad.Token);
+            if (currentLoad.IsCancellationRequested) return;
             _quotes = page.Items;
             _quotePage = page.Page;
             _totalQuotes = page.TotalCount;
@@ -176,8 +203,8 @@
         if (product is null || _lineQuantity <= 0 || _linePrice < 0 || _linePrice > product.UnitPrice) { _error = "Revisa el producto, cantidad y precio cotizado."; return; }
         var taxRate = product.TaxProfileId is not null ? product.TaxProfileRate ?? 0m : product.TaxRateOverride ?? _defaultTaxRate;
         var existing = _form.Lines.FindIndex(x => x.ProductId == product.Id);
-        if (existing >= 0) _form.Lines[existing] = _form.Lines[existing] with { Quantity = checked(_form.Lines[existing].Quantity + _lineQuantity), UnitPrice = _linePrice };
-        else _form.Lines.Add(new QuoteLineDraft(product.Id, product.Sku, product.Name, _lineQuantity, _linePrice, taxRate));
+        if (existing >= 0) _form.Lines[existing] = _form.Lines[existing] with { Quantity = checked(_form.Lines[existing].Quantity + _lineQuantity), UnitPrice = _linePrice, ImageUrl = product.ImageUrl };
+        else _form.Lines.Add(new QuoteLineDraft(product.Id, product.Sku, product.Name, _lineQuantity, _linePrice, taxRate) { ImageUrl = product.ImageUrl });
         _selectedProductId = Guid.Empty; _selectedProduct = null; _lineQuantity = 1; _linePrice = 0m; _error = null;
     }
 
@@ -273,5 +300,8 @@
         public List<QuoteLineDraft> Lines { get; set; } = [];
     }
     private sealed record QuoteLineDraft(Guid ProductId, string Sku, string ProductName, decimal Quantity, decimal UnitPrice, decimal TaxRate)
-    { public decimal LineTotal => decimal.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero); }
+    {
+        internal string? ImageUrl { get; init; }
+        public decimal LineTotal => decimal.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
+    }
 }

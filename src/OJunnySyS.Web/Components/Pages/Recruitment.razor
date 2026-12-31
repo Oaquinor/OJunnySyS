@@ -7,20 +7,27 @@
 @inject ILogger<Recruitment> Log
 
 <PageTitle>Reclutamiento · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="RECURSOS HUMANOS" Title="Reclutamiento" Description="Desde la vacante hasta el borrador de empleado. Las decisiones corresponden al equipo de selección." />
+<PageHeader Eyebrow="RECURSOS HUMANOS" Title="Reclutamiento" Description="Revisa entrevistas pendientes, solicitudes de personal y vacantes. La decisión de contratación corresponde al equipo de selección." Compact="true">
+    <Actions>
+        <a class="button button-secondary" href="/app/hr/recruitment#selection-queue"><AppIcon Name="people" />Procesos</a>
+        <a class="button button-secondary" href="/app/hr/recruitment#staffing-requests"><AppIcon Name="document" />Solicitudes</a>
+        <a class="button button-secondary" href="/app/hr/recruitment#recruitment-positions"><AppIcon Name="catalog" />Vacantes</a>
+    </Actions>
+</PageHeader>
 @if (_error is not null) { <p role="alert" class="my-3 rounded-xl bg-rose-50 p-3 text-rose-900">@_error</p> }
 @if (_notice is not null) { <p role="status" class="my-3 rounded-xl bg-emerald-50 p-3 text-emerald-900">@_notice</p> }
 @if (_board is null)
 {
     @if (_busy) { <p role="status">Cargando vacantes…</p> }
-    else { <button class="button button-secondary" @onclick="Refresh">Reintentar</button> }
+    else { <button class="button button-secondary" @onclick="Refresh"><AppIcon Name="refresh" />Reintentar</button> }
 }
 else
 {
-    <StaffingPanel Board="_board" Changed="Refresh" OpenVacancy="OpenRequestedVacancy" />
+    @if (_busy) { <p role="status">Actualizando el expediente y la lista de procesos…</p> }
     <SelectionQueue Board="_board" OnOpen="OpenFile" Busy="_busy" />
-    <RecruitmentReport Board="_board" />
-    <fieldset disabled="@_busy" class="grid min-w-0 gap-4 py-4 text-sm xl:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+    <RecruitmentReport Board="_board" OnOpen="OpenFile" Busy="_busy" />
+    <StaffingPanel Board="_board" Changed="Refresh" OpenVacancy="OpenRequestedVacancy" />
+    <fieldset id="recruitment-positions" tabindex="-1" disabled="@_busy" class="grid min-w-0 scroll-mt-24 gap-5 py-4 text-sm xl:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
         <section class="grid min-w-0 content-start gap-4">
             @if (_board.CanManage && _board.CanHire)
             {
@@ -29,15 +36,19 @@ else
                 <label class="grid gap-1">Puesto<input required maxlength="120" class="@Input" @bind="_title" /></label>
                 <label class="grid gap-1">Plazas<input required type="number" min="1" max="500" class="@Input" @bind="_slots" /></label>
                 <RecruitmentProfileFields Profile="_profile" />
-                <button class="button button-primary"><AppIcon Name="add" />Crear vacante</button>
+                <button type="submit" class="button button-primary"><AppIcon Name="add" />Crear vacante</button>
             </form>
             }
             <div class="grid gap-2">
-                <div class="flex items-center justify-between"><h2 class="text-lg font-bold">Vacantes</h2><button type="button" class="button button-secondary" @onclick="Refresh">Actualizar</button></div>
+                <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-bold">Vacantes</h2><button type="button" class="button button-secondary" @onclick="Refresh"><AppIcon Name="refresh" />Actualizar</button></div>
                 @foreach (var v in _board.Vacancies)
                 {
-                    <button type="button" class="grid gap-1 rounded-xl border border-line bg-white p-3 text-left [overflow-wrap:anywhere] aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50" aria-pressed="@(v.Id == _vacancy ? "true" : "false")" @onclick="() => SelectVacancy(v.Id)">
-                        <strong>@v.Title</strong><span>@v.Filled de @v.Slots cubiertas</span>
+                    <button type="button" class="grid min-w-0 gap-1 border-l-2 border-transparent p-3 text-left [overflow-wrap:anywhere] hover:bg-slate-50 aria-pressed:border-brand-700 aria-pressed:bg-brand-50" aria-pressed="@(v.Id == _vacancy ? "true" : "false")" @onclick="() => OpenRequestedVacancy(v.Id)">
+                        <strong>@v.Title</strong>
+                        <span class="flex flex-wrap items-center justify-between gap-1 tabular-nums">
+                            @v.Filled de @v.Slots cubiertas
+                            @if (v.Id == _vacancy) { <AppIcon Name="check" /> }
+                        </span>
                     </button>
                 }
             </div>
@@ -45,8 +56,8 @@ else
         <section class="grid min-w-0 content-start gap-4 [overflow-wrap:anywhere]">
             @if (_board.Vacancies.FirstOrDefault(x => x.Id == _vacancy) is { } selected)
             {
-                <h2 tabindex="-1" @ref="_vacancyTitle" class="text-xl font-bold">@selected.Title</h2>
-                <a class="button button-secondary justify-self-start" href="@($"/app/hr/recruitment/vacancies/{selected.Id}/print")" target="_blank" rel="noopener">Ficha imprimible de vacante</a>
+                <h2 tabindex="-1" @ref="_vacancyTitle" class="scroll-mt-24 text-xl font-bold">@selected.Title</h2>
+                <a class="button button-secondary justify-self-start" href="@($"/app/hr/recruitment/vacancies/{selected.Id}/print")" target="_blank" rel="noopener"><AppIcon Name="print" />Ficha imprimible de vacante</a>
                 @if (!string.IsNullOrWhiteSpace(selected.Objective)) { <p>@selected.Objective</p> }
                 @if (selected.Competencies().Count > 0)
                 {
@@ -58,10 +69,15 @@ else
                 }
                 @if (_board.CanManage && selected.Filled < selected.Slots)
                 {
-                    <form class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2" @onsubmit="Apply" @onsubmit:preventDefault>
-                        <label class="grid min-w-0 gap-1">Nombre del candidato<input required maxlength="120" class="@Input" @bind="_name" /></label>
-                        <label class="grid min-w-0 gap-1">Correo de contacto<input required type="email" maxlength="200" class="@Input" @bind="_email" /></label>
-                        <button class="button button-primary sm:col-span-2">Registrar candidatura</button>
+                    <GoogleFormsResponsePicker @key="selected.Id" VacancyId="selected.Id" HasDraft="HasCandidateDraft" Prepare="PrepareResponse" />
+                    <form data-forms-draft aria-label="Candidatura para @selected.Title" class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2" @onsubmit="Apply" @onsubmit:preventDefault>
+                        <label class="grid min-w-0 gap-1">Nombre del candidato<input @ref="_applicationName" required maxlength="120" class="@Input" @bind="_name" @bind:event="oninput" @bind:after="EditedContact" /></label>
+                        <label class="grid min-w-0 gap-1">Correo de contacto<input required type="email" maxlength="200" class="@Input" @bind="_email" @bind:event="oninput" @bind:after="EditedContact" /></label>
+                        @if (_fromResponse && HasCandidateDraft)
+                        {
+                            <p role="status" class="m-0 text-sm text-slate-700 sm:col-span-2">Datos de Google Forms sin registrar. Verifica el nombre, el correo y la vacante antes de continuar.</p>
+                        }
+                        <button type="submit" class="button button-primary sm:col-span-2"><AppIcon Name="add" />Registrar candidatura</button>
                     </form>
                 }
                 else if (selected.Filled >= selected.Slots) { <p role="status">Vacante cubierta</p> }
@@ -69,7 +85,7 @@ else
                 @if (!_board.Candidates.Any(x => x.VacancyId == _vacancy)) { <p>Aún no hay postulaciones para este puesto.</p> }
                 @foreach (var c in _board.Candidates.Where(x => x.VacancyId == _vacancy))
                 {
-                    <button type="button" aria-pressed="@(c.Id == _candidate ? "true" : "false")" class="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white p-3 text-left aria-pressed:border-emerald-600" @onclick="() => SelectCandidate(c.Id)">
+                    <button type="button" aria-pressed="@(c.Id == _candidate ? "true" : "false")" class="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white p-3 text-left aria-pressed:border-emerald-600" @onclick="() => OpenFile(c)">
                         <strong>@c.Name</strong><span>@c.Stage</span>
                     </button>
                 }
@@ -81,12 +97,13 @@ else
                     var current = appointments.LastOrDefault();
                     var active = current?.Action is InterviewAction.Programada or InterviewAction.Reprogramada;
                     <article class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
-                        <h3 tabindex="-1" @ref="_fileTitle" class="font-bold">@person.Name · @person.Email</h3>
+                        <h3 tabindex="-1" @ref="_fileTitle" class="scroll-mt-24 text-lg font-bold">@person.Name · @person.Email</h3>
+                        <p class="border-b border-line pb-3 text-slate-700">@selected.Title · Etapa actual <strong>@person.Stage</strong></p>
                         @if (_board.CanManage)
                         {
                             <EvidencePanel @key="(person.Id, person.Stage, person.WorkflowVersion, _board.NextStep(person))" Board="_board" Person="person" Changed="Refresh" />
                         }
-                        <ol class="grid list-none gap-3 border-l-2 border-emerald-600 pl-3">
+                        <ol aria-label="Historial de etapas" class="grid list-none gap-3 border-l-2 border-brand-600 pl-3">
                             @for (var i = 0; i < timeline.Length; i++)
                             {
                                 var e = timeline[i];
@@ -121,6 +138,10 @@ else
                             {
                                 <div class="grid min-w-0 gap-3 rounded-xl border border-line p-3">
                                     <strong>Agenda · @_board.TimeZoneId</strong>
+                                    @if (_board.Interviewers.Count == 0)
+                                    {
+                                        <p class="text-amber-900">No hay entrevistadores disponibles. Verifica los responsables de selección antes de programar.</p>
+                                    }
                                     <label class="grid min-w-0 gap-1">Fecha y hora local<input class="@Input" type="datetime-local" @bind="_when" /></label>
                                     <label class="grid min-w-0 gap-1">Entrevistador<select class="@Input" @bind="_interviewer">
                                         <option value="@Guid.Empty">Selecciona un entrevistador</option>
@@ -132,11 +153,11 @@ else
                             @if (scheduling)
                             {
                                 <div class="flex flex-wrap gap-2">
-                                    <button type="button" class="button button-primary" disabled="@(_when is null || _interviewer == Guid.Empty || string.IsNullOrWhiteSpace(_note))" @onclick="() => Schedule(person, current, active ? InterviewAction.Reprogramada : InterviewAction.Programada)">@(active ? "Reprogramar" : "Programar entrevista")</button>
+                                    <button type="button" class="button button-primary" disabled="@(_when is null || _interviewer == Guid.Empty || string.IsNullOrWhiteSpace(_note))" @onclick="() => Schedule(person, current, active ? InterviewAction.Reprogramada : InterviewAction.Programada)"><AppIcon Name="calendar" />@(active ? "Reprogramar" : "Programar entrevista")</button>
                                     @if (active)
                                     {
-                                        <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Schedule(person, current, InterviewAction.Cancelada)">Cancelar entrevista</button>
-                                        <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Schedule(person, current, InterviewAction.Realizada)">Marcar realizada</button>
+                                        <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Schedule(person, current, InterviewAction.Cancelada)"><AppIcon Name="cancel" />Cancelar entrevista</button>
+                                        <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Schedule(person, current, InterviewAction.Realizada)"><AppIcon Name="check" />Marcar realizada</button>
                                     }
                                 </div>
                             }
@@ -145,20 +166,20 @@ else
                                 var next = (HiringStage)((int)person.Stage + 1);
                                 @if (next != HiringStage.Contratación || (_board.CanHire && selected.Filled < selected.Slots))
                                 {
-                                    <button type="button" class="button button-primary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Advance(person, next)">@ActionLabel(next)</button>
+                                    <button type="button" class="button button-primary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Advance(person, next)"><AppIcon Name="@(next == HiringStage.Evaluación ? "save" : "check")" />@ActionLabel(next)</button>
                                 }
                                 else { <span>Contratar requiere permiso y una plaza libre.</span> }
                             }
                             @if (!active)
                             {
-                                <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Advance(person, HiringStage.Descartada)">Descartar con motivo</button>
+                                <button type="button" class="button button-secondary" disabled="@string.IsNullOrWhiteSpace(_note)" @onclick="() => Advance(person, HiringStage.Descartada)"><AppIcon Name="cancel" />Descartar con motivo</button>
                             }
                         }
                         @if (person.DraftId.HasValue) { <strong class="text-emerald-800">Borrador vinculado · sin alta en nómina</strong> }
                     </article>
                 }
             }
-            else { <p>Crea una vacante para recibir candidaturas.</p> }
+            else { <p role="status">@(_board.CanManage && _board.CanHire ? "Crea una vacante para recibir candidaturas." : "Aún no hay vacantes disponibles para consultar.")</p> }
             @if (_board.CanReadDrafts)
             {
             <details class="rounded-xl bg-white p-4">
@@ -186,7 +207,24 @@ else
     private void ClearInterview() { _when = null; _interviewer = Guid.Empty; _note = ""; }
     private int _slots = 1;
     private RecruitmentProfileInput _profile = new();
-    private bool _busy, _focusFile;
+    private bool _busy, _focusFile, _focusApplication, _fromResponse;
+    private ElementReference _applicationName;
+    private bool HasCandidateDraft => _name.Length != 0 || _email.Length != 0;
+
+    private void EditedContact() { if (!HasCandidateDraft) _fromResponse = false; }
+
+    private string? PrepareResponse(Guid vacancyId, GoogleFormsContact contact)
+    {
+        if (_busy || vacancyId != _vacancy) return "Verifica la vacante activa antes de usar la respuesta.";
+        if (contact.Check(_board, vacancyId, HasCandidateDraft) is { } error) return error;
+        _name = contact.Name;
+        _email = contact.Email;
+        _fromResponse = _focusApplication = true;
+        _error = _notice = null;
+        StateHasChanged();
+        return null;
+    }
+
     private ElementReference _fileTitle;
     private void OpenFile(Candidacy person)
     {
@@ -197,6 +235,12 @@ else
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusApplication)
+        {
+            _focusApplication = false;
+            await _applicationName.FocusAsync();
+            return;
+        }
         if (_focusVacancy)
         {
             _focusVacancy = false;
@@ -214,14 +258,16 @@ else
     private bool _focusVacancy;
     private void OpenRequestedVacancy(Guid id)
     {
-        SelectVacancy(id);
+        if (_vacancy != id) SelectVacancy(id);
         _focusFile = false;
         _focusVacancy = true;
     }
 
     private void SelectVacancy(Guid id)
     {
+        if (_vacancy == id) return;
         _vacancy = id;
+        _fromResponse = false;
         _name = _email = "";
         SelectCandidate(_board?.Candidates.FirstOrDefault(x => x.VacancyId == id)?.Id ?? Guid.Empty);
     }
@@ -236,6 +282,7 @@ else
     private Task Apply() => Execute(async () =>
     {
         SelectCandidate(await Hiring.ApplyAsync(_vacancy, _name, _email));
+        _fromResponse = false;
         _name = _email = "";
     }, "Candidatura registrada.");
     private Task Advance(Candidacy person, HiringStage next) => Execute(async () =>

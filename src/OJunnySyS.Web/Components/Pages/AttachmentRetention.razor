@@ -5,26 +5,43 @@
 @inject ILogger<AttachmentRetention> Logger
 
 <PageTitle>Conservación documental · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ADMINISTRACIÓN / DOCUMENTOS" Title="Conservación documental" Description="Consulta adjuntos de compras y gastos y protege la evidencia vinculada a una revisión o proceso legal.">
+<div class="grid min-w-0 gap-1" inert="@(DialogOpen)">
+<PageHeader Compact="true" Eyebrow="ADMINISTRACIÓN / DOCUMENTOS" Title="Conservación documental" Description="Localiza comprobantes de compras y gastos, revisa el bloqueo legal y exporta la evidencia.">
     <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
 </PageHeader>
 
-<section class="grid gap-4">
-    <aside class="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        <AppIcon Name="info" />
-        <p class="m-0">OJunnySyS no elimina archivos desde esta pantalla. El bloqueo legal evita que un proceso de depuración futuro los retire. La fecha de inicio y el cómputo de retención pueden variar según el tipo de documento y la normativa aplicable.</p>
-    </aside>
+<section class="grid min-w-0 gap-2">
+    <details class="text-sm text-muted">
+        <summary class="cursor-pointer py-2 font-semibold text-ink">¿Qué protege el bloqueo legal?</summary>
+        <p class="m-0">Evita que una depuración futura retire el adjunto. Esta pantalla no elimina archivos. El plazo de conservación depende del documento y la normativa aplicable.</p>
+    </details>
     @if (_error is not null) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
     @if (_notice is not null) { <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">@_notice</div> }
 
-    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <section class="min-w-0 border-y border-line bg-white">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-            <div><h2 class="m-0 font-display text-base font-bold text-ink">Adjuntos protegidos</h2><p class="m-0 mt-1 text-xs text-slate-500">@(_page?.TotalCount ?? 0) archivos · datos separados del contenido privado</p></div>
+            <div><h2 class="m-0 scroll-mt-24 font-display text-base font-bold text-ink">Adjuntos registrados</h2><p class="m-0 mt-1 text-xs text-slate-500">@(_page?.TotalCount == 1 ? "1 archivo" : $"{_page?.TotalCount ?? 0} archivos")</p></div>
+            @if (_page is { Items.Count: > 0 })
+            {
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                    <label class="grid min-w-0 gap-1 text-xs font-semibold text-muted">Buscar en esta página
+                        <input type="search" class="min-h-11 w-full min-w-0 text-sm font-normal" placeholder="Archivo o número de documento" maxlength="180" @bind="_query" @bind:event="oninput" />
+                    </label>
+                    @if (_query.Length > 0)
+                    {
+                        <button type="button" class="button button-secondary" @onclick="ClearQuery"><AppIcon Name="clear" />Limpiar búsqueda</button>
+                    }
+                </div>
+            }
             @if (_page is not null) { <span class="text-xs font-semibold text-slate-500">Página @_page.Page de @PageCount</span> }
         </div>
         @if (_loading)
         {
             <div class="p-8 text-center text-sm text-slate-500" role="status">Cargando adjuntos…</div>
+        }
+        else if (_page is null && _error is not null)
+        {
+            <p class="p-4 text-sm">Usa Actualizar para volver a consultar los adjuntos.</p>
         }
         else if (_page is null || _page.Items.Count == 0)
         {
@@ -32,52 +49,71 @@
         }
         else
         {
-            <div class="overflow-x-auto">
+            var visible = _page.Items.Where(Matches).ToArray();
+            if (!string.IsNullOrWhiteSpace(_query))
+            {
+                <p class="m-0 px-4 py-2 text-sm text-muted" role="status">@(visible.Length == 0 ? "Sin coincidencias en esta página." : $"{visible.Length} de {_page.Items.Count} en esta página.")</p>
+            }
+            <div class="table-wrap ledger-responsive record-ledger retention-files" role="region" aria-label="Listado de adjuntos" tabindex="0">
                 <table class="w-full border-collapse text-left text-sm">
-                    <thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">DOCUMENTO</th><th class="px-4 py-3">ARCHIVO</th><th class="px-4 py-3">REGISTRO</th><th class="px-4 py-3">HUELLA SHA-256</th><th class="px-4 py-3">CONSERVACIÓN</th><th class="px-4 py-3">ACCIÓN</th></tr></thead>
+                    <thead><tr><th scope="col">Documento</th><th scope="col">Archivo</th><th scope="col">Bloqueo legal</th><th scope="col">Acciones</th></tr></thead>
                     <tbody>
-                        @foreach (var item in _page.Items)
+                        @foreach (var item in visible)
                         {
-                            <tr class="border-t border-slate-100 align-top">
-                                <td class="px-4 py-3"><span class="font-semibold text-ink">@(item.Kind == RetentionAttachmentKind.SupplierInvoice ? "Factura de proveedor" : "Solicitud de gasto")</span><div class="mt-1 text-xs text-slate-500">@item.ParentNumber · @item.DocumentDate.ToString("yyyy-MM-dd")</div></td>
-                                <td class="max-w-64 px-4 py-3"><span class="break-all font-medium text-slate-700">@item.FileName</span><div class="mt-1 text-xs text-slate-500">@FormatSize(item.SizeBytes) · cargado @item.UploadedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</div></td>
-                                <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @(item.IsUnderLegalHold ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700")">@(item.IsUnderLegalHold ? "Bloqueo legal activo" : "Sin bloqueo")</span>
+                            <tr @key="item.Id">
+                                <td data-ledger-label="Documento"><span class="font-semibold text-ink">@(item.Kind == RetentionAttachmentKind.SupplierInvoice ? "Factura de proveedor" : "Solicitud de gasto")</span><div class="mt-1 text-xs text-slate-500">@item.ParentNumber · @item.DocumentDate.ToString("yyyy-MM-dd")</div></td>
+                                <td data-ledger-label="Archivo"><span class="font-medium text-ink">@item.FileName</span><div class="mt-1 text-xs text-slate-500">@FormatSize(item.SizeBytes) · cargado @item.UploadedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</div>
+                                    <details><summary class="cursor-pointer py-2 font-semibold text-brand-700">Huella SHA-256</summary><code class="select-all text-xs">@item.Sha256</code></details>
+                                </td>
+                                <td data-ledger-label="Bloqueo legal"><span class="inline-block rounded-lg px-2.5 py-1 text-xs font-semibold @(item.IsUnderLegalHold ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700")">@(item.IsUnderLegalHold ? "Bloqueo legal activo" : "Sin bloqueo")</span>
                                     @if (item.IsUnderLegalHold && item.LegalHoldReason is not null) { <div class="mt-2 max-w-56 text-xs text-slate-600">@item.LegalHoldReason</div> }
                                     @if (!item.IsUnderLegalHold && item.LegalHoldReleaseReason is not null) { <div class="mt-2 max-w-56 text-xs text-slate-500">Liberado: @item.LegalHoldReleaseReason</div> }
+                                    <div class="mt-1 text-xs text-muted">Rev. @item.Revision</div>
+                                    @if (item.LegalHoldPlacedAtUtc is { } placed)
+                                    {
+                                        <div class="text-xs text-muted">Aplicado @placed.ToString("yyyy-MM-dd HH:mm 'UTC'")</div>
+                                    }
+                                    @if (!item.IsUnderLegalHold && item.LegalHoldReleasedAtUtc is { } released)
+                                    {
+                                        <div class="text-xs text-muted">Liberado @released.ToString("yyyy-MM-dd HH:mm 'UTC'")</div>
+                                    }
                                 </td>
-                                <td class="px-4 py-3 font-mono text-xs text-slate-600" title="@item.Sha256">@item.Sha256[..Math.Min(item.Sha256.Length, 16)]…</td>
-                                <td class="px-4 py-3 text-xs text-slate-600">Rev. @item.Revision<div class="mt-1">@(item.LegalHoldPlacedAtUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "Sin fecha de bloqueo")</div></td>
-                                <td class="px-4 py-3"><div class="flex flex-wrap gap-2"><a class="button button-secondary" href="@ArchiveUrl(item)" aria-label="Exportar archivo y manifiesto: @item.FileName"><AppIcon Name="download" />Exportar</a><button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button><button class="button button-secondary" aria-label="Historial de bloqueo: @item.FileName" @onclick="() => LoadHistoryAsync(item)"><AppIcon Name="report" />Historial</button></div></td>
+                                <td class="record-wide"><div class="record-actions">
+                                    <button class="button button-secondary" aria-label="Historial de bloqueo: @item.FileName" @onclick="() => LoadHistoryAsync(item)"><AppIcon Name="audit" />Historial</button>
+                                    <a class="button button-secondary" href="@ArchiveUrl(item)" aria-label="Exportar archivo y manifiesto: @item.FileName"><AppIcon Name="download" />Exportar</a>
+                                    <button class="button @(item.IsUnderLegalHold ? "button-secondary" : "button-primary")" @onclick="() => BeginHold(item)"><AppIcon Name="@(item.IsUnderLegalHold ? "unlock" : "shield")" />@(item.IsUnderLegalHold ? "Liberar" : "Bloquear")</button></div></td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Solo metadatos; el contenido del archivo no se carga en este listado.</span><div class="flex gap-2"><button class="button button-secondary" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Solo metadatos; el contenido del archivo no se carga en este listado.</span><div class="flex gap-2"><PageControls Previous="PreviousAsync" Next="NextAsync" PreviousDisabled="@(_page.Page <= 1 || _loading)" NextDisabled="@(_page.Page >= PageCount || _loading)" /></div></div>
         }
     </section>
 </section>
 
+</div>
+
 @if (_selected is not null)
 {
-    <div class="fixed inset-0 z-40 grid place-items-center bg-slate-950/40 p-4" role="presentation" @onclick="CancelHold">
-        <section role="dialog" aria-modal="true" aria-labelledby="hold-title" class="grid w-full max-w-lg gap-4 rounded-2xl bg-white p-5 shadow-xl" @onclick:stopPropagation="true">
+    <div class="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/40 p-4" role="presentation">
+        <section tabindex="-1" @onkeydown="DialogKey" role="dialog" aria-modal="true" aria-labelledby="hold-title" class="my-auto grid w-full min-w-0 [overflow-wrap:anywhere] max-w-lg gap-4 rounded-2xl bg-white p-5 shadow-xl" @onclick:stopPropagation="true">
             <div><h2 id="hold-title" class="m-0 font-display text-lg font-bold text-ink">@(_selected.IsUnderLegalHold ? "Liberar bloqueo legal" : "Aplicar bloqueo legal")</h2><p class="m-0 mt-1 text-sm text-slate-600">@_selected.FileName · @_selected.ParentNumber</p></div>
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Motivo requerido
                 <InputTextArea class="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal" @bind-Value="_reason" maxlength="500" placeholder="Indica el proceso, solicitud o fundamento del cambio" />
             </label>
             <p class="m-0 text-xs text-slate-500">Este cambio queda asociado al usuario y la fecha. Revisión actual: @_selected.Revision.</p>
             @if (_error is not null) { <div role="alert" class="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
-            <div class="flex flex-wrap justify-end gap-2"><button class="button button-secondary" @onclick="CancelHold" disabled="@_saving">Cancelar</button><button class="button button-primary" @onclick="SaveHoldAsync" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Confirmar")</button></div>
+            <div class="flex flex-wrap justify-end gap-2"><button class="button button-secondary" @onclick="CancelHold" disabled="@_saving"><AppIcon Name="cancel" />Cancelar</button><button class="button button-primary" @onclick="SaveHoldAsync" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Confirmar")</button></div>
         </section>
     </div>
 }
 
 @if (_historyItem is not null)
 {
-    <div class="fixed inset-0 z-40 grid place-items-center bg-slate-950/40 p-4" role="presentation" @onclick="CloseHistory">
-        <section role="dialog" aria-modal="true" aria-labelledby="hold-history-title" class="grid w-full max-w-3xl gap-4 rounded-2xl bg-white p-5 shadow-xl" @onclick:stopPropagation="true">
-            <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 id="hold-history-title" class="m-0 font-display text-lg font-bold text-ink">Historial del bloqueo</h2><p class="m-0 mt-1 text-sm text-slate-600">@_historyItem.FileName · @_historyItem.ParentNumber · SHA-256 @_historyItem.Sha256[..Math.Min(_historyItem.Sha256.Length, 16)]…</p></div><button class="button button-secondary" @onclick="CloseHistory">Cerrar</button></div>
+    <div class="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/40 p-4" role="presentation">
+        <section tabindex="-1" @onkeydown="DialogKey" role="dialog" aria-modal="true" aria-labelledby="hold-history-title" class="my-auto grid w-full min-w-0 [overflow-wrap:anywhere] max-w-3xl gap-4 rounded-2xl bg-white p-5 shadow-xl" @onclick:stopPropagation="true">
+            <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 id="hold-history-title" class="m-0 font-display text-lg font-bold text-ink">Historial del bloqueo</h2><p class="m-0 mt-1 text-sm text-slate-600">@_historyItem.FileName · @_historyItem.ParentNumber · SHA-256 @_historyItem.Sha256[..Math.Min(_historyItem.Sha256.Length, 16)]…</p></div><button class="button button-secondary" @onclick="CloseHistory"><AppIcon Name="close" />Cerrar</button></div>
             @if (_historyLoading)
             {
                 <div class="grid min-h-24 place-items-center text-sm text-slate-500" role="status">Cargando historial…</div>
@@ -92,8 +128,8 @@
             }
             else
             {
-                <div class="max-h-[65vh] overflow-auto rounded-xl border border-slate-200"><table class="w-full text-left text-sm"><thead class="sticky top-0 bg-slate-50 text-xs text-slate-500"><tr><th class="px-3 py-2">FECHA UTC</th><th class="px-3 py-2">CAMBIO</th><th class="px-3 py-2">RESPONSABLE</th><th class="px-3 py-2">MOTIVO</th></tr></thead><tbody>@foreach (var entry in _history) { <tr class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-3 py-3 text-xs">@entry.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</td><td class="px-3 py-3"><span class="rounded-full px-2 py-1 text-xs font-semibold @(entry.HoldPlaced ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700")">@(entry.HoldPlaced ? "Bloqueo aplicado" : "Bloqueo liberado")</span><div class="mt-1 text-xs text-slate-500">Revisión @entry.AttachmentRevision</div></td><td class="px-3 py-3">@entry.ActorName</td><td class="max-w-sm whitespace-pre-wrap px-3 py-3 text-slate-600">@entry.Reason</td></tr> }</tbody></table></div>
-                <p class="m-0 text-xs text-slate-500">Se muestran los últimos @_history.Count eventos. Los eventos se conservan aunque cambie el estado actual del bloqueo.</p>
+                <div class="table-wrap ledger-responsive record-ledger max-h-[60vh] overflow-auto" role="region" aria-label="Cambios de bloqueo" tabindex="0"><table class="w-full text-left text-sm"><thead class="sticky top-0 bg-slate-50 text-xs text-slate-500"><tr><th class="px-3 py-2">FECHA UTC</th><th class="px-3 py-2">CAMBIO</th><th class="px-3 py-2">RESPONSABLE</th><th class="px-3 py-2">MOTIVO</th></tr></thead><tbody>@foreach (var entry in _history) { <tr class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-3 py-3 text-xs">@entry.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</td><td data-ledger-label="Cambio"><span class="inline-block rounded-lg px-2 py-1 text-xs font-semibold @(entry.HoldPlaced ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700")">@(entry.HoldPlaced ? "Bloqueo aplicado" : "Bloqueo liberado")</span><div class="mt-1 text-xs text-slate-500">Revisión @entry.AttachmentRevision</div></td><td data-ledger-label="Responsable">@entry.ActorName</td><td data-ledger-label="Motivo" class="max-w-sm whitespace-pre-wrap px-3 py-3 text-slate-600">@entry.Reason</td></tr> }</tbody></table></div>
+                <p class="m-0 text-xs text-slate-500">@(_history.Count == 1 ? "Se muestra el último evento." : $"Se muestran los últimos {_history.Count} eventos.") Los eventos se conservan aunque cambie el estado actual del bloqueo.</p>
             }
         </section>
     </div>
@@ -101,6 +137,15 @@
 
 @code {
     private AttachmentRetentionPageDto? _page;
+    private bool DialogOpen => _selected is not null || _historyItem is not null;
+
+    private void DialogKey(KeyboardEventArgs e)
+    {
+        if (_saving || e.Key != "Escape") return;
+        if (_selected is not null) CancelHold();
+        else CloseHistory();
+    }
+
     private AttachmentRetentionItemDto? _selected;
     private AttachmentRetentionItemDto? _historyItem;
     private IReadOnlyList<AttachmentLegalHoldEventDto> _history = [];
@@ -111,14 +156,19 @@
     private bool _loading = true;
     private bool _saving;
     private bool _historyLoading;
+    private string _query = "";
+    private void ClearQuery() => _query = "";
+    private bool Matches(AttachmentRetentionItemDto item) =>
+        item.FileName.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase)
+        || item.ParentNumber.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase);
     private int _pageNumber = 1;
     private const int PageSize = 25;
     private int PageCount => Math.Max(1, (int)Math.Ceiling((_page?.TotalCount ?? 0) / (double)PageSize));
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
-    private Task PreviousAsync() { if (_pageNumber > 1) _pageNumber--; return LoadAsync(); }
-    private Task NextAsync() { if (_pageNumber < PageCount) _pageNumber++; return LoadAsync(); }
+    private Task PreviousAsync() { ClearQuery(); if (_pageNumber > 1) _pageNumber--; return LoadAsync(); }
+    private Task NextAsync() { ClearQuery(); if (_pageNumber < PageCount) _pageNumber++; return LoadAsync(); }
 
     private async Task LoadAsync()
     {
@@ -132,7 +182,7 @@
         finally { _loading = false; }
     }
 
-    private void BeginHold(AttachmentRetentionItemDto item) { _selected = item; _reason = string.Empty; _error = null; _notice = null; }
+    private void BeginHold(AttachmentRetentionItemDto item) { if (_saving) return; _selected = item; _reason = string.Empty; _error = null; _notice = null; }
     private void CancelHold() { if (!_saving) { _selected = null; _error = null; } }
 
     private async Task LoadHistoryAsync(AttachmentRetentionItemDto item)
@@ -147,7 +197,7 @@
 
     private async Task SaveHoldAsync()
     {
-        if (_selected is null) return;
+        if (_saving || _selected is null) return;
         _saving = true; _error = null; _notice = null;
         try
         {

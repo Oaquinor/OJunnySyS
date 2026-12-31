@@ -43,7 +43,7 @@
                 {
                     <div class="flex flex-wrap justify-between gap-2 border-b border-line pb-2">
                         <span>@Product(m.ProductId) · @Units(m.Quantity)</span>
-                        <button class="underline" @onclick="() => materials.Remove(m)">Quitar</button>
+                        <button class="underline" @onclick="() => materials.Remove(m)"><AppIcon Name="minus" />Quitar</button>
                     </div>
                 }
                 <div class="grid min-w-0 items-end gap-3 lg:grid-cols-3">
@@ -55,10 +55,20 @@
                         </select>
                     </label>
                     <label class="grid min-w-0 gap-1">Cantidad a consumir<input class="@Field" type="number" min="0.0001" step="0.0001" @bind="units" /></label>
-                    <button class="button button-secondary" disabled="@(input == Guid.Empty || input == output || units <= 0)" @onclick="Add">Añadir insumo</button>
+                    <button class="button button-secondary" disabled="@(input == Guid.Empty || input == output || units <= 0)" @onclick="Add"><AppIcon Name="add" />Añadir insumo</button>
                 </div>
-                <p class="text-sm">El borrador no reserva existencias. Verifica las cantidades antes de guardarlo.</p>
-                <button class="button button-primary justify-self-start" disabled="@(input != Guid.Empty || materials.Count == 0 || output == Guid.Empty || warehouse == Guid.Empty || quantity <= 0)" @onclick="Save">Guardar borrador</button>
+                @if (output != Guid.Empty && quantity > 0 && materials.Count > 0)
+                {
+                    <section class="grid gap-2 border-y border-line py-3 text-sm" aria-label="Consumo previsto por unidad">
+                        <strong>@Product(output) · @Units(quantity) unidades previstas</strong>
+                        @foreach (var component in materials)
+                        {
+                            <span>@Product(component.ProductId) · @Units(component.Quantity / quantity) por unidad terminada</span>
+                        }
+                    </section>
+                }
+                <p class="text-sm">El borrador no reserva existencias. Verifica las cantidades totales del lote antes de guardarlo.</p>
+                <button class="button button-primary justify-self-start" disabled="@(input != Guid.Empty || materials.Count == 0 || output == Guid.Empty || warehouse == Guid.Empty || quantity <= 0)" @onclick="Save"><AppIcon Name="save" />Guardar borrador</button>
             </fieldset>
         }
         <h2 class="text-lg font-bold">Órdenes de fabricación · @board.Orders.Count</h2>
@@ -89,7 +99,7 @@
                 }
                 else
                 {
-                    <button class="button button-primary justify-self-start" disabled="@busy" @onclick="() => Execute(order.Id)">Ejecutar orden</button>
+                    <button class="button button-primary justify-self-start" disabled="@busy" aria-label="Ejecutar orden de @Product(order.ProductId) · @Units(order.Quantity) unidades" @onclick="() => Execute(order.Id)"><AppIcon Name="check" />Ejecutar orden</button>
                 }
             </article>
         }
@@ -112,12 +122,14 @@
     private Task Refresh() => Run(() => Task.CompletedTask);
     private void Add()
     {
+        if (busy || input == Guid.Empty || input == output || units <= 0 || materials.Any(x => x.ProductId == input)) return;
         materials.Add(new(input, units));
         units = 1;
         input = Guid.Empty;
     }
     private Task Save() => Run(async () =>
     {
+        if (input != Guid.Empty || materials.Count == 0 || output == Guid.Empty || warehouse == Guid.Empty || quantity <= 0) return;
         await Factory.DraftAsync(key, warehouse, output, quantity, materials.ToArray());
         key = Guid.NewGuid();
         materials.Clear();

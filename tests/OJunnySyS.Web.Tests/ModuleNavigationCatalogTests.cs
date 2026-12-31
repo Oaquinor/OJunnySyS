@@ -97,6 +97,52 @@ public sealed class ModuleNavigationCatalogTests
         Assert.IsEmpty(ModuleNavigationCatalog.GetSidebarSections(user, "management", "/app"));
     }
 
+    [TestMethod]
+    public void Search_uses_authorized_links_and_matches_accents_and_multiple_words()
+    {
+        var buyer = Principal(TenantPermissions.PurchasesManage);
+        var orders = ModuleNavigationCatalog.Search(buyer, "compra ordenes");
+        Assert.IsTrue(orders.Any(item => item.Item.Href == "/app/purchases"));
+        Assert.IsFalse(ModuleNavigationCatalog.Search(buyer, "cuentas por pagar").Any());
+        Assert.IsFalse(ModuleNavigationCatalog.Search(Principal(TenantPermissions.PosUse), "proveedores").Any());
+        Assert.IsFalse(ModuleNavigationCatalog.Search(buyer, " ").Any());
+        Assert.IsTrue(ModuleNavigationCatalog.Search(Principal(TenantPermissions.PosUse), "caja")
+            .All(item => item.Item.Href is "/app/pos" or "/app/restaurant" or "/app/cash"));
+    }
+
+    [TestMethod]
+    public async Task Focused_search_matches_real_page_policies_and_never_grants_an_unrelated_role()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(services);
+        OJunnySyS.Web.DependencyInjection.WebServiceCollectionExtensions.AddOJunnySySAuthorization(services);
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var authorization = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationService>(provider);
+        var destinations = new (string Term, string Path, string Permission, string Policy)[]
+        {
+            ("Kardex", "/app/inventory/kardex", TenantPermissions.InventoryManage, "InventoryManage"),
+            ("importar productos", "/app/products/import", TenantPermissions.ProductsManage, "CatalogWrite"),
+            ("perfiles impuestos", "/app/settings/taxes", TenantPermissions.ProductsManage, "CatalogWrite"),
+            ("secuencias electronicas", "/app/settings/electronic-sequences", TenantPermissions.CompanyManage, "CompanyManage"),
+            ("secuencias NCF", "/app/settings/fiscal-sequences", TenantPermissions.CompanyManage, "CompanyManage"),
+            ("ventas centro costo", "/app/reports/cost-centers", TenantPermissions.ReportsRead, "ReportsRead"),
+            ("rentabilidad", "/app/reports/product-profitability", TenantPermissions.ReportsRead, "ReportsRead"),
+            ("historial exportaciones", "/app/reports/history", TenantPermissions.ReportsRead, "ReportsRead"),
+            ("estado cuenta proveedor", "/app/reports/supplier-statement", TenantPermissions.PurchasesPay, "SupplierPayments"),
+        };
+        foreach (var (term, path, permission, policy) in destinations)
+        {
+            var user = Principal(permission);
+            var cashier = Principal(TenantPermissions.PosUse);
+            Assert.IsTrue((await authorization.AuthorizeAsync(user, null, policy)).Succeeded);
+            Assert.IsFalse((await authorization.AuthorizeAsync(cashier, null, policy)).Succeeded);
+            var item = ModuleNavigationCatalog.Search(user, term).Single(x => x.Item.Href == path).Item;
+            Assert.IsFalse(ModuleNavigationCatalog.Search(cashier, term).Any(x => x.Item.Href == path));
+            if (item.SearchOnly)
+                Assert.IsFalse(ModuleNavigationCatalog.GetVisibleModules(user).Any(x => x.Module.GetVisibleItems(user).Contains(item)));
+        }
+    }
+
     private static ClaimsPrincipal Principal(params string[] permissions) => Principal(permissions, []);
 
     private static ClaimsPrincipal Principal(string[] permissions, IEnumerable<Claim> extraClaims)

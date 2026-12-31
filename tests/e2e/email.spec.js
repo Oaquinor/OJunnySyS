@@ -1,3 +1,4 @@
+const { measureAccount } = require('./measure-account');
 const { test, expect } = require('@playwright/test');
 
 test('registro envía confirmación SMTP y el enlace activa el correo', async ({ page }) => {
@@ -8,6 +9,7 @@ test('registro envía confirmación SMTP y el enlace activa el correo', async ({
   const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `registro-${suffix}@ojunny.test`;
   await page.goto('/account/register');
+  await measureAccount(page, 'P085');
   await page.getByLabel('Nombre de la empresa').fill(`Empresa SMTP ${suffix}`);
   await page.getByLabel('Nombre del responsable').fill('Responsable E2E');
   await page.getByLabel('Correo electrónico').fill(email);
@@ -16,26 +18,34 @@ test('registro envía confirmación SMTP y el enlace activa el correo', async ({
   await page.getByRole('button', { name: 'Crear espacio de prueba' }).click();
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible();
   await expect(page.getByText(/Revisa tu correo y confirma la dirección/)).toBeVisible();
+  await measureAccount(page, 'P086');
   await expect(page.getByRole('link', { name: /Confirmar correo en este entorno local/ })).toHaveCount(0);
 
   const confirmationMessage = await waitForEmail(page, mailpitApi, email, 'Confirma tu cuenta de OJunnySyS');
-  const confirmationUrl = messageUrl(confirmationMessage.Text, '/account/confirm-email?');
+  const confirmationUrl = messageUrl(page.url(), confirmationMessage.Text, '/account/confirm-email?');
+  expect(new URL(confirmationUrl).origin).toBe(new URL(page.url()).origin);
   await page.goto(confirmationUrl);
   await expect(page.getByRole('heading', { name: 'Correo confirmado' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible();
+  await measureAccount(page, 'P079');
 
   await page.goto('/account/forgot-password');
+  await measureAccount(page, 'P080');
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByRole('button', { name: 'Enviar instrucciones' }).click();
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible();
+  await measureAccount(page, 'P084');
   const resetMessage = await waitForEmail(page, mailpitApi, email, 'Restablece tu contraseña de OJunnySyS');
-  const resetUrl = messageUrl(resetMessage.Text, '/account/reset-password?');
+  const resetUrl = messageUrl(page.url(), resetMessage.Text, '/account/reset-password?');
+  expect(new URL(resetUrl).origin).toBe(new URL(page.url()).origin);
   await page.goto(resetUrl);
   await expect(page.getByRole('heading', { name: 'Crea una contraseña nueva' })).toBeVisible();
+  await measureAccount(page, 'P088');
   await page.getByLabel('Nueva contraseña').fill('E2e-New-Mail-2026!');
   await page.getByLabel('Confirma la contraseña').fill('E2e-New-Mail-2026!');
   await page.getByRole('button', { name: 'Guardar contraseña' }).click();
   await expect(page.getByRole('heading', { name: 'Contraseña actualizada' })).toBeVisible();
+  await measureAccount(page, 'P082');
 
   await page.goto('/account/login?returnUrl=%2Fapp');
   await page.getByLabel('Correo electrónico').fill(email);
@@ -64,10 +74,14 @@ async function waitForEmail(page, mailpitApi, email, subject) {
   return response.json();
 }
 
-function messageUrl(message, route) {
-  expect(message).toContain(route);
-  const routePattern = route.replace('?', '\\?');
-  const link = message.match(new RegExp(`https?:\\/\\/[^\\s]+${routePattern}[^\\s]*`))?.[0];
-  expect(link).toBeTruthy();
+function messageUrl(current, message, route) {
+  const expected = new URL(current).origin + route;
+  const link = message.split(/\s+/).find(value => value.startsWith(expected));
+  // Never send test tokens to a different site or print a token in a failed assertion.
+  if (!link || !URL.canParse(link)) {
+    const candidate = message.split(/\s+/).find(value => value.includes(route));
+    const host = (candidate || '').split('/account/')[0].slice(0,55).replace(/[A-Za-z]/g,'x');
+    throw new Error('No se recibió el enlace del servidor local para ' + route + ' (' + host + ')');
+  }
   return link;
 }

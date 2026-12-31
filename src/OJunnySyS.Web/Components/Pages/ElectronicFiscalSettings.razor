@@ -5,8 +5,8 @@
 @inject ILogger<ElectronicFiscalSettings> Logger
 
 <PageTitle>Facturación electrónica · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN / DGII" Title="Facturación electrónica" Description="Registra el certificado digital de esta empresa y el ambiente DGII que usarás para sus pruebas.">
-    <Actions><a class="button button-secondary" href="/app/settings/electronic-certification">Proceso de certificación</a><a class="button button-secondary" href="/app/settings/electronic-sequences">Administrar rangos e-NCF</a><a class="button button-secondary" href="/app/settings">Volver a empresa</a></Actions>
+<PageHeader Compact="true" Eyebrow="CONFIGURACIÓN / DGII" Title="Facturación electrónica" Description="Registra el certificado digital de esta empresa y el ambiente DGII que usarás para sus pruebas.">
+    <Actions><a class="button button-secondary" href="/app/settings/electronic-certification"><AppIcon Name="shield" />Proceso de certificación</a><a class="button button-secondary" href="/app/settings/electronic-sequences"><AppIcon Name="document" />Administrar rangos e-NCF</a><a class="button button-secondary" href="/app/settings"><AppIcon Name="arrow-left" />Volver a empresa</a></Actions>
 </PageHeader>
 
 <section class="mb-5 grid gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
@@ -19,7 +19,7 @@
 
     @if (_loading)
     {
-        <div class="loading-panel">Consultando la configuración fiscal…</div>
+        <div class="loading-panel" role="status">Consultando la configuración fiscal…</div>
     }
     else
     {
@@ -69,8 +69,8 @@
                 <span>Confirmo que esta empresa tiene autorización vigente de la DGII como emisor electrónico para usar producción.</span>
             </label>
             @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-            @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">✓ @_notice</div> }
-            <div><button class="button button-primary" type="submit" disabled="@(_saving || _certificate is null)"><AppIcon Name="refresh" />@(_saving ? "Validando y guardando…" : _profile is null ? "Guardar certificado" : "Actualizar configuración")</button></div>
+            @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
+            <div><button class="button button-primary" type="submit" disabled="@(_saving || _certificate is null)"><AppIcon Name="save" />@(_saving ? "Validando y guardando…" : _profile is null ? "Guardar certificado" : "Actualizar configuración")</button></div>
         </EditForm>
         @if (_profile is not null)
         {
@@ -79,7 +79,7 @@
                 <div><button class="button button-secondary" type="button" disabled="@_testing" @onclick="TestConnectionAsync"><AppIcon Name="check" />@(_testing ? "Conectando con DGII…" : "Validar certificado y autenticación")</button></div>
                 @if (_connectionCheck is not null)
                 {
-                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950" role="status">✓ @_connectionCheck.Message</div>
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_connectionCheck.Message</div>
                 }
             </div>
         }

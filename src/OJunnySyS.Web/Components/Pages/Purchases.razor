@@ -1,4 +1,5 @@
 @page "/app/purchases"
+@inject NavigationManager Navigation
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PurchasingWrite")]
 @inject StoreService Store
@@ -8,50 +9,207 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject WarehouseService WarehouseService
 @inject TenantSettingsService TenantSettings
+@inject IBusinessClock Clock
 
 <PageTitle>Órdenes de compra · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ABASTECIMIENTO" Title="Órdenes de compra" Description="Prepara pedidos a proveedores y controla la recepción parcial de mercancía.">
-    <Actions><a class="button button-secondary" href="/app/suppliers">Administrar proveedores</a><AuthorizeView Policy="SupplierPayments"><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a></AuthorizeView></Actions>
+    <Actions><a class="button button-secondary" href="@Navigation.SectionHref("recepciones")"><AppIcon Name="inventory" />Ir a recepción</a></Actions>
 </PageHeader>
 @if (_error is not null && _cancelOrder is null) { <div class="inline-error mb-3" role="alert">@_error</div> }
 
-<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">PROVEEDORES ACTIVOS</span><strong class="font-display text-lg font-bold text-slate-700">@_supplierSummary.ActiveSuppliers</strong></article><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">ÓRDENES ABIERTAS · FILTRO ACTUAL</span><strong class="font-display text-lg font-bold text-slate-700">@_openOrders</strong></article><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">UNIDADES POR RECIBIR · FILTRO ACTUAL</span><strong class="font-display text-lg font-bold text-slate-700">@_pendingUnits</strong></article><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">SALDO · FILTRO ACTUAL</span><strong class="font-display text-lg font-bold text-slate-700">@Money(_outstandingBalance)</strong></article></div>
+<nav class="atelier-procurement-journey" aria-label="Flujo de abastecimiento">
+    <a href="/app/suppliers">Proveedores</a><span aria-hidden="true">/</span>
+    <a href="/app/purchase-requests">Solicitudes</a><span aria-hidden="true">/</span>
+    <span class="atelier-journey-current" aria-current="page"><AppIcon Name="cart" /> Órdenes y recepción</span>
+    <span aria-hidden="true">/</span><a href="/app/purchase-invoices">Facturas</a>
+    <AuthorizeView Policy="SupplierPayments"><Authorized><span aria-hidden="true">/</span><a href="/app/payables">Pagos</a></Authorized></AuthorizeView>
+</nav>
+
+<div class="atelier-purchase-ledger grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">PROVEEDORES ACTIVOS</span><strong class="font-display text-lg font-bold text-slate-700">@_supplierSummary.ActiveSuppliers</strong></article><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">ÓRDENES ABIERTAS · FILTRO ACTUAL</span><strong class="font-display text-lg font-bold text-slate-700">@_openOrders</strong></article><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">UNIDADES POR RECIBIR · FILTRO ACTUAL</span><strong class="font-display text-lg font-bold text-slate-700">@_pendingUnits</strong></article><article class="grid content-start gap-2 rounded-xl border border-line bg-white p-4 sm:p-5"><span class="text-xs font-bold tracking-widest text-slate-400">SALDO · FILTRO ACTUAL</span><strong class="font-display text-lg font-bold text-slate-700">@Money(_outstandingBalance)</strong></article></div>
 
 <div class="mb-4 grid min-w-0 grid-cols-1 gap-4">
-    <section class="panel min-w-0 rounded-2xl pb-4">
+    <section class="panel atelier-purchase-builder min-w-0 rounded-2xl pb-4">
         <div class="grid gap-1 border-b border-slate-100 px-5 pb-4 pt-5"><span class="eyebrow">NUEVA ORDEN</span><h2 class="m-0 font-display text-base font-bold text-ink">Preparar compra</h2><p class="m-0 text-sm text-muted">La orden no aumenta existencias hasta recibir los artículos.</p></div>
         <EditForm Model="_purchaseForm" OnValidSubmit="CreatePurchaseAsync"><DataAnnotationsValidator />
+            <fieldset class="m-0 min-w-0 border-0 p-0" disabled="@(_saving || !_ready)">
             <div class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-                <PagedSearchLookup TItem="SupplierDto" InputId="purchase-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSupplierOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" PageSize="25" @bind-SelectedId="_purchaseForm.SupplierId" />
+                <PagedSearchLookup TItem="SupplierDto" InputId="purchase-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSupplierOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" PageSize="25" SelectedLabel="@_supplierLabel" SelectedItemChanged="SetSupplier" @bind-SelectedId="_purchaseForm.SupplierId" />
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Almacén de recepción<InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.WarehouseId"><option value="">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
-                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Referencia del proveedor <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.Reference" placeholder="Factura o referencia" /></label>
-                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Vencimiento de factura <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.DueDate" /></label>
+                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Referencia del proveedor" /><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.Reference" placeholder="Factura o referencia" maxlength="100" /></label>
+                <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Vencimiento de factura" /><InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_purchaseForm.DueDate" /></label>
                 <PagedSearchLookup TItem="ProductDto" InputId="purchase-product-search" EntityName="productos" SelectionLabel="Producto" Placeholder="Nombre, SKU o código de barras…" LoadPageAsync="LoadProductOptionsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" SelectedItemChanged="SelectedProductChanged" PageSize="25" @bind-SelectedId="_selectedProductId" />
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Cantidad<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_lineQuantity" min="1" step="1" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Costo unitario<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_unitCost" min="0" step="0.01" /></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Impuesto del comprobante (%)<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_taxRatePercent" min="0" max="100" step="0.01" /></label>
-                <div class="flex items-end"><button type="button" class="button button-secondary min-h-10" @onclick="AddLine"><AppIcon Name="add" />Agregar línea</button></div>
+                <div class="flex items-end"><button type="button" class="button button-secondary min-h-10" disabled="@(_editingLine is not null)" @onclick="AddLine"><AppIcon Name="add" />Agregar línea</button></div>
             </div>
-            @if (_draftLines.Count > 0) { <div class="table-wrap mt-4 px-4"><table class="min-w-[32rem]"><thead><tr><th>PRODUCTO</th><th>CANTIDAD</th><th>IMPUESTO</th><th class="text-right">IMPORTE</th><th></th></tr></thead><tbody>@foreach (var line in _draftLines) { <tr><td class="whitespace-normal">@line.ProductName<br /><small>@Money(line.UnitCost) por unidad</small></td><td>@line.Quantity</td><td class="whitespace-normal">@($"{line.TaxRate * 100m:0.##}% · {Money(DraftLineTax(line))}")</td><td class="text-right whitespace-nowrap">@Money(line.LineTotal + DraftLineTax(line))</td><td><button type="button" class="icon-button" @onclick="() => RemoveLine(line.ProductId, line.TaxRate)" aria-label="Quitar producto"><AppIcon Name="clear" /></button></td></tr> }</tbody></table></div><div class="grid gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-[0.8125rem]"><div class="flex items-center justify-between gap-3 text-slate-500"><span>Subtotal</span><strong class="font-semibold text-slate-700">@Money(DraftSubtotal)</strong></div><div class="flex items-center justify-between gap-3 text-slate-500"><span>Impuesto</span><strong class="font-semibold text-slate-700">@Money(DraftTax)</strong></div><div class="mt-1 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm font-bold text-ink"><span>Total estimado</span><strong class="font-display text-lg font-bold text-brand-700">@Money(DraftTotal)</strong></div></div> }
-            <button class="button button-primary mx-4 mt-4" type="submit" disabled="@(_saving || _draftLines.Count == 0 || _purchaseForm.SupplierId == Guid.Empty)"><AppIcon Name="add" />Crear orden</button>
+            @if (_draftLines.Count > 0)
+            {
+                <ul class="m-0 grid min-w-0 list-none px-4" aria-label="Líneas del borrador">
+                    @foreach (var line in _draftLines)
+                    {
+                        <li @key="line" class="grid min-w-0 gap-2 border-t border-line py-3 text-sm">
+                            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                <div class="grid min-w-0 flex-1 gap-1">
+                                    <strong class="wrap-anywhere">@line.ProductName</strong>
+                                    <span class="text-xs text-muted">@line.Quantity × @Money(line.UnitCost) · Imp. @($"{line.TaxRate * 100m:0.##}%") · @Money(DraftLineTax(line))</span>
+                                </div>
+                                <strong class="tabular-nums">@Money(line.LineTotal + DraftLineTax(line))</strong>
+                                <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
+                                    <button type="button" class="button button-secondary button-small min-h-10" disabled="@(_editingLine is not null)" @onclick="() => EditLine(line)" aria-label="Editar @line.ProductName del borrador"><AppIcon Name="edit" />Editar</button>
+                                    <button type="button" class="icon-button min-h-10 min-w-10" disabled="@(_editingLine is not null)" @onclick="() => RemoveLine(line.ProductId, line.TaxRate)" aria-label="Quitar @line.ProductName del borrador"><AppIcon Name="clear" /></button>
+                                </div>
+                            </div>
+                            @if (_editingLine == line)
+                            {
+                                var issue = ValidateEdit(out var units, out var cost);
+                                <div class="grid min-w-0 gap-2 rounded-xl bg-slate-50 p-3" role="group" aria-label="Editar línea de @line.ProductName">
+                                    <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+                                        <label class="grid min-w-0 gap-1 text-xs font-semibold">Cantidad corregida
+                                            <input type="text" inputmode="numeric" class="min-h-10 min-w-0 w-full rounded-lg border border-slate-300 px-2 text-sm" @bind="_editQuantity" @bind:event="oninput" aria-describedby="draft-edit-hint" />
+                                        </label>
+                                        <label class="grid min-w-0 gap-1 text-xs font-semibold">Costo por unidad (@_currency)
+                                            <input type="text" inputmode="decimal" class="min-h-10 min-w-0 w-full rounded-lg border border-slate-300 px-2 text-sm" @bind="_editCost" @bind:event="oninput" aria-describedby="draft-edit-hint" />
+                                        </label>
+                                    </div>
+                                    <span id="draft-edit-hint" class="text-sm font-semibold" role="status">
+                                        @if (issue is null)
+                                        {
+                                            var preview = line with { Quantity = units, UnitCost = cost };
+                                            <span>Importe con impuesto al aplicar · @Money(preview.LineTotal + DraftLineTax(preview))</span>
+                                        }
+                                        else { <span class="text-rose-800">@issue</span> }
+                                    </span>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" class="button button-primary min-h-10" disabled="@(issue is not null)" @onclick="ApplyEdit"><AppIcon Name="check" />Aplicar cambios</button>
+                                        <button type="button" class="button button-secondary min-h-10" @onclick="() => _editingLine = null"><AppIcon Name="cancel" />Cancelar edición</button>
+                                    </div>
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+                <div class="grid gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-[0.8125rem]"><div class="flex items-center justify-between gap-3 text-slate-500"><span>Subtotal</span><strong class="font-semibold text-slate-700">@Money(DraftSubtotal)</strong></div><div class="flex items-center justify-between gap-3 text-slate-500"><span>Impuesto</span><strong class="font-semibold text-slate-700">@Money(DraftTax)</strong></div><div class="mt-1 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm font-bold text-ink"><span>Total estimado</span><strong class="font-display text-lg font-bold text-brand-700">@Money(DraftTotal)</strong></div></div> }
+            <ValidationSummary />
+            @if (_selectedProductId != Guid.Empty && _draftLines.Count > 0)
+            {
+                <p class="mx-4 mt-3 text-sm text-amber-800" role="status">Hay un producto pendiente. Agrega la línea o quita la selección antes de crear la orden.</p>
+            }
+            <button class="button button-primary mx-4 mt-4" type="submit" disabled="@(_saving || _editingLine is not null || _draftLines.Count == 0 || _purchaseForm.SupplierId == Guid.Empty || _purchaseForm.WarehouseId == Guid.Empty || _selectedProductId != Guid.Empty)"><AppIcon Name="add" />Crear orden</button>
+            </fieldset>
         </EditForm>
     </section>
 </div>
 
-<section class="panel list-panel mt-4 min-w-0"><div class="modal-heading"><div><span class="eyebrow">REGISTRO Y RECEPCIÓN</span><h2>Órdenes de compra</h2><p>Las recepciones actualizan el stock y quedan registradas como movimientos de inventario.</p></div></div>
-    <div class="grid gap-3 border-b border-slate-100 px-4 pb-4 sm:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.5fr)] sm:px-5">
-        <SearchField InputId="purchase-search" @bind-Value="_orderSearch" @bind-Value:after="SearchOrdersAsync" Placeholder="Orden, proveedor o referencia…" />
-        <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_orderStatus" @bind-Value:after="SearchOrdersAsync"><option value="">Todos los estados</option>@foreach (var status in Enum.GetValues<PurchaseStatus>()) { <option value="@status">@StatusLabel(status)</option> }</InputSelect>
+<section class="panel list-panel mt-4 min-w-0 scroll-mt-24" id="recepciones" tabindex="-1" aria-label="Registro y recepción"><div class="modal-heading"><div><span class="eyebrow">REGISTRO Y RECEPCIÓN</span><h2>Órdenes de compra</h2><p>Las recepciones actualizan el stock y quedan registradas como movimientos de inventario.</p></div></div>
+    <div class="grid min-w-0 grid-cols-1 items-start gap-3 border-b border-slate-100 px-4 pb-3 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.5fr)] sm:px-5">
+        <div class="grid min-w-0 gap-1">
+            <SearchField InputId="purchase-search" @bind-Value="_orderSearch" @bind-Value:after="SearchOrdersAsync" Placeholder="Orden, proveedor o referencia…" />
+            <label for="purchase-search" class="text-xs leading-5 text-muted">Basta con los últimos 8 caracteres del folio. Si coinciden varias órdenes, verifica el número completo.</label>
+        </div>
+        <InputSelect aria-label="Estado de la orden" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_orderStatus" @bind-Value:after="SearchOrdersAsync"><option value="">Todos los estados</option>@foreach (var status in Enum.GetValues<PurchaseStatus>()) { <option value="@status">@StatusLabel(status)</option> }</InputSelect>
     </div>
-    @if (_totalOrders == 0) { <EmptyState Icon="↗" Title="No hay órdenes para mostrar" Description="Prueba otro filtro o crea una orden para iniciar el abastecimiento." /> }
-    else { <div class="table-wrap"><table><thead><tr><th>ORDEN</th><th>PROVEEDOR</th><th>ESTADO</th><th class="text-right">TOTAL CON IMPUESTO</th><th>PAGADO / SALDO</th><th>PRODUCTOS / RECEPCIÓN</th></tr></thead><tbody>@foreach (var order in _orders) { <tr><td class="whitespace-normal align-middle"><strong class="font-mono text-xs text-slate-400">@order.Number</strong><a class="mt-2 block text-xs font-semibold text-brand-700 underline" href="/app/purchases/@order.Id/print" target="_blank" rel="noopener">Imprimir orden</a><br /><small>@order.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") · Vence @(order.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small>@if (order.Status == PurchaseStatus.Draft && order.Payments.Count == 0) { <button class="button button-secondary button-small mt-2 block" @onclick="() => _cancelOrder = order"><AppIcon Name="close" />Cancelar orden</button> }</td><td class="whitespace-normal align-middle">@order.SupplierName<br /><small>@(order.Reference ?? "Sin referencia") · @WarehouseName(order.WarehouseId)</small></td><td class="whitespace-normal align-middle"><span class="status-pill @(order.Status == PurchaseStatus.Received ? "" : "status-warning")"><i></i>@StatusLabel(order.Status)</span></td><td class="text-right amount whitespace-nowrap align-middle">@Money(order.Total)<small class="mt-1 block text-xs font-medium text-slate-400">Subt. @Money(order.Subtotal) · Imp. @Money(order.TaxAmount)</small></td><td class="grid min-w-[9.5rem] content-start gap-1 whitespace-normal align-middle"><strong class="text-sm text-amber-700">Saldo: @Money(order.BalanceDue)</strong><small class="text-xs text-slate-400">Pasivo por mercancía recibida</small><small class="text-xs text-slate-400">Abonado: @Money(order.AmountPaid)</small>@if (order.Payments.Count > 0) { <details class="text-xs text-slate-500"><summary class="my-1 cursor-pointer">@order.Payments.Count pago(s)</summary>@foreach (var payment in order.Payments) { <span class="block py-1">@Money(payment.Amount) · @PaymentMethodLabel(payment.Method) · @payment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yy HH:mm")</span> }</details> }<a class="mt-1 text-xs font-semibold text-brand-600 underline" href="/app/payables">Gestionar pagos</a></td><td class="whitespace-normal align-middle"><div class="grid min-w-[12.5rem] gap-2">@foreach (var line in order.Lines) { <div class="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-b-0"><span class="grid gap-0.5 text-xs text-slate-700">@line.ProductName <small class="text-slate-400">(@DisplayFormat.Quantity(line.ReceivedQuantity)/@DisplayFormat.Quantity(line.Quantity)) · Impuesto @($"{line.TaxRate * 100m:0.##}%") · @Money(line.TaxAmount)</small></span>@if (order.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived) { <div class="flex shrink-0 items-center gap-1"><input class="min-h-9 w-24 rounded-lg border border-slate-200 px-2 text-sm" type="number" disabled="@(_saving || line.ReceivedQuantity >= line.Quantity)" @bind="_receiveQuantities[line.Id]" @bind:event="oninput" aria-label="Cantidad a recibir" step="0.0001" min="0.0001" max="@((line.Quantity - line.ReceivedQuantity).ToString(System.Globalization.CultureInfo.InvariantCulture))" /><button class="button button-secondary h-[1.875rem] min-h-[1.875rem] px-2" @onclick="() => ReceiveAsync(order.Id, line.Id)" disabled="@(_saving || line.ReceivedQuantity >= line.Quantity)"><AppIcon Name="check" />Recibir</button></div> }</div> }</div></td></tr> }</tbody></table></div>
-        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de órdenes de compra"><span class="text-sm text-muted">Mostrando @_orders.Count de @_totalOrders · página @_orderPage de @OrderTotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousOrderPageAsync" disabled="@(_orderPage <= 1)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextOrderPageAsync" disabled="@(_orderPage >= OrderTotalPages)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav> }
+    @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4 text-sm text-emerald-900" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
+    @if (_loadFailed)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-2 p-4" role="alert">
+            <span>No se pudo actualizar el registro. Revisa el estado antes de repetir una operación.</span>
+            <button class="button button-secondary" disabled="@_loading" @onclick="LoadAsync"><AppIcon Name="refresh" />Actualizar</button>
+        </div>
+    }
+    else if (_loading) { <p class="m-0 p-4 text-sm text-muted" role="status">Consultando órdenes…</p> }
+    else if (_totalOrders == 0) { <EmptyState Icon="cart" Title="No hay órdenes para mostrar" Description="Prueba otro filtro o crea una orden para iniciar el abastecimiento." /> }
+    else
+    {
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Órdenes y cantidades pendientes">
+            <table class="w-full text-sm">
+                <thead><tr><th>PROVEEDOR Y ORDEN</th><th>PRODUCTOS Y RECEPCIÓN</th><th class="text-right">IMPORTE Y SALDO</th></tr></thead>
+                <tbody>
+                    @foreach (var order in _orders)
+                    {
+                        <tr @key="order.Id">
+                            <td class="min-w-48 whitespace-normal align-top">
+                                <span class="block wrap-anywhere text-sm font-bold text-ink">@order.SupplierName</span>
+                                <span class="block text-xs font-semibold text-muted">@StatusLabel(order.Status) · @Clock.ToBusinessTime(order.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</span>
+                                <small class="block wrap-anywhere">@WarehouseName(order.WarehouseId)</small>
+                                @if (!string.IsNullOrWhiteSpace(order.Reference))
+                                {
+                                    <small class="block wrap-anywhere">Ref. del proveedor · @order.Reference</small>
+                                }
+                                <CommercialFolio Number="@order.Number" Purchase Query="@_orderSearch" SameEnding="@HasRepeatedEnding(order)" />
+                                <a class="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-brand-700 underline" href="/app/purchases/@order.Id/print" target="_blank" rel="noopener"><AppIcon Name="print" />Imprimir orden</a>
+                                @if (order.Status == PurchaseStatus.Draft && order.Payments.Count == 0)
+                                {
+                                    <button class="button button-secondary button-small mt-2 block" disabled="@_saving" @onclick="() => _cancelOrder = order"><AppIcon Name="cancel" />Cancelar orden</button>
+                                }
+                            </td>
+                            <td class="min-w-64 whitespace-normal align-top">
+                                @foreach (var line in order.Lines)
+                                {
+                                    var remaining = line.Quantity - line.ReceivedQuantity;
+                                    var valid = TryReceiveQuantity(line, out var requested);
+                                    <div @key="line.Id" class="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 first:pt-0 last:border-b-0">
+                                        <div class="grid gap-1">
+                                            <span class="font-semibold">@line.ProductName</span>
+                                            <small class="text-muted">@line.Sku · Imp. @($"{line.TaxRate * 100m:0.##}%") · @Money(line.TaxAmount)</small>
+                                            <span class="text-xs tabular-nums">Recibido @DisplayFormat.Quantity(line.ReceivedQuantity)/@DisplayFormat.Quantity(line.Quantity)</span>
+                                        </div>
+                                        @if (remaining > 0 && order.Status is PurchaseStatus.Draft or PurchaseStatus.PartiallyReceived)
+                                        {
+                                            <div class="grid gap-1">
+                                                <label class="text-xs font-semibold" for="receive-@line.Id">Por recibir · @DisplayFormat.Quantity(remaining)</label>
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <input id="receive-@line.Id" type="number" class="min-h-10 w-24 rounded-lg border border-slate-300 px-2 text-sm"
+                                                           disabled="@_saving" value="@ReceiveText(line)" @oninput="e => _receiveQuantities[line.Id] = e.Value?.ToString() ?? string.Empty"
+                                                           aria-label="Cantidad a recibir de @line.ProductName en @order.Number" aria-describedby="receipt-hint-@line.Id"
+                                                           aria-invalid="@(!valid ? "true" : "false")" step="0.0001" min="0.0001" max="@remaining.ToString(CultureInfo.InvariantCulture)" />
+                                                    <button class="button button-secondary button-small min-h-10" @onclick="() => ReceiveAsync(order, line)" disabled="@(_saving || !valid)" aria-label="Recibir @line.ProductName en @order.Number"><AppIcon Name="check" />Recibir</button>
+                                                </div>
+                                                <small id="receipt-hint-@line.Id" class="@(valid ? "text-muted" : "text-rose-800")" aria-live="polite">@(valid ? $"Quedarán {DisplayFormat.Quantity(remaining - requested)} por recibir" : $"Usa de 0.0001 a {DisplayFormat.Quantity(remaining)}, hasta 4 decimales.")</small>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                            <td class="min-w-44 whitespace-normal text-right align-top tabular-nums">
+                                <span class="block font-bold text-ink">@Money(order.Total)</span>
+                                <small class="block text-muted">Base @Money(order.Subtotal) · Imp. @Money(order.TaxAmount)</small>
+                                <small class="block">Vence @(order.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small>
+                                <span class="mt-2 block font-semibold">Pendiente de pago por lo recibido · @Money(order.BalanceDue)</span>
+                                <small class="block">Abonado @Money(order.AmountPaid)</small>
+                                @if (order.Payments.Count > 0)
+                                {
+                                    <details class="text-xs text-muted">
+                                        <summary class="cursor-pointer py-2">@order.Payments.Count pago(s)</summary>
+                                        @foreach (var payment in order.Payments)
+                                        {
+                                            <span class="block py-1">@Money(payment.Amount) · @PaymentMethodLabel(payment.Method) · @Clock.ToBusinessTime(payment.CreatedAtUtc).ToString("dd/MM/yy HH:mm")</span>
+                                        }
+                                    </details>
+                                }
+                                @if (order.Status is PurchaseStatus.Received or PurchaseStatus.PartiallyReceived)
+                                {
+                                    <a class="mt-2 inline-flex min-h-9 items-center text-xs font-semibold text-brand-700 underline" href="/app/purchase-invoices?order=@order.Id">Conciliar factura</a>
+                                }
+                                <AuthorizeView Policy="SupplierPayments"><a class="block py-2 text-xs font-semibold text-brand-700 underline" href="/app/payables">Gestionar pagos</a></AuthorizeView>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de órdenes de compra"><span class="text-sm text-muted" aria-live="polite" aria-atomic="true">Mostrando @_orders.Count de @_totalOrders · página @_orderPage de @OrderTotalPages</span><div class="flex gap-2"><PageControls Previous="PreviousOrderPageAsync" Next="NextOrderPageAsync" PreviousDisabled="@(_orderPage <= 1)" NextDisabled="@(_orderPage >= OrderTotalPages)" /></div></nav> }
 </section>
-@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
 
-@if (_cancelOrder is not null) { <div class="modal-backdrop" @onclick="() => _cancelOrder = null"><section class="modal-card confirm-card" @onclick:stopPropagation="true"><div class="modal-heading"><div><span class="eyebrow">ORDEN DE COMPRA</span><h2>Cancelar orden</h2><p>Se cancelará @_cancelOrder.Number. No se ha recibido ni pagado, por lo que no se modificará inventario ni caja.</p></div><button class="icon-button" aria-label="Cerrar" @onclick="() => _cancelOrder = null"><AppIcon Name="close" /></button></div>@if (_error is not null) { <div class="inline-error">@_error</div> }<div class="modal-actions"><button class="button button-secondary" @onclick="() => _cancelOrder = null"><AppIcon Name="arrow-left" />Volver</button><button class="button button-primary" @onclick="CancelPurchaseAsync" disabled="@_saving"><AppIcon Name="check" />Confirmar cancelación</button></div></section></div> }
+
+@if (_cancelOrder is not null) { <div class="modal-backdrop" @onclick="() => _cancelOrder = null"><section class="modal-card confirm-card" @onclick:stopPropagation="true"><div class="modal-heading"><div><span class="eyebrow">ORDEN DE COMPRA</span><h2>Cancelar orden</h2><p class="wrap-anywhere">Se cancelará la orden de @_cancelOrder.SupplierName con folio <span class="select-all font-mono text-sm">@_cancelOrder.Number</span>. No se ha recibido ni pagado, por lo que no se modificará inventario ni caja.</p></div><button class="icon-button" aria-label="Cerrar" @onclick="() => _cancelOrder = null"><AppIcon Name="close" /></button></div>@if (_error is not null) { <div class="inline-error">@_error</div> }<div class="modal-actions"><button class="button button-secondary" @onclick="() => _cancelOrder = null"><AppIcon Name="arrow-left" />Volver</button><button class="button button-primary" @onclick="CancelPurchaseAsync" disabled="@_saving"><AppIcon Name="check" />Confirmar cancelación</button></div></section></div> }
 
 @code {
+    [SupplyParameterFromQuery(Name = "supplier")] private string? SupplierQuery { get; set; }
+    private string? _supplierLabel;
+    private bool _ready, _loading = true, _loadFailed;
+    private long _loadVersion;
+    private string _currency = "DOP";
     private const int OrderPageSize = 25;
     private SupplierCatalogSummaryDto _supplierSummary = new(0, 0);
     private List<PurchaseOrderDto> _orders = [];
@@ -62,7 +220,7 @@
     private int OrderTotalPages => Math.Max(1, (int)Math.Ceiling(_totalOrders / (double)OrderPageSize));
     private List<WarehouseDto> _warehouses = [];
     private readonly List<PurchaseDraftLine> _draftLines = [];
-    private readonly Dictionary<Guid, decimal> _receiveQuantities = [];
+    private readonly Dictionary<Guid, string> _receiveQuantities = [];
     private readonly Dictionary<Guid, Guid> _receiveKeys = [];
     private PurchaseForm _purchaseForm = new();
     private Guid _selectedProductId;
@@ -80,30 +238,59 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _defaultTaxRate = (await TenantSettings.GetAsync()).DefaultTaxRate;
+        var settings = await TenantSettings.GetAsync();
+        _defaultTaxRate = settings.DefaultTaxRate;
+        _currency = settings.CurrencyCode;
         _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2);
         _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList();
         _purchaseForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
+        if (!string.IsNullOrWhiteSpace(SupplierQuery))
+        {
+            var supplier = Guid.TryParse(SupplierQuery, out var id) ? await SuppliersService.GetAsync(id) : null;
+            if (supplier is { IsActive: true })
+            {
+                _purchaseForm.SupplierId = supplier.Id;
+                SetSupplier(supplier);
+            }
+            else _error = "El proveedor no está disponible en esta empresa. Selecciona otro proveedor activo.";
+        }
+        _ready = true;
         await LoadAsync();
     }
 
+    private void SetSupplier(SupplierDto? supplier) => _supplierLabel = supplier?.Name;
+
     private async Task LoadAsync()
     {
-        _supplierSummary = await SuppliersService.GetSummaryAsync();
-        var orderPage = await Store.GetPurchaseOrdersPageAsync(_orderSearch, _orderStatus, _orderPage, OrderPageSize);
-        _orders = orderPage.Items.ToList();
-        _orderPage = orderPage.Page;
-        _totalOrders = orderPage.TotalItems;
-        _openOrders = orderPage.OpenOrders;
-        _pendingUnits = orderPage.PendingUnits;
-        _outstandingBalance = orderPage.OutstandingBalance;
-        _receiveQuantities.Clear();
-        foreach (var line in _orders.SelectMany(x => x.Lines))
+        var version = ++_loadVersion;
+        _loading = true;
+        try
         {
-            _receiveQuantities[line.Id] = line.Quantity - line.ReceivedQuantity;
-            _receiveKeys.TryAdd(line.Id, Guid.NewGuid());
+            var orderPage = await Store.GetPurchaseOrdersPageAsync(_orderSearch, _orderStatus, _orderPage, OrderPageSize);
+            if (version != _loadVersion) return;
+            var summary = await SuppliersService.GetSummaryAsync();
+            if (version != _loadVersion) return;
+            _supplierSummary = summary;
+            _orders = orderPage.Items.ToList();
+            _orderPage = orderPage.Page;
+            _totalOrders = orderPage.TotalItems;
+            _openOrders = orderPage.OpenOrders;
+            _pendingUnits = orderPage.PendingUnits;
+            _outstandingBalance = orderPage.OutstandingBalance;
+            _loadFailed = false;
         }
+        catch (Exception ex)
+        {
+            if (version != _loadVersion) return;
+            _loadFailed = true;
+            Logger.LogError(ex, "No se pudo actualizar el registro de órdenes.");
+        }
+        finally { if (version == _loadVersion) _loading = false; }
     }
+
+    private bool HasRepeatedEnding(PurchaseOrderDto order) =>
+        CommercialFolio.HasGeneratedOrderNumber(order.Number)
+        && _orders.Any(other => other.Id != order.Id && other.Number.EndsWith(order.Number[^8..], StringComparison.OrdinalIgnoreCase));
 
     private async Task SearchOrdersAsync()
     {
@@ -135,7 +322,7 @@
 
     private async Task CancelPurchaseAsync()
     {
-        if (_cancelOrder is not { } order) return;
+        if (_saving || _loading || _cancelOrder is not { } order) return;
         _saving = true; _error = null;
         try { await Store.CancelPurchaseOrderAsync(order.Id); _cancelOrder = null; _notice = "Orden cancelada sin alterar el inventario."; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; await LoadAsync(); _cancelOrder = _orders.SingleOrDefault(x => x.Id == order.Id); }
@@ -143,8 +330,40 @@
         finally { _saving = false; }
     }
 
+    private PurchaseDraftLine? _editingLine;
+    private string _editQuantity = "", _editCost = "";
+
+    private void EditLine(PurchaseDraftLine line)
+    {
+        if (_saving || _editingLine is not null || !_draftLines.Contains(line)) return;
+        _editingLine = line;
+        _editQuantity = line.Quantity.ToString(CultureInfo.InvariantCulture);
+        _editCost = line.UnitCost.ToString("0.00", CultureInfo.InvariantCulture);
+    }
+
+    private string? ValidateEdit(out int units, out decimal cost)
+    {
+        cost = 0;
+        if (!int.TryParse(_editQuantity, NumberStyles.None, CultureInfo.InvariantCulture, out units) || units <= 0)
+            return "Usa una cantidad entera mayor que cero.";
+        if (!decimal.TryParse(_editCost.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out cost)
+            || cost > 9_999_999_999.99m || decimal.Round(cost, 2) != cost)
+            return "Usa un costo de 0 a 9999999999,99 sin separadores de miles y con hasta dos decimales.";
+        return units * cost > 999_999_999_999.99m ? "El importe supera el límite por línea. Revisa la cantidad y el costo." : null;
+    }
+
+    private void ApplyEdit()
+    {
+        if (_saving || _editingLine is not { } line || ValidateEdit(out var units, out var cost) is not null) return;
+        var index = _draftLines.IndexOf(line);
+        if (index < 0) return;
+        _draftLines[index] = line with { Quantity = units, UnitCost = cost };
+        _editingLine = null;
+    }
+
     private void AddLine()
     {
+        if (_saving || _editingLine is not null) return;
         _error = null;
         if (_selectedProductId == Guid.Empty || _lineQuantity <= 0 || _unitCost < 0 || _taxRatePercent is < 0 or > 100) { _error = "Selecciona un producto, cantidad, costo e impuesto válidos."; return; }
         var product = _selectedProduct;
@@ -160,44 +379,64 @@
         _selectedProductId = Guid.Empty; _selectedProduct = null; _lineQuantity = 1; _unitCost = 0; _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2);
     }
 
-    private void RemoveLine(Guid productId, decimal taxRate) => _draftLines.RemoveAll(x => x.ProductId == productId && x.TaxRate == taxRate);
+    private void RemoveLine(Guid productId, decimal taxRate)
+    {
+        if (_saving || _editingLine is not null) return;
+        _draftLines.RemoveAll(x => x.ProductId == productId && x.TaxRate == taxRate);
+    }
     private static decimal DraftLineTax(PurchaseDraftLine line) => decimal.Round(line.LineTotal * line.TaxRate, 2, MidpointRounding.AwayFromZero);
 
     private async Task CreatePurchaseAsync()
     {
-        _saving = true; _error = null;
+        if (_saving || !_ready || _editingLine is not null || _draftLines.Count == 0 || _selectedProductId != Guid.Empty) return;
+        _saving = true; _error = null; _notice = null;
         try
         {
             var lines = _draftLines.Select(x => new CreatePurchaseLineRequest(x.ProductId, x.Quantity, x.UnitCost, x.TaxRate)).ToArray();
             var warehouseName = WarehouseName(_purchaseForm.WarehouseId);
-            await Store.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(_purchaseForm.SupplierId, _purchaseForm.Reference, lines, _purchaseForm.DueDate, _purchaseForm.WarehouseId));
-            _draftLines.Clear(); _purchaseForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2); _notice = $"Orden creada para {warehouseName}; el inventario cambia al recibir los productos."; await LoadAsync();
+            var created = await Store.CreatePurchaseOrderAsync(new CreatePurchaseOrderRequest(_purchaseForm.SupplierId, _purchaseForm.Reference, lines, _purchaseForm.DueDate, _purchaseForm.WarehouseId));
+            _draftLines.Clear();
+            _purchaseForm = new() { WarehouseId = created.WarehouseId };
+            _supplierLabel = null;
+            _taxRatePercent = decimal.Round(_defaultTaxRate * 100m, 2);
+            _notice = $"Orden {CommercialFolio.ForOrderNotice(created.Number)} creada para {warehouseName}. El inventario cambia al recibir los productos.";
+            await LoadAsync();
         }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo crear la orden de compra."); _error = "No se pudo crear la orden de compra."; }
         finally { _saving = false; }
     }
 
-    private async Task ReceiveAsync(Guid orderId, Guid lineId)
+    private string ReceiveText(PurchaseLineDto line) => _receiveQuantities.GetValueOrDefault(line.Id)
+        ?? (line.Quantity - line.ReceivedQuantity).ToString("0.####", CultureInfo.InvariantCulture);
+
+    private bool TryReceiveQuantity(PurchaseLineDto line, out decimal quantity) =>
+        decimal.TryParse(ReceiveText(line), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out quantity)
+        && quantity > 0 && quantity <= line.Quantity - line.ReceivedQuantity && decimal.Round(quantity, 4) == quantity;
+
+    private async Task ReceiveAsync(PurchaseOrderDto order, PurchaseLineDto line)
     {
-        if (_saving) return;
+        if (_saving || _loading || _loadFailed || !_orders.Contains(order) || !TryReceiveQuantity(line, out var quantity)) return;
         _saving = true; _error = null; _notice = null;
         try
         {
             var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-            var actorId = Guid.Parse(auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
-            await Store.ReceivePurchaseOrderAsync(orderId, actorId, new ReceivePurchaseOrderRequest(_receiveKeys[lineId], [new ReceivePurchaseLineRequest(lineId, _receiveQuantities[lineId])]));
-            _notice = "Recepción guardada y existencias actualizadas."; await LoadAsync();
-            _receiveKeys[lineId] = Guid.NewGuid();
+            var actorId = Guid.Parse(auth.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            _receiveKeys.TryAdd(line.Id, Guid.NewGuid());
+            await Store.ReceivePurchaseOrderAsync(order.Id, actorId, new ReceivePurchaseOrderRequest(_receiveKeys[line.Id], [new ReceivePurchaseLineRequest(line.Id, quantity)]));
+            _receiveKeys.Remove(line.Id);
+            _receiveQuantities.Remove(line.Id);
+            _notice = $"Recepción guardada y existencias actualizadas. Orden {CommercialFolio.ForOrderNotice(order.Number)} · {line.Sku} · {DisplayFormat.Quantity(quantity)} unidades.";
+            await LoadAsync();
         }
         catch (DomainException ex) { _error = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la recepción."); _error = "No se pudo registrar la recepción."; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo verificar la recepción."); _error = "No se pudo confirmar la recepción. Verifica el registro antes de volver a intentarlo."; }
         finally { _saving = false; }
     }
 
     private static string StatusLabel(PurchaseStatus status) => status switch { PurchaseStatus.Draft => "Pendiente", PurchaseStatus.PartiallyReceived => "Parcial", PurchaseStatus.Received => "Recibida", _ => "Cancelada" };
     private static string PaymentMethodLabel(SupplierPaymentMethod method) => method switch { SupplierPaymentMethod.Cash => "Efectivo", SupplierPaymentMethod.BankTransfer => "Transferencia", SupplierPaymentMethod.Card => "Tarjeta", SupplierPaymentMethod.Check => "Cheque", _ => "Otro" };
-    private static string Money(decimal value) => DisplayFormat.Money(value);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currency, showCents: true);
 
     private sealed record PurchaseDraftLine(Guid ProductId, string ProductName, int Quantity, decimal UnitCost, decimal TaxRate) { public decimal LineTotal => decimal.Round(UnitCost * Quantity, 2, MidpointRounding.AwayFromZero); }
     private string WarehouseName(Guid id) => _warehouses.FirstOrDefault(x => x.Id == id)?.Name ?? "almacén seleccionado";

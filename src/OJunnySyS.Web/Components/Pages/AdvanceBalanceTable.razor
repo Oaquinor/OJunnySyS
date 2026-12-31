@@ -1,0 +1,127 @@
+<section class="panel advance-directory" aria-labelledby="pending-advances" aria-busy="@Loading.ToString().ToLowerInvariant()">
+    <header>
+        <div>
+            <span class="eyebrow">SALDOS DISPONIBLES</span>
+            <h2 id="pending-advances">Anticipos pendientes</h2>
+        </div>
+        <button type="button" class="button button-secondary button-small" @onclick="Reload" disabled="@Busy">
+            <AppIcon Name="refresh" />Actualizar
+        </button>
+    </header>
+    <form class="advance-filter" @onsubmit="Find" @onsubmit:preventDefault>
+        <div class="search-control">
+            <AppIcon Name="search" />
+            <input type="search" aria-label="Buscar anticipos" placeholder="Nombre, número o referencia" maxlength="120"
+                   disabled="@Busy" @bind="_text" @bind:event="oninput" />
+        </div>
+        <button class="button button-secondary" type="submit" disabled="@Busy"><AppIcon Name="filter" />Filtrar</button>
+        @if (Query.Length > 0)
+        {
+            <button class="button button-secondary" type="button" @onclick="Reset" disabled="@Busy">
+                <AppIcon Name="close" />Limpiar
+            </button>
+        }
+    </form>
+    @if (Loading)
+    {
+        <p role="status" class="advance-feedback">Consultando anticipos…</p>
+    }
+    else if (Entries.Count == 0)
+    {
+        <p role="status" class="advance-feedback">@(Query.Length == 0 ? "No hay anticipos pendientes." : $"No hay anticipos que coincidan con «{Query}».")</p>
+    }
+    else
+    {
+        <div class="advance-sum" role="status">
+            <span>@(Entries.Count == 1 ? "1 anticipo" : $"{Entries.Count} anticipos") @(Query.Length == 0 ? "" : $"· «{Query}»")</span>
+            <span>Saldo de esta lista <strong>@Money(Entries.Sum(x => x.RemainingAmount))</strong></span>
+        </div>
+        @if (Entries.Count == 200)
+        {
+            <p class="advance-feedback">Se muestran hasta 200 registros. Filtra por referencia o número para localizar otro saldo.</p>
+        }
+        <div class="advance-scroll" tabindex="0" role="region" aria-label="Saldos para aplicar">
+            <table>
+                <thead><tr><th>Anticipo</th><th>@PartyLabel</th><th>Original / aplicado</th><th>Disponible</th></tr></thead>
+                <tbody>
+                @foreach (var entry in Entries)
+                {
+                    <tr @key="entry.Id" class="@(entry.Id == SelectedId ? "advance-active" : null)">
+                        <td data-name="Anticipo"><CommercialFolio Advance="true" Number="@entry.Number" Query="@Query" RepeatedHint="@_repeated.Contains(CommercialFolio.AdvanceHint(entry.Number))" /><small>@entry.IssuedOn.ToString("dd/MM/yyyy") · @entry.Method</small></td>
+                        <td data-name="@PartyLabel">@entry.Party<small>@entry.Reference</small></td>
+                        <td data-name="Original / aplicado">@Money(entry.Amount)<small>@Money(entry.AppliedAmount) aplicado</small></td>
+                        <td data-name="Disponible">
+                            <button type="button" class="button button-secondary button-small" disabled="@Busy"
+                                    aria-label="@($"Elegir anticipo {entry.Number} de {entry.Party} por {Money(entry.RemainingAmount)}")"
+                                    title="Elegir para aplicar" @onclick="() => Pick.InvokeAsync(entry.Id)">
+                                @Money(entry.RemainingAmount)<AppIcon Name="@(entry.Id == SelectedId ? "check" : "arrow-right")" />
+                            </button>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    public sealed record Entry(Guid Id, string Number, Guid PartyId, string Party,
+        decimal Amount, decimal AppliedAmount, decimal RemainingAmount, string Method, string? Reference, DateOnly IssuedOn);
+
+    public sealed class Selection
+    {
+        public IReadOnlyList<Entry> Entries { get; private set; } = [];
+        public string Query { get; private set; } = "";
+        public Entry? Current { get; private set; }
+        public bool Outside => Current is not null && Entries.All(x => x.Id != Current.Id);
+        public IEnumerable<Entry> Choices => Outside ? Entries.Prepend(Current!) : Entries;
+        public string Label(Entry item)
+        {
+            var hint = CommercialFolio.AdvanceHint(item.Number);
+            return Choices.Any(x => x.Id != item.Id && string.Equals(CommercialFolio.AdvanceHint(x.Number), hint, StringComparison.OrdinalIgnoreCase))
+                ? item.Number : hint;
+        }
+        public void Select(Guid id) => Current = Choices.FirstOrDefault(x => x.Id == id);
+        public async Task RefreshAsync(string query, Func<string, Task<IReadOnlyList<Entry>>> find)
+        {
+            var next = await find(query);
+            var current = Current;
+            if (current is not null)
+            {
+                var byId = next.FirstOrDefault(x => x.Id == current.Id);
+                if (byId is null)
+                {
+                    var other = await find(current.Number);
+                    byId = other.FirstOrDefault(x => x.Id == current.Id);
+                }
+                Current = byId;
+            }
+            Query = query;
+            Entries = next;
+        }
+    }
+
+    [Parameter, EditorRequired] public string PartyLabel { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Entry> Entries { get; set; } = [];
+    [Parameter, EditorRequired] public EventCallback<string> Search { get; set; }
+    [Parameter, EditorRequired] public EventCallback<Guid> Pick { get; set; }
+    [Parameter, EditorRequired] public EventCallback Reload { get; set; }
+    [Parameter] public Guid SelectedId { get; set; }
+    [Parameter] public string Query { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Loading { get; set; }
+
+    private HashSet<string> _repeated = [];
+    private string _text = "";
+    private string _lastQuery = "";
+    protected override void OnParametersSet()
+    {
+        _repeated = Entries.GroupBy(x => CommercialFolio.AdvanceHint(x.Number), StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (_lastQuery != Query) _text = _lastQuery = Query;
+    }
+    private Task Find() => Busy ? Task.CompletedTask : Search.InvokeAsync(_text.Trim());
+    private Task Reset() => Search.InvokeAsync("");
+    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+}

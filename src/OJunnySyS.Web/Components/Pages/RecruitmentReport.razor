@@ -1,8 +1,11 @@
 @using OJunnySyS.Domain.HumanResources
 @using OJunnySyS.Application.Abstractions
 <details class="my-3 grid min-w-0 rounded-xl border border-line bg-white p-4">
-    <summary class="cursor-pointer font-bold">Informe de selección</summary>
-    <p class="py-2 text-sm">Etapa actual según fecha de postulación · @Board.TimeZoneId</p>
+    <summary class="cursor-pointer font-bold"><AppIcon Name="report" CssClass="mr-1 inline size-4" />Informe de selección</summary>
+    <div class="my-3 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm">Etapa actual de quienes se postularon en el período · @Board.TimeZoneId</p>
+        <button type="button" class="button button-secondary" @onclick="ClearFilters"><AppIcon Name="filter" />Limpiar filtros del informe</button>
+    </div>
     <div class="grid min-w-0 gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
         <label class="grid min-w-0 gap-1">Vacante del informe<select class="min-w-0 w-full" @bind="_job">
             <option value="@Guid.Empty">Todas las vacantes</option>
@@ -18,17 +21,57 @@
     else
     {
         var rows = Filter().ToArray();
-        <output class="my-3 block font-bold" data-report-count="@rows.Length">Candidaturas · @rows.Length</output>
-        @foreach (var group in rows.GroupBy(x => (x.VacancyId, x.Stage)))
+        var jobs = Board.Vacancies.ToDictionary(x => x.Id, x => x.Title);
+        <output class="my-3 block font-bold tabular-nums" data-report-count="@rows.Length">Candidaturas · @rows.Length</output>
+        @if (rows.Length == 0)
         {
-            <div class="flex min-w-0 flex-wrap justify-between gap-2 border-t border-line py-2 text-sm [overflow-wrap:anywhere]" data-count="@group.Count()">
-                <span>@Board.Vacancies.FirstOrDefault(x => x.Id == group.Key.VacancyId)?.Title · @group.Key.Stage</span><strong>@group.Count()</strong>
-            </div>
+            <p class="text-sm">@(Board.Candidates.Count == 0 ? "Aún no hay postulaciones registradas." : "No hay postulaciones con estos filtros. Amplía el período o cambia la etapa.")</p>
+        }
+        else
+        {
+            <p class="mb-2 text-sm text-slate-600">Cada barra muestra la parte del total filtrado que ocupa una vacante en una etapa. Abre una fila para ver las candidaturas.</p>
+            @foreach (var group in rows.GroupBy(x => (x.VacancyId, x.Stage)).OrderByDescending(x => x.Count()).ThenBy(x => x.Key.Stage))
+            {
+                var count = group.Count();
+                var title = jobs.GetValueOrDefault(group.Key.VacancyId, "Vacante sin título");
+                <details @key="group.Key" class="min-w-0 border-t border-line py-2 text-sm [overflow-wrap:anywhere]" data-count="@count">
+                    <summary class="cursor-pointer">
+                        <span class="inline-grid w-[92%] items-center gap-2 align-middle sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
+                            <span><strong>@title</strong> · @group.Key.Stage</span>
+                            <meter aria-hidden="true" min="0" max="@rows.Length" value="@count" class="h-4 w-full"></meter>
+                            <strong class="tabular-nums">@count de @rows.Length</strong>
+                        </span>
+                    </summary>
+                    <ul class="my-2 grid gap-1 border-l-2 border-line pl-4">
+                        @foreach (var person in group)
+                        {
+                            <li @key="person.Id" class="flex flex-wrap items-center justify-between gap-2 py-1">
+                                <span>@person.Name</span>
+                                @if (OnOpen.HasDelegate)
+                                {
+                                    <button type="button" class="button button-secondary" disabled="@Busy"
+                                            aria-label="Ver candidatura de @person.Name" @onclick="() => OnOpen.InvokeAsync(person)">
+                                        <AppIcon Name="document" />Ver candidatura
+                                    </button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </details>
+            }
         }
     }
 </details>
 @code {
     [Parameter, EditorRequired] public RecruitmentBoard Board { get; set; } = default!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Candidacy> OnOpen { get; set; }
+    private void ClearFilters()
+    {
+        _job = Guid.Empty;
+        _stage = null;
+        _from = _to = null;
+    }
     private Guid _job;
     private HiringStage? _stage;
     private DateTime? _from, _to;

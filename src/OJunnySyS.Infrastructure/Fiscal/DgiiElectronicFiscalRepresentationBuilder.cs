@@ -12,10 +12,19 @@ namespace OJunnySyS.Infrastructure.Fiscal;
 /// <summary>Builds the locally generated DGII verification timbre for a signed fiscal document.</summary>
 public sealed class DgiiElectronicFiscalRepresentationBuilder(IElectronicFiscalLocationCatalog locations) : IDgiiElectronicFiscalRepresentationBuilder
 {
-    private const string StandardTimbreUrl = "https://ecf.dgii.gov.do/ecf/ConsultaTimbre";
-    private const string ConsumerSummaryTimbreUrl = "https://fc.dgii.gov.do/eCF/ConsultaTimbreFC";
+    private static string TimbreUrl(bool summary, string environment)
+    {
+        var prefix = environment switch
+        {
+            "test" => "testecf",
+            "certification" => "certecf",
+            "production" => summary ? "eCF" : "ecf",
+            _ => throw new DomainException("El ambiente del comprobante no admite una consulta de timbre.")
+        };
+        return summary ? $"https://fc.dgii.gov.do/{prefix}/ConsultaTimbreFC" : $"https://ecf.dgii.gov.do/{prefix}/ConsultaTimbre";
+    }
 
-    public ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary)
+    public ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary, string environment = "production")
     {
         if (string.IsNullOrWhiteSpace(signedXml) || signedXml.Length > 2_000_000)
             throw new DomainException("El e-CF firmado está vacío o supera el máximo permitido.");
@@ -84,7 +93,7 @@ public sealed class DgiiElectronicFiscalRepresentationBuilder(IElectronicFiscalL
                 ["FechaFirma"] = signatureDate,
                 ["CodigoSeguridad"] = securityCode
             };
-        var baseUrl = isConsumerSummary ? ConsumerSummaryTimbreUrl : StandardTimbreUrl;
+        var baseUrl = TimbreUrl(isConsumerSummary, environment);
         var queryUrl = baseUrl + "?" + string.Join("&", query.Select(x =>
             $"{x.Key}={Uri.EscapeDataString(x.Value)}"));
 

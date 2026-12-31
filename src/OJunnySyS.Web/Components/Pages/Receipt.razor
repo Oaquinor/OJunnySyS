@@ -15,33 +15,72 @@
 @inject NavigationManager Navigation
 
 <PageTitle>Recibo · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="VENTAS / RECIBO" Title="Comprobante de venta" Description="Consulta o imprime el detalle de esta transacción.">
-    <Actions><ReceiptPrintQuickSettings /><a class="button button-secondary" href="/app/pos" data-enhance-nav="false" @onclick="ReturnToPointOfSale" @onclick:preventDefault="true">Volver al punto de venta</a><a class="button button-secondary" href="/app/sales">Historial de ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
+<PageHeader Eyebrow="VENTAS / RECIBO" Title="Comprobante de venta" Description="Revisa los importes y el estado de la venta antes de imprimir.">
+    <Actions><a class="button button-secondary" href="/app/pos" data-enhance-nav="false" @onclick="ReturnToPointOfSale" @onclick:preventDefault="true"><AppIcon Name="arrow-left" />Volver al punto de venta</a><a class="button button-secondary" href="/app/sales"><AppIcon Name="clock" />Historial de ventas</a>@if (_receipt is not null) { <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir recibo</button> }</Actions>
 </PageHeader>
 
-@if (_loading) { <div class="panel receipt-loading">Cargando recibo…</div> }
+@if (_loading) { <div class="panel receipt-loading" role="status">Cargando recibo…</div> }
 else if (_readError is not null) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">@_readError</div> }
-else if (_receipt is null) { <EmptyState Icon="▤" Title="No encontramos este recibo" Description="La venta no existe o no pertenece a tu empresa." /> }
+else if (_receipt is null) { <EmptyState Icon="receipt" Title="No encontramos este recibo" Description="La venta no existe o no pertenece a tu empresa." /> }
 else
 {
     var branch = _receipt.BranchPrintDetails;
     var layout = branch?.Layout;
+    var visibility = ReceiptVisibility.For(_receipt, _settings);
     var template = _printOverride ?? _posDesign;
     var width = layout?.PaperWidthMm ?? _settings?.ReceiptPaperWidthMm ?? 80;
     var paper = template is null ? new ReportPaperSettings(width, width == 210 ? 297 : 0, 0, width != 210) : ReportPaperSettings.From(template);
     var left = template is null ? layout?.MarginLeftMm ?? _settings?.ReceiptMarginLeftMm ?? 0 : (int)paper.MarginMm;
     var right = template is null ? layout?.MarginRightMm ?? _settings?.ReceiptMarginRightMm ?? 0 : (int)paper.MarginMm;
-    <details class="mx-auto my-3 max-w-xl rounded-xl border border-slate-200 bg-white p-3 print:hidden">
-        <summary class="cursor-pointer text-sm font-semibold">Configurar página · @paper.WidthMm mm · área útil @(paper.WidthMm - left - right) mm</summary>
-        <div class="grid gap-3 pt-3 sm:grid-cols-2">
+    var showFiscal = _receipt.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf);
+    var showReturns = _receipt.Status == SaleStatus.Completed && (_paymentMethods.Count > 0 || _receipt.Returns is { Count: > 0 });
+    <section aria-label="Resumen de la venta" class="receipt-brief mb-3 flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-2 border-y border-line py-3 text-sm tabular-nums print:hidden">
+        <div class="min-w-0 [overflow-wrap:anywhere]">
+            <strong class="block text-ink">@_receipt.Number</strong>
+            <span class="text-xs text-muted">@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy · HH:mm")</span>
+        </div>
+        <div class="flex min-w-0 flex-wrap gap-x-5 gap-y-1 [overflow-wrap:anywhere]">
+            <div class="grid min-w-0 gap-0.5"><span class="text-xs text-muted">Total original</span><strong class="text-base text-ink">@Money(_receipt.Total)</strong></div>
+            @if (_receipt.Status == SaleStatus.Voided)
+            {
+                <strong class="self-center text-rose-800">Venta anulada</strong>
+            }
+            else if (_receipt.Returns is { Count: > 0 } notes)
+            {
+                <div class="grid min-w-0 gap-0.5"><span class="text-xs text-muted">Notas de crédito</span><strong class="text-base text-brand-700">@notes.Count</strong></div>
+            }
+            else if (_receipt.DueDate is { } due)
+            {
+                <div class="grid min-w-0 gap-0.5"><span class="text-xs text-muted">Vencimiento</span><strong class="text-base text-ink">@due.ToString("dd/MM/yyyy")</strong></div>
+            }
+        </div>
+        @if (showFiscal || showReturns)
+        {
+            <nav aria-label="Ir a una sección del recibo" class="flex min-w-0 flex-wrap items-center gap-x-4">
+                @if (showFiscal)
+                {
+                    <button type="button" class="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-700 underline underline-offset-4" @onclick="FocusFiscalAsync"><AppIcon Name="document" />Ir a e-CF</button>
+                }
+                @if (showReturns)
+                {
+                    <button type="button" class="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-700 underline underline-offset-4" @onclick="FocusReturnsAsync"><AppIcon Name="return" />Ir a devoluciones</button>
+                }
+            </nav>
+        }
+    </section>
+    <div class="receipt-desk grid min-w-0 grid-cols-1 items-start gap-4" data-roll="@(paper.Continuous && paper.WidthMm <= 90 && (showReturns || showFiscal) ? "yes" : "no")">
+    <div class="receipt-column min-w-0">
+    <details class="mx-auto mb-3 min-w-0 max-w-xl rounded-xl border border-slate-200 bg-white px-3 print:hidden">
+        <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold">Configurar página · @paper.WidthMm mm · área útil @(paper.WidthMm - left - right) mm</summary>
+        <div class="grid min-w-0 gap-3 pb-3 sm:grid-cols-2">
             @if (_printOverride is null)
             {
-                <button type="button" class="button button-secondary" @onclick='() => _printOverride = new ReportDesignDocument { Paper = template?.Paper ?? (width == 210 ? "A4" : $"Térmico {width} mm"), CustomWidthMm = (int)paper.WidthMm, Margin = template?.Margin ?? "Normal" }'>Cambiar solo esta impresión</button>
+                <button type="button" class="button button-secondary" @onclick='() => _printOverride = new ReportDesignDocument { Paper = template?.Paper ?? (width == 210 ? "A4" : $"Térmico {width} mm"), CustomWidthMm = (int)paper.WidthMm, Margin = template?.Margin ?? "Normal" }'><AppIcon Name="print" />Cambiar solo esta impresión</button>
             }
             else
             {
                 <PaperOptions Document="_printOverride" Changed="RefreshPreview" />
-                <button type="button" class="button button-secondary" @onclick="() => _printOverride = null">Restaurar formato</button>
+                <button type="button" class="button button-secondary" @onclick="() => _printOverride = null"><AppIcon Name="return" />Restaurar formato</button>
             }
 
         </div>
@@ -60,9 +99,9 @@ else
             @if (!string.IsNullOrWhiteSpace(branch?.Header ?? _settings.ReceiptHeader)) { <div class="receipt-note">@(branch?.Header ?? _settings.ReceiptHeader)</div> }
         }
         <div class="receipt-rule"></div>
-        <div class="receipt-meta grid gap-1 text-xs [&>div]:grid"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@_receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(_receipt.RegisterCode ?? "—")</strong></div></div>
+        <div class="receipt-meta grid gap-1 text-xs [&>div]:grid"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@_receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(_receipt.CreatedAtUtc).ToString("dd/MM/yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(_receipt.RegisterCode ?? "—")</strong></div></div>
         @if (!string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) { <div class="receipt-customer grid text-xs"><span>NCF · @_receipt.FiscalNcfType</span><strong class="font-mono text-xs text-slate-400">@_receipt.FiscalNcf</strong><small>Comprobante fiscal en papel</small></div> }
-        @if ((layout?.ShowCustomer ?? _settings?.ReceiptShowCustomer ?? true)) { <div class="receipt-customer grid text-xs"><span>CLIENTE</span><strong>@_receipt.CustomerName</strong></div> }
+        @if ((visibility.Customer)) { <div class="receipt-customer grid text-xs"><span>CLIENTE</span><strong>@_receipt.CustomerName</strong></div> }
         @if (!string.IsNullOrWhiteSpace(_receipt.SellerName)) { <div class="receipt-customer grid text-xs"><span>VENDEDOR</span><strong>@_receipt.SellerName</strong></div> }
         @if (!string.IsNullOrWhiteSpace(_receipt.PriceListName)) { <div class="receipt-customer grid text-xs"><span>LISTA DE PRECIOS</span><strong>@_receipt.PriceListName</strong></div> }
         @if (paper.Continuous || paper.WidthMm < 150)
@@ -72,10 +111,10 @@ else
                 {
                     <div class="grid min-w-0 break-inside-avoid gap-1">
                         <strong>@line.ProductName</strong>
-                        @if (layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true) { <span>@line.Sku</span> }
+                        @if (visibility.Sku) { <span>@line.Sku</span> }
                         <div class="flex flex-wrap justify-between gap-1 tabular-nums">
-                            <span>@line.Quantity @(line.Quantity == 1 ? "ud." : "uds.") @if (layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true) { <span>× @Money(line.UnitPrice)</span> }</span>
-                            @if (layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true) { <strong>@Money(line.LineTotal)</strong> }
+                            <span>@DisplayFormat.Quantity(line.Quantity) @(line.Quantity == 1 ? "ud." : "uds.")@if (visibility.UnitPrice) { <span> × @Money(line.UnitPrice)</span> }</span>
+                            @if (visibility.LineTotals) { <strong>@Money(line.LineTotal)</strong> }
                         </div>
                         @if (line.DiscountAmount > 0) { <span>Descuento −@Money(line.DiscountAmount)</span> }
                     </div>
@@ -84,9 +123,9 @@ else
         }
         else
         {
-        <div class="table-wrap"><table class="w-full table-fixed"><thead><tr><th class="w-2/5">ARTÍCULO</th><th class="w-[15%] whitespace-nowrap text-right">CANT.</th>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <th class="text-right">PRECIO</th> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <th class="text-right">IMPORTE</th> }</tr></thead><tbody>@foreach (var line in _receipt.Lines) { <tr><td><strong>@line.ProductName</strong><small class="mt-1 block text-[0.6875rem] text-slate-600">Impuesto @($"{line.TaxRate * 100m:0.##}%")</small>@if (line.DiscountAmount > 0) { <small class="mt-1 block text-[0.6875rem] text-slate-600">Descuento @($"{line.DiscountPercent:0.##}%") · −@Money(line.DiscountAmount)</small> }@if ((layout?.ShowSku ?? _settings?.ReceiptShowSku ?? true)) { <small class="mt-1 block text-[0.6875rem] text-slate-600">@line.Sku</small> }</td><td class="text-right">@line.Quantity</td>@if ((layout?.ShowUnitPrice ?? _settings?.ReceiptShowUnitPrice ?? true)) { <td class="text-right">@Money(line.UnitPrice)</td> }@if ((layout?.ShowLineTotals ?? _settings?.ReceiptShowLineTotals ?? true)) { <td class="text-right">@Money(line.LineTotal)</td> }</tr> }</tbody></table></div>
+        <div class="table-wrap"><table class="w-full table-fixed"><thead><tr><th class="w-2/5">ARTÍCULO</th><th class="w-[15%] whitespace-nowrap text-right">CANT.</th>@if ((visibility.UnitPrice)) { <th class="text-right">PRECIO</th> }@if ((visibility.LineTotals)) { <th class="text-right">IMPORTE</th> }</tr></thead><tbody>@foreach (var line in _receipt.Lines) { <tr><td><strong>@line.ProductName</strong>@if (visibility.Tax) { <small class="mt-1 block text-[0.6875rem] text-slate-600">Impuesto @($"{line.TaxRate * 100m:0.##}%")</small> }@if (line.DiscountAmount > 0) { <small class="mt-1 block text-[0.6875rem] text-slate-600">Descuento @($"{line.DiscountPercent:0.##}%") · −@Money(line.DiscountAmount)</small> }@if ((visibility.Sku)) { <small class="mt-1 block text-[0.6875rem] text-slate-600">@line.Sku</small> }</td><td class="text-right">@DisplayFormat.Quantity(line.Quantity)</td>@if ((visibility.UnitPrice)) { <td class="text-right">@Money(line.UnitPrice)</td> }@if ((visibility.LineTotals)) { <td class="text-right">@Money(line.LineTotal)</td> }</tr> }</tbody></table></div>
         }
-        <div class="receipt-totals grid break-inside-avoid gap-1 text-xs tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-1"><div><span>Subtotal</span><strong>@Money(_receipt.Subtotal + _receipt.DiscountAmount)</strong></div>@if (_receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(_receipt.DiscountAmount)</strong></div> }<div><span>Base imponible</span><strong>@Money(_receipt.Subtotal)</strong></div>@if ((layout?.ShowTax ?? _settings?.ReceiptShowTax ?? true)) { @foreach (var tax in _receipt.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key)) { <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div> } }<div class="receipt-grand border-t border-black pt-1 text-base font-bold"><span>Total</span><strong>@Money(_receipt.Total)</strong></div></div>
+        <div class="receipt-totals grid break-inside-avoid gap-1 text-xs tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-1"><div><span>Subtotal</span><strong>@Money(_receipt.Subtotal + _receipt.DiscountAmount)</strong></div>@if (_receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(_receipt.DiscountAmount)</strong></div> }<div><span>Subtotal neto</span><strong>@Money(_receipt.Subtotal)</strong></div>@if ((visibility.Tax)) { @foreach (var tax in _receipt.Lines.GroupBy(x => x.TaxRate).OrderBy(x => x.Key)) { <div><span>Impuesto (@($"{tax.Key * 100m:0.##}%"))</span><strong>@Money(tax.Sum(x => x.TaxAmount))</strong></div> } }<div class="receipt-grand border-t border-black pt-1 text-base font-bold"><span>Total</span><strong>@Money(_receipt.Total)</strong></div></div>
         <div class="receipt-payment grid text-xs"><span>FORMA DE PAGO</span><strong>@(_receipt.Payments is { Count: > 0 } ? string.Join(" + ", _receipt.Payments.Select(x => $"{x.MethodName}: {Money(x.Amount)}")) : DisplayFormat.PaymentLabel(_receipt.PaymentMethod))</strong></div>
         }
         else
@@ -108,7 +147,7 @@ else
         {
             <div class="receipt-customer grid text-xs"><span>CUENTAS DE DESTINO</span><strong>@string.Join(" · ", _receipt.Payments.Where(x => !string.IsNullOrWhiteSpace(x.BankAccountName)).Select(x => $"{x.MethodName}: {x.BankAccountName}"))</strong></div>
         }
-        @if (_receipt.Status == SaleStatus.Voided) { <div class="receipt-void">VENTA ANULADA</div> }
+        @if (_receipt.Status == SaleStatus.Voided) { <div class="receipt-void border-y-2 border-black py-2 text-center text-lg font-bold">VENTA ANULADA</div> }
         @if (_receipt.Returns is { Count: > 0 })
         {
             @foreach (var returned in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc))
@@ -138,35 +177,36 @@ else
             }
         }
     </article>
-    @if (_electronicFiscal?.Representation is not null || _returnElectronicFiscal.Values.Any(x => x.Representation is not null))
+    <AfterSaleLinks Receipt="_receipt" />
+        <div class="receipt-settings mx-auto max-w-xl print:hidden"><ReceiptPrintQuickSettings /></div>
+    </div>
+    <div class="receipt-work grid min-w-0 grid-cols-1 gap-4 [overflow-wrap:anywhere] print:hidden">
+    @if (showFiscal)
     {
-        <section class="electronic-fiscal-print-controls print:hidden mt-5 grid min-w-0 gap-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
-            <div class="grid gap-1"><span class="eyebrow">DOCUMENTO FISCAL DGII</span><h2 class="m-0 font-display text-lg font-bold text-ink">Representación impresa del e-CF</h2><p class="m-0 text-sm leading-6 text-muted">La vista fiscal incluye la identificación de emisor y cliente, detalle, impuestos, vigencia cuando corresponde y timbre electrónico. Imprime cada documento aceptado por separado.</p></div>
-            @if (_electronicFiscal?.Representation is { } invoiceRepresentation)
-            {
-                <div class="electronic-fiscal-print-entry grid gap-3"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@invoiceRepresentation.DocumentTitle · @_electronicFiscal.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(_electronicFiscal.Id))"><AppIcon Name="print" />Imprimir representación fiscal</button></div><ElectronicFiscalRepresentation Document="invoiceRepresentation" DocumentNumber="_electronicFiscal.ENcf" ElementId="@FiscalRepresentationElementId(_electronicFiscal.Id)" /></div>
-            }
-            @foreach (var creditNote in _returnElectronicFiscal.Values.Where(x => x.Representation is not null).OrderBy(x => x.IssuedAtUtc))
-            {
-                <div class="electronic-fiscal-print-entry grid gap-3 border-t border-slate-200 pt-5"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@creditNote.Representation!.DocumentTitle · @creditNote.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(creditNote.Id))"><AppIcon Name="print" />Imprimir nota fiscal</button></div><ElectronicFiscalRepresentation Document="creditNote.Representation!" DocumentNumber="creditNote.ENcf" ElementId="@FiscalRepresentationElementId(creditNote.Id)" /></div>
-            }
-        </section>
-    }
-    @if (_receipt.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf))
-    {
-        <section class="panel mt-5 grid min-w-0 gap-3 rounded-2xl p-4 sm:p-6 print:hidden">
+        <section id="receipt-fiscal" @ref="_fiscalPanel" tabindex="-1" aria-label="Comprobante electrónico" class="panel grid min-w-0 gap-3 p-4 print:hidden">
             <div class="grid gap-1"><span class="eyebrow">FACTURACIÓN ELECTRÓNICA</span><h2 class="m-0 font-display text-lg font-bold text-ink">Comprobante e-CF</h2>
-                <p class="m-0 text-sm leading-6 text-muted">Emite el comprobante electrónico de esta venta usando el rango e-NCF y el certificado DGII configurados para la empresa.</p></div>
+                @if (_electronicFiscal is null)
+                {
+                    <p class="m-0 text-sm leading-6 text-muted">La firma se prepara en la empresa. El envío a DGII requiere confirmación aparte.</p>
+                }
+            </div>
             @if (_electronicFiscal is not null)
             {
-                <div class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center"><div class="grid gap-1"><strong class="font-mono text-xs text-slate-400">@_electronicFiscal.ENcf</strong><span class="text-sm text-muted">Estado: @FiscalStatus(_electronicFiscal.Status) · Ambiente: @_electronicFiscal.Environment</span>@if (!string.IsNullOrWhiteSpace(_electronicFiscal.TrackId)) { <span class="text-xs text-muted">TrackId: @_electronicFiscal.TrackId</span> }@if (!string.IsNullOrWhiteSpace(_electronicFiscal.ResponseMessage)) { <span class="text-sm text-muted">@_electronicFiscal.ResponseMessage</span> }</div>
+                <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                    <div class="grid min-w-0 gap-1 [overflow-wrap:anywhere]" role="status">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <strong class="font-mono text-sm text-ink">@_electronicFiscal.ENcf</strong>
+                            <span class="text-xs font-bold text-amber-900">@FiscalConfirmation.Label(_electronicFiscal.Environment)</span>
+                        </div>
+                        <span class="text-sm text-muted">@FiscalStatus(_electronicFiscal.Status)</span>
+                        @if (!string.IsNullOrWhiteSpace(_electronicFiscal.TrackId)) { <span class="text-xs text-muted">TrackId: @_electronicFiscal.TrackId</span> }@if (!string.IsNullOrWhiteSpace(_electronicFiscal.ResponseMessage)) { <span class="text-sm text-muted">@_electronicFiscal.ResponseMessage</span> }</div>
                     @if (_electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing) { <AuthorizeView Policy="CompanyManage"><Authorized><button class="button button-secondary" @onclick="QueryElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="refresh" />Consultar estado DGII</button></Authorized></AuthorizeView> }
                     @if (_electronicFiscal.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown && !_electronicFiscal.IsConsumerSummary)
                     {
                         <AuthorizeView Policy="CompanyManage"><Authorized>
                             @if (string.Equals(_electronicFiscal.Environment, "Certification", StringComparison.OrdinalIgnoreCase))
                             {
-                                <div class="grid gap-1.5 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end"><label class="grid gap-1 text-xs font-semibold text-slate-600">TrackId recibido de DGII<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm" @bind-Value="_manualTrackId" maxlength="120" /></label><button class="button button-secondary" @onclick="ReconcileElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="search" />@(_issuingElectronicFiscal ? "Verificando…" : "Verificar TrackId")</button><small class="text-xs leading-5 text-muted sm:col-span-2">En CerteCF DGII requiere consultar con el TrackId recibido; verificaremos que corresponda al RNC y e-NCF de esta venta.</small></div>
+                                <div class="grid gap-1.5 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end"><label class="grid gap-1 text-xs font-semibold text-slate-600">TrackId recibido de DGII<input type="text" autocomplete="off" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 px-3 text-sm" @bind="_manualTrackId" @bind:event="oninput" maxlength="120" /></label><button class="button button-secondary" @onclick="ReconcileElectronicFiscalAsync" disabled="@(_issuingElectronicFiscal || string.IsNullOrWhiteSpace(_manualTrackId))"><AppIcon Name="search" />@(_issuingElectronicFiscal ? "Verificando…" : "Verificar TrackId")</button><small class="text-xs leading-5 text-muted sm:col-span-2">En CerteCF DGII requiere consultar con el TrackId recibido; verificaremos que corresponda al RNC y e-NCF de esta venta.</small></div>
                             }
                             else
                             {
@@ -179,57 +219,113 @@ else
                 <Authorized>
                     @if (_electronicFiscal is null || _electronicFiscal.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared)
                     {
-                        <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType" disabled="@(_electronicFiscal is not null)"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType" disabled="@(_electronicFiscal is not null)"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button type="button" class="button button-primary" @onclick="PrepareElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="check" />@(_issuingElectronicFiscal ? "Preparando y firmando…" : "Preparar y firmar e-CF")</button></div>
+                        <div class="grid min-w-0 gap-3 sm:grid-cols-2 [&_label]:min-w-0 [&_select]:min-w-0 [&_select]:w-full"><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de comprobante<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_documentType" disabled="@(_electronicFiscal is not null)"><option value="31">E31 · Crédito fiscal</option><option value="32">E32 · Consumo</option></select></label><label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tipo de ingreso DGII<select class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_incomeType" disabled="@(_electronicFiscal is not null)"><option value="01">01 · Operaciones (negocios)</option><option value="02">02 · Ingresos financieros</option><option value="03">03 · Ingresos extraordinarios</option><option value="04">04 · Ingresos por arrendamientos</option><option value="05">05 · Ingresos por venta de activos depreciables</option><option value="06">06 · Otros ingresos</option></select></label><button type="button" class="button button-secondary sm:col-span-2 sm:justify-self-start" @onclick="PrepareElectronicFiscalAsync" disabled="@_issuingElectronicFiscal"><AppIcon Name="check" />@(_issuingElectronicFiscal ? "Preparando y firmando…" : "Preparar y firmar e-CF")</button></div>
                         @if (_documentType == "31") { <p class="m-0 text-xs leading-5 text-muted">E31 necesita un cliente con RNC y razón social, además de un rango E31 vigente configurado en Certificación DGII.</p> }
                     }
                     @if (_electronicFiscal?.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
                     {
-                        <div class="grid gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><p class="m-0 text-sm leading-6 text-amber-950">El e-CF @(_electronicFiscal.ENcf) fue firmado y está listo. La preparación no contactó a DGII. Revisa la empresa y el ambiente <strong>@_electronicFiscal.Environment</strong>; el envío requiere una acción separada.</p><label class="flex items-start gap-2 text-sm text-amber-950"><input class="mt-1" type="checkbox" @bind="_confirmFiscalSubmission" />Confirmo transmitir este comprobante a DGII.</label><button type="button" class="button button-primary w-fit" @onclick="SubmitElectronicFiscalAsync" disabled="@(_issuingElectronicFiscal || !_confirmFiscalSubmission)"><AppIcon Name="arrow-right" />@(_issuingElectronicFiscal ? "Transmitiendo…" : "Enviar e-CF a DGII")</button></div>
+                        <FiscalConfirmation Document="_electronicFiscal" Busy="_issuingElectronicFiscal"
+                            @bind-Confirmed="_confirmFiscalSubmission" Send="SubmitElectronicFiscalAsync" />
                     }
                 </Authorized>
             </AuthorizeView>
-            @if (!string.IsNullOrWhiteSpace(_electronicFiscalError)) { <div class="inline-error">@_electronicFiscalError</div> }
-            @if (!string.IsNullOrWhiteSpace(_electronicFiscalNotice)) { <div class="success-banner">✓ @_electronicFiscalNotice</div> }
+            @if (!string.IsNullOrWhiteSpace(_electronicFiscalError)) { <div class="inline-error" role="alert">@_electronicFiscalError</div> }
+            @if (!string.IsNullOrWhiteSpace(_electronicFiscalNotice)) { <div class="success-banner" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_electronicFiscalNotice</div> }
         </section>
     }
     @if (_receipt.Status == SaleStatus.Completed)
     {
-        <section class="panel mt-5 grid min-w-0 gap-4 overflow-hidden rounded-2xl p-4 sm:p-6 print:hidden">
-            <div class="grid gap-1"><span class="eyebrow">POSTVENTA</span><h2 class="m-0 font-display text-lg font-bold text-ink">Devolución / nota de crédito</h2><p class="m-0 text-sm leading-6 text-muted">Saldo por cobrar: <strong>@Money(_receipt.BalanceDue)</strong>. La devolución reintegra los artículos al almacén original.</p></div>
-            @if (!string.IsNullOrWhiteSpace(_returnError)) { <div class="inline-error">@_returnError</div> }
-            @if (!string.IsNullOrWhiteSpace(_returnNotice)) { <div class="success-banner">✓ @_returnNotice</div> }
-            <div class="overflow-x-auto"><table class="min-w-[42rem]"><thead><tr><th>ARTÍCULO</th><th>VENDIDO</th><th>DEVUELTO</th><th>DISPONIBLE</th><th>CANTIDAD A DEVOLVER</th></tr></thead><tbody>
+        <section id="sale-returns" @ref="_returnsPanel" tabindex="-1" aria-label="Devoluciones de la venta" class="panel grid min-w-0 grid-cols-1 gap-3 p-4 print:hidden">
+            <AuthorizeView Policy="SalesReturn" Context="returnsUser">
+            <div class="grid gap-1">
+                <span class="eyebrow">POSVENTA</span><h2 class="m-0 font-display text-lg font-bold text-ink">Devolución y nota de crédito</h2>
+                <p class="m-0 text-sm text-muted">La devolución reduce primero la deuda. Solo los artículos vendibles vuelven al almacén.</p>
+                <p class="m-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">Caja de la devolución · @ReturnRegisterCode</p>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_returnError)) { <div class="inline-error" role="alert">@_returnError</div> }
+            @if (!string.IsNullOrWhiteSpace(_returnNotice)) { <div class="success-banner" role="status">@_returnNotice</div> }
+            <ul class="m-0 grid min-w-0 list-none divide-y divide-slate-200 p-0">
                 @foreach (var line in _receipt.Lines)
                 {
                     var returned = Returned(line.SaleLineId);
                     var remaining = line.Quantity - returned;
-                    <tr><td>@line.ProductName <small class="font-mono text-xs text-slate-400">@line.Sku</small></td><td>@line.Quantity</td><td>@returned</td><td>@remaining</td><td><input class="min-h-10 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.0001" @bind="_returnQuantities[line.SaleLineId]" @bind:event="oninput" @bind:after="ResetReturnKey" disabled="@(remaining == 0)" aria-label="Cantidad a devolver de @line.ProductName" />
-                        @if (_returnQuantities[line.SaleLineId] > 0)
-                        {
-                            <label class="mt-2 flex min-h-10 items-center gap-2 text-sm">
-                                <input type="checkbox" aria-label="Dañado sin reingreso de @line.ProductName" @bind="_damaged[line.SaleLineId]" @bind:after="ResetReturnKey" />
-                                @(_damaged[line.SaleLineId] ? "Dañado · sin reingreso" : "Vendible · marcar si está dañado")
+                    <li @key="line.SaleLineId" class="grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)]">
+                        <div class="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
+                            <strong class="text-sm">@line.ProductName <small class="font-mono font-normal text-muted">@line.Sku</small></strong>
+                            <span class="text-xs text-muted">Venta @line.Quantity.ToString("0.####") · Devuelto @returned.ToString("0.####") · Disponible @remaining.ToString("0.####")</span>
+                        </div>
+                        <div class="grid gap-1">
+                            <label class="flex items-center justify-between gap-2 text-sm">Devolver
+                                <input inputmode="decimal" class="min-h-11 w-28 rounded-xl border border-slate-200 px-3 text-sm disabled:bg-slate-100" type="number" min="0" max="@remaining.ToString(CultureInfo.InvariantCulture)" step="0.0001" @bind="_returnQuantities[line.SaleLineId]" @bind:event="oninput" @bind:after="ResetReturnKey" disabled="@(remaining <= 0 || _returning)" aria-label="Cantidad a devolver de @line.ProductName" />
                             </label>
-                        }
-                    </td></tr>
+                            @if (_returnQuantities[line.SaleLineId] > 0)
+                            {
+                                <label class="flex min-h-11 items-center gap-2 text-sm">
+                                    <input type="checkbox" aria-label="Dañado sin reingreso de @line.ProductName" disabled="@_returning" @bind="_damaged[line.SaleLineId]" @bind:after="ResetReturnKey" />
+                                    Dañado · sin reingreso
+                                </label>
+                            }
+                        </div>
+                    </li>
                 }
-            </tbody></table></div>
-            <div class="flex flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
-                <label class="grid w-full gap-1.5 text-xs font-semibold text-slate-600 sm:max-w-72">Medio de reembolso (solo si el valor ya fue pagado)<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind="_refundPaymentMethodId" @bind:after="ResetReturnKey"><option value="">Aplicar al saldo de la cuenta</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
-                <span class="text-sm text-muted">Crédito estimado: <strong class="text-ink">@Money(ReturnEstimate)</strong></span>
-                <button type="button" class="button button-primary" @onclick="SubmitReturnAsync" disabled="@(_returning || !HasReturnLines)"><AppIcon Name="check" />@(_returning ? "Procesando…" : "Registrar devolución")</button>
+            </ul>
+            @if (ReturnEstimate is null)
+            {
+                <div role="alert" class="inline-error">Comprueba la cantidad disponible y usa hasta cuatro decimales.</div>
+            }
+            else if (HasReturnLines)
+            {
+                <details class="border-t border-slate-200">
+                    <summary class="min-h-11 cursor-pointer py-3 text-sm font-bold text-brand-700">Comparar con otro artículo</summary>
+                    <div class="grid min-w-0 grid-cols-1 items-end gap-2 py-2 sm:grid-cols-2">
+                        <label class="grid min-w-0 gap-1 text-sm">Total del reemplazo con impuestos
+                            <input class="w-full min-w-0" type="number" min="0" step="0.01" placeholder="0.00" @bind="_replacement" @bind:event="oninput" />
+                        </label>
+                        <output id="exchange-preview" class="py-2 text-sm font-bold" aria-live="polite">
+                            @if (ExchangeComparison.Difference(ReturnEstimate, _replacement) is { } delta)
+                            {
+                                @(delta == 0 ? "Mismo precio" : $"{Money(Math.Abs(delta))} {(delta > 0 ? "más caro" : "más económico")}")
+                            }
+                            else if (_replacement.HasValue) { <span>Revisa el importe del reemplazo.</span> }
+                        </output>
+                    </div>
+                    <p class="m-0 text-xs text-muted">Solo compara precios. La devolución y la nueva venta se registran por separado. El saldo y los anticipos pueden cambiar el reembolso.</p>
+                </details>
+            }
+            <div class="flex min-w-0 flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:flex-wrap sm:items-end">
+                <label class="grid w-full min-w-0 gap-1.5 text-xs font-semibold text-slate-600 sm:max-w-72">Medio de reembolso (solo si el valor ya fue pagado)<select class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm" disabled="@_returning" @bind="_refundPaymentMethodId" @bind:after="ResetReturnKey"><option value="">Aplicar al saldo de la cuenta</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label>
+                <span class="text-sm tabular-nums text-muted" aria-live="polite">Crédito estimado: <strong class="text-ink">@(ReturnEstimate is { } estimate ? Money(estimate) : "—")</strong></span>
+                <button type="button" class="button button-primary" @onclick="SubmitReturnAsync" disabled="@(_returning || !HasReturnLines || ReturnEstimate is null)"><AppIcon Name="check" />@(_returning ? "Procesando…" : "Registrar devolución")</button>
             </div>
+            </AuthorizeView>
             @if (_receipt.Returns is { Count: > 0 })
             {
-                <div class="grid gap-2 border-t border-slate-100 pt-4"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>
+                <div class="grid min-w-0 gap-2 border-t border-slate-100 pt-4 [overflow-wrap:anywhere]"><h3 class="m-0 text-sm font-bold text-ink">Notas de crédito registradas</h3>
                     @foreach (var item in _receipt.Returns.OrderByDescending(x => x.CreatedAtUtc))
                     {
                         _returnElectronicFiscal.TryGetValue(item.Id, out var creditNote);
-                        @foreach (var detail in item.Lines)
-                        {
-                            <div class="text-sm">@detail.ProductName · @detail.Quantity · @(detail.IsDamaged ? "Dañado · sin reingreso" : "Vendible · reintegrado")</div>
-                        }
-                        <div class="grid gap-2 border-b border-slate-100 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><p class="m-0 text-sm text-slate-600"><strong class="font-mono text-xs text-slate-400 text-ink">@item.Number</strong> · @item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @Money(item.Total) @if (item.FiscalNcf is not null) { <span class="block">NCF @item.FiscalNcf · modifica @item.ModifiedFiscalNcf</span> } @if (item.RefundAmount > 0) { <small class="text-xs text-muted">(reembolsado @Money(item.RefundAmount))</small> } else { <small class="text-xs text-muted">(aplicado a cartera)</small> } @if (creditNote is not null) { <span class="block">E-CF34 @creditNote.ENcf · @FiscalStatus(creditNote.Status) @if (!string.IsNullOrWhiteSpace(creditNote.ResponseMessage)) { <span>· @creditNote.ResponseMessage</span> }</span> }</p>
+                        <div @key="item.Id" class="grid min-w-0 gap-3 border-b border-line py-3 text-sm" role="group" aria-label="Nota de crédito @item.Number">
+                            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                                <strong class="font-mono text-ink">@item.Number</strong>
+                                <span class="text-xs text-muted">@Clock.ToBusinessTime(item.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</span>
+                            </div>
+                            @foreach (var detail in item.Lines)
+                            {
+                                <div>@detail.ProductName · @detail.Quantity.ToString("0.####") · @(detail.IsDamaged ? "Dañado · sin reingreso" : "Vendible · reintegrado")</div>
+                            }
+                            <dl class="m-0 grid min-w-0 gap-1 tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-x-3 [&_dd]:ml-auto">
+                                @if (item.ReceivableCredit > 0m)
+                                {
+                                    <div><dt>Aplicado a la deuda</dt><dd>@Money(item.ReceivableCredit)</dd></div>
+                                }
+                                @if (item.RefundAmount > 0m)
+                                {
+                                    <div><dt>Reembolsado</dt><dd>@Money(item.RefundAmount)</dd></div>
+                                }
+                                <div class="border-t border-line pt-2 font-bold text-ink"><dt>Total de la nota</dt><dd>@Money(item.Total)</dd></div>
+                            </dl>
+                            @if (item.FiscalNcf is not null) { <span>NCF @item.FiscalNcf · modifica @item.ModifiedFiscalNcf</span> }
+                            @if (creditNote is not null) { <span>E-CF34 @creditNote.ENcf · @FiscalConfirmation.Label(creditNote.Environment) · @FiscalStatus(creditNote.Status) @if (!string.IsNullOrWhiteSpace(creditNote.ResponseMessage)) { <span>· @creditNote.ResponseMessage</span> }</span> }
                             <AuthorizeView Policy="CompanyManage"><Authorized>
                                 @if (creditNote is null && item.FiscalNcf is null && _electronicFiscal?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations)
                                 {
@@ -237,7 +333,8 @@ else
                                 }
                                 @if (creditNote?.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed)
                                 {
-                                    <div class="grid gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><p class="m-0 text-sm leading-5 text-amber-950">E-CF34 firmado localmente · ambiente @creditNote.Environment. Aún no se ha enviado a DGII.</p><label class="flex items-start gap-2 text-sm text-amber-950"><input class="mt-1" type="checkbox" @bind="_confirmCreditNoteSubmissions[item.Id]" />Confirmo transmitir la nota @creditNote.ENcf a DGII.</label><button type="button" class="button button-secondary w-fit" @onclick="() => SubmitCreditNoteAsync(item.Id, creditNote.Id)" disabled="@(_issuingElectronicFiscal || !_confirmCreditNoteSubmissions[item.Id])"><AppIcon Name="arrow-right" />Enviar e-CF34 a DGII</button></div>
+                                    <FiscalConfirmation Document="creditNote" Busy="_issuingElectronicFiscal"
+                                        @bind-Confirmed="_confirmCreditNoteSubmissions[item.Id]" Send="() => SubmitCreditNoteAsync(item.Id, creditNote.Id)" />
                                 }
                                 @if (creditNote?.Status is OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted or OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing)
                                 {
@@ -247,7 +344,7 @@ else
                                 {
                                     @if (string.Equals(creditNote.Environment, "Certification", StringComparison.OrdinalIgnoreCase))
                                     {
-                                        <div class="grid gap-1.5 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end"><label class="grid gap-1 text-xs font-semibold text-slate-600">TrackId de DGII<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm" value="@_creditTrackIds.GetValueOrDefault(item.Id)" @oninput="e => _creditTrackIds[item.Id] = e.Value?.ToString() ?? string.Empty" maxlength="120" /></label><button type="button" class="button button-secondary" @onclick="() => ReconcileCreditNoteAsync(creditNote.Id, item.Id)" disabled="@_issuingElectronicFiscal"><AppIcon Name="search" />Verificar TrackId</button></div>
+                                        <div class="grid gap-1.5 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end"><label class="grid gap-1 text-xs font-semibold text-slate-600">TrackId de DGII<input type="text" autocomplete="off" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 px-3 text-sm" value="@_creditTrackIds.GetValueOrDefault(item.Id)" @oninput="e => _creditTrackIds[item.Id] = e.Value?.ToString() ?? string.Empty" maxlength="120" /></label><button type="button" class="button button-secondary" @onclick="() => ReconcileCreditNoteAsync(creditNote.Id, item.Id)" disabled="@(_issuingElectronicFiscal || string.IsNullOrWhiteSpace(_creditTrackIds.GetValueOrDefault(item.Id)))"><AppIcon Name="search" />Verificar TrackId</button></div>
                                     }
                                     else
                                     {
@@ -257,15 +354,35 @@ else
                             </Authorized></AuthorizeView>
                         </div>
                     }
-                    @if (!string.IsNullOrWhiteSpace(_creditNoteError)) { <div class="inline-error">@_creditNoteError</div> }
-                    @if (!string.IsNullOrWhiteSpace(_creditNoteNotice)) { <div class="success-banner">✓ @_creditNoteNotice</div> }
+                    @if (!string.IsNullOrWhiteSpace(_creditNoteError)) { <div class="inline-error" role="alert">@_creditNoteError</div> }
+                    @if (!string.IsNullOrWhiteSpace(_creditNoteNotice)) { <div class="success-banner" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_creditNoteNotice</div> }
                 </div>
+            }
+        </section>
+    }
+    </div>
+    </div>
+    @if (_electronicFiscal?.Representation is not null || _returnElectronicFiscal.Values.Any(x => x.Representation is not null))
+    {
+        <section class="electronic-fiscal-print-controls print:hidden mt-5 grid min-w-0 gap-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
+            <div class="grid gap-1"><span class="eyebrow">DOCUMENTO FISCAL DGII</span><h2 class="m-0 font-display text-lg font-bold text-ink">Representación impresa del e-CF</h2><p class="m-0 text-sm leading-6 text-muted">La vista fiscal incluye la identificación de emisor y cliente, detalle, impuestos, vigencia cuando corresponde y timbre electrónico. Imprime cada documento aceptado por separado.</p></div>
+            @if (_electronicFiscal?.Representation is { } invoiceRepresentation)
+            {
+                <div class="electronic-fiscal-print-entry grid gap-3"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@invoiceRepresentation.DocumentTitle · @_electronicFiscal.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(_electronicFiscal.Id))"><AppIcon Name="print" />Imprimir representación fiscal</button></div><ElectronicFiscalRepresentation Document="invoiceRepresentation" DocumentNumber="@_electronicFiscal.ENcf" EnvironmentName="@_electronicFiscal.Environment" ElementId="@FiscalRepresentationElementId(_electronicFiscal.Id)" /></div>
+            }
+            @foreach (var creditNote in _returnElectronicFiscal.Values.Where(x => x.Representation is not null).OrderBy(x => x.IssuedAtUtc))
+            {
+                <div class="electronic-fiscal-print-entry grid gap-3 border-t border-slate-200 pt-5"><div class="flex flex-wrap items-center justify-between gap-3"><strong>@creditNote.Representation!.DocumentTitle · @creditNote.ENcf</strong><button class="button button-secondary" type="button" @onclick="() => PrintFiscalRepresentationAsync(FiscalRepresentationElementId(creditNote.Id))"><AppIcon Name="print" />Imprimir nota fiscal</button></div><ElectronicFiscalRepresentation Document="creditNote.Representation!" DocumentNumber="@creditNote.ENcf" EnvironmentName="@creditNote.Environment" ElementId="@FiscalRepresentationElementId(creditNote.Id)" /></div>
             }
         </section>
     }
 }
 
 @code {
+    private ElementReference _fiscalPanel, _returnsPanel;
+    private Task FocusFiscalAsync() => _fiscalPanel.FocusAsync().AsTask();
+    private Task FocusReturnsAsync() => _returnsPanel.FocusAsync().AsTask();
+
     [Parameter] public Guid SaleId { get; set; }
     private SaleReceiptDto? _receipt;
     private TenantBusinessSettingsDto? _settings;
@@ -286,16 +403,11 @@ else
     private bool _issuingElectronicFiscal;
     private bool _confirmFiscalSubmission;
     private bool _returning;
+    // El contrato usa MAIN por defecto solo para recibos históricos sin código de caja.
+    private string ReturnRegisterCode => _receipt?.RegisterCode is { Length: > 0 } code ? code : "MAIN";
     private bool HasReturnLines => _returnQuantities.Values.Any(x => x > 0);
-    private decimal ReturnEstimate => _receipt is null ? 0m : _receipt.Lines.Sum(x => ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.LineTotal) + ReturnLineValue(x, _returnQuantities.GetValueOrDefault(x.SaleLineId), x.TaxAmount));
-    private decimal ReturnLineValue(ReceiptLineDto line, decimal newQuantity, decimal originalAmount)
-    {
-        if (line.Quantity <= 0 || newQuantity <= 0) return 0m;
-        var previouslyReturned = Returned(line.SaleLineId);
-        var before = decimal.Round(originalAmount * previouslyReturned / line.Quantity, 2, MidpointRounding.AwayFromZero);
-        var after = decimal.Round(originalAmount * (previouslyReturned + newQuantity) / line.Quantity, 2, MidpointRounding.AwayFromZero);
-        return after - before;
-    }
+    private decimal? _replacement;
+    private decimal? ReturnEstimate => _receipt is null ? null : ExchangeComparison.OriginalValue(_receipt, _returnQuantities);
     private decimal Returned(Guid saleLineId) => _receipt?.Returns?.SelectMany(x => x.Lines).Where(x => x.SaleLineId == saleLineId).Sum(x => x.Quantity) ?? 0;
     private bool _loading = true;
     private string? _readError;
@@ -310,6 +422,11 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        _printOverride = null;
+        _electronicFiscalError = _electronicFiscalNotice = _creditNoteError = _creditNoteNotice = null;
+        _returnError = _returnNotice = null;
+        _returnIdempotencyKey = _refundPaymentMethodId = null;
+        _replacement = null;
         _autoPrintRequested = false; _loading = true; _readError = null; _electronicFiscal = null; _manualTrackId = ""; _confirmFiscalSubmission = false;
         _returnElectronicFiscal.Clear(); _creditTrackIds.Clear(); _confirmCreditNoteSubmissions.Clear();
         _receipt = await Store.GetSaleReceiptAsync(SaleId);
@@ -327,7 +444,8 @@ else
         }
         _settings = await TenantConfig.GetAsync();
         await LoadPosReceiptTemplateAsync();
-        _paymentMethods = await PaymentMethods.GetAsync(false);
+        _paymentMethods = (await AuthenticationState.GetAuthenticationStateAsync()).User.HasClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn)
+            ? await PaymentMethods.GetAsync(false) : [];
         if (_receipt?.Status == SaleStatus.Completed && string.IsNullOrWhiteSpace(_receipt.FiscalNcf)) _electronicFiscal = await ElectronicFiscal.GetBySaleAsync(SaleId);
         if (_receipt?.Returns is { Count: > 0 })
             foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray()))
@@ -364,7 +482,7 @@ else
     private async Task PrepareCreditNoteAsync(Guid returnId)
     {
         _issuingElectronicFiscal = true; _creditNoteError = null; _creditNoteNotice = null;
-        try { _returnElectronicFiscal[returnId] = await ElectronicFiscal.PrepareCreditNoteAsync(returnId, new("Devolución de artículos")); _creditNoteNotice = _returnElectronicFiscal[returnId].Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed ? "e-CF34 preparado y firmado localmente. Aún no se ha enviado a DGII." : "Estado del documento: " + FiscalStatus(_returnElectronicFiscal[returnId].Status) + "."; }
+        try { _returnElectronicFiscal[returnId] = await ElectronicFiscal.PrepareCreditNoteAsync(returnId, new("Devolución de artículos")); _creditNoteNotice = _returnElectronicFiscal[returnId].Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed ? null : "Estado del documento: " + FiscalStatus(_returnElectronicFiscal[returnId].Status) + "."; }
         catch (DomainException ex) { _creditNoteError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar la nota e-CF34 de la devolución {ReturnId}.", returnId); _creditNoteError = "No se pudo preparar y firmar la nota localmente. No se transmitió a DGII."; }
         finally { _issuingElectronicFiscal = false; }
@@ -373,7 +491,7 @@ else
     {
         if (!_confirmCreditNoteSubmissions.GetValueOrDefault(returnId)) return;
         _issuingElectronicFiscal = true; _creditNoteError = null; _creditNoteNotice = null;
-        try { _returnElectronicFiscal[returnId] = await ElectronicFiscal.SubmitPreparedCreditNoteAsync(returnId, documentId); _confirmCreditNoteSubmissions[returnId] = false; _creditNoteNotice = "Resultado DGII: " + FiscalStatus(_returnElectronicFiscal[returnId].Status) + "."; }
+        try { _returnElectronicFiscal[returnId] = await ElectronicFiscal.SubmitPreparedCreditNoteAsync(returnId, documentId, expectedEnvironment: _returnElectronicFiscal[returnId].Environment); _confirmCreditNoteSubmissions[returnId] = false; _creditNoteNotice = "Resultado DGII: " + FiscalStatus(_returnElectronicFiscal[returnId].Status) + "."; }
         catch (DomainException ex) { _creditNoteError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo confirmar el envío DGII de la nota {DocumentId}.", documentId); _creditNoteError = "No se pudo confirmar la respuesta de DGII. Consulta el estado antes de intentar otra transmisión."; }
         finally { _issuingElectronicFiscal = false; }
@@ -404,7 +522,7 @@ else
     private async Task PrepareElectronicFiscalAsync()
     {
         _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
-        try { _electronicFiscal = await ElectronicFiscal.PrepareConsumerInvoiceAsync(SaleId, new(_incomeType, _documentType)); _electronicFiscalNotice = _electronicFiscal.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed ? "e-CF preparado y firmado localmente. Aún no se ha enviado a DGII." : $"Estado del documento: {FiscalStatus(_electronicFiscal.Status)}."; }
+        try { _electronicFiscal = await ElectronicFiscal.PrepareConsumerInvoiceAsync(SaleId, new(_incomeType, _documentType)); _electronicFiscalNotice = _electronicFiscal.Status == OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed ? null : $"Estado del documento: {FiscalStatus(_electronicFiscal.Status)}."; }
         catch (DomainException ex) { _electronicFiscalError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar e-CF para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo preparar y firmar el documento localmente. No se transmitió a DGII."; }
         finally { _issuingElectronicFiscal = false; }
@@ -413,7 +531,7 @@ else
     {
         if (_electronicFiscal is null || !_confirmFiscalSubmission) return;
         _issuingElectronicFiscal = true; _electronicFiscalError = null; _electronicFiscalNotice = null;
-        try { _electronicFiscal = await ElectronicFiscal.SubmitPreparedSaleAsync(SaleId, _electronicFiscal.Id); _confirmFiscalSubmission = false; _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
+        try { _electronicFiscal = await ElectronicFiscal.SubmitPreparedSaleAsync(SaleId, _electronicFiscal.Id, expectedEnvironment: _electronicFiscal.Environment); _confirmFiscalSubmission = false; _electronicFiscalNotice = $"Resultado DGII: {FiscalStatus(_electronicFiscal.Status)}."; }
         catch (DomainException ex) { _electronicFiscalError = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo confirmar el envío DGII para venta {SaleId}.", SaleId); _electronicFiscalError = "No se pudo confirmar la respuesta DGII. Consulta el estado antes de intentar otra transmisión."; }
         finally { _issuingElectronicFiscal = false; }
@@ -442,21 +560,30 @@ else
         catch (Exception ex) { Logger.LogError(ex, "No se pudo reconciliar el TrackId DGII del documento {DocumentId}.", _electronicFiscal.Id); _electronicFiscalError = "No se pudo verificar el envío. El documento no se retransmitió."; }
         finally { _issuingElectronicFiscal = false; }
     }
-    private static string FiscalStatus(OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus status) => status switch { OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared => "Preparado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed => "Firmado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted => "Enviado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing => "Procesando", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted => "Aceptado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations => "Aceptado con observaciones", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Rejected => "Rechazado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown => "Respuesta pendiente de reconciliar", _ => "Fallido" };
+    private static string FiscalStatus(OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus status) => status switch { OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Prepared => "Preparado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Signed => "Firmado localmente · Sin enviar", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Submitted => "Enviado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Processing => "Procesando", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Accepted => "Aceptado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.AcceptedWithObservations => "Aceptado con observaciones", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.Rejected => "Rechazado", OJunnySyS.Domain.Fiscal.ElectronicFiscalDocumentStatus.SubmissionUnknown => "Respuesta pendiente de reconciliar", _ => "Fallido" };
     private async Task SubmitReturnAsync()
     {
-        if (_receipt is null || !HasReturnLines) return;
+        if (_returning || _receipt is null || _receipt.Id != SaleId || !HasReturnLines || ReturnEstimate is null) return;
+        var saleId = SaleId;
         _returning = true; _returnError = null; _returnNotice = null;
         try
         {
             var auth = await AuthenticationState.GetAuthenticationStateAsync();
+            if (!auth.User.HasClaim(TenantPermissions.ClaimType, TenantPermissions.SalesReturn) ||
+                !auth.User.HasClaim(TenantPermissions.ClaimType, TenantPermissions.SalesRead))
+                throw new DomainException("Tu rol no permite registrar devoluciones.");
+            if (saleId != SaleId || _receipt?.Id != saleId) return;
             var actor = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (!Guid.TryParse(actor, out var actorId)) throw new DomainException("No se pudo identificar al usuario activo.");
             var lines = _returnQuantities.Where(x => x.Value > 0).Select(x => new SaleReturnLineRequest(x.Key, x.Value, _damaged[x.Key])).ToArray();
             _returnIdempotencyKey ??= Guid.NewGuid();
-            await Store.ReturnSaleAsync(SaleId, actorId, new CreateSaleReturnRequest(_returnIdempotencyKey.Value, lines, _refundPaymentMethodId));
+            await Store.ReturnSaleAsync(saleId, actorId, new CreateSaleReturnRequest(_returnIdempotencyKey.Value, lines, _refundPaymentMethodId, ReturnRegisterCode));
+            if (saleId != SaleId) return;
+            _replacement = null;
             _returnNotice = "Devolución registrada con su nota de crédito y movimiento contable.";
             _receipt = await Store.GetSaleReceiptAsync(SaleId);
+            if (_receipt?.Returns is { Count: > 0 })
+                foreach (var item in _receipt.Returns) _confirmCreditNoteSubmissions.TryAdd(item.Id, false);
             _returnElectronicFiscal.Clear();
             if (_receipt?.Returns is { Count: > 0 }) foreach (var document in await ElectronicFiscal.GetByReturnsAsync(_receipt.Returns.Select(x => x.Id).ToArray())) { if (document.SaleReturnId is { } returnId) _returnElectronicFiscal[returnId] = document; }
             foreach (var line in _receipt!.Lines) { _returnQuantities[line.SaleLineId] = 0; _damaged[line.SaleLineId] = false; }
@@ -467,7 +594,12 @@ else
         catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la devolución de {SaleId}.", SaleId); _returnError = "No se pudo registrar la devolución. Verifica la caja y vuelve a intentar."; }
         finally { _returning = false; }
     }
-    private void ResetReturnKey() => _returnIdempotencyKey = null;
+    private void ResetReturnKey()
+    {
+        _returnIdempotencyKey = null;
+        if (!HasReturnLines) _replacement = null;
+        foreach (var line in _returnQuantities.Where(p => p.Value <= 0)) _damaged[line.Key] = false;
+    }
     private Task PrintAsync() => JS.InvokeVoidAsync("printReceipt").AsTask();
     private void ReturnToPointOfSale() => Navigation.NavigateTo("/app/pos", forceLoad: true);
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? string.Empty, "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";

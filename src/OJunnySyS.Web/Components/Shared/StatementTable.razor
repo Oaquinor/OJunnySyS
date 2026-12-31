@@ -1,23 +1,53 @@
-<section class="grid min-w-0 content-start overflow-hidden rounded-2xl border border-line bg-white">
-    <div class="grid gap-1 border-b border-slate-100 px-4 py-4 sm:px-5"><h2 class="font-display text-lg font-bold text-ink">@Title</h2><p class="m-0 text-xs text-muted">@Lines.Count cuenta(s) con saldo en la consulta.</p></div>
+<section class="grid min-w-0 content-start gap-2">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+        <h3 class="font-display text-lg font-bold text-ink">@Title</h3>
+        <span class="text-xs text-slate-600">@Lines.Count @(Lines.Count == 1 ? "cuenta" : "cuentas") · @CurrencyCode</span>
+    </div>
     @if (Lines.Count == 0)
     {
-        <EmptyState Icon="▤" Title="Sin movimientos" Description="No hay saldos contabilizados en esta sección para el período seleccionado." />
+        <p class="py-3 text-sm text-slate-600">Sin saldos contabilizados en esta sección.</p>
     }
     else
     {
-        <div class="overflow-x-auto"><table class="min-w-[38rem]"><thead><tr><th>CÓDIGO</th><th>CUENTA</th><th class="text-right">ANÁLISIS VERTICAL</th><th class="text-right">SALDO</th></tr></thead><tbody>
-            @foreach (var line in Lines) { <tr><td class="font-mono text-xs text-slate-400">@line.Code</td><td>@line.Name</td><td class="min-w-36 text-right tabular-nums"><span>@FinancialStatementAnalysisBuilder.VerticalPercent(line.Amount, BaseAmount).ToString("0.0") %</span><span class="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><i class="block h-full rounded-full bg-emerald-500" style="width:@VerticalWidth(line.Amount)%"></i></span></td><td class="text-right amount">@Money(line.Amount)</td></tr> }
-        </tbody><tfoot><tr><th colspan="2">TOTAL @Title.ToUpperInvariant()</th><th></th><th class="text-right">@Money(Total)</th></tr></tfoot></table></div>
+        <div class="statement-ledger overflow-x-auto" role="region" tabindex="0" aria-label="@Title">
+            <table class="w-full tabular-nums" role="table">
+                <caption class="sr-only">@Title · Análisis vertical sobre @Money(BaseAmount)</caption>
+                <thead><tr role="row"><th scope="col">CUENTA</th><th scope="col" class="text-right">% DE BASE</th><th scope="col" class="text-right">SALDO</th></tr></thead>
+                <tbody>
+                    @foreach (var line in Lines)
+                    {
+                        var share = FinancialStatementAnalysisBuilder.VerticalPercent(line.Amount, BaseAmount);
+                        <tr role="row">
+                            <th scope="row" class="text-left"><span class="block font-mono text-xs text-slate-600">@line.Code</span>@line.Name</th>
+                            <td class="statement-share text-right" role="cell">
+                                @if (BaseAmount == 0) { <span class="text-xs text-slate-600">Sin base</span> }
+                                else
+                                {
+                                    <span>@share.ToString("0.0") %<span class="share-context"> de @ShareBasis</span></span>
+                                    @if (share is >= 0 and <= 100)
+                                    {
+                                        <span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                                            <i class="block h-full bg-brand-600" style="width:@share.ToString("0.####", CultureInfo.InvariantCulture)%"></i>
+                                        </span>
+                                    }
+                                }
+                            </td>
+                            <td role="cell" class="text-right amount">@Money(line.Amount)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr role="row"><th scope="row" colspan="2">TOTAL @Title.ToUpperInvariant()</th><td role="cell" class="text-right font-bold">@Money(Total)</td></tr></tfoot>
+            </table>
+        </div>
     }
 </section>
 
 @code {
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public IReadOnlyList<FinancialStatementLineDto> Lines { get; set; } = [];
+    [Parameter] public string ShareBasis { get; set; } = "la base";
     [Parameter] public decimal Total { get; set; }
     [Parameter] public decimal BaseAmount { get; set; }
     [Parameter] public string CurrencyCode { get; set; } = "DOP";
-    private decimal VerticalWidth(decimal amount) => Math.Min(100, Math.Abs(FinancialStatementAnalysisBuilder.VerticalPercent(amount, BaseAmount)));
-    private string Money(decimal value) => DisplayFormat.Money(value, CurrencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, CurrencyCode, showCents: true);
 }

@@ -46,6 +46,16 @@ public sealed class AttachmentRetentionArchiveIntegrationTests
         var attachmentId = request.Attachments!.Single().Id;
         var retention = new EfAttachmentRetentionRepository(factory, context, guard);
 
+        var first = await retention.GetPageAsync(1, 1);
+        Assert.AreEqual(1, first.TotalCount);
+        var item = first.Items.Single();
+        Assert.AreEqual(attachmentId, item.Id);
+        Assert.AreEqual(RetentionAttachmentKind.ExpenseApproval, item.Kind);
+        Assert.AreEqual(request.Number, item.ParentNumber);
+        var next = await retention.GetPageAsync(2, 1);
+        Assert.AreEqual(0, next.Items.Count);
+        Assert.AreEqual(1, next.TotalCount);
+
         var source = await retention.GetArchiveSourceAsync(RetentionAttachmentKind.ExpenseApproval, attachmentId);
         Assert.AreEqual(request.Number, source.ParentNumber);
         CollectionAssert.AreEqual(content, source.Content);
@@ -75,6 +85,9 @@ public sealed class AttachmentRetentionArchiveIntegrationTests
         }
         var otherRetention = new EfAttachmentRetentionRepository(factory,
             new TestTenantContext(otherTenant.Id, otherUser.Id), new TenantAccessGuard(factory, clock));
+        var unrelatedPage = await otherRetention.GetPageAsync(1, 25);
+        Assert.AreEqual(0, unrelatedPage.TotalCount);
+        Assert.AreEqual(0, unrelatedPage.Items.Count);
         await Assert.ThrowsExactlyAsync<DomainException>(() =>
             otherRetention.GetArchiveSourceAsync(RetentionAttachmentKind.ExpenseApproval, attachmentId));
     }

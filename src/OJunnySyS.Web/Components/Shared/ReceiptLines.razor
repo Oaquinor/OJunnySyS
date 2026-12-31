@@ -1,7 +1,30 @@
-@using OJunnySyS.Application.Contracts
-
-<div class="table-wrap receipt-design-table"><table><thead><tr><th>ARTÍCULO</th><th class="text-right">CANT.</th><th class="text-right">PRECIO</th><th class="text-right">IMPORTE</th></tr></thead><tbody>@foreach (var line in Receipt.Lines) { <tr><td><strong>@line.ProductName</strong>@if (!string.IsNullOrWhiteSpace(line.Sku)) { <small class="block text-[0.6875rem] text-slate-600">@line.Sku</small> }</td><td class="text-right">@line.Quantity</td><td class="text-right">@DisplayFormat.Money(line.UnitPrice, showCents: true)</td><td class="text-right">@DisplayFormat.Money(line.LineTotal, showCents: true)</td></tr> }</tbody></table></div>
+<div class="table-wrap receipt-design-table">
+    <table class="w-full">
+        <thead>
+            <tr>
+                <th>ARTÍCULO</th><th class="text-right">CANT.</th>
+                @if (Visibility.UnitPrice) { <th class="text-right">PRECIO</th> }
+                @if (Visibility.LineTotals) { <th class="text-right">IMPORTE</th> }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Receipt.Lines)
+            {
+                <tr>
+                    <td>
+                        <strong>@line.ProductName</strong>
+                        @if (Visibility.Sku && !string.IsNullOrWhiteSpace(line.Sku)) { <small class="block text-[0.6875rem] text-slate-600">@line.Sku</small> }
+                    </td>
+                    <td class="text-right">@line.Quantity.ToString("0.####")</td>
+                    @if (Visibility.UnitPrice) { <td class="text-right">@DisplayFormat.Money(line.UnitPrice, showCents: true)</td> }
+                    @if (Visibility.LineTotals) { <td class="text-right">@DisplayFormat.Money(line.LineTotal, showCents: true)</td> }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
 
 @code {
     [Parameter, EditorRequired] public SaleReceiptDto Receipt { get; set; } = default!;
+    [Parameter, EditorRequired] public ReceiptVisibility Visibility { get; set; } = default!;
 }

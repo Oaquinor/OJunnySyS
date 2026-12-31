@@ -4,16 +4,26 @@
 <input type="number"
        value="@BindConverter.FormatValue(Value, CultureInfo.InvariantCulture)"
        @oninput="HandleInputAsync"
+       aria-invalid="@(_invalid ? "true" : null)"
+       aria-errormessage="@(_invalid ? _errorId : null)"
        @attributes="AdditionalAttributes" />
+@if (_invalid)
+{
+    <span id="@_errorId" class="validation-message" role="alert">Introduce un número válido para actualizar el valor.</span>
+}
 
 @code {
     [Parameter] public TValue Value { get; set; } = default!;
     [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
+    private readonly string _errorId = $"numeric-error-{Guid.NewGuid():N}";
+    private bool _invalid;
+
     private async Task HandleInputAsync(ChangeEventArgs args)
     {
-        if (BindConverter.TryConvertTo<TValue>(args.Value?.ToString(), CultureInfo.InvariantCulture, out var value))
-            await ValueChanged.InvokeAsync(value);
+        _invalid = !BindConverter.TryConvertTo<TValue>(args.Value?.ToString(), CultureInfo.InvariantCulture, out var value);
+        if (!_invalid)
+            await ValueChanged.InvokeAsync(value!);
     }
 }

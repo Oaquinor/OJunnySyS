@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#176c4a" />
     <title>@ViewData["Title"]</title>
     <link rel="icon" type="image/png" href="/images/branding/ojunnysy-icon.png" />
@@ -11,8 +12,10 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/tailwind.css" />
     <link rel="stylesheet" href="~/ojunnysy-brand.css" />
+    <script src="~/js/account-fields.js" asp-append-version="true" defer></script>
 </head>
 <body class="account-body grid min-h-screen place-items-center px-4 py-6 font-sans text-ink antialiased">
+    <a class="sr-only z-50 rounded-lg bg-white px-4 py-3 text-brand-700 focus:not-sr-only focus:fixed focus:top-2 focus:left-2" href="#form-content">Saltar al contenido</a>
     <div class="account-experience">
         <aside class="account-brand-panel" aria-label="OJunnySyS, gestión comercial conectada">
             <div>
@@ -39,7 +42,7 @@
             <small class="account-brand-footer">OJunnySyS <span aria-hidden="true">·</span> SISTEMA DE GESTIÓN</small>
         </aside>
         <div class="account-form-stage">
-            <main class="w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-xl sm:p-9">
+            <main id="form-content" tabindex="-1" class="w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-9">
                 @RenderBody()
             </main>
         </div>

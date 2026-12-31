@@ -1,3 +1,4 @@
+const { measureAccount } = require('./measure-account');
 const { test, expect } = require('@playwright/test');
 const { randomUUID } = require('node:crypto');
 
@@ -40,6 +41,7 @@ test('cartera separa consulta de historial y registro de cobros, incluso tras re
   try {
     const history = await historyContext.newPage();
     await history.goto(invitationUrl);
+    await measureAccount(history, 'P095');
     await history.getByLabel('Nueva contraseña').fill(password);
     await history.getByLabel('Confirma la contraseña').fill(password);
     await history.getByRole('button', { name: 'Guardar contraseña', exact: true }).click();

@@ -91,8 +91,8 @@ public sealed class WorkspaceBillingController(
         catch (DomainException ex) { TempData["BillingError"] = ex.Message; }
         catch (Exception ex)
         {
-            logger.LogError(ex, "No se pudo iniciar el checkout de suscripción CardNET.");
-            TempData["BillingError"] = "No se pudo iniciar el pago con tarjeta. Inténtalo de nuevo.";
+            logger.LogError("No se pudo iniciar el checkout de suscripción CardNET ({ErrorType}).", ex.GetType().Name);
+            TempData["BillingError"] = "No se pudo iniciar el pago. Comprueba el estado de la factura en Plan y facturas.";
         }
         return RedirectToAction(nameof(Index));
     }
@@ -113,19 +113,19 @@ public sealed class WorkspaceBillingController(
         catch (DomainException ex) { TempData["BillingError"] = ex.Message; }
         catch (Exception ex)
         {
-            logger.LogError(ex, "No se pudo verificar el resultado de retorno de CardNET.");
-            TempData["BillingError"] = "No se pudo verificar el pago con CardNET. Vuelve a intentarlo desde Plan y facturas.";
+            logger.LogError("No se pudo verificar el resultado de retorno de CardNET ({ErrorType}).", ex.GetType().Name);
+            TempData["BillingError"] = TenantSubscriptionPayment.CardNetPendingMessage;
         }
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost("cardnet/verify")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> VerifyCardNetPayment(string sessionId, CancellationToken cancellationToken)
+    public async Task<IActionResult> VerifyCardNetPayment([FromForm] Guid paymentId, CancellationToken cancellationToken)
     {
         try
         {
-            var payment = await billing.VerifyCardNetCheckoutAsync(sessionId, cancellationToken);
+            var payment = await billing.VerifyCardNetPaymentAsync(paymentId, cancellationToken);
             TempData[payment.Status == SubscriptionPaymentStatus.Confirmed ? "BillingNotice" : "BillingError"] =
                 payment.Status == SubscriptionPaymentStatus.Confirmed
                     ? $"Pago CardNET confirmado. Recibo {payment.ReceiptNumber}. La suscripción está activa."
@@ -134,8 +134,8 @@ public sealed class WorkspaceBillingController(
         catch (DomainException ex) { TempData["BillingError"] = ex.Message; }
         catch (Exception ex)
         {
-            logger.LogError(ex, "No se pudo verificar el pago CardNET desde Plan y facturas.");
-            TempData["BillingError"] = "No se pudo verificar el pago con CardNET. Inténtalo de nuevo.";
+            logger.LogError("No se pudo verificar el pago CardNET desde Plan y facturas ({ErrorType}).", ex.GetType().Name);
+            TempData["BillingError"] = TenantSubscriptionPayment.CardNetPendingMessage;
         }
         return RedirectToAction(nameof(Index));
     }

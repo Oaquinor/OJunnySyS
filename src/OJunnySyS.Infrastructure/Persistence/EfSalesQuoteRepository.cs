@@ -103,8 +103,11 @@ public sealed class EfSalesQuoteRepository(
                 ?? throw new DomainException("La cotización no existe en esta empresa.");
             var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == request.CustomerId && x.IsActive, cancellationToken)
                 ?? throw new DomainException("El cliente no existe o está inactivo en esta empresa.");
-            quote.UpdateDraft(customer, request.ValidUntil, request.Notes,
-                await BuildLinesAsync(db, quote.TenantId, request.Lines, cancellationToken), request.ExpectedRevision);
+            var replacement = await BuildLinesAsync(db, quote.TenantId, request.Lines, cancellationToken);
+            quote.UpdateDraft(customer, request.ValidUntil, request.Notes, replacement, request.ExpectedRevision);
+            // New lines already carry GUIDs. Explicit Added state avoids treating them as updates
+            // to existing rows when EF detects the replacement on a tracked draft.
+            db.SalesQuoteLines.AddRange(replacement);
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateConcurrencyException) { throw Concurrency(); }
             return quote;

@@ -63,28 +63,60 @@ public sealed class TenantSubscriptionBillingService(
         CancellationToken ct = default)
     {
         var tenantId = tenantContext.GetRequiredTenantId();
-        var checkout = await repository.GetCardNetCheckoutAsync(tenantId, sessionId, ct)
-            ?? throw new DomainException("No se encontró una sesión CardNET pendiente de esta empresa.");
+        var checkout = await repository.GetCardNetCheckoutAsync(tenantId, sessionId, ct);
+        return await VerifyCheckoutAsync(tenantId, checkout, ct);
+    }
+
+    public async Task<SubscriptionPaymentSummary> VerifyCardNetPaymentAsync(Guid paymentId,
+        CancellationToken ct = default)
+    {
+        var tenantId = tenantContext.GetRequiredTenantId();
+        if (paymentId == Guid.Empty) throw new DomainException("Selecciona un pago CardNET válido.");
+        var checkout = await repository.GetCardNetCheckoutByPaymentAsync(tenantId, paymentId, ct);
+        return await VerifyCheckoutAsync(tenantId, checkout, ct);
+    }
+
+    private async Task<SubscriptionPaymentSummary> VerifyCheckoutAsync(Guid tenantId,
+        CardNetPendingCheckout? checkout, CancellationToken ct)
+    {
+        if (checkout is null || checkout.PaymentSummary.TenantId != tenantId)
+            throw new DomainException("No se encontró una sesión CardNET pendiente de esta empresa.");
         if (checkout.Status == SubscriptionPaymentStatus.Confirmed)
             return checkout.PaymentSummary;
         if (checkout.Status == SubscriptionPaymentStatus.Rejected)
             return checkout.PaymentSummary;
-        if (DateTimeOffset.UtcNow > checkout.StartedAtUtc.AddMinutes(30))
-            throw new DomainException("La sesión CardNET expiró. Inicia un nuevo intento desde la factura.");
-        if (checkout.ProtectedSessionKey is null)
-            throw new DomainException("La sesión de pago ya no conserva una clave válida para consultar CardNET.");
+        if (TenantSubscriptionPayment.CardNetLookupExpired(checkout.StartedAtUtc, DateTimeOffset.UtcNow)
+            || string.IsNullOrWhiteSpace(checkout.ProtectedSessionKey))
+            throw new DomainException(TenantSubscriptionPayment.CardNetPendingMessage);
 
-        string sessionKey;
-        try { sessionKey = secretProtector.Unprotect(tenantId, checkout.ProtectedSessionKey); }
-        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException)
-        { throw new DomainException("No se pudo recuperar la clave protegida de la sesión CardNET."); }
-        var result = await cardNetGateway.GetTransactionResultAsync(checkout.SessionId, sessionKey, ct);
+        CardNetHostedTransactionResult result;
+        try
+        {
+            var sessionKey = secretProtector.Unprotect(tenantId, checkout.ProtectedSessionKey);
+            result = await cardNetGateway.GetTransactionResultAsync(checkout.SessionId, sessionKey, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is
+            InvalidOperationException or HttpRequestException or OperationCanceledException or TimeoutException
+            or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            // A missing lookup (including 404) says nothing about settlement. Never log the lookup URL.
+            throw new DomainException(TenantSubscriptionPayment.CardNetPendingMessage);
+        }
         if (!string.Equals(result.OrderId, checkout.OrderId, StringComparison.Ordinal)
             || !string.Equals(result.TransactionId, checkout.TransactionId, StringComparison.Ordinal))
-            throw new DomainException("La respuesta de CardNET no coincide con la orden enviada.");
-        return result.ResponseCode == "00" && result.RemoteResponseCode == "00"
-            ? await repository.ConfirmCardNetPaymentAsync(tenantId, tenantContext.CurrentUserId, checkout.SessionId, result, DateTimeOffset.UtcNow, ct)
-            : await repository.RejectCardNetPaymentAsync(tenantId, tenantContext.CurrentUserId, checkout.SessionId, result, DateTimeOffset.UtcNow, ct);
+            throw new DomainException(TenantSubscriptionPayment.CardNetPendingMessage);
+        if (result.ResponseCode == "00" && result.RemoteResponseCode == "00"
+            && !string.IsNullOrWhiteSpace(result.AuthorizationCode)
+            && !string.IsNullOrWhiteSpace(result.RetrievalReferenceNumber))
+            return await repository.ConfirmCardNetPaymentAsync(tenantId, tenantContext.CurrentUserId,
+                checkout.SessionId, result, DateTimeOffset.UtcNow, ct);
+
+        if (TenantSubscriptionPayment.IsCardNetDecline(result.ResponseCode, result.RemoteResponseCode)
+            && string.IsNullOrWhiteSpace(result.AuthorizationCode))
+            return await repository.RejectCardNetPaymentAsync(tenantId, tenantContext.CurrentUserId,
+                checkout.SessionId, result, DateTimeOffset.UtcNow, ct);
+
+        throw new DomainException(TenantSubscriptionPayment.CardNetPendingMessage);
     }
 
     public Task<PlatformBillingPage> GetPlatformBillingAsync(CancellationToken ct = default) =>

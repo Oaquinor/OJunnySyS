@@ -4,14 +4,22 @@
 @inject CooperativeService CooperativeManager
 <div class="grid gap-2">
     <label class="grid gap-1 text-sm">@Label
-        <select aria-label="@Label" value="@Value" @onchange="SelectAsync" disabled="@_loading">
+        @* Al cambiar la página, montar las opciones y el valor juntos para que el navegador no seleccione la primera fila. *@
+        <select @key="_items" aria-label="@Label" value="@Value" @onchange="SelectAsync" disabled="@_loading">
             <option value="@Guid.Empty">@(Optional ? "Sin asignar" : "Selecciona una opción")</option>
-            @if (Value != Guid.Empty && !_items.Any(x => x.Id == Value)) { <option value="@Value">@_selectedName</option> }
-            @foreach (var option in _items) { <option value="@option.Id">@option.Name</option> }
+            @if (Value != Guid.Empty && !_items.Any(x => x.Id == Value)) { <option value="@Value" selected>@_selectedName</option> }
+            @foreach (var option in _items) { <option value="@option.Id" selected="@(Value == option.Id)">@option.Name</option> }
         </select>
     </label>
-    <div class="flex flex-wrap gap-2"><input @bind="_search" maxlength="100" aria-label="@($"Buscar {Label}")" placeholder="Buscar por nombre o código" /><button type="button" class="button button-secondary" disabled="@_loading" @onclick="SearchAsync">Buscar @Label</button></div>
-    <div class="flex flex-wrap items-center gap-2 text-xs text-muted"><span>@_total resultados · página @_page</span><button type="button" class="button button-secondary" disabled="@(_loading || _page <= 1)" @onclick="PreviousAsync">Anterior @Label</button><button type="button" class="button button-secondary" disabled="@(_loading || (long)_page * 25 >= _total)" @onclick="NextAsync">Siguiente @Label</button></div>
+    <div class="flex flex-wrap gap-2"><input @bind="_search" maxlength="100" aria-label="@($"Buscar {Label}")" placeholder="Buscar por nombre o código" />
+        <AppAction Label="@($"Buscar {Label}")" Icon="search" Disabled="@_loading" OnClick="SearchAsync" />
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>@_total resultados · página @_page</span>
+        <PageControls PreviousLabel="@($"Anterior {Label}")" NextLabel="@($"Siguiente {Label}")"
+                      PreviousDisabled="@(_loading || _page <= 1)" NextDisabled="@(_loading || (long)_page * 25 >= _total)"
+                      Previous="PreviousAsync" Next="NextAsync" />
+    </div>
     @if (_error is not null) { <p class="text-sm text-red-800" role="alert">@_error</p> }
 </div>
 @code {

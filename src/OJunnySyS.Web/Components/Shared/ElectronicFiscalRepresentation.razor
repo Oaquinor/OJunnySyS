@@ -6,6 +6,10 @@
             <header class="grid gap-4 border-b border-slate-300 pb-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                 <div class="grid gap-2">
                     <span class="text-xs font-bold uppercase tracking-[.14em] text-slate-500">@Document.IssuerName</span>
+                    @if (EnvironmentName != "production")
+                    {
+                        <strong class="text-xs font-bold uppercase text-amber-900">@FiscalConfirmation.Label(EnvironmentName) · Sin valor fiscal</strong>
+                    }
                     <h2 class="m-0 font-display text-xl font-bold">@Document.DocumentTitle</h2>
                     <p class="m-0 text-sm leading-6">RNC: <strong class="font-mono">@Document.IssuerRnc</strong><br />@Document.IssuerAddress<br />@Document.IssuerMunicipalityName · @Document.IssuerProvinceName</p>
                 </div>
@@ -89,6 +93,7 @@
 
 @code {
     [Parameter, EditorRequired] public ElectronicFiscalRepresentationDto Document { get; set; } = default!;
+    [Parameter, EditorRequired] public string EnvironmentName { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string DocumentNumber { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string ElementId { get; set; } = string.Empty;
 

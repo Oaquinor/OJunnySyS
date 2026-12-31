@@ -5,8 +5,8 @@
 @inject ILogger<FiscalNcfSequences> Logger
 
 <PageTitle>Secuencias NCF · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN / FISCAL" Title="Secuencias NCF" Description="Controla rangos de comprobantes en papel que tu empresa ya tiene autorizados.">
-    <Actions><a class="button button-secondary" href="/app/settings">Volver a empresa</a></Actions>
+<PageHeader Compact="true" Eyebrow="CONFIGURACIÓN / FISCAL" Title="Secuencias NCF" Description="Controla rangos de comprobantes en papel que tu empresa ya tiene autorizados.">
+    <Actions><a class="button button-secondary" href="/app/settings/fiscal-sequences#registered-ranges"><AppIcon Name="catalog" />Ver rangos NCF</a><a class="button button-secondary" href="/app/settings"><AppIcon Name="arrow-left" />Volver a empresa</a></Actions>
 </PageHeader>
 
 <section class="mb-5 grid gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
@@ -29,22 +29,23 @@
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Válido hasta<InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_form.ValidThrough" /></label>
         </div>
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-        @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">✓ @_notice</div> }
-        <div><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Registrar rango autorizado")</button></div>
+        @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
+        <FiscalRangeReview First="_form.FirstNumber" Last="_form.LastNumber" Prefix="@_form.Type" Digits="8" Busy="_saving" Disabled="_deactivating" />
     </EditForm>
 </section>
 
 <section class="panel mt-5 grid gap-3 overflow-hidden p-4 sm:p-6">
-    <div class="panel-heading"><div><span class="eyebrow">CONTROL DE FOLIOS</span><h2>Rangos registrados</h2><p>Los folios asignados y las secuencias vencidas se conservan para auditoría.</p></div><span class="result-count">@_sequences.Count secuencia(s)</span></div>
-    @if (_loading) { <div class="loading-panel">Cargando secuencias…</div> }
-    else if (_sequences.Count == 0) { <EmptyState Icon="▤" Title="No hay rangos fiscales" Description="Registra la autorización emitida a nombre de tu empresa antes de seleccionar NCF en una venta." /> }
+    <div class="panel-heading"><div><span class="eyebrow">CONTROL DE FOLIOS</span><h2 id="registered-ranges" tabindex="-1" class="scroll-mt-24">Rangos registrados</h2><p>Los folios asignados y las secuencias vencidas se conservan para auditoría.</p></div><span class="result-count">@_sequences.Count secuencia(s)</span></div>
+    @if (_loading) { <div class="loading-panel" role="status">Cargando secuencias…</div> }
+    else if (_sequences.Count == 0 && _error is not null) { <p class="text-sm text-slate-600">Revisa el aviso antes de registrar otro rango.</p> }
+    else if (_sequences.Count == 0) { <EmptyState Icon="document" Title="No hay rangos fiscales" Description="Registra la autorización emitida a nombre de tu empresa antes de seleccionar NCF en una venta." /> }
     else
     {
-        <div class="table-wrap"><table><thead><tr><th>TIPO</th><th>RANGO</th><th>PRÓXIMO NCF</th><th>VIGENCIA</th><th>DISPONIBLES</th><th>ESTADO</th><th></th></tr></thead><tbody>
+        <div class="table-wrap fiscal-ranges" role="region" aria-label="Rangos NCF de la empresa" tabindex="0"><table><thead><tr><th>TIPO</th><th>RANGO</th><th>PRÓXIMO NCF</th><th>VIGENCIA</th><th class="text-right">DISPONIBLES</th><th>ESTADO</th><th>ACCIÓN</th></tr></thead><tbody>
             @foreach (var item in _sequences)
             {
                 var state = !item.IsActive ? "Inactiva" : item.IsExhausted ? "Agotada" : item.ValidThrough < DateOnly.FromDateTime(DateTime.Today) ? "Vencida" : "Activa";
-                <tr><td><strong>@item.Type</strong></td><td class="font-mono text-xs text-slate-400">@item.FirstNumber.ToString("D8") – @item.LastNumber.ToString("D8")</td><td class="font-mono text-xs text-slate-400">@(item.IsExhausted ? "—" : $"{item.Type}{item.NextNumber:D8}")</td><td>@item.ValidThrough.ToString("dd/MM/yyyy")</td><td>@item.Remaining.ToString("N0")</td><td><span class="status-pill @(state == "Activa" ? "" : "status-warning")"><i></i>@state</span></td><td>@if (item.IsActive && !item.IsExhausted) { <button class="button button-quiet button-small" @onclick="() => DeactivateAsync(item.Id)"><AppIcon Name="clear" />Desactivar</button> }</td></tr>
+                <tr><td data-label="Tipo"><strong>@item.Type</strong></td><td data-label="Rango" class="font-mono text-xs text-slate-600">@item.FirstNumber.ToString("D8") – @item.LastNumber.ToString("D8")</td><td data-label="Próximo" class="font-mono text-xs text-slate-600">@(item.IsExhausted ? "—" : $"{item.Type}{item.NextNumber:D8}")</td><td data-label="Válido hasta">@item.ValidThrough.ToString("dd/MM/yyyy")</td><td data-label="Restantes" class="text-right font-semibold tabular-nums">@item.Remaining.ToString("N0")</td><td data-label="Estado"><span class="status-pill @(state == "Activa" ? "" : "status-warning")"><i></i>@state</span></td><td>@if (item.IsActive && !item.IsExhausted) { <button type="button" class="button button-quiet button-small" disabled="@(_saving || _deactivating)" @onclick="() => DeactivateAsync(item.Id)"><AppIcon Name="cancel" />Desactivar</button> }</td></tr>
             }
         </tbody></table></div>
     }
@@ -68,6 +69,7 @@
 
     private async Task CreateAsync()
     {
+        if (_deactivating || _saving) return;
         _saving = true; _error = null; _notice = null;
         try
         {
@@ -82,12 +84,16 @@
         finally { _saving = false; }
     }
 
+    private bool _deactivating;
     private async Task DeactivateAsync(Guid id)
     {
+        if (_deactivating || _saving) return;
+        _deactivating = true;
         _error = null; _notice = null;
         try { var result = await Sequences.DeactivateAsync(id); _notice = $"La secuencia {result.Type} quedó inactiva; sus números permanecen reservados."; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo desactivar el rango NCF {SequenceId}.", id); _error = "No se pudo desactivar la secuencia fiscal."; }
+        finally { _deactivating = false; }
     }
 
     private sealed class NcfForm

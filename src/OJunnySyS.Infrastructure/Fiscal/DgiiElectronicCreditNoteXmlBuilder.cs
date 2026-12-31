@@ -55,7 +55,7 @@ public sealed class DgiiElectronicCreditNoteXmlBuilder(DgiiElectronicFiscalXmlVa
             new XElement("Item", new XElement("NumeroLinea", index + 1),
                 new XElement("IndicadorFacturacion", (int)line.TaxIndicator!.Value),
                 new XElement("NombreItem", line.Name.Trim()), new XElement("IndicadorBienoServicio", 1),
-                new XElement("CantidadItem", line.Quantity.ToString(CultureInfo.InvariantCulture)),
+                new XElement("CantidadItem", DgiiQuantity.Format(line.Quantity)),
                 new XElement("PrecioUnitarioItem", line.UnitPrice.ToString("0.00##", CultureInfo.InvariantCulture)),
                 Optional("DescuentoMonto", Positive(line.DiscountAmount)), new XElement("MontoItem", Money(line.NetAmount)))));
         var reference = new XElement("InformacionReferencia", new XElement("NCFModificado", draft.ModifiedENcf),

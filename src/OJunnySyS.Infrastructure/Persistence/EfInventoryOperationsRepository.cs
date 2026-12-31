@@ -1,3 +1,4 @@
+using OJunnySyS.Application.Services;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -218,6 +219,35 @@ public sealed partial class EfInventoryOperationsRepository(
         x.QuantityDelta, x.BalanceBefore, x.BalanceAfter, x.UnitCost, x.ValuationAmount, x.Reason,
         x.CounterAccountId, x.CounterAccountCode, x.CounterAccountName, x.JournalEntryNumber, x.CountedQuantity);
 
+    private static IQueryable<InventoryKardexMovement> ProjectKardex(IQueryable<InventoryMovement> query) =>
+        query.Select(x => new InventoryKardexMovement(x.Id, x.CreatedAtUtc, x.Type, x.QuantityDelta, x.BalanceAfter,
+            x.Reference, x.UnitCostSnapshot, x.CostedQuantitySnapshot, x.ValuationAmountSnapshot, x.SourceDocumentId));
+
+    private static async Task<decimal> BalanceAtCutoffAsync(
+        IQueryable<InventoryMovement> ledger, DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        var before = ledger.Where(x => x.CreatedAtUtc < cutoff);
+        var last = await before.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
+            .Take(2).Select(x => new { x.CreatedAtUtc, x.BalanceAfter }).ToListAsync(cancellationToken);
+        if (last.Count == 0) return 0m;
+        if (last.Count == 1 || last[0].CreatedAtUtc != last[1].CreatedAtUtc) return last[0].BalanceAfter;
+
+        // A cycle ends at the preceding balance. Only query the latest group with a net change.
+        var changedAt = await before.GroupBy(x => x.CreatedAtUtc)
+            .Where(group => group.Sum(x => x.QuantityDelta) != 0m)
+            .OrderByDescending(group => group.Key)
+            .Select(group => (DateTimeOffset?)group.Key).FirstOrDefaultAsync(cancellationToken);
+        var latestAt = last[0].CreatedAtUtc;
+        var anchorAt = changedAt ?? latestAt;
+        var groupRows = await ProjectKardex(before.Where(x => x.CreatedAtUtc == anchorAt || x.CreatedAtUtc == latestAt))
+            .ToListAsync(cancellationToken);
+        var balance = changedAt is null ? 0m : KardexChronology.ClosingOfChangingGroup(
+            groupRows.Where(x => x.OccurredAtUtc == anchorAt).ToList());
+        if (changedAt != latestAt)
+            KardexChronology.Reconcile(groupRows.Where(x => x.OccurredAtUtc == latestAt).ToList(), balance);
+        return balance;
+    }
+
     public async Task<InventoryKardexPageData> GetKardexPageAsync(Guid productId, Guid warehouseId, DateOnly from, DateOnly to, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         if (from > to) throw new DomainException("La fecha inicial debe ser anterior o igual a la fecha final.");
@@ -239,12 +269,9 @@ public sealed partial class EfInventoryOperationsRepository(
 
         var ledger = db.InventoryMovements.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.WarehouseId == warehouseId);
-        var opening = await ledger.Where(x => x.CreatedAtUtc < startUtc)
-            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
-            .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
-        var closing = await ledger.Where(x => x.CreatedAtUtc < endUtc)
-            .OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id)
-            .Select(x => (decimal?)x.BalanceAfter).FirstOrDefaultAsync(cancellationToken) ?? 0m;
+        // The database can store several postings with the same timestamp. Last ID is not last balance.
+        var opening = await BalanceAtCutoffAsync(ledger, startUtc, cancellationToken);
+        var closing = await BalanceAtCutoffAsync(ledger, endUtc, cancellationToken);
         var inPeriod = ledger.Where(x => x.CreatedAtUtc >= startUtc && x.CreatedAtUtc < endUtc);
         var totals = await inPeriod.GroupBy(_ => 1).Select(group => new
         {
@@ -259,10 +286,28 @@ public sealed partial class EfInventoryOperationsRepository(
         var size = Math.Clamp(pageSize, 1, 100);
         var pages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
         var resolvedPage = Math.Clamp(page, 1, pages);
-        var entries = await inPeriod.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
-            .Skip((resolvedPage - 1) * size).Take(size)
-            .Select(x => new InventoryKardexMovement(x.Id, x.CreatedAtUtc, x.Type, x.QuantityDelta, x.BalanceAfter, x.Reference, x.UnitCostSnapshot, x.CostedQuantitySnapshot, x.ValuationAmountSnapshot, x.SourceDocumentId))
-            .ToListAsync(cancellationToken);
+        var skip = (resolvedPage - 1) * size;
+        var bounds = await inPeriod.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+            .Skip(skip).Take(size).Select(x => new { x.Id, x.CreatedAtUtc }).ToListAsync(cancellationToken);
+        List<InventoryKardexMovement> entries = [];
+        if (bounds.Count != 0)
+        {
+            // Include the complete first and last timestamp, even when they straddle the page limit.
+            var first = bounds[0].CreatedAtUtc;
+            var last = bounds[^1].CreatedAtUtc;
+            var part = await ProjectKardex(inPeriod.Where(x => x.CreatedAtUtc >= first && x.CreatedAtUtc <= last)
+                .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)).ToListAsync(cancellationToken);
+            var offset = part.FindIndex(m => m.Id == bounds[0].Id);
+            if (offset < 0) throw new DomainException("No se pudo identificar el inicio del detalle del Kardex.");
+            var cursor = skip == 0 ? opening : await BalanceAtCutoffAsync(ledger, first, cancellationToken);
+            foreach (var batch in part.GroupBy(m => m.OccurredAtUtc))
+            {
+                var ordered = KardexChronology.Reconcile(batch.ToList(), cursor);
+                entries.AddRange(ordered);
+                cursor = ordered[^1].BalanceAfter;
+            }
+            entries = entries.GetRange(offset, bounds.Count);
+        }
 
         await transaction.CommitAsync(cancellationToken);
         return new InventoryKardexPageData(productId, product.Sku, product.Name, warehouseId, warehouseName,

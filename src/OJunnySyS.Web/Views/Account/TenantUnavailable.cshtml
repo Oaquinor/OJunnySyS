@@ -9,5 +9,5 @@
 <p class="mb-6 mt-2 text-sm leading-6 text-slate-600">Esta cuenta no tiene un espacio de empresa disponible. Puede que el acceso esté suspendido o que todavía no se haya vinculado una empresa. Contacta a la administración de la plataforma para continuar.</p>
 <form method="post" action="/account/logout">
     @Html.AntiForgeryToken()
-    <button class="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-bold text-white transition hover:bg-brand-700" type="submit">Cerrar sesión</button>
+    <button class="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-bold text-white transition hover:bg-brand-700 gap-2" type="submit"><partial name="_AppIcon" model='@("lock")' />Cerrar sesión</button>
 </form>

@@ -1,0 +1,12 @@
+@using Microsoft.AspNetCore.Components.Web
+<AppAction Label="@PreviousLabel" Icon="arrow-left" Compact Disabled="@PreviousDisabled" OnClick="@Previous" />
+<AppAction Label="@NextLabel" Icon="arrow-right" Compact Disabled="@NextDisabled" OnClick="@Next" />
+
+@code {
+    [Parameter] public string PreviousLabel { get; set; } = "Anterior";
+    [Parameter] public string NextLabel { get; set; } = "Siguiente";
+    [Parameter, EditorRequired] public bool PreviousDisabled { get; set; }
+    [Parameter, EditorRequired] public bool NextDisabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<MouseEventArgs> Previous { get; set; }
+    [Parameter, EditorRequired] public EventCallback<MouseEventArgs> Next { get; set; }
+}

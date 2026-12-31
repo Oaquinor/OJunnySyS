@@ -7,11 +7,16 @@
 @inject WarehouseService Warehouses
 @inject IBusinessClock Clock
 @inject ILogger<InventoryKardex> Logger
+@inject NavigationManager Navigation
 
 <PageTitle>Kardex de inventario · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="INVENTARIO / TRAZABILIDAD" Title="Kardex de inventario" Description="Sigue entradas y salidas por producto y almacén, con saldo real de cada movimiento.">
-    <Actions><a class="button button-secondary" href="/app/inventory/adjustments">Ajustes</a><a class="button button-secondary" href="/app/inventory/warehouses">Almacenes</a></Actions>
-</PageHeader>
+<ReportHeader Eyebrow="INVENTARIO / TRAZABILIDAD" Title="Kardex de inventario" Description="Entradas, salidas y saldos por producto y almacén."
+    Ready="@(!_loading && _report is not null)" ExportUrl="@ExportUrl" PrintLabel="Imprimir página" ExportLabel="@($"Exportar página {_report?.Page} de {PageCount}")">
+    <Tools>
+        <a href="/app/inventory/adjustments"><AppIcon Name="inventory" />Ajustes</a>
+        <a href="/app/inventory/warehouses"><AppIcon Name="warehouse" />Almacenes</a>
+    </Tools>
+</ReportHeader>
 
 @if (_loadingInitial)
 {
@@ -20,58 +25,146 @@
 else
 {
     @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
-    <section class="kardex-filters panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 print:hidden" aria-label="Filtros del Kardex">
+    <section id="kardex-query" tabindex="-1" class="kardex-filters kardex-query mb-4 grid min-w-0 items-start gap-3 border-y border-line py-3 print:hidden" aria-label="Filtros del Kardex">
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Almacén
+            <InputSelect class="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm" title="@_warehouses.FirstOrDefault(x => x.Id == _warehouseId)?.Name" @bind-Value="_warehouseId" @bind-Value:after="LoadProductsAsync">
+                <option value="@Guid.Empty">Selecciona almacén</option>
+                @foreach (var warehouse in _warehouses) { <option value="@warehouse.Id" disabled="@(!warehouse.IsActive)">@warehouse.Name · @warehouse.Code @(warehouse.IsActive ? "" : "(inactivo)")</option> }
+            </InputSelect>
+        </label>
+        <div class="kardex-search grid min-w-0 gap-1.5">
+            <label for="kardex-sku" class="text-xs font-semibold">Buscar en el almacén</label>
+            <SearchField InputId="kardex-sku" Placeholder="Filtrar por SKU, nombre o código de barras…" InputStarted="StartProductSearch" @bind-Value="_search" @bind-Value:after="LoadProductsAsync" />
+            <small class="text-muted" aria-live="polite">@(_finding ? "Buscando…" : _products.Count == 100 ? "Primeros 100 resultados. Escribe el SKU para acotar la búsqueda." : _products.Count == 1 ? "1 coincidencia en el almacén" : $"{_products.Count} coincidencias en el almacén")</small>
+        </div>
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Producto
-            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_productId">
+            <InputSelect class="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm" title="@_products.FirstOrDefault(x => x.Id == _productId)?.Name" @bind-Value="_productId" disabled="@(_finding || _products.Count == 0)">
                 <option value="@Guid.Empty">Selecciona un producto</option>
                 @foreach (var product in _products) { <option value="@product.Id">@product.Sku · @product.Name</option> }
             </InputSelect>
         </label>
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Almacén
-            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_warehouseId" @bind:after="LoadProductsAsync">
-                <option value="@Guid.Empty">Selecciona almacén</option>
-                @foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name · @warehouse.Code</option> }
-            </InputSelect>
-        </label>
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
-        <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _productId == Guid.Empty || _warehouseId == Guid.Empty)"><AppIcon Name="search" />@(_loading ? "Consultando…" : "Consultar")</button>
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
+        <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _finding || _from > _to || _productId == Guid.Empty || _warehouseId == Guid.Empty)"><AppIcon Name="search" />@(_loading ? "Consultando…" : "Consultar")</button>
+        @if (_from > _to) { <p role="alert" class="col-span-full m-0 text-sm text-rose-800">La fecha inicial supera la final.</p> }
     </section>
 
     @if (_report is not null)
     {
-        <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div><span class="eyebrow">TRAZABILIDAD DE EXISTENCIAS</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_report.ProductName</h2><p class="m-0 text-sm text-muted">SKU @_report.ProductSku · @_report.WarehouseName · @_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</p></div>
-            @if (!_loading) { <a class="button button-secondary" href="@ExportUrl">↓ Exportar página</a> }
+        @if (FiltersChanged)
+        {
+            <div class="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2 border-l-2 border-amber-600 px-3 py-1 print:hidden">
+                <p role="status" class="m-0 text-sm text-bronze">Filtros sin aplicar. El detalle y el CSV conservan la última consulta. Pulsa Consultar para actualizar.</p>
+                @if (_report.From != _from || _report.To != _to)
+                {
+                    <button type="button" class="button button-secondary" disabled="@_loading" @onclick="RestoreDates"><AppIcon Name="return" />Restaurar fechas</button>
+                }
+            </div>
+        }
+        <div class="kardex-context mb-3 flex min-w-0 flex-wrap items-end justify-between gap-3 [overflow-wrap:anywhere]">
+            <div><h2 data-result-heading tabindex="-1" @ref="_resultHeading" class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_report.ProductName</h2><p class="m-0 text-sm text-muted">SKU @_report.ProductSku · @_report.WarehouseName · @_report.From.ToString("dd/MM/yyyy") — @_report.To.ToString("dd/MM/yyyy")</p></div>
+            <a class="kardex-back print:hidden" href="@Navigation.SectionHref("kardex-query")"><AppIcon Name="filter" />Filtros</a>
         </div>
-        <section class="kardex-summary mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Resumen del Kardex">
-            <article class="grid gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="font-display text-lg font-bold text-ink">@Quantity(_report.OpeningBalance)</strong><small class="text-xs text-muted">Antes del período consultado</small></article>
-            <article class="grid gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">MOVIMIENTOS</span><strong class="font-display text-lg font-bold text-ink">@_report.TotalEntries</strong><small class="text-xs text-muted">Filtrados por fecha, producto y almacén</small></article>
-            <article class="grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-xs font-bold tracking-wider text-emerald-800">SALDO AL CORTE</span><strong class="font-display text-lg font-bold text-emerald-950">@Quantity(_report.ClosingBalance)</strong><small class="text-xs text-emerald-800">Al cierre de @_report.To.ToString("dd/MM/yyyy")</small></article>
-        </section>
-        <section class="panel mb-4 grid gap-3 p-4 sm:grid-cols-3" aria-label="Cobertura de valoración">
-            <div><span class="text-xs font-semibold text-muted">EVIDENCIA DEL PERÍODO</span><strong class="block text-lg">@_report.EvidencedEntries de @_report.TotalEntries</strong><small>Sin evidencia: @(_report.TotalEntries - _report.EvidencedEntries) movimientos</small></div>
-            <div><span class="text-xs font-semibold text-muted">UNIDADES COSTEADAS</span><strong class="block text-lg">@Quantity(_report.CostedQuantity) / @Quantity(_report.AbsoluteQuantity)</strong><small>Cantidad movida absoluta</small></div>
-            <div><span class="text-xs font-semibold text-muted">IMPORTES CONOCIDOS</span><strong class="block text-lg">+ @_report.KnownIncomingAmount.ToString("N2") / − @_report.KnownOutgoingAmount.ToString("N2")</strong><small>Entradas / salidas, moneda de la empresa</small></div>
-        </section>
-        <section class="panel min-w-0 overflow-hidden rounded-2xl">
-            @if (_report.Entries.Count == 0) { <EmptyState Icon="↗" Title="Sin movimientos en este período" Description="El saldo de apertura se conserva; amplía las fechas para consultar el historial." /> }
+        <div class="kardex-balance">
+            <section class="mb-3 grid min-w-0 gap-2 border-y border-line py-3" aria-label="Resumen del Kardex">
+                <h3 class="m-0 text-base font-bold">Saldo del período · @(_report.TotalEntries == 1 ? "1 movimiento" : $"{_report.TotalEntries} movimientos")</h3>
+                <dl class="m-0 grid min-w-0 grid-cols-2 gap-3 tabular-nums [overflow-wrap:anywhere] sm:grid-cols-3">
+                    <div class="col-span-full sm:col-span-1"><dt class="text-xs text-muted">Saldo al corte</dt><dd class="text-2xl font-bold text-ink">@Quantity(_report.ClosingBalance) ud.</dd></div>
+                    <div><dt class="text-xs text-muted">Apertura</dt><dd class="text-lg font-semibold">@Quantity(_report.OpeningBalance) ud.</dd></div>
+                    <div><dt class="text-xs text-muted">Variación neta</dt><dd class="text-lg font-semibold">@((_report.ClosingBalance - _report.OpeningBalance).ToString("+0.####;-0.####;0")) ud.</dd></div>
+                </dl>
+                @if (_report.TotalEntries == _report.Entries.Count)
+                {
+                    var delta = _report.ClosingBalance - _report.OpeningBalance - _report.Entries.Sum(x => x.QuantityDelta);
+                    @if (delta == 0)
+                    {
+                        <p class="m-0 text-sm text-emerald-800">Apertura y movimientos coinciden con el saldo de cierre.</p>
+                    }
+                    else
+                    {
+                        <p role="alert" class="m-0 text-sm text-rose-800">Revisa la diferencia de @Quantity(delta) unidades entre el cierre y los movimientos registrados.</p>
+                    }
+                }
+                else
+                {
+                    <small>Saldos de todo el período. En esta página, @_report.Entries.Count de @_report.TotalEntries movimientos.</small>
+                }
+            </section>
+            <section class="mb-3 grid min-w-0 gap-3 pb-2 text-sm tabular-nums [overflow-wrap:anywhere] sm:grid-cols-3" aria-label="Cobertura de valoración">
+                <div><span class="text-xs font-semibold text-muted">CON EVIDENCIA</span><strong class="block text-lg">@_report.EvidencedEntries de @_report.TotalEntries</strong><small>@(_report.TotalEntries - _report.EvidencedEntries) sin evidencia</small></div>
+                <div><span class="text-xs font-semibold text-muted">UD. COSTEADAS</span><strong class="block text-lg">@Quantity(_report.CostedQuantity) / @Quantity(_report.AbsoluteQuantity)</strong>@if (_report.AbsoluteQuantity > 0)
+                    {
+                        <meter class="block w-full" min="0" max="@_report.AbsoluteQuantity.ToString(CultureInfo.InvariantCulture)" value="@_report.CostedQuantity.ToString(CultureInfo.InvariantCulture)" aria-label="Cobertura de unidades costeadas"></meter>
+                        <small>@((_report.CostedQuantity / _report.AbsoluteQuantity).ToString("P1")) del volumen movido</small>
+                    }
+                    else { <small>Sin unidades movidas</small> }</div>
+                <div><span class="text-xs font-semibold text-muted">VALOR CONOCIDO</span><strong class="block text-lg">+ @_report.KnownIncomingAmount.ToString("N2") / − @_report.KnownOutgoingAmount.ToString("N2")</strong><small>Entradas / salidas · moneda de la empresa</small></div>
+            </section>
+        </div>
+        <section class="kardex-lines min-w-0 border-y border-line bg-white">
+            @if (_report.Entries.Count == 0) { <EmptyState Icon="transfer" Title="Sin movimientos en este período" Description="Amplía las fechas para consultar el historial. Se conserva el saldo de apertura." /> }
             else
             {
-                <div class="overflow-x-auto"><table class="min-w-[48rem]"><thead><tr><th>FECHA</th><th>MOVIMIENTO</th><th>REFERENCIA</th><th class="text-right">ENTRADA</th><th class="text-right">SALIDA</th><th class="text-right">SALDO</th><th class="text-right">COSTO UNIT.</th><th class="text-right">UNID. COSTEADAS</th><th class="text-right">VALOR CONOCIDO</th><th>EVIDENCIA</th></tr></thead><tbody>
+                <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2 text-sm [overflow-wrap:anywhere]">
+                    <h3 class="m-0 scroll-mt-24 text-base font-semibold" tabindex="-1" @ref="_detailHeading">Detalle · Página @_report.Page de @PageCount</h3>
+                    <span class="tabular-nums">En esta página · Entradas @Quantity(_report.Entries.Where(x => x.QuantityDelta > 0).Sum(x => x.QuantityDelta)) · Salidas @Quantity(-_report.Entries.Where(x => x.QuantityDelta < 0).Sum(x => x.QuantityDelta)) ud.</span>
+                </div>
+                <p class="m-0 px-3 py-2 text-xs text-muted">Si coinciden los segundos, el detalle sigue los saldos. Se desconoce el orden exacto en ese segundo.</p>
+                <div class="table-wrap ledger-responsive kardex-ledger" role="region" aria-label="Movimientos del Kardex" tabindex="0"><table><thead><tr><th scope="col">FECHA</th><th scope="col">MOVIMIENTO</th><th scope="col">REFERENCIA</th><th scope="col" class="text-right">ENTRADA</th><th scope="col" class="text-right">SALIDA</th><th scope="col" class="text-right">SALDO</th><th scope="col" class="text-right">COSTO UNIT.</th><th scope="col" class="text-right">UNID. COSTEADAS</th><th scope="col" class="text-right">VALOR CONOCIDO</th><th scope="col">EVIDENCIA</th></tr></thead><tbody>
                     @foreach (var entry in _report.Entries)
                     {
-                        <tr><td class="whitespace-nowrap">@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</td><td>@MovementLabel(entry.Type)</td><td class="font-mono text-xs">@entry.Reference</td><td class="text-right tabular-nums text-emerald-700">@(entry.QuantityDelta > 0 ? Quantity(entry.QuantityDelta) : "—")</td><td class="text-right tabular-nums text-rose-700">@(entry.QuantityDelta < 0 ? Quantity(-entry.QuantityDelta) : "—")</td><td class="text-right amount">@Quantity(entry.BalanceAfter)</td><td class="text-right">@(entry.UnitCostSnapshot is { } cost ? cost.ToString("N4") : "—")</td><td class="text-right">@(entry.CostedQuantitySnapshot is { } units ? Quantity(units) : "—")</td><td class="text-right">@(entry.ValuationAmountSnapshot is { } amount ? (entry.QuantityDelta < 0 ? -amount : amount).ToString("N2") : "—")</td><td>@(entry.ValuationAmountSnapshot is null ? "Sin evidencia" : entry.CostedQuantitySnapshot < Math.Abs(entry.QuantityDelta) ? "Cobertura parcial" : "Con evidencia")</td></tr>
+                        <tr>
+                            <td data-ledger-label="Fecha" class="whitespace-nowrap">@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td data-ledger-label="Movimiento">@MovementLabel(entry.Type)</td>
+                            <td data-ledger-label="Referencia" class="font-mono text-xs">@entry.Reference</td>
+                            <td data-ledger-label="Entrada" class="text-right tabular-nums text-emerald-700">@(entry.QuantityDelta > 0 ? Quantity(entry.QuantityDelta) : "—")</td>
+                            <td data-ledger-label="Salida" class="text-right tabular-nums text-rose-700">@(entry.QuantityDelta < 0 ? Quantity(-entry.QuantityDelta) : "—")</td>
+                            <td data-ledger-label="Saldo" class="text-right amount">@Quantity(entry.BalanceAfter)</td>
+                            <td data-ledger-label="Costo unitario" class="text-right">@(entry.UnitCostSnapshot is { } cost ? cost.ToString("N4") : "—")</td>
+                            <td data-ledger-label="Ud. costeadas" class="text-right">@(entry.CostedQuantitySnapshot is { } units ? Quantity(units) : "—")</td>
+                            <td data-ledger-label="Valor conocido" class="text-right">@(entry.ValuationAmountSnapshot is { } amount ? (entry.QuantityDelta < 0 ? -amount : amount).ToString("N2") : "—")</td>
+                            <td data-ledger-label="Evidencia">@(entry.ValuationAmountSnapshot is null ? "Sin evidencia" : entry.CostedQuantitySnapshot < Math.Abs(entry.QuantityDelta) ? "Cobertura parcial" : "Con evidencia")</td>
+                        </tr>
                     }
                 </tbody></table></div>
-                @if (PageCount > 1) { <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Páginas del Kardex"><span class="text-sm text-muted">Página @_report.Page de @PageCount</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="() => ChangePageAsync(_report.Page - 1)" disabled="@(_loading || _report.Page <= 1)">Anterior</button><button class="button button-secondary button-small" @onclick="() => ChangePageAsync(_report.Page + 1)" disabled="@(_loading || _report.Page >= PageCount)">Siguiente</button></div></nav> }
+                @if (PageCount > 1) { <nav class="kardex-pager flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 print:hidden" aria-label="Páginas del Kardex"><span class="text-sm text-muted" aria-live="polite">Página @_report.Page de @PageCount</span><div class="flex gap-2"><PageControls Previous="() => ChangePageAsync(_report.Page - 1)" Next="() => ChangePageAsync(_report.Page + 1)" PreviousDisabled="@(_loading || _report.Page <= 1)" NextDisabled="@(_loading || _report.Page >= PageCount)" /></div></nav> }
             }
         </section>
-        <p class="mt-3 rounded-lg border-l-[3px] border-sky-500 bg-sky-50 p-3 text-sm leading-6 text-sky-950">Los importes conocidos proceden del documento original. No se reconstruyen costos antiguos ni se presenta saldo valorizado histórico por almacén: transferencias y aperturas sin evidencia permanecen desconocidas. Un valor conocido de cero no equivale a ausencia de evidencia.</p>
+        <p class="mt-3 text-xs leading-5 text-muted">Los importes conocidos proceden del documento original. En los importes, el guion señala que falta evidencia y el cero indica un valor conocido. El saldo se expresa en unidades.</p>
     }
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "sku")] private string? SkuQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "warehouse")] private string? WarehouseQuery { get; set; }
+    private string _search = "";
+    private ElementReference _resultHeading;
+    private bool _focusResult;
+    private ElementReference _detailHeading;
+    private bool _focusDetail;
+    private void RestoreDates()
+    {
+        if (_report is null || _loading) return;
+        _from = _report.From;
+        _to = _report.To;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusResult)
+        {
+            _focusResult = false;
+            if (_report is not null) await _resultHeading.FocusAsync(preventScroll: true);
+        }
+        if (!_focusDetail) return;
+        _focusDetail = false;
+        if (_report is { Entries.Count: > 0 }) await _detailHeading.FocusAsync();
+    }
+
+    private bool _finding;
+    private long _searchVersion;
+    private bool FiltersChanged => _report is { } r && (r.WarehouseId != _warehouseId || r.ProductId != _productId || r.From != _from || r.To != _to);
+
     private IReadOnlyList<WarehouseDto> _warehouses = [];
     private IReadOnlyList<ProductDto> _products = [];
     private Guid _warehouseId, _productId;
@@ -91,30 +184,70 @@ else
         {
             _warehouses = await Warehouses.GetAsync(includeInactive: true);
             _warehouseId = _warehouses.FirstOrDefault(x => x.IsActive && x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault(x => x.IsActive)?.Id ?? Guid.Empty;
+            if (Guid.TryParse(WarehouseQuery, out var warehouseId) && _warehouses.Any(x => x.Id == warehouseId)) _warehouseId = warehouseId;
+            _search = SkuQuery?.Trim() ?? "";
             await LoadProductsAsync();
+            if (_search.Length > 0)
+                _productId = _products.FirstOrDefault(x => x.Sku.Equals(_search, StringComparison.OrdinalIgnoreCase))?.Id ?? Guid.Empty;
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo preparar el Kardex."); _error = "No se pudieron cargar los almacenes y productos."; }
         finally { _loadingInitial = false; }
     }
 
-    private async Task LoadProductsAsync()
+    private void StartProductSearch(string term)
     {
-        _products = _warehouseId == Guid.Empty ? [] : await ProductCatalog.SearchInWarehouseAsync(null, _warehouseId);
-        if (!_products.Any(x => x.Id == _productId)) _productId = Guid.Empty;
-        _report = null;
+        _search = term;
+        _productId = Guid.Empty;
+        _finding = true;
+        _searchVersion++;
     }
 
-    private async Task LoadAsync() => await LoadPageAsync(1, _productId, _warehouseId, _from, _to);
+    private async Task LoadProductsAsync()
+    {
+        var version = ++_searchVersion;
+        _finding = true;
+        _error = null;
+        _productId = Guid.Empty;
+        _products = [];
+        try
+        {
+            if (_warehouseId == Guid.Empty) return;
+            if (_warehouses.Any(x => x.Id == _warehouseId && !x.IsActive))
+            {
+                _error = "El selector solo admite almacenes activos. Selecciona otro almacén.";
+                return;
+            }
+            var rows = await ProductCatalog.SearchInWarehouseAsync(_search, _warehouseId);
+            if (version == _searchVersion) _products = rows;
+        }
+        catch (Exception ex)
+        {
+            if (version != _searchVersion) return;
+            Logger.LogError(ex, "No se pudo cargar el selector del Kardex.");
+            _error = "No se pudieron buscar artículos. Revisa el almacén y repite la búsqueda.";
+        }
+        finally { if (version == _searchVersion) _finding = false; }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading) return;
+        await LoadPageAsync(1, _productId, _warehouseId, _from, _to);
+        _focusResult = _error is null && _report is not null && !FiltersChanged;
+    }
     private async Task ChangePageAsync(int page)
     {
-        if (_report is { } applied) await LoadPageAsync(page, applied.ProductId, applied.WarehouseId, applied.From, applied.To);
+        if (_loading || _report is not { } applied || page < 1 || page > PageCount) return;
+        await LoadPageAsync(page, applied.ProductId, applied.WarehouseId, applied.From, applied.To);
+        _focusDetail = _error is null && _report?.Page == page;
     }
     private async Task LoadPageAsync(int page, Guid productId, Guid warehouseId, DateOnly from, DateOnly to)
     {
+        if (_loading) return;
         _loading = true; _error = null;
         try { _report = await InventoryOperations.GetKardexPageAsync(productId, warehouseId, from, to, page, 50); }
-        catch (DomainException ex) { _report = null; _error = ex.Message; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar Kardex de {ProductId} en {WarehouseId}.", _productId, _warehouseId); _report = null; _error = "No se pudo consultar el Kardex. Intenta de nuevo."; }
+        catch (DomainException ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar Kardex de {ProductId} en {WarehouseId}.", productId, warehouseId); _error = "No se pudo actualizar el Kardex. Intenta de nuevo."; }
         finally { _loading = false; }
     }
 

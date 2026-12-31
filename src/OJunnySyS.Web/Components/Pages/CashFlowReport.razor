@@ -7,38 +7,36 @@
 @inject AuditLogService Audit
 
 <PageTitle>Flujo de efectivo · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ANÁLISIS / FINANZAS" Title="Flujo de efectivo" Description="Consulta entradas, salidas y saldos de las cuentas de caja y bancos según los asientos publicados.">
-    <Actions>
-        @if (!_loading && _report is not null)
-        {
-            <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a>
-        }
-        <a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a>
-    </Actions>
-</PageHeader>
+<ReportHeader Eyebrow="ANÁLISIS / FINANZAS" Title="Flujo de efectivo" Description="Consulta entradas, salidas y saldos de las cuentas de caja y bancos según los asientos publicados."
+    Ready="@(!_loading && _report is not null)" ExportUrl="@(_report is null ? null : ExportUrl)">
+    <Tools>
+        <a href="/app/reports/financial-statements"><AppIcon Name="accounting" />Estados financieros</a>
+    </Tools>
+</ReportHeader>
 
-<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
+<section aria-label="Período del informe" class="panel mb-5 grid grid-cols-1 items-end print:hidden gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Actualizar flujo")</button>
-    <small class="text-xs leading-5 text-muted sm:col-span-3">El flujo se calcula con las cuentas de activo cuyo código empieza por 10 (caja, bancos y medios por liquidar). El saldo inicial incluye asientos anteriores al período y el saldo final cuadra con el movimiento neto del período.</small>
+    <small class="text-xs leading-5 text-muted sm:col-span-3">El flujo se calcula con las cuentas de activo cuyo código empieza por 10 (caja, bancos y medios por liquidar). El saldo inicial incluye los asientos anteriores al período.</small>
     @if (_report is not null && (_from != _report.From || _to != _report.To))
     {
         <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-3" role="status">Filtros sin aplicar. El reporte y el CSV siguen usando el período aplicado hasta que actualices el flujo.</div>
     }
 </section>
+@if (_loading) { <p class="py-3 text-sm text-slate-700" role="status">Consultando los asientos del período…</p> }
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-@if (_report is not null)
+@if (!_loading && _report is not null)
 {
-    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard Label="SALDO INICIAL" Value="@Money(_report.OpeningBalance)" Icon="◷" Tone="blue" />
-        <MetricCard Label="ENTRADAS" Value="@Money(_report.TotalInflows)" Icon="↗" Tone="green" />
-        <MetricCard Label="SALIDAS" Value="@Money(_report.TotalOutflows)" Icon="↘" Tone="amber" />
-        <MetricCard Label="SALDO FINAL" Value="@Money(_report.ClosingBalance)" Icon="▤" Tone="lilac" />
-    </div>
+    <dl class="mb-5 flex flex-wrap items-end gap-5 border-y border-line py-4" aria-label="Saldos y movimientos de caja y bancos">
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Saldo final · @_currencyCode</dt><dd class="m-0 break-words font-display text-2xl font-bold tabular-nums text-ink">@Money(_report.ClosingBalance)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Saldo inicial</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_report.OpeningBalance)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Entradas</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_report.TotalInflows)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Salidas</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_report.TotalOutflows)</dd></div>
+    </dl>
     <section class="panel mb-4 grid min-w-0 gap-4 p-4 sm:p-5" aria-labelledby="cash-movement-title">
         <div class="flex flex-wrap items-start justify-between gap-3">
-            <div><span class="eyebrow">LIQUIDEZ</span><h2 id="cash-movement-title" class="mt-1 font-display text-lg font-bold text-ink">Movimiento neto del período</h2><p class="mt-1 text-sm text-muted">@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</p></div>
+            <div><span class="eyebrow">LIQUIDEZ</span><h2 id="cash-movement-title" class="mt-1 font-display text-lg font-bold text-ink">Movimiento neto del período</h2><p class="mt-1 text-sm text-muted">@_report.From.ToString("dd/MM/yyyy") — @_report.To.ToString("dd/MM/yyyy")</p></div>
             <div class="rounded-xl bg-slate-50 px-4 py-3"><span class="text-xs font-semibold text-muted">Variación de saldo</span><strong class="block text-lg tabular-nums text-ink">@Money(_report.ClosingBalance - _report.OpeningBalance)</strong></div>
         </div>
         <div class="grid gap-3 sm:grid-cols-2">
@@ -51,30 +49,30 @@
                 <div class="mt-3 h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-amber-500" style="width:@MovementWidth(_report.TotalOutflows)%"></div></div>
             </div>
         </div>
-        <p class="m-0 text-xs text-muted">Las barras comparan entradas y salidas en una escala común; el movimiento neto no equivale a utilidad contable.</p>
+        <p class="m-0 text-xs text-muted">Las barras usan una escala común. Para verificar el saldo final, suma las entradas al saldo inicial y resta las salidas.</p>
     </section>
     <section class="panel mb-5 grid min-w-0 gap-4 p-4 sm:p-6">
         <div><span class="eyebrow">SALDOS POR CUENTA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Caja y bancos</h2></div>
-        @if (_report.Accounts.Count == 0) { <EmptyState Icon="＄" Title="Sin cuentas de caja o banco" Description="El plan contable no tiene cuentas de activo con código iniciado en 10." /> }
+        @if (_report.Accounts.Count == 0) { <EmptyState Icon="money" Title="Sin cuentas de caja o banco" Description="El plan contable no tiene cuentas de activo con código iniciado en 10." /> }
         else
         {
-            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CUENTA</th><th class="text-right">SALDO INICIAL</th><th class="text-right">ENTRADAS</th><th class="text-right">SALIDAS</th><th class="text-right">SALDO FINAL</th></tr></thead><tbody>
+            <div class="table-wrap tabular-nums" role="region" tabindex="0" aria-label="Saldos por cuenta"><table class="min-w-[48rem]"><thead><tr><th>CUENTA</th><th class="text-right">SALDO INICIAL</th><th class="text-right">ENTRADAS</th><th class="text-right">SALIDAS</th><th class="text-right">SALDO FINAL</th></tr></thead><tbody>
             @foreach (var account in _report.Accounts)
             {
-                <tr><td><strong class="font-mono text-xs text-slate-400">@account.Code</strong><small class="bank-subline">@account.Name</small></td><td class="text-right">@Money(account.OpeningBalance)</td><td class="text-right">@Money(account.Inflows)</td><td class="text-right">@Money(account.Outflows)</td><td class="text-right amount">@Money(account.ClosingBalance)</td></tr>
+                <tr><td><strong class="font-mono text-xs text-slate-600">@account.Code</strong><small class="bank-subline">@account.Name</small></td><td class="text-right">@Money(account.OpeningBalance)</td><td class="text-right">@Money(account.Inflows)</td><td class="text-right">@Money(account.Outflows)</td><td class="text-right amount">@Money(account.ClosingBalance)</td></tr>
             }
             </tbody></table></div>
         }
     </section>
     <section class="panel grid min-w-0 gap-4 p-4 sm:p-6">
         <div><span class="eyebrow">MOVIMIENTOS DEL PERÍODO</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Detalle diario</h2></div>
-        @if (_report.Days.Count == 0) { <EmptyState Icon="◷" Title="Sin movimientos en este período" Description="El saldo final es igual al saldo inicial de caja y bancos." /> }
+        @if (_report.Days.Count == 0) { <EmptyState Icon="clock" Title="Sin movimientos en este período" Description="El saldo final es igual al saldo inicial de caja y bancos." /> }
         else
         {
-            <div class="table-wrap"><table class="min-w-[36rem]"><thead><tr><th>FECHA</th><th class="text-right">ENTRADAS</th><th class="text-right">SALIDAS</th><th class="text-right">SALDO ACUMULADO</th></tr></thead><tbody>
+            <div class="table-wrap tabular-nums" role="region" tabindex="0" aria-label="Movimientos diarios"><table class="min-w-[36rem]"><thead><tr><th>FECHA</th><th class="text-right">ENTRADAS</th><th class="text-right">SALIDAS</th><th class="text-right">SALDO ACUMULADO</th></tr></thead><tbody>
             @foreach (var day in _report.Days)
             {
-                <tr><td>@day.Date.ToString("dd MMM yyyy")</td><td class="text-right text-emerald-700">@Money(day.Inflows)</td><td class="text-right text-amber-700">@Money(day.Outflows)</td><td class="text-right amount">@Money(day.ClosingBalance)</td></tr>
+                <tr><td>@day.Date.ToString("dd/MM/yyyy")</td><td class="text-right text-emerald-700">@Money(day.Inflows)</td><td class="text-right text-amber-700">@Money(day.Outflows)</td><td class="text-right amount">@Money(day.ClosingBalance)</td></tr>
             }
             </tbody></table></div>
         }
@@ -117,5 +115,5 @@
         return (maximum == 0 ? 0 : Math.Abs(value) / maximum * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode, showCents: true);
 }

@@ -15,7 +15,7 @@
 
 <PageTitle>Diseñador de reportes · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="REPORTES / DISEÑADOR" Title="Diseñador de documentos" Description="Crea formatos reutilizables con los datos de tu empresa y tu catálogo.">
-    <Actions><a class="button button-secondary" href="/app/reports">Reportes operativos</a><button class="button button-secondary" @onclick="ToggleCenter"><AppIcon Name="arrow-left" />@(_showCenter ? "Volver al editor" : "Centro de reportes")</button>@if (!_showCenter) { <button class="button button-primary" @onclick="SaveAsync" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar diseño")</button> }</Actions>
+    <Actions><a class="button button-secondary" href="/app/reports"><AppIcon Name="report" />Reportes operativos</a><button class="button button-secondary" @onclick="ToggleCenter"><AppIcon Name="@(_showCenter ? "arrow-left" : "modules")" />@(_showCenter ? "Volver al editor" : "Centro de reportes")</button>@if (!_showCenter) { <button class="button button-primary" @onclick="SaveAsync" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar diseño")</button> }</Actions>
 </PageHeader>
 
 @if (_loading)
@@ -25,7 +25,7 @@
 else
 {
     @if (_error is not null) { <div class="inline-error">@_error</div> }
-    @if (_notice is not null) { <div class="success-banner">✓ @_notice</div> }
+    @if (_notice is not null) { <div class="success-banner" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
     @if (_showCenter)
     {
         <section class="grid min-w-0 gap-6">
@@ -50,19 +50,24 @@ else
     }
     else
     {
-    <div class="grid min-w-0 gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_17rem]">
-        <aside class="panel grid min-w-0 content-start gap-4">
-            <div class="panel-heading"><div><span class="eyebrow">REPORT STUDIO</span><h2>@_leftTab</h2><p>@_templates.Count plantillas de esta empresa</p></div></div>
+    <nav class="designer-jump sticky top-0 z-20 lg:top-16" aria-label="Ir a una sección del diseñador">
+        <a href="/app/reports/designer#designer-tools" @onclick:preventDefault @onclick="async () => await _toolsSection.FocusAsync()"><AppIcon Name="catalog" />Elementos</a>
+        <a href="/app/reports/designer#designer-paper" @onclick:preventDefault @onclick="async () => await _paperSection.FocusAsync()"><AppIcon Name="document" />Lienzo</a>
+        <a href="/app/reports/designer#designer-options" @onclick:preventDefault @onclick="async () => await _optionsSection.FocusAsync()"><AppIcon Name="settings" />Ajustes</a>
+    </nav>
+    <div class="designer-workspace grid min-w-0 gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_17rem]">
+        <aside id="designer-tools" @ref="_toolsSection" tabindex="-1" aria-label="Elementos del diseño" class="panel grid min-w-0 content-start gap-4">
+            <div class="panel-heading"><div><span class="eyebrow">DISEÑO DE DOCUMENTOS</span><h2>@_leftTab</h2><p>@_templates.Count @(_templates.Count == 1 ? "plantilla" : "plantillas") de esta empresa</p></div></div>
             <div class="grid min-w-0 content-start gap-4 px-4 pb-5">
                 <nav class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" aria-label="Herramientas del diseñador">
-                    @foreach (var tab in LeftTabs) { <button type="button" class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(tab == _leftTab ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick="() => _leftTab = tab"><AppIcon Name="@LeftTabIcon(tab)" />@tab</button> }
+                    @foreach (var tab in LeftTabs) { <button type="button" aria-pressed="@(tab == _leftTab ? "true" : "false")" class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(tab == _leftTab ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick="() => _leftTab = tab"><AppIcon Name="@LeftTabIcon(tab)" />@tab</button> }
                 </nav>
-                <input class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" aria-label="Buscar en el diseñador" placeholder="Buscar componentes, campos o capas…" @bind="_paletteSearch" @bind:event="oninput" />
+                <input class="min-h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" aria-label="Buscar en el diseñador" placeholder="Buscar en el diseñador" @bind="_paletteSearch" @bind:event="oninput" />
                 @if (_leftTab == "Componentes")
                 {
                     <div><span class="eyebrow">ELEMENTOS DEL DOCUMENTO</span><div class="mt-3 grid grid-cols-2 gap-2">
-                        @foreach (var item in Palette.Where(x => MatchesPalette(x.Label))) { <button type="button" data-report-component class="grid min-h-20 min-w-0 content-center justify-items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600 hover:border-brand-100 hover:bg-brand-50" @onclick="() => AddElement(item.Type, item.Label)"><span>@item.Icon</span><strong>@item.Label</strong></button> }
-                    </div><p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Selecciona un elemento para añadirlo al diseño. Cambia sus propiedades en el panel derecho.</p></div>
+                        @foreach (var item in Palette.Where(x => MatchesPalette(x.Label))) { <button type="button" data-report-component class="grid min-h-20 min-w-0 content-center justify-items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600 hover:border-brand-100 hover:bg-brand-50" @onclick="() => AddElement(item.Type, item.Label)"><AppIcon Name="@item.Icon" /><strong>@item.Label</strong></button> }
+                    </div><p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Selecciona un elemento para añadirlo al diseño. Modifica sus propiedades en Ajustes.</p></div>
                 }
                 else if (_leftTab == "Campos")
                 {
@@ -73,7 +78,7 @@ else
                 else if (_leftTab == "Capas")
                 {
                     <div class="grid min-w-0 gap-2"><span class="eyebrow">ORDEN DEL DOCUMENTO</span>
-                        @foreach (var element in _document.Elements.AsEnumerable().Reverse()) { <button type="button" data-report-layer class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-2 py-2 text-left text-xs @(element.Id == _selectedElementId ? "border-brand-100 bg-brand-50 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-50")" @onclick="() => _selectedElementId = element.Id"><span>@Palette.FirstOrDefault(x => x.Type == element.Type).Icon</span><span class="overflow-hidden text-ellipsis whitespace-nowrap">@(string.IsNullOrWhiteSpace(element.Text) ? element.Type : element.Text)</span><small class="text-[0.65rem] text-slate-400">@(element.Locked ? "Bloqueado" : "Visible")</small></button> }
+                        @foreach (var element in _document.Elements.AsEnumerable().Reverse()) { <button type="button" data-report-layer class="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-2 py-2 text-left text-xs @(element.Id == _selectedElementId ? "border-brand-100 bg-brand-50 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-50")" @onclick="() => _selectedElementId = element.Id"><AppIcon Name="@(Palette.FirstOrDefault(x => x.Type == element.Type).Icon ?? "document")" /><span class="overflow-hidden text-ellipsis whitespace-nowrap">@(string.IsNullOrWhiteSpace(element.Text) ? element.Type : element.Text)</span><small class="text-[0.65rem] text-slate-400">@(element.Locked ? "Bloqueado" : "Visible")</small></button> }
                         @if (_document.Elements.Count == 0) { <p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">Añade componentes para organizar las capas del reporte.</p> }
                     </div>
                 }
@@ -85,25 +90,41 @@ else
                 <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Tipo de documento<select value="@_reportType" @onchange="ChangeType"><option value="Factura de venta">Factura de venta</option><option value="Factura de servicios">Factura de servicios</option><option value="Cotización comercial">Cotización comercial</option><option value="Reporte de ventas">Reporte de ventas</option><option value="Estado de resultados">Estado de resultados</option><option value="Inventario general">Inventario general</option><option value="Recibo de pago">Recibo de pago</option><option value="Orden de compra">Orden de compra</option></select></label>
                 <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Nombre del diseño<input @bind="_name" @bind:after="MarkChanged" maxlength="120" /></label>
                 <label class="grid min-w-0 gap-2 text-sm font-semibold text-slate-700">Plantilla guardada<select value="@(_selectedTemplateId?.ToString() ?? "")" @onchange="SelectTemplate"><option value="">Diseño nuevo</option>@foreach (var item in _templates) { <option value="@item.Id">@item.Name · @item.ReportType</option> }</select></label>
-                <div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="NewDesign"><AppIcon Name="add" />Nuevo diseño</button><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a></div>
+                <div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="NewDesign"><AppIcon Name="add" />Nuevo diseño</button><a class="button button-secondary" href="/app/receivables"><AppIcon Name="money" />Cuentas por cobrar</a></div>
             </div>
         </aside>
 
-        <main class="grid min-w-0 content-start gap-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="grid min-w-0 gap-1"><strong>@_name</strong><span class="text-xs text-muted">@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count elementos</span></div><div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="OpenPageProperties"><AppIcon Name="calendar" />Configurar página</button><label class="flex items-center gap-2 text-xs font-medium text-slate-600">Zoom <input class="w-24 accent-brand-600" type="range" min="50" max="110" step="5" @bind="_zoom" /><span class="min-w-10 text-right tabular-nums">@_zoom%</span></label><button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="report" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button><button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="arrow-left" />@(_previewMode ? "Volver al editor" : "Vista previa")</button><button type="button" class="button button-secondary" @onclick="PrintAsync" disabled="@(!CanPrint)"><AppIcon Name="print" />Imprimir</button></div></div>
-            @if (!_previewMode) { <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"><div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button><button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is null)"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="shield" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-secondary" @onclick="ExportCsvAsync" disabled="@(_exporting || !CanExportCsv)"><AppIcon Name="arrow-right" />@CsvButtonLabel</button></div><span class="text-xs text-muted">Edición segura por empresa · guardado versionado</span></div> }
+        <section id="designer-paper" @ref="_paperSection" tabindex="-1" aria-label="Lienzo" class="grid min-w-0 content-start gap-4">
+            <div class="grid min-w-0 gap-2 rounded-2xl border border-slate-200 bg-white p-3"><div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1"><strong>@_name</strong><span class="text-xs text-muted">@(_saved ? "Guardado" : "Cambios sin guardar") · @_document.Elements.Count @(_document.Elements.Count == 1 ? "elemento" : "elementos")</span></div><div class="designer-tool-row flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <button type="button" class="button button-secondary" @onclick="OpenPageProperties"><AppIcon Name="settings" />Configurar página</button>
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-600">Zoom <input class="w-24 accent-brand-600" type="range" min="50" max="110" step="5" @bind="_zoom" /><span class="min-w-10 text-right tabular-nums">@_zoom%</span></label>
+                    <button type="button" class="button button-secondary" @onclick="() => _showRulers = !_showRulers"><AppIcon Name="ruler" />@(_showRulers ? "Ocultar guías" : "Mostrar guías")</button>
+                    <button type="button" class="button button-secondary" @onclick="TogglePreview"><AppIcon Name="@(_previewMode ? "arrow-left" : "preview")" />@(_previewMode ? "Volver al editor" : "Vista previa")</button>
+                    <button type="button" class="button button-secondary" @onclick="PrintAsync" disabled="@(!CanPrint)"><AppIcon Name="print" />Imprimir</button></div>
+                @if (!_previewMode) { <div class="designer-tool-row flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-slate-200 pt-2">
+                    <button type="button" class="button button-secondary" @onclick="Undo" disabled="@(_history.Count == 0)"><AppIcon Name="arrow-left" />Deshacer</button>
+                    <button type="button" class="button button-secondary" @onclick="Redo" disabled="@(_future.Count == 0)"><AppIcon Name="arrow-right" />Rehacer</button>
+                    <button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@(_selectedElement is not { Locked: false })"><AppIcon Name="copy" />Duplicar</button>
+                    <button type="button" class="button button-secondary" @onclick="ToggleLock" disabled="@(_selectedElement is null)"><AppIcon Name="@(_selectedElement?.Locked == true ? "unlock" : "lock")" />@(_selectedElement?.Locked == true ? "Desbloquear" : "Bloquear")</button>
+                    <button type="button" class="button button-secondary" @onclick="ExportCsvAsync" disabled="@(_exporting || !CanExportCsv)"><AppIcon Name="download" />@CsvButtonLabel</button></div> }
+            </div>
             @if (OutputNotice is { } outputNotice) { <p role="status" class="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">@outputNotice</p> }
             <div class="grid min-w-0 justify-items-center overflow-auto rounded-2xl border border-slate-200 bg-slate-100 p-5 @( _showRulers ? "gap-3" : "gap-5")">
-                <p class="w-full rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">Arrastra el asa ⠿ de un control para ubicarlo en la página. Selecciónalo para cambiar ancho, letra y color.</p>
+                <p class="w-full rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">Arrastra el asa <AppIcon Name="drag" CssClass="inline-block size-4 shrink-0 align-middle" /> de un control para ubicarlo en la página. Selecciónalo para cambiar ancho, letra y color.</p>
                 @if (_showRulers) { <div class="flex w-full justify-between border-b border-slate-300 pb-2 text-[0.65rem] text-slate-400" aria-hidden="true">@for (var mark = 0; mark <= 10; mark++) { <span>@(mark * 2)</span> }</div> }
-                <article class="report-designer-page grid w-full content-start gap-5 rounded-lg bg-white p-5 text-slate-700 shadow-lg sm:gap-7" style="--report-accent:@SafeColor(_document.Accent);--paper-width:@PaperWidth;width:min(100%,var(--paper-width));min-height:@PaperMinHeight;padding:@PagePadding;zoom:@(_zoom / 100m);">
-                    <header class="flex items-start justify-between gap-5 border-b border-slate-200 pb-6"><div class="flex items-center gap-3"><BrandMark CssClass="h-10 w-auto max-w-24 shrink-0 object-contain" /><div class="grid gap-1"><strong>@BusinessName</strong><small>@(_settings?.TaxIdentifier is { Length: > 0 } ? "RNC " + _settings.TaxIdentifier : "GESTIÓN COMERCIAL")</small></div></div><div class="grid justify-items-end gap-1 text-right"><span>@_reportType.ToUpperInvariant()</span><strong>@(PreviewNumber)</strong><small>@PreviewDate</small></div></header>
+                <article class="report-designer-page grid w-full content-start gap-5 rounded-lg bg-white p-5 text-slate-700 shadow-lg sm:gap-7" style="--report-accent:@SafeColor(_document.Accent);--paper-width:@PaperWidth;width:min(100%,var(--paper-width));min-height:@PaperMinHeight;padding:@PagePadding;--designer-scale:@((_zoom / 100m).ToString(System.Globalization.CultureInfo.InvariantCulture));zoom:var(--designer-scale);">
+                    <header class="flex items-start justify-between gap-5 border-b border-slate-200 pb-6"><div class="flex items-center gap-3"><BrandMark CssClass="h-10 w-auto max-w-24 shrink-0 object-contain" /><div class="grid gap-1"><strong>@BusinessName</strong><small>@(_settings?.TaxIdentifier is { Length: > 0 } ? "RNC " + _settings.TaxIdentifier : "GESTIÓN COMERCIAL")</small></div></div><div class="grid justify-items-end gap-1 text-right"><span>@_reportType.ToUpperInvariant()</span>@if (IsSalePreview && OJunnySyS.Infrastructure.Persistence.SalesFolio.FromOfficialNumber(PreviewNumber) is { } display)
+                        {
+                            <strong class="designer-reference">VT-@display</strong>
+                            <small class="designer-official">@PreviewNumber</small>
+                        }
+                        else { <strong>@PreviewNumber</strong> }<small>@PreviewDate</small></div></header>
                     <section class="grid grid-cols-2 gap-5 rounded-xl bg-slate-50 p-4 max-sm:grid-cols-1"><div class="grid gap-1"><small>EMPRESA</small><strong>@BusinessName</strong><span>@(_settings?.BusinessAddress ?? "Dirección comercial")</span></div><div class="grid gap-1"><small>PERÍODO DE DATOS</small><strong>@SourceLabel</strong></div></section>
                     <div id="report-designer-elements" class="grid min-w-0 grid-cols-12 auto-rows-[minmax(3rem,auto)] content-start items-start gap-2" aria-label="Lienzo de elementos: arrastra cada control a la posición de impresión deseada">
                         @foreach (var element in _document.Elements)
                         {
                             <div @key="element.Id" data-designer-id="@element.Id" class="report-designer-element grid min-w-0 content-start justify-self-stretch gap-2 rounded-lg border p-2 text-sm leading-6 @(element.Id == _selectedElementId && !_previewMode ? "selected border-brand-500 bg-brand-50/40 outline-2 outline-brand-100" : "border-transparent")" @onclick="() => _selectedElementId = element.Id" style="grid-column:@GridColumn(element) / span @GridColumnSpan(element);grid-row:@GridRow(element) / span @GridRowSpan(element);color:@SafeColor(element.Color);font-size:@Math.Clamp(element.FontSize, 8, 40)px;">
-                                @if (!_previewMode && !element.Locked) { <button type="button" class="grid size-7 cursor-grab touch-none place-items-center justify-self-start rounded-md border border-slate-200 bg-white font-bold leading-none text-slate-500 hover:border-brand-500 hover:text-brand-700 active:cursor-grabbing" data-designer-drag-handle="true" aria-label="Arrastrar @ElementLabel(element)" title="Arrastra este control con mouse, tacto o lápiz" @onclick:stopPropagation="true">⠿</button> }
+                                @if (!_previewMode && !element.Locked) { <button type="button" class="grid size-7 cursor-grab touch-none place-items-center justify-self-start rounded-md border border-slate-200 bg-white font-bold leading-none text-slate-500 hover:border-brand-500 hover:text-brand-700 active:cursor-grabbing" data-designer-drag-handle="true" aria-label="Arrastrar @ElementLabel(element)" title="Arrastra este control con mouse, tacto o lápiz" @onclick:stopPropagation="true"><AppIcon Name="drag" CssClass="pointer-events-none size-4" /></button> }
                                 @if (element.Type == "table" && IsPurchasePreview && element.Text != "{{venta.detalle}}") { <PurchaseOrderLines Order="_previewPurchase!" /> }
                                 else if (element.Type == "table")
                                 {
@@ -115,7 +136,8 @@ else
                                 }
                                 else if (element.Type == "chart" && Source == DesignerReportSource.SalesSummary && HasPreviewData)
                                 {
-                                    <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600"><span class="eyebrow">VENTAS · ÚLTIMOS 30 DÍAS</span><div class="flex h-24 items-end gap-2 border-b border-slate-300">@foreach (var day in _dailySales.TakeLast(10)) { <i class="min-w-2 flex-1 rounded-t-md bg-brand-500" title="@day.Date: @Money(day.Total)" style="height:@ChartHeight(day.Total)%;background:var(--report-accent)"></i> }</div></div>
+                                    <SalesTrend Items="@_dailySales" From="@_salesFrom" To="@_salesTo" Currency="@SalesCurrency"
+                                                HeadingId="@($"designer-sales-trend-{element.Id}")" Accent="@SafeColor(_document.Accent)" />
                                 }
                                 else if (element.Type == "chart") { <p class="text-xs text-slate-500">Gráfico disponible solo para el reporte de ventas.</p> }
                                 else if (element.Type == "line") { <hr /> }
@@ -134,15 +156,15 @@ else
                     {
                     <div class="grid w-full max-w-[20rem] justify-self-end gap-3"><div class="flex items-center justify-between gap-4 text-sm"><span>SUBTOTAL</span><strong>@Money(PreviewSubtotal)</strong></div><div class="flex items-center justify-between gap-4 text-sm"><span>IMPUESTOS</span><strong>@Money(PreviewTax)</strong></div><div class="flex items-center justify-between gap-4 rounded-xl px-4 py-3 text-sm" style="background:color-mix(in srgb,var(--report-accent) 10%,white);color:var(--report-accent)"><span>TOTAL</span><strong>@Money(PreviewTotal)</strong></div></div>
                     }
-                    <footer class="flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-4 text-xs text-slate-500">@(_settings?.ReceiptFooter ?? "Gracias por su compra.")<span>Documento diseñado con OJunnySyS</span></footer>
+                    <footer class="flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-4 text-xs text-slate-500">@if (ShowReceiptFooter) { <span>@ReceiptFooter</span> }<span>Documento diseñado con OJunnySyS</span></footer>
                 </article>
             </div>
-        </main>
+        </section>
 
-        <aside class="panel grid min-w-0 content-start gap-4">
+        <aside id="designer-options" @ref="_optionsSection" tabindex="-1" aria-label="Ajustes del diseño" class="panel grid min-w-0 content-start gap-4">
             <div class="panel-heading"><div><span class="eyebrow">PROPIEDADES</span><h2>@(_selectedElement is null ? "Página" : "Elemento seleccionado")</h2><p>Los cambios se guardan en la plantilla de esta empresa.</p></div></div>
             <div class="grid min-w-0 content-start gap-4 px-4 pb-5 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-2 [&>label]:text-sm [&>label]:font-semibold [&>label]:text-slate-700">
-                <nav class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" aria-label="Propiedades"><button class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(_propertyTab == "Diseño" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick='() => _propertyTab = "Diseño"'><AppIcon Name="edit" />Diseño</button><button class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(_propertyTab == "Datos" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick='() => _propertyTab = "Datos"'><AppIcon Name="report" />Datos</button><button class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(_propertyTab == "Página" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick='() => _propertyTab = "Página"'><AppIcon Name="calendar" />Página</button></nav>
+                <nav class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" aria-label="Propiedades"><button type="button" aria-pressed="@(_propertyTab == "Diseño" ? "true" : "false")" class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(_propertyTab == "Diseño" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick='() => _propertyTab = "Diseño"'><AppIcon Name="edit" />Diseño</button><button type="button" aria-pressed="@(_propertyTab == "Datos" ? "true" : "false")" class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(_propertyTab == "Datos" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick='() => _propertyTab = "Datos"'><AppIcon Name="report" />Datos</button><button type="button" aria-pressed="@(_propertyTab == "Página" ? "true" : "false")" class="min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors @(_propertyTab == "Página" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500 hover:text-slate-800")" @onclick='() => _propertyTab = "Página"'><AppIcon Name="document" />Página</button></nav>
                 @if (_propertyTab == "Página")
                 {
                     <div id="designer-page-properties" class="grid min-w-0 gap-3" role="region" aria-label="Configuración de página" tabindex="-1" @ref="_pagePropertiesReference">
@@ -172,17 +194,19 @@ else
                     @if (_selectedElement is { } selected)
                     {
                         <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600"><strong>@(selected.Locked ? "Elemento bloqueado" : "Elemento seleccionado")</strong><p>Selecciona una capa para cambiar su contenido, estilo y orden.</p></div>
-                        <label>Contenido<textarea rows="4" @onfocus="RecordHistory" @bind="selected.Text" @bind:after="MarkChanged"></textarea></label>
-                        @if (selected.Type == "image") { <label>URL de imagen<input type="url" @onfocus="RecordHistory" @bind="selected.Text" @bind:after="MarkChanged" placeholder="https://..." /></label> }
-                        <label>Ancho del elemento (%)<input type="range" min="10" max="100" @onfocus="RecordHistory" @bind="selected.WidthPercent" @bind:after="MarkChanged" /><span>@selected.WidthPercent%</span></label>
-                        <div class="grid grid-cols-2 gap-3">
-                            <label>Columna (1–12)<input type="number" min="1" max="12" @onfocus="RecordHistory" @bind="selected.GridColumn" @bind:after="() => ClampGridPosition(selected)" /></label>
-                            <label>Fila<input type="number" min="1" max="100" @onfocus="RecordHistory" @bind="selected.GridRow" @bind:after="() => ClampGridPosition(selected)" /></label>
-                        </div>
-                        <label>Alto (filas)<input type="range" min="1" max="12" @onfocus="RecordHistory" @bind="selected.HeightRows" @bind:after="MarkChanged" /><span>@selected.HeightRows filas</span></label>
-                        <label>Tamaño de letra<input type="range" min="8" max="40" @onfocus="RecordHistory" @bind="selected.FontSize" @bind:after="MarkChanged" /><span>@selected.FontSize px</span></label>
-                        <label>Color del texto<input type="color" @onfocus="RecordHistory" @bind="selected.Color" @bind:after="MarkChanged" /></label>
-                        <div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="() => Move(-1)" disabled="@(_document.Elements.IndexOf(selected) == 0 || selected.Locked)"><AppIcon Name="arrow-up" />Subir</button><button type="button" class="button button-secondary" @onclick="() => Move(1)" disabled="@(_document.Elements.IndexOf(selected) == _document.Elements.Count - 1 || selected.Locked)"><AppIcon Name="arrow-down" />Bajar</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@selected.Locked"><AppIcon Name="add" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock"><AppIcon Name="shield" />@(selected.Locked ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-quiet-danger" @onclick="RemoveSelected" disabled="@selected.Locked"><AppIcon Name="clear" />Eliminar</button></div>
+                        <fieldset class="m-0 grid min-w-0 gap-3 border-0 p-0" aria-label="Propiedades de la capa" disabled="@selected.Locked">
+                            <label>Contenido<textarea rows="4" @onfocus="RecordHistory" @bind="selected.Text" @bind:after="MarkChanged"></textarea></label>
+                            @if (selected.Type == "image") { <label>URL de imagen<input type="url" @onfocus="RecordHistory" @bind="selected.Text" @bind:after="MarkChanged" placeholder="https://..." /></label> }
+                            <label>Ancho del elemento (%)<input type="range" min="10" max="100" @onfocus="RecordHistory" @bind="selected.WidthPercent" @bind:after="MarkChanged" /><span>@selected.WidthPercent%</span></label>
+                            <div class="grid grid-cols-2 gap-3">
+                                <label>Columna (1–12)<input type="number" min="1" max="12" @onfocus="RecordHistory" @bind="selected.GridColumn" @bind:after="() => ClampGridPosition(selected)" /></label>
+                                <label>Fila<input type="number" min="1" max="100" @onfocus="RecordHistory" @bind="selected.GridRow" @bind:after="() => ClampGridPosition(selected)" /></label>
+                            </div>
+                            <label>Alto (filas)<input type="range" min="1" max="12" @onfocus="RecordHistory" @bind="selected.HeightRows" @bind:after="MarkChanged" /><span>@selected.HeightRows filas</span></label>
+                            <label>Tamaño de letra<input type="range" min="8" max="40" @onfocus="RecordHistory" @bind="selected.FontSize" @bind:after="MarkChanged" /><span>@selected.FontSize px</span></label>
+                            <label>Color del texto<input type="color" @onfocus="RecordHistory" @bind="selected.Color" @bind:after="MarkChanged" /></label>
+                        </fieldset>
+                        <div class="flex flex-wrap items-center gap-2"><button type="button" class="button button-secondary" @onclick="() => Move(-1)" disabled="@(!CanMove(selected, -1))"><AppIcon Name="arrow-up" />Subir</button><button type="button" class="button button-secondary" @onclick="() => Move(1)" disabled="@(!CanMove(selected, 1))"><AppIcon Name="arrow-down" />Bajar</button><button type="button" class="button button-secondary" @onclick="DuplicateSelected" disabled="@selected.Locked"><AppIcon Name="copy" />Duplicar</button><button type="button" class="button button-secondary" @onclick="ToggleLock"><AppIcon Name="shield" />@(selected.Locked ? "Desbloquear" : "Bloquear")</button><button type="button" class="button button-quiet-danger" @onclick="RemoveSelected" disabled="@selected.Locked"><AppIcon Name="clear" />Eliminar</button></div>
                     }
                     else { <div class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600"><strong>Diseño por empresa</strong><p>Organiza las capas desde el panel izquierdo, configura papel y márgenes en Página y administra la identidad de marca aquí.</p></div> }
                     <a href="/app/settings">Empresa e impuestos</a>
@@ -194,8 +218,9 @@ else
 }
 
 @code {
+    private ElementReference _toolsSection, _paperSection, _optionsSection;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly (string Type, string Label, string Icon)[] Palette = [("text", "Texto", "T"), ("image", "Imagen", "▧"), ("shape", "Logotipo / figura", "◈"), ("table", "Tabla", "▦"), ("line", "Línea", "—"), ("chart", "Gráfico", "▥"), ("signature", "Firma", "✍"), ("qr", "Código QR", "▦"), ("barcode", "Código de barras", "▥"), ("number", "Numeración", "№"), ("watermark", "Marca de agua", "◇")];
+    private static readonly (string Type, string Label, string Icon)[] Palette = [("text", "Texto", "text"), ("image", "Imagen", "image"), ("shape", "Logotipo / figura", "shape"), ("table", "Tabla", "table"), ("line", "Línea", "minus"), ("chart", "Gráfico", "trend"), ("signature", "Firma", "signature"), ("qr", "Código QR", "qr"), ("barcode", "Código de barras", "barcode"), ("number", "Numeración", "number"), ("watermark", "Marca de agua", "watermark")];
     private static readonly (string Key, string Label)[] Fields = [("compra.numero", "Número de compra"), ("compra.proveedor", "Proveedor"), ("compra.fecha", "Fecha de compra"), ("compra.referencia", "Referencia de compra"), ("compra.subtotal", "Subtotal de compra"), ("compra.impuestos", "Impuestos de compra"), ("compra.total", "Total de compra"), ("compra.detalle", "Artículos de compra"), ("empresa.nombre", "Empresa"), ("empresa.rnc", "RNC"), ("empresa.direccion", "Dirección"), ("reporte.titulo", "Título"), ("reporte.fecha", "Fecha"), ("reporte.total", "Total del reporte"), ("reporte.subtotal", "Subtotal"), ("reporte.impuestos", "Impuestos"), ("catalogo.cantidad", "Productos activos"), ("ventas.cantidad", "Ventas últimos 30 días"), ("venta.numero", "Número de venta POS"), ("venta.fecha", "Fecha de venta POS"), ("venta.cliente", "Cliente de la venta"), ("venta.vendedor", "Vendedor de la venta"), ("venta.caja", "Terminal POS"), ("venta.detalle", "Detalle de artículos POS"), ("venta.subtotal", "Subtotal de venta POS"), ("venta.impuestos", "Impuestos de venta POS"), ("venta.total", "Total de venta POS"), ("venta.pago", "Forma de pago POS")];
     private static readonly string[] LeftTabs = ["Componentes", "Campos", "Capas", "Estilos"];
     private static string LeftTabIcon(string tab) => tab switch { "Componentes" => "add", "Campos" => "catalog", "Capas" => "report", "Estilos" => "edit", _ => "document" };
@@ -274,7 +299,7 @@ else
     {
         DesignerReportSource.PurchaseOrder => "Orden de compra registrada",
         DesignerReportSource.SaleReceipt => "Venta POS registrada",
-        DesignerReportSource.SalesSummary => "Ventas de los últimos 30 días",
+        DesignerReportSource.SalesSummary => _salesSummaryLoaded ? $"Ventas del {_salesFrom:dd/MM/yyyy} al {_salesTo:dd/MM/yyyy}" : "Ventas de los últimos 30 días (sin datos)",
         _ => "Plantilla sin fuente operativa"
     };
     private string? OutputNotice => Source switch
@@ -290,8 +315,12 @@ else
         DesignerReportSource.PurchaseOrder => "No hay artículos de compra para previsualizar.",
         _ => "Este tipo no tiene un detalle de artículos disponible."
     };
+    private string ReceiptFooter => _settings?.ReceiptFooter ?? "Gracias por su compra.";
+    private bool ShowReceiptFooter => !string.IsNullOrWhiteSpace(ReceiptFooter)
+        && !_document.Elements.Any(e => e.Type == "text" && string.Equals(e.Text?.Trim(), ReceiptFooter.Trim(), StringComparison.Ordinal));
+
     private string PreviewNumber => IsPurchasePreview ? _previewPurchase!.Number : IsSalePreview ? _previewReceipt!.Number : Source == DesignerReportSource.SalesSummary ? "RESUMEN" : "PREVISUALIZACIÓN";
-    private string PreviewDate => IsPurchasePreview ? BusinessClock.ToBusinessTime(_previewPurchase!.CreatedAtUtc).ToString("dd MMM yyyy") : IsSalePreview ? BusinessClock.ToBusinessTime(_previewReceipt!.CreatedAtUtc).ToString("dd MMM yyyy") : BusinessClock.ToBusinessTime(BusinessClock.UtcNow).ToString("dd MMM yyyy");
+    private string PreviewDate => IsPurchasePreview ? BusinessClock.ToBusinessTime(_previewPurchase!.CreatedAtUtc).ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO")) : IsSalePreview ? BusinessClock.ToBusinessTime(_previewReceipt!.CreatedAtUtc).ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO")) : BusinessClock.ToBusinessTime(BusinessClock.UtcNow).ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"));
     private decimal PreviewSubtotal => IsPurchasePreview ? _previewPurchase!.Subtotal : IsSalePreview ? _previewReceipt!.Subtotal : Source == DesignerReportSource.SalesSummary ? _salesSubtotal : 0m;
     private decimal PreviewTax => IsPurchasePreview ? _previewPurchase!.TaxAmount : IsSalePreview ? _previewReceipt!.TaxAmount : Source == DesignerReportSource.SalesSummary ? _salesTax : 0m;
     private decimal PreviewTotal => IsPurchasePreview ? _previewPurchase!.Total : IsSalePreview ? _previewReceipt!.Total : Source == DesignerReportSource.SalesSummary ? _salesTotal : 0m;
@@ -318,6 +347,7 @@ else
             var today = DateOnly.FromDateTime(BusinessClock.ToBusinessTime(BusinessClock.UtcNow).DateTime);
             _salesFrom = today.AddDays(-29); _salesTo = today;
             var report = await Store.GetSalesReportAsync(_salesFrom, _salesTo);
+            _salesFrom = report.From; _salesTo = report.To;
             _salesCount = report.SalesCount; _salesSubtotal = report.Subtotal; _salesTax = report.TaxAmount; _salesTotal = report.Total; _dailySales = report.DailySales.ToList(); _salesSummaryLoaded = true;
             var recentSale = (await Store.GetRecentSalesAsync(1)).FirstOrDefault();
             if (recentSale is not null) _previewReceipt = await Store.GetSaleReceiptAsync(recentSale.Id);
@@ -353,7 +383,8 @@ else
         {
             _document = JsonSerializer.Deserialize<ReportDesignDocument>(template.DefinitionJson, JsonOptions) ?? ReportDesignDocument.CreateDefault();
             NormalizeGridRows(_document);
-            _name = template.Name; _reportType = template.ReportType; _selectedTemplateId = id; _selectedElementId = null; _saved = true; _error = null;
+            _name = template.Name; _reportType = template.ReportType; _selectedTemplateId = id; _selectedElementId = null; _saved = true; _error = _notice = null;
+            _history.Clear(); _future.Clear();
         }
         catch (JsonException ex) { Logger.LogWarning(ex, "Diseño de reporte inválido para la plantilla {TemplateId}.", id); _error = "Esta plantilla tiene un formato inválido y no se pudo abrir."; }
         return Task.CompletedTask;
@@ -461,7 +492,7 @@ else
     }
     private void DuplicateSelected()
     {
-        if (_selectedElement is not { } selected) return;
+        if (_selectedElement is not { Locked: false } selected) return;
         RecordHistory();
         var copy = JsonSerializer.Deserialize<ReportDesignElement>(JsonSerializer.Serialize(selected, JsonOptions), JsonOptions)!;
         copy.Id = _document.NextId++; copy.Text += " (copia)"; _document.Elements.Add(copy); _selectedElementId = copy.Id; MarkChanged();
@@ -488,9 +519,7 @@ else
                 return;
             }
             if (Source != DesignerReportSource.SalesSummary) return;
-            var rows = new List<string> { "Fecha,Total" };
-            rows.AddRange(_dailySales.Select(x => $"{x.Date:yyyy-MM-dd},{x.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
-            var csv = "\uFEFF" + string.Join("\r\n", rows);
+            var csv = DesignerReportOutput.WriteSalesCsv(_dailySales);
             await Audit.RecordReportExportAsync(new ReportExportRequest(ReportExportType.DesignerPreview, _salesFrom, _salesTo));
             await JS.InvokeVoidAsync("ojunny.downloadText", $"{MakeCode(_name)}.csv", csv, "text/csv;charset=utf-8");
         }
@@ -504,15 +533,18 @@ else
         catch (JsonException) { return ("#176c4a", false, false); }
     }
     private Task PrintAsync() => !CanPrint ? Task.CompletedTask : JS.InvokeVoidAsync("printReportDocument", ".report-designer-page", PaperSettings.WidthMm, PaperSettings.HeightMm, 0, PaperSettings.Continuous).AsTask();
+    private ReportDesignElement? Neighbor(ReportDesignElement selected, int direction) =>
+        _document.Elements.FirstOrDefault(x => x.Id != selected.Id && GridRow(x) == GridRow(selected) + direction
+            && GridColumn(x) == GridColumn(selected));
+    private bool CanMove(ReportDesignElement selected, int direction) =>
+        !selected.Locked && GridRow(selected) + direction is >= 1 and <= 100 && Neighbor(selected, direction)?.Locked != true;
+
     private void Move(int direction)
     {
-        if (_selectedElementId is not { } id) return;
-        var selected = _document.Elements.FirstOrDefault(x => x.Id == id);
-        if (selected is null) return;
+        if (_selectedElement is not { } selected || !CanMove(selected, direction)) return;
         var currentRow = GridRow(selected);
-        var targetRow = Math.Max(1, currentRow + direction);
-        if (targetRow == currentRow) return;
-        var occupyingElement = _document.Elements.FirstOrDefault(x => x.Id != id && GridRow(x) == targetRow && GridColumn(x) == GridColumn(selected));
+        var targetRow = currentRow + direction;
+        var occupyingElement = Neighbor(selected, direction);
         RecordHistory();
         selected.GridRow = targetRow;
         if (occupyingElement is not null) occupyingElement.GridRow = currentRow;
@@ -565,7 +597,7 @@ else
             nextRow = Math.Max(nextRow, element.GridRow + 1);
         }
     }
-    private void RemoveSelected() { if (_selectedElementId is { } id) { RecordHistory(); _document.Elements.RemoveAll(x => x.Id == id); } _selectedElementId = null; MarkChanged(); }
+    private void RemoveSelected() { if (_selectedElement is not { Locked: false } selected) return; RecordHistory(); _document.Elements.Remove(selected); _selectedElementId = null; MarkChanged(); }
     private string Resolve(string value)
     {
         var receipt = IsSalePreview ? _previewReceipt : null;
@@ -608,9 +640,11 @@ else
             };
         });
     }
-    private decimal ChartHeight(decimal total) => _dailySales.Count == 0 || _dailySales.Max(x => x.Total) == 0 ? 6 : Math.Clamp(decimal.Round(total / _dailySales.Max(x => x.Total) * 100), 6, 100);
     private static string SafeColor(string? value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^#[0-9a-fA-F]{6}$") ? value! : "#176c4a";
-    private static string Money(decimal value) => DisplayFormat.Money(value);
+    private string SalesCurrency => _settings?.CurrencyCode ?? "DOP";
+    private string Money(decimal value) => Source == DesignerReportSource.SalesSummary
+        ? DisplayFormat.Money(value, SalesCurrency, showCents: true)
+        : DisplayFormat.Money(value, showCents: true);
     private static string MakeCode(string name) => string.Concat(name.Trim().ToUpperInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-') is { Length: > 0 } code ? code[..Math.Min(code.Length, 60)] + "-" + Guid.NewGuid().ToString("N")[..6] : "REPORTE-" + Guid.NewGuid().ToString("N")[..8];
 
 }

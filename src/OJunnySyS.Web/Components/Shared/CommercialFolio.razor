@@ -1,0 +1,82 @@
+@if (Advance && HasGeneratedAdvanceNumber(Number))
+{
+    <details class="advance-reference" open="@Expanded">
+        <summary><bdi dir="ltr">@AdvanceHint(Number)</bdi> <span class="sr-only">Mostrar número completo del anticipo</span></summary>
+        <strong dir="ltr">@Number</strong>
+    </details>
+}
+else if (Purchase && Compact && HasGeneratedOrderNumber(Number))
+{
+    <details class="max-w-full whitespace-normal text-xs text-muted">
+        <summary class="min-h-9 cursor-pointer py-2 font-semibold text-brand-700">Orden · …<bdi dir="ltr">@(Number[^8..])</bdi></summary>
+        <span dir="ltr" class="block select-all wrap-anywhere font-mono">@Number</span>
+    </details>
+}
+else if (Purchase && HasGeneratedOrderNumber(Number))
+{
+    <div class="my-1 grid max-w-[19rem] grid-cols-1 whitespace-normal print:hidden">
+        <button type="button" class="grid min-h-11 justify-items-start gap-0.5 rounded-md py-1 text-left text-xs text-muted"
+                aria-expanded="@(Expanded ? "true" : "false")" aria-controls="@_controlId" @onclick="Toggle">
+            <span>Folio terminado en <span class="font-mono text-sm font-bold text-ink" dir="ltr">@(Number[^8..])</span></span>
+            <span class="font-semibold text-brand-700 underline">@(Expanded ? "Ocultar folio completo" : "Ver folio completo")</span>
+        </button>
+        <strong id="@_controlId" class="@(Expanded ? "block select-all wrap-anywhere font-mono text-xs text-ink" : "sr-only")" dir="ltr">@Number</strong>
+    </div>
+}
+else if (!Purchase && IsDailyQuote(Number))
+{
+    <span class="font-mono text-[.8125rem] tabular-nums" dir="ltr">@(Number[..^4])<span class="text-sm font-bold text-ink">@(Number[^4..])</span></span>
+}
+else
+{
+    <strong class="select-text wrap-anywhere font-mono text-[.8125rem] text-ink" dir="ltr">@Number</strong>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Number { get; set; } = "";
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool Advance { get; set; }
+    [Parameter] public bool RepeatedHint { get; set; }
+    [Parameter] public bool Purchase { get; set; }
+    [Parameter] public bool SameEnding { get; set; }
+    [Parameter] public string? Query { get; set; }
+
+    private readonly string _controlId = $"order-folio-{Guid.NewGuid():N}";
+    private (string? Number, string? Query, bool Repeated) _context;
+    private bool Expanded { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if ((!Purchase && !Advance) || _context == (Number, Query, SameEnding || RepeatedHint)) return;
+        _context = (Number, Query, SameEnding || RepeatedHint);
+        Expanded = SameEnding || RepeatedHint || (!string.IsNullOrWhiteSpace(Query)
+            && Number.Contains(Query.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void Toggle() => Expanded = !Expanded;
+
+    // A fragment helps find a document. It is never an ID, a route or a new folio.
+    public static bool HasGeneratedOrderNumber(string number) =>
+        number.Length == 49 && number.StartsWith("C-", StringComparison.Ordinal) && number[16] == '-'
+        && DateTime.TryParseExact(number.AsSpan(2, 14), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+        && Guid.TryParseExact(number.AsSpan(17), "N", out _);
+
+    public static bool HasGeneratedAdvanceNumber(string number) =>
+        (number.StartsWith("AC-", StringComparison.Ordinal) || number.StartsWith("ADV-", StringComparison.Ordinal))
+        && Guid.TryParseExact(number.AsSpan(number.IndexOf('-') + 1), "N", out _);
+
+    // El inicio del número admite búsqueda por coincidencia parcial. Nunca sustituye el ID ni el folio.
+    public static string AdvanceHint(string number) =>
+        HasGeneratedAdvanceNumber(number) ? number[..(number.IndexOf('-') + 9)] : number;
+
+    public static string ForAdvanceNotice(string number) =>
+        HasGeneratedAdvanceNumber(number) ? $"con número iniciado en {AdvanceHint(number)}" : number;
+
+    private static bool IsDailyQuote(string number) =>
+        number.Length == 17 && number.StartsWith("COT-", StringComparison.Ordinal) && number[12] == '-'
+        && DateOnly.TryParseExact(number.AsSpan(4, 8), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+        && int.TryParse(number.AsSpan(13), NumberStyles.None, CultureInfo.InvariantCulture, out var sequence) && sequence > 0;
+
+    public static string ForOrderNotice(string number) =>
+        HasGeneratedOrderNumber(number) ? $"con folio terminado en {number[^8..]}" : number;
+}

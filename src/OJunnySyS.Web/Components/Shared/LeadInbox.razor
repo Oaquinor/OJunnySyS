@@ -1,0 +1,125 @@
+@inject CustomerService Customers
+<details class="mb-3 min-w-0 rounded-xl border border-line bg-white" inert="@Disabled">
+    <summary class="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm font-semibold text-brand-800">
+        <AppIcon Name="upload" /> Respuestas de formularios
+        <span class="ml-auto text-xs text-muted">@(_rows.Count > 0 ? $"{_rows.Count} en revisión" : "CSV / TSV")</span>
+    </summary>
+    <div class="grid min-w-0 gap-3 border-t border-line p-3 text-sm" role="region" aria-label="Revisar respuestas">
+        @if (_rows.Count == 0)
+        {
+            <p class="m-0 text-muted">Hasta 100 respuestas en UTF-8 y 64 KB. Incluye Nombre y Correo electrónico. Puedes añadir Interés, Campaña y Acepta marketing.</p>
+            <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+                <label class="grid min-w-0 gap-1 font-semibold">Origen del formulario
+                    <select class="min-h-11 w-full rounded-xl border border-line px-3" @bind="_source" disabled="@_busy">
+                        <option>Google Forms</option><option>Facebook</option><option>Instagram</option><option>Otro formulario</option>
+                    </select>
+                </label>
+                <label class="grid min-w-0 gap-1 font-semibold">Archivo de respuestas
+                    <InputFile @key="_version" class="min-h-11 w-full min-w-0 max-w-full rounded-xl border border-line px-2 py-2" OnChange="ReadAsync" accept=".csv,.tsv" disabled="@_busy" />
+                </label>
+            </div>
+        }
+        else
+        {
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <strong>@_source · @_rows.Count @(_rows.Count == 1 ? "respuesta" : "respuestas")</strong>
+                <button type="button" class="button button-secondary" disabled="@_busy" @onclick="Clear"><AppIcon Name="close" />Descartar archivo</button>
+            </div>
+            <label class="grid min-w-0 gap-1 font-semibold">Respuesta
+                <select class="min-h-11 w-full min-w-0 rounded-xl border border-line px-2" disabled="@_busy" @bind="_index" @bind:after="ResetMessage">
+                    @for (var i = 0; i < _rows.Count; i++)
+                    {
+                        var row = _rows[i];
+                        <option value="@i">@(i + 1) · @row.Name @(row.Repeated ? "· correo repetido" : "")</option>
+                    }
+                </select>
+            </label>
+            <div class="grid min-w-0 gap-1 wrap-anywhere">
+                <strong>@Current.Name · @Current.Email</strong>
+                @if (Current.Interest.Length > 0) { <span>@Current.Interest</span> }
+                @if (Current.Campaign.Length > 0) { <span>Campaña · @Current.Campaign</span> }
+                <small>@(Current.MarketingRequested ? "Solicitó información comercial. Falta verificar el consentimiento." : "Sin autorización de marketing verificada.")</small>
+            </div>
+            @if (_created.Contains(Current.Email))
+            {
+                <p role="status">Ya se creó una oportunidad para este correo en este lote.</p>
+            }
+            else if (Current.Repeated)
+            {
+                <p role="status">Correo repetido. Compara las respuestas y revisa la primera antes de crear una oportunidad.</p>
+            }
+            else
+            {
+                <button type="button" class="button button-primary justify-self-start" disabled="@_busy" @onclick="PrepareAsync">
+                    <AppIcon Name="search" />@(_busy ? "Buscando cliente…" : "Buscar y preparar oportunidad")
+                </button>
+            }
+            @if (_unmatched) { <a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/customers" target="_blank" rel="noopener"><AppIcon Name="user" />Revisar clientes en otra pestaña</a> }
+        }
+        @if (_error is not null) { <div role="alert" class="inline-error">@_error</div> }
+        <small class="text-muted">Solo se preparan borradores con un correo coincidente. Revisa el cliente antes de guardar. Al salir se descarta el archivo. No se envían mensajes.</small>
+    </div>
+</details>
+
+@code {
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(Guid CustomerId, LeadDraft Draft)> OnPrepared { get; set; }
+    private IReadOnlyList<LeadDraft> _rows = [];
+    private readonly HashSet<string> _created = new(StringComparer.OrdinalIgnoreCase);
+    private string _source = "Google Forms";
+    private int _version, _index;
+    private bool _busy, _unmatched;
+    private string? _error;
+    private LeadDraft Current => _rows[_index];
+
+    public void MarkCreated(LeadDraft lead) { _created.Add(lead.Email); StateHasChanged(); }
+    private void ResetMessage() { _error = null; _unmatched = false; }
+    private void Clear()
+    {
+        if (_busy || Disabled) return;
+        _rows = [];
+        _created.Clear();
+        _index = 0;
+        ResetMessage();
+    }
+    private async Task ReadAsync(InputFileChangeEventArgs change)
+    {
+        if (_busy || Disabled || _rows.Count != 0) return;
+        _busy = true;
+        ResetMessage();
+        try
+        {
+            if (change.FileCount != 1 || change.File.Size > 65536)
+                throw new FormatException("Elige un solo archivo de hasta 64 KB.");
+            await using var input = change.File.OpenReadStream(65536);
+            using var reader = new System.IO.StreamReader(input, new System.Text.UTF8Encoding(false, true), false);
+            _rows = LeadIntake.Parse(await reader.ReadToEndAsync(), _source);
+        }
+        catch (FormatException e) { _error = e.Message; }
+        catch (System.Text.DecoderFallbackException) { _error = "Guarda el archivo en UTF-8 y vuelve a cargarlo."; }
+        catch (Exception) { _error = "No se pudo leer el archivo. Vuelve a seleccionarlo."; }
+        finally { _busy = false; _version++; }
+    }
+    private async Task PrepareAsync()
+    {
+        if (_busy || Disabled || _index < 0 || _index >= _rows.Count || Current.Repeated || _created.Contains(Current.Email)) return;
+        _busy = true;
+        ResetMessage();
+        var lead = Current;
+        try
+        {
+            var page = await Customers.GetPageAsync(lead.Email, 1, 25);
+            var exact = page.Items.Where(x => string.Equals(x.Email, lead.Email, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (exact.Length == 1 && page.TotalCount <= page.Items.Count &&
+                await Customers.GetPosLookupAsync(exact[0].Id) is { IsActive: true } && !Disabled)
+            {
+                await OnPrepared.InvokeAsync((exact[0].Id, lead));
+                return;
+            }
+            _unmatched = true;
+            _error = "No se encontró un único cliente activo con este correo. Revisa la ficha y vuelve a intentarlo.";
+        }
+        catch (Exception) { _error = "No se pudo consultar el cliente. El archivo sigue disponible."; }
+        finally { _busy = false; }
+    }
+}

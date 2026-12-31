@@ -1,0 +1,31 @@
+<div class="fiscal-range-review flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+    <div class="min-w-0" aria-live="polite">
+        @if (First > 0 && Last >= First && Last <= (Digits == 10 ? 9999999999L : 99999999L))
+        {
+            var count = Last - First + 1;
+            <span class="text-sm font-semibold text-ink">@count.ToString("N0", CultureInfo.GetCultureInfo("es-DO")) @(count == 1 ? "folio en el rango" : "folios en el rango")</span>
+            <div class="mt-1 flex flex-wrap items-center gap-x-1 font-mono text-sm text-brand-700">
+                <span>@Number(First)</span><span aria-hidden="true">–</span><span>@Number(Last)</span>
+            </div>
+        }
+        else if (Last < First && First > 0)
+        {
+            <span class="text-sm font-semibold text-amber-900">El último secuencial debe ser igual o mayor que el primero.</span>
+        }
+        else
+        {
+            <span class="text-sm text-muted">Revisa el primer y último secuencial de la autorización.</span>
+        }
+    </div>
+    <button class="button button-primary" type="submit" disabled="@(Busy || Disabled)"><AppIcon Name="save" />@(Busy ? "Guardando…" : "Registrar rango autorizado")</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public long First { get; set; }
+    [Parameter, EditorRequired] public long Last { get; set; }
+    [Parameter, EditorRequired] public string Prefix { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public int Digits { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    private string Number(long value) => Prefix + value.ToString("D" + Digits, CultureInfo.InvariantCulture);
+}

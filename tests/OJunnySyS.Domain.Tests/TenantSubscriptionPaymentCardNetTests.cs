@@ -50,16 +50,50 @@ public sealed class TenantSubscriptionPaymentCardNetTests
     }
 
     [TestMethod]
-    public void Abandoned_cardnet_session_expires_and_erases_its_protected_key()
+    public void Only_the_lookup_expires_at_thirty_minutes_and_a_late_approval_can_still_settle()
     {
-        var (payment, _, _, _) = CreatePayment();
-
-        Assert.IsFalse(payment.ExpireCardNetSession(payment.SubmittedAtUtc.AddMinutes(29)));
-        Assert.IsTrue(payment.ExpireCardNetSession(payment.SubmittedAtUtc.AddMinutes(30)));
-
-        Assert.AreEqual(SubscriptionPaymentStatus.Rejected, payment.Status);
+        var (payment, session, order, transaction) = CreatePayment();
+        var deadline = payment.SubmittedAtUtc.AddMinutes(30);
+        Assert.IsFalse(payment.ExpireCardNetSession(deadline.AddTicks(-1)));
+        Assert.IsTrue(payment.ExpireCardNetSession(deadline));
+        var version = payment.Revision;
+        Assert.IsFalse(payment.ExpireCardNetSession(deadline.AddMinutes(1)));
+        Assert.AreEqual(version, payment.Revision);
+        Assert.AreEqual(SubscriptionPaymentStatus.AwaitingReview, payment.Status);
         Assert.IsNull(payment.CardNetSessionKeyProtected);
-        StringAssert.Contains(payment.ReviewNote!, "expiró");
+        Assert.IsNull(payment.ReviewedAtUtc);
+        Assert.IsNull(payment.ReceiptNumber);
+        Assert.AreEqual(session, payment.CardNetSessionId);
+        Assert.AreEqual(order, payment.CardNetOrderId);
+        Assert.AreEqual(transaction, payment.CardNetTransactionId);
+        Assert.ThrowsExactly<DomainException>(() => payment.Confirm(Guid.NewGuid(), null, deadline));
+        Assert.ThrowsExactly<DomainException>(() => payment.Reject(Guid.NewGuid(), "manual", deadline));
+        payment.ConfirmFromCardNet(session, order, transaction, "00", "00", "000068", "000000000068", deadline.AddSeconds(2));
+        Assert.AreEqual(SubscriptionPaymentStatus.Confirmed, payment.Status);
+        Assert.IsNotNull(payment.ReceiptNumber);
+    }
+
+    [TestMethod]
+    [DataRow("", "")]
+    [DataRow("00", "05")]
+    [DataRow("05", "00")]
+    [DataRow("05", "")]
+    [DataRow("09", "09")]
+    [DataRow("10", "10")]
+    [DataRow("68", "68")]
+    [DataRow("91", "91")]
+    [DataRow("94", "94")]
+    [DataRow("96", "96")]
+    [DataRow("XX", "XX")]
+    public void An_uncertain_response_cannot_decline_the_payment(string code, string remote)
+    {
+        var (payment, session, order, transaction) = CreatePayment();
+        Assert.ThrowsExactly<DomainException>(() => payment.RejectFromCardNet(session, order, transaction,
+            code, remote, DateTimeOffset.UtcNow));
+        Assert.AreEqual(SubscriptionPaymentStatus.AwaitingReview, payment.Status);
+        Assert.IsNull(payment.ReceiptNumber);
+        Assert.IsNull(payment.ReviewedAtUtc);
+        Assert.IsNotNull(payment.CardNetSessionKeyProtected);
     }
 
     private static (TenantSubscriptionPayment Payment, string SessionId, string OrderId, string TransactionId) CreatePayment()

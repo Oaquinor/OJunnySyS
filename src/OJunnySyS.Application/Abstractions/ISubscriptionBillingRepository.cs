@@ -17,6 +17,8 @@ public interface ISubscriptionBillingRepository
         DateTimeOffset nowUtc, CancellationToken cancellationToken = default);
     Task<CardNetPendingCheckout?> GetCardNetCheckoutAsync(Guid tenantId, string sessionId,
         CancellationToken cancellationToken = default);
+    Task<CardNetPendingCheckout?> GetCardNetCheckoutByPaymentAsync(Guid tenantId, Guid paymentId,
+        CancellationToken cancellationToken = default);
     Task<SubscriptionPaymentSummary> ConfirmCardNetPaymentAsync(Guid tenantId, Guid? actorUserId, string sessionId,
         CardNetHostedTransactionResult result, DateTimeOffset nowUtc, CancellationToken cancellationToken = default);
     Task<SubscriptionPaymentSummary> RejectCardNetPaymentAsync(Guid tenantId, Guid? actorUserId, string sessionId,

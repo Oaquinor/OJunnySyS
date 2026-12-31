@@ -1,0 +1,6 @@
+@* Una sola celda del label. El texto secundario puede fluir si cambia la escala. *@
+<span class="min-w-0">@Text <span class="ms-1.5 text-xs font-normal text-muted">Opcional</span></span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+}

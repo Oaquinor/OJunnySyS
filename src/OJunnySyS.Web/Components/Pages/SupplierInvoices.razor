@@ -9,65 +9,93 @@
 
 <PageTitle>Facturas de proveedores · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="COMPRAS / DOCUMENTOS" Title="Facturas de proveedores" Description="Registra los comprobantes del proveedor y concílialos con mercancía efectivamente recibida.">
-    <Actions><a class="button button-secondary" href="/app/purchase-credit-notes">Devoluciones y notas</a><a class="button button-secondary" href="/app/purchases">Órdenes y recepciones</a><a class="button button-secondary" href="/app/payables">Cuentas por pagar</a></Actions>
+    <Actions><a class="button button-secondary" href="/app/purchase-credit-notes"><AppIcon Name="return" />Devoluciones y notas</a><a class="button button-secondary" href="/app/purchases"><AppIcon Name="box" />Órdenes y recepciones</a><AuthorizeView Policy="SupplierPayments"><a class="button button-secondary" href="/app/payables"><AppIcon Name="accounting" />Cuentas por pagar</a></AuthorizeView></Actions>
 </PageHeader>
 
 <div class="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
-    El recibo de mercancía ya reconoce inventario, impuesto y pasivo. Esta factura conserva el documento fiscal y empata unidades recibidas; no vuelve a registrar el mismo pasivo.
+    La recepción ya registró el inventario, el impuesto y el pasivo. Aquí se concilian las unidades recibidas con el comprobante fiscal.
 </div>
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
-@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">✓ @_notice</div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
 
 <div class="grid items-start gap-4 xl:grid-cols-[minmax(22rem,0.8fr)_minmax(0,1.4fr)]">
     <section class="panel min-w-0 overflow-hidden">
         <div class="border-b border-line p-4"><span class="eyebrow">NUEVA FACTURA</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Conciliar comprobante</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Solo factura cantidades recibidas que aún no aparezcan en otra factura.</p></div>
-        <div class="grid gap-4 p-4">
-            <PagedSearchLookup TItem="PurchaseOrderDto" InputId="invoice-order-search" EntityName="órdenes de compra" SelectionLabel="Orden recibida" Placeholder="Número, proveedor o referencia…" LoadPageAsync="LoadOrdersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Number} · {x.SupplierName}")" SelectedItemChanged="OrderSelectedAsync" @bind-SelectedId="_selectedOrderId" PageSize="25" />
+        <fieldset disabled="@_saving" class="m-0 grid min-w-0 gap-4 border-0 p-4">
+            <PagedSearchLookup TItem="PurchaseOrderDto" InputId="invoice-order-search" EntityName="órdenes de compra" SelectionLabel="Orden recibida" Placeholder="Número, proveedor o referencia…" LoadPageAsync="LoadOrdersAsync" GetId="@(x => x.Id)" GetLabel="@(x => $"{x.Number} · {x.SupplierName}")" SelectedLabel="@_orderLabel" SelectedItemChanged="OrderSelectedAsync" @bind-SelectedId="_selectedOrderId" PageSize="25" />
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Número de factura del proveedor<input class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind="_invoiceNumber" @bind:event="oninput" maxlength="100" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha de emisión<InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_issuedOn" /></label>
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_dueDate" /></label>
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="160" /></label>
-                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Comprobante digital <span class="font-normal text-muted">Opcional · PDF, JPEG o PNG hasta 8 MB</span><InputFile class="min-h-10 rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" OnChange="SelectAttachmentAsync" /><small class="font-normal text-muted">@(_attachment?.FileName ?? "El archivo se guarda de forma privada con la factura.")</small></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Vencimiento" /><InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_dueDate" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Referencia" /><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_reference" maxlength="160" /></label>
+                <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Comprobante digital <span class="font-normal text-muted">Opcional · PDF, JPEG o PNG hasta 8 MB</span><InputFile @key="_fileRevision" disabled="@_readingFile" class="min-h-10 rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" OnChange="SelectAttachmentAsync" /><small class="font-normal text-muted">@(_attachment?.FileName ?? "El archivo se guarda de forma privada con la factura.")</small></label>
             </div>
-            @if (_loadingLines) { <div class="rounded-xl bg-slate-50 p-4 text-sm text-muted" role="status">Consultando recibos disponibles…</div> }
-            else if (_selectedOrderId != Guid.Empty)
+            @if (_readingFile) { <p class="text-sm" role="status">Leyendo comprobante…</p> }
+            @if (_fileRejected || _attachment is not null)
             {
-                @if (_invoiceableLines.Count == 0) { <EmptyState Icon="✓" Title="No hay recibos pendientes de factura" Description="Esta orden no tiene unidades recibidas disponibles para conciliar." /> }
+                <button type="button" class="button button-secondary justify-self-start" @onclick="RemoveAttachment"><AppIcon Name="clear" />Quitar comprobante</button>
+            }
+            @if (_fileRejected) { <p class="text-sm text-rose-800" role="alert">Elige otro archivo o quita el comprobante para continuar.</p> }
+            @if (_loadingLines) { <div class="rounded-xl bg-slate-50 p-4 text-sm text-muted" role="status">Consultando recibos disponibles…</div> }
+            else if (_selectedOrderId != Guid.Empty && (_invoiceableLines.Count > 0 || _formError is null))
+            {
+                @if (_invoiceableLines.Count == 0) { <EmptyState Icon="check" Title="No hay recibos pendientes de factura" Description="Esta orden no tiene unidades recibidas disponibles para conciliar." /> }
                 else
                 {
                     <div class="grid gap-2"><div><span class="eyebrow">CANTIDADES RECIBIDAS AÚN NO FACTURADAS</span></div>
                         @foreach (var line in _invoiceableLines)
                         {
-                            <div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-xl border border-line p-3"><span class="min-w-0 text-sm font-semibold text-ink">@line.ProductName <small class="mt-0.5 block text-xs font-normal text-muted">@line.Sku · recibidas @line.ReceivedQuantity · facturadas @line.InvoicedQuantity · quedan @line.AvailableToInvoice · @Money(line.UnitCost) × @($"{line.TaxRate * 100m:0.##}%")</small></span><label class="grid gap-1 text-xs font-semibold text-slate-600">Facturar<NumericInput class="min-h-10 w-full rounded-xl border border-slate-200 px-2 text-sm" @bind-Value="line.QuantityToInvoice" min="0" max="@line.AvailableToInvoice" step="1" /></label></div>
+                            <div @key="line" class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-2 border-b border-line py-3">
+                                <div class="min-w-0 break-words text-sm">
+                                    <strong>@line.ProductName</strong>
+                                    <small class="mt-1 block text-muted">@line.Sku · Recibidas @DisplayFormat.Quantity(line.ReceivedQuantity) · Facturadas @line.InvoicedQuantity</small>
+                                    <small class="block text-muted">@Money(line.UnitCost) por unidad · Impuesto @($"{line.TaxRate * 100m:0.##}%")</small>
+                                </div>
+                                <label class="grid gap-1 text-xs font-semibold text-slate-700">Facturar<span class="sr-only"> @line.ProductName</span>
+                                    <input type="number" class="min-h-10 w-full rounded-xl border border-slate-300 px-2 text-sm" @bind="line.Units" @bind:event="oninput" min="0" max="@line.Limit" step="1" aria-invalid="@(line.Valid ? "false" : "true")" />
+                                </label>
+                                <small class="col-span-2 tabular-nums @(line.Valid ? "text-muted" : "text-rose-800")" aria-live="polite">
+                                    @if (!line.Valid) { <span>Indica un entero de 0 a @line.Limit.</span> }
+                                    else { <span>Máximo @line.Limit · Quedarán @(line.Limit - line.QuantityToInvoice) unidades por facturar.</span> }
+                                    @if (line.AvailableToInvoice > line.Limit) { <span>Fracción sin facturar @DisplayFormat.Quantity(line.AvailableToInvoice - line.Limit). La factura admite unidades enteras.</span> }
+                                </small>
+                            </div>
                         }
                     </div>
+                    @if (_invoiceableLines.All(x => x.Valid))
+                    {
                     <div class="grid gap-1 rounded-xl bg-slate-50 p-3 text-sm"><div class="flex justify-between text-muted"><span>Subtotal</span><strong class="text-ink">@Money(InvoiceSubtotal)</strong></div><div class="flex justify-between text-muted"><span>Impuestos</span><strong class="text-ink">@Money(InvoiceTax)</strong></div><div class="flex justify-between border-t border-line pt-2 font-bold text-ink"><span>Total conciliado</span><strong>@Money(InvoiceTotal)</strong></div></div>
+                    }
                 }
             }
             @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error" role="alert">@_formError</div> }
-            <button type="button" class="button button-primary w-full" @onclick="RegisterAsync" disabled="@(_saving || _selectedOrderId == Guid.Empty || _invoiceableLines.All(x => x.QuantityToInvoice <= 0) || string.IsNullOrWhiteSpace(_invoiceNumber))"><AppIcon Name="check" />@(_saving ? "Conciliando…" : "Registrar factura")</button>
-        </div>
+            <button type="button" class="button button-primary w-full" @onclick="RegisterAsync" disabled="@(_saving || _loadingLines || _invoiceableLines.Any(x => !x.Valid) || _readingFile || _fileRejected || _issuedOn is null || _selectedOrderId == Guid.Empty || _invoiceableLines.All(x => x.QuantityToInvoice <= 0) || string.IsNullOrWhiteSpace(_invoiceNumber))"><AppIcon Name="check" />@(_saving ? "Conciliando…" : "Registrar factura")</button>
+        </fieldset>
     </section>
 
     <section class="panel min-w-0 overflow-hidden">
         <div class="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto]"><SearchField InputId="supplier-invoice-search" @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Factura, orden, proveedor o referencia…" /><span class="self-center text-sm text-muted">@_total facturas</span></div>
         @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando facturas…</div> }
-        else if (_items.Count == 0) { <EmptyState Icon="▤" Title="No hay facturas de proveedores" Description="Registra una factura para conservar el comprobante y conciliarla con su recepción." /> }
+        else if (_items.Count == 0) { <EmptyState Icon="receipt" Title="No hay facturas de proveedores" Description="Registra una factura para conservar el comprobante y conciliarla con su recepción." /> }
         else
         {
             <div class="overflow-x-auto"><table class="w-full min-w-[50rem]"><thead><tr><th>FACTURA</th><th>PROVEEDOR / ORDEN</th><th>EMISIÓN / VENCIMIENTO</th><th>DETALLE</th><th class="text-right">SUBTOTAL / IMPUESTO</th><th class="text-right">TOTAL</th></tr></thead><tbody>
                 @foreach (var invoice in _items)
                 {
-                    <tr><td><strong class="font-mono text-xs text-slate-400">@invoice.InvoiceNumber</strong><small class="mt-1 block text-xs text-muted">@invoice.CreatedAtUtc.ToString("dd/MM/yyyy HH:mm")</small></td><td class="whitespace-normal">@invoice.SupplierName<small class="mt-1 block text-xs text-muted">Orden @invoice.PurchaseOrderNumber</small></td><td class="whitespace-nowrap">@invoice.IssuedOn.ToString("dd/MM/yyyy")<small class="mt-1 block text-xs text-muted">Vence @(invoice.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small></td><td>@invoice.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver productos y comprobantes</summary>@foreach (var line in invoice.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }@if (invoice.Attachments is { Count: > 0 }) { @foreach (var attachment in invoice.Attachments) { <a class="mt-2 block font-semibold text-brand-700 underline" href="/api/v1/supplier-invoices/@invoice.Id/attachments/@attachment.Id" download="@attachment.FileName">Descargar @attachment.FileName</a><small class="block">@attachment.SizeBytes bytes · SHA-256 @attachment.Sha256[..12]…</small> } } else { <small class="mt-2 block">Sin archivo adjunto</small> }<label class="mt-2 grid gap-1 font-semibold text-brand-700">@(invoice.Attachments?.Count ?? 0)/5 comprobantes · agregar<InputFile class="max-w-72 font-normal text-muted" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled="@(invoice.Attachments?.Count >= 5)" OnChange="args => AddAttachmentAsync(invoice.Id, args)" /></label></details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(invoice.Subtotal)<small class="mt-1 block">Imp. @Money(invoice.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(invoice.Total)</td></tr>
+                    <tr><td><strong class="font-mono text-xs text-slate-400">@invoice.InvoiceNumber</strong><small class="mt-1 block text-xs text-muted">@Clock.ToBusinessTime(invoice.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</small></td><td class="whitespace-normal">@invoice.SupplierName<small class="mt-1 block text-xs text-muted">Orden @invoice.PurchaseOrderNumber</small></td><td class="whitespace-nowrap">@invoice.IssuedOn.ToString("dd/MM/yyyy")<small class="mt-1 block text-xs text-muted">Vence @(invoice.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</small></td><td>@invoice.Lines.Count línea(s)<details class="mt-1 text-xs text-muted"><summary class="cursor-pointer">Ver productos y comprobantes</summary>@foreach (var line in invoice.Lines) { <span class="mt-1 block">@line.ProductName × @line.Quantity · @Money(line.LineTotal + line.TaxAmount)</span> }@if (invoice.Attachments is { Count: > 0 }) { @foreach (var attachment in invoice.Attachments) { <a class="mt-2 block font-semibold text-brand-700 underline" href="/api/v1/supplier-invoices/@invoice.Id/attachments/@attachment.Id" download="@attachment.FileName">Descargar @attachment.FileName</a><small class="block">@attachment.SizeBytes bytes · SHA-256 @attachment.Sha256[..12]…</small> } } else { <small class="mt-2 block">Sin archivo adjunto</small> }<label class="mt-2 grid gap-1 font-semibold text-brand-700">@(invoice.Attachments?.Count ?? 0)/5 comprobantes · agregar<InputFile class="max-w-72 font-normal text-muted" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled="@(_uploading || invoice.Attachments?.Count >= 5)" OnChange="args => AddAttachmentAsync(invoice.Id, args)" /></label></details></td><td class="whitespace-nowrap text-right text-xs text-muted">@Money(invoice.Subtotal)<small class="mt-1 block">Imp. @Money(invoice.TaxAmount)</small></td><td class="whitespace-nowrap text-right font-bold text-ink">@Money(invoice.Total)</td></tr>
                 }
             </tbody></table></div>
-            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de facturas"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de facturas"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><PageControls Previous="PreviousPageAsync" Next="NextPageAsync" PreviousDisabled="@(_page <= 1 || _loading)" NextDisabled="@(_page >= TotalPages || _loading)" /></div></nav>
         }
     </section>
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "order")] private string? OrderQuery { get; set; }
+    private bool _readingFile, _fileRejected, _uploading;
+    private int _fileRevision;
+    private string? _orderLabel;
+    private long _lineVersion, _listVersion;
     private const int PageSize = 25;
     private IReadOnlyList<SupplierInvoiceDto> _items = [];
     private List<InvoiceableRow> _invoiceableLines = [];
@@ -88,25 +116,52 @@
         var principal = (await AuthenticationState.GetAuthenticationStateAsync()).User;
         if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out _actorId)) throw new InvalidOperationException("La sesión autenticada no tiene un identificador válido.");
         _issuedOn = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        if (!string.IsNullOrWhiteSpace(OrderQuery))
+        {
+            try
+            {
+                var order = Guid.TryParse(OrderQuery, out var id) ? await Store.GetPurchaseOrderAsync(id) : null;
+                if (order is { Status: PurchaseStatus.Received or PurchaseStatus.PartiallyReceived })
+                {
+                    _selectedOrderId = order.Id;
+                    await OrderSelectedAsync(order);
+                }
+                else _formError = "La orden no está disponible para conciliar en esta empresa.";
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "No se pudo preparar la orden para conciliación.");
+                _formError = "No se pudo cargar la orden. Vuelve a seleccionarla.";
+            }
+        }
         await LoadAsync();
     }
 
     private async Task LoadAsync()
     {
+        var version = ++_listVersion;
         _loading = true; _error = null;
-        try { var page = await Invoices.GetPageAsync(_search, _page, PageSize); _items = page.Items; _page = page.Page; _total = page.TotalCount; }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de facturas de proveedor."); _error = "No se pudieron cargar las facturas."; }
-        finally { _loading = false; }
+        try { var page = await Invoices.GetPageAsync(_search, _page, PageSize); if (version != _listVersion) return; _items = page.Items; _page = page.Page; _total = page.TotalCount; }
+        catch (Exception ex) { if (version != _listVersion) return; Logger.LogError(ex, "No se pudo cargar el catálogo de facturas de proveedor."); _error = "No se pudieron cargar las facturas."; }
+        finally { if (version == _listVersion) _loading = false; }
     }
 
     private async Task OrderSelectedAsync(PurchaseOrderDto? order)
     {
+        var version = ++_lineVersion;
+        _loadingLines = false;
+        _orderLabel = order is null ? null : $"{order.Number} · {order.SupplierName}";
         _invoiceableLines.Clear(); _formError = null;
         if (order is null) return;
         _loadingLines = true;
-        try { _invoiceableLines = (await Invoices.GetInvoiceableLinesAsync(order.Id)).Select(x => new InvoiceableRow(x)).ToList(); }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo consultar la recepción disponible para facturar {PurchaseOrderId}.", order.Id); _formError = ex is DomainException ? ex.Message : "No se pudo consultar la recepción de la orden."; }
-        finally { _loadingLines = false; }
+        try
+        {
+            var lines = await Invoices.GetInvoiceableLinesAsync(order.Id);
+            if (version == _lineVersion && _selectedOrderId == order.Id)
+                _invoiceableLines = lines.Select(x => new InvoiceableRow(x)).ToList();
+        }
+        catch (Exception ex) { if (version != _lineVersion) return; Logger.LogError(ex, "No se pudo consultar la recepción disponible para facturar {PurchaseOrderId}.", order.Id); _formError = ex is DomainException ? ex.Message : "No se pudo consultar la recepción de la orden."; }
+        finally { if (version == _lineVersion) _loadingLines = false; }
     }
 
     private async Task<PagedResult<PurchaseOrderDto>> LoadOrdersAsync(string? search, int page, int size, CancellationToken ct)
@@ -117,6 +172,7 @@
 
     private async Task RegisterAsync()
     {
+        if (_saving || _loadingLines || _readingFile || _fileRejected || _invoiceableLines.Any(x => !x.Valid)) return;
         _saving = true; _formError = null; _error = null; _notice = null;
         try
         {
@@ -128,15 +184,26 @@
             var invoice = await Invoices.RegisterAsync(new CreateSupplierInvoiceRequest(_selectedOrderId, _invoiceNumber,
                 _issuedOn.Value, _dueDate, _reference, lines, _attachment), _actorId);
             _notice = $"Factura {invoice.InvoiceNumber} conciliada por {Money(invoice.Total)}.";
-            _selectedOrderId = Guid.Empty; _invoiceNumber = string.Empty; _reference = string.Empty; _dueDate = null; _attachment = null; _invoiceableLines.Clear(); _page = 1;
+            _selectedOrderId = Guid.Empty; _invoiceNumber = string.Empty; _reference = string.Empty; _dueDate = null; RemoveAttachment(); _orderLabel = null; _invoiceableLines.Clear(); _page = 1;
             await LoadAsync();
         }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la factura del proveedor."); _formError = ex is DomainException ? ex.Message : "No se pudo registrar la factura. Recarga e inténtalo de nuevo."; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo registrar la factura del proveedor."); _formError = ex is DomainException ? ex.Message : "Comprueba si la factura ya figura en el historial antes de volver a registrarla."; }
         finally { _saving = false; }
+    }
+
+    private void RemoveAttachment()
+    {
+        _attachment = null;
+        _formError = null;
+        _fileRejected = false;
+        _fileRevision++;
     }
 
     private async Task SelectAttachmentAsync(InputFileChangeEventArgs args)
     {
+        if (_saving || _readingFile) return;
+        _readingFile = true;
+        _fileRejected = false;
         _formError = null; _attachment = null;
         try
         {
@@ -148,10 +215,13 @@
             Logger.LogWarning(ex, "No se pudo leer el comprobante digital del proveedor.");
             _formError = "No se pudo leer el archivo seleccionado. Vuelve a elegirlo.";
         }
+        finally { _readingFile = false; _fileRejected = _attachment is null; }
     }
 
     private async Task AddAttachmentAsync(Guid invoiceId, InputFileChangeEventArgs args)
     {
+        if (_uploading) return;
+        _uploading = true;
         _error = null; _notice = null;
         try
         {
@@ -166,6 +236,7 @@
             Logger.LogError(ex, "No se pudo adjuntar el comprobante a la factura {SupplierInvoiceId}.", invoiceId);
             _error = "No se pudo guardar el comprobante. Vuelve a intentarlo.";
         }
+        finally { _uploading = false; }
     }
 
     private static async Task<CreateSupplierInvoiceAttachmentRequest> ReadAttachmentAsync(IBrowserFile file)
@@ -203,6 +274,9 @@
         public decimal AvailableToInvoice { get; } = source.AvailableToInvoice;
         public decimal UnitCost { get; } = source.UnitCost;
         public decimal TaxRate { get; } = source.TaxRate;
-        public int QuantityToInvoice { get; set; } = source.AvailableToInvoice == decimal.Truncate(source.AvailableToInvoice) ? (int)source.AvailableToInvoice : 0;
+        public int Limit => (int)decimal.Floor(AvailableToInvoice);
+        public string Units { get; set; } = source.AvailableToInvoice == decimal.Truncate(source.AvailableToInvoice) ? ((int)source.AvailableToInvoice).ToString(CultureInfo.InvariantCulture) : "0";
+        public bool Valid => int.TryParse(Units, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value >= 0 && value <= Limit;
+        public int QuantityToInvoice => Valid ? int.Parse(Units, CultureInfo.InvariantCulture) : 0;
     }
 }

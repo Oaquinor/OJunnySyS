@@ -326,6 +326,9 @@ public sealed class AccountController(
     [HttpGet("change-password")]
     public IActionResult ChangePassword() => View(new ChangePasswordInput());
 
+    [HttpGet("denied")]
+    public IActionResult Denied() => View();
+
     [HttpGet("tenant-unavailable")]
     public IActionResult TenantUnavailable() => View();
 

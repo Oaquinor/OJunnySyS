@@ -10,7 +10,7 @@
 @inject ITenantContext Tenant
 
 <PageTitle>Cierre anual · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONTABILIDAD / LIBROS Y CIERRES" Title="Cierre anual" Description="Vista previa de enero a diciembre. Consultar y seleccionar cuentas no registra asientos ni cierra períodos." />
+<PageHeader Compact="true" Eyebrow="CONTABILIDAD / LIBROS Y CIERRES" Title="Cierre anual" Description="Vista previa de enero a diciembre. Consultar y seleccionar cuentas no registra asientos ni cierra períodos." />
 <section class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
     <fieldset class="grid min-w-0 items-end gap-3 rounded-2xl border border-line bg-white p-4 lg:grid-cols-3" disabled="@(busy || exporting)">
         <label class="grid min-w-0 gap-1">Ejercicio
@@ -49,16 +49,16 @@
             }
             <div class="flex flex-wrap gap-4 text-emerald-700 underline">
                 <a href="/app/accounting/periods">Revisar cierres mensuales</a>
-                <a href="/app/accounting#catalogo">Consultar catálogo de cuentas</a>
+                <a href="/app/accounting#catalogo"><AppIcon Name="accounting" />Consultar catálogo de cuentas</a>
             </div>
         </section>
         <section class="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4">
             <h2 class="text-lg font-bold">Asiento propuesto · @data.Currency</h2>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <button type="button" class="button button-secondary" disabled="@(exporting || busy || report.Rows.Count > 200)" @onclick="ExportAsync">
-                    @(exporting ? "Verificando vista previa…" : "Descargar propuesta CSV")
+                    <AppIcon Name="download" />@(exporting ? "Verificando vista previa…" : "Descargar propuesta CSV")
                 </button>
-                <span class="text-sm">Solo para revisión. No registra asientos.</span>
+                <span class="text-sm text-slate-700">Ejercicio @data.Year · @(report.Rows.Count == 1 ? "1 línea" : $"{report.Rows.Count} líneas") · Solo revisión, sin asiento contable.</span>
             </div>
             @if (report.Rows.Count > 200) { <p>La descarga no está disponible para propuestas de más de 200 líneas.</p> }
             @if (report.Rows.Count == 0) { <p>Sin líneas para este ejercicio.</p> }

@@ -10,27 +10,20 @@
 
 <PageTitle>Cuentas por pagar · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ABASTECIMIENTO / CARTERA" Title="Cuentas por pagar" Description="Controla facturas de proveedores, vencimientos y pagos conciliados con caja, bancos y contabilidad.">
-    <Actions><a class="button button-secondary" href="/app/reports/supplier-statement">Estado de proveedor</a><AuthorizeView Policy="PurchasingWrite"><a class="button button-secondary" href="/app/purchases">Órdenes de compra</a><a class="button button-secondary" href="/app/suppliers">Proveedores</a></AuthorizeView></Actions>
+    <Actions><a class="button button-secondary" href="/app/reports/supplier-statement"><AppIcon Name="document" />Estado de proveedor</a><AuthorizeView Policy="PurchasingWrite"><a class="button button-secondary" href="/app/purchases"><AppIcon Name="cart" />Órdenes de compra</a><a class="button button-secondary" href="/app/suppliers"><AppIcon Name="people" />Proveedores</a></AuthorizeView></Actions>
 </PageHeader>
 
-<section class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-white p-4" aria-label="Corte de cartera">
-    <label class="grid gap-1 text-sm">Fecha de corte<InputDate class="min-h-10 rounded-xl border border-line px-3" @bind-Value="_selectedCutoff" max="@Today.ToString("yyyy-MM-dd")" /></label>
-    <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ApplyCutoff">Consultar corte</button>
-    <button type="button" class="button button-secondary" disabled="@(_loading || _saving)" @onclick="ResetCutoff">Volver a hoy</button>
-    @if (_report is not null && !_loading && !_saving)
-    {
-        <AgingDownload Route="payables-aging" Cutoff="_report.AsOfDate" Count="_report.OpenItems" Page="_report.Page" Pages="_report.TotalPages" />
-    }
-    @if (_report is not null && !IsCurrent) { <p class="m-0 text-sm text-muted" role="status">Corte histórico de solo consulta.</p> }
-</section>
+<LedgerCutoff Route="payables-aging" Today="Today" @bind-Selected="_selectedCutoff" Applied="_report?.AsOfDate"
+              Count="@(_report?.OpenItems ?? 0)" Page="@(_report?.Page ?? 1)" Pages="@(_report?.TotalPages ?? 1)"
+              Busy="@(_loading || _saving)" IsCurrent="IsCurrent" ApplyCutoff="ApplyCutoff" ResetCutoff="ResetCutoff" />
 
 @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">@_notice</div> }
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
+@if (_paymentItem is null && !string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
 @if (_report is { GoodsReceivedNotInvoicedBalance: > 0 })
 {
     <section class="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3" aria-label="Mercancía recibida pendiente de factura">
-        <div class="grid gap-1"><strong class="text-sm text-sky-950">Mercancía recibida pendiente de factura</strong><span class="text-sm text-sky-800">@_report.GoodsReceivedNotInvoicedItems recepción(es) · @Money(_report.GoodsReceivedNotInvoicedBalance) en GRNI; aún no forma parte de las facturas por pagar.</span></div>
-        <a class="button button-secondary button-small" href="/app/purchase-invoices">Conciliar facturas</a>
+        <div class="grid gap-1"><strong class="text-sm text-sky-950">Mercancía recibida pendiente de factura</strong><span class="text-sm text-sky-800">@(_report.GoodsReceivedNotInvoicedItems == 1 ? "1 recepción" : $"{_report.GoodsReceivedNotInvoicedItems} recepciones") · @Money(_report.GoodsReceivedNotInvoicedBalance) sin facturar. El saldo por pagar aún no incluye este importe.</span></div>
+        <AuthorizeView Policy="PurchasingWrite"><a class="button button-secondary button-small" href="/app/purchase-invoices"><AppIcon Name="check" />Conciliar facturas</a></AuthorizeView>
     </section>
 }
 
@@ -40,42 +33,41 @@
 }
 else if (_report is not null)
 {
-    <section class="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Resumen de vencimientos">
-        @foreach (var band in _report.Bands)
-        {
-            <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4">
-                <span class="text-xs font-bold tracking-wider text-slate-500">@AgingLabel(band.Bucket)</span>
-                <strong class="break-words font-display text-lg font-bold @(band.Bucket is PayableAgingBucket.Days1To30 or PayableAgingBucket.Days31To60 or PayableAgingBucket.Days61To90 or PayableAgingBucket.Over90Days ? "text-amber-700" : "text-ink")">@Money(band.Balance)</strong>
-                <small class="text-xs text-muted">@band.Count factura(s)</small>
-            </article>
-        }
-    </section>
+    <AgingOverview Title="Saldo por pagar" Cutoff="_report.AsOfDate" Count="_report.OpenItems" Total="_report.TotalBalance"
+                   Bands="@(_report.Bands.Select(x => (AgingLabel(x.Bucket), x.Count, x.Balance)))" />
 
     <section class="panel list-panel min-w-0">
-        <div class="modal-heading flex flex-wrap items-center justify-between gap-3">
-            <div><span class="eyebrow">CONTROL FINANCIERO · AL @_report.AsOfDate.ToString("dd/MM/yyyy")</span><h2>Vencimientos de proveedores</h2><p>@_report.OpenItems factura(s) abierta(s) · Total @Money(_report.TotalBalance)</p></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <h2 class="m-0 text-base font-bold text-ink">Vencimientos</h2>
             <button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Actualizando…" : "Actualizar")</button>
         </div>
         @if (_report.OpenItems > _report.Items.Count)
         {
-            <div class="mx-4 mb-3 rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm text-slate-600" role="status">Mostrando @_report.Items.Count de @_report.OpenItems cuentas abiertas · página @_report.Page de @_report.TotalPages.</div>
+            <div class="px-4 pb-3 text-sm text-slate-600" role="status">@_report.Items.Count de @_report.OpenItems documentos · Página @_report.Page de @_report.TotalPages</div>
         }
         @if (_report.Items.Count == 0)
         {
-            <EmptyState Icon="✓" Title="Cartera al día" Description="Las facturas de proveedores con saldo al corte aparecerán aquí." />
+            <EmptyState Icon="check" Title="Cartera al día" Description="Las facturas de proveedores con saldo al corte aparecerán aquí." />
         }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>DOCUMENTO</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="text-right">SALDO PENDIENTE</th>@if (IsCurrent) { <th>ACCIÓN</th> }</tr></thead><tbody>
+            <div class="table-wrap tabular-nums ledger-responsive" tabindex="0" role="region" aria-label="Facturas de proveedores"><table><thead><tr><th>DOCUMENTO</th><th>PROVEEDOR</th><th>VENCIMIENTO</th><th>ANTIGÜEDAD</th><th class="text-right">SALDO PENDIENTE</th>@if (IsCurrent) { <th>ACCIÓN</th> }</tr></thead><tbody>
                 @foreach (var item in _report.Items)
                 {
                     <tr>
-                        <td class="whitespace-normal"><strong class="font-mono text-xs text-slate-400">@(item.InvoiceNumber is null ? item.Number : item.InvoiceNumber)</strong><br /><small>@(item.SupplierInvoiceId is null ? "Orden de compra" : $"Factura · {item.Number}") · @(item.Reference ?? "Sin referencia")</small></td>
-                        <td class="whitespace-normal">@item.SupplierName</td>
-                        <td class="whitespace-nowrap">@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td>
-                        <td><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td>
-                        <td class="text-right amount whitespace-nowrap">@Money(item.BalanceDue)<small class="block text-muted">Total @Money(item.Total) · Pagado @Money(item.AmountPaid)<br />Créditos y anticipos @Money(item.CreditAmount)</small></td>
-                        @if (IsCurrent) { <td><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@_saving"><AppIcon Name="cash" />Registrar pago</button></td> }
+                        <td data-ledger-label="Documento" class="whitespace-normal">
+                            @if (item.InvoiceNumber is not null)
+                            {
+                                <strong class="block text-sm text-ink">@item.InvoiceNumber</strong>
+                            }
+                            <CommercialFolio @key="(item.SupplierInvoiceId ?? item.PurchaseOrderId)" Number="@item.Number" Purchase Compact />
+                            @if (!string.IsNullOrWhiteSpace(item.Reference)) { <small class="block">@item.Reference</small> }
+                        </td>
+                        <td data-ledger-label="Proveedor" class="whitespace-normal">@item.SupplierName</td>
+                        <td data-ledger-label="Vencimiento" class="whitespace-nowrap">@(item.DueDate?.ToString("dd/MM/yyyy") ?? "Sin fecha")</td>
+                        <td data-ledger-label="Antigüedad"><span class="status-pill @(item.DaysPastDue > 0 ? "status-warning" : "")"><i></i>@AgingLabel(item.Bucket)</span></td>
+                        <td data-ledger-label="Saldo pendiente" class="text-right amount whitespace-nowrap">@Money(item.BalanceDue)<small class="block text-muted">Total @Money(item.Total) · Pagado @Money(item.AmountPaid)<br />Créditos y anticipos @Money(item.CreditAmount)</small></td>
+                        @if (IsCurrent) { <td class="ledger-payment-action"><button class="button button-primary button-small" @onclick="() => OpenPayment(item)" disabled="@(_saving || _loading)"><AppIcon Name="cash" />Registrar pago</button></td> }
                     </tr>
                 }
             </tbody></table></div>
@@ -83,7 +75,7 @@ else if (_report is not null)
             {
                 <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Paginación de cuentas por pagar">
                     <span class="text-sm text-muted">Página @_report.Page de @_report.TotalPages</span>
-                    <div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_loading || _report.Page <= 1)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_loading || _report.Page >= _report.TotalPages)"><AppIcon Name="arrow-right" />Siguiente</button></div>
+                    <div class="flex gap-2"><PageControls Previous="PreviousPageAsync" Next="NextPageAsync" PreviousDisabled="@(_loading || _report.Page <= 1)" NextDisabled="@(_loading || _report.Page >= _report.TotalPages)" /></div>
                 </nav>
             }
         }
@@ -93,8 +85,10 @@ else if (_report is not null)
 @if (_paymentItem is not null)
 {
     <div class="modal-backdrop" @onclick="ClosePayment">
-        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="supplier-payment-title" @onclick:stopPropagation="true">
-            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · @(_paymentItem.InvoiceNumber is null ? $"Orden {_paymentItem.Number}" : $"Factura {_paymentItem.InvoiceNumber} · Orden {_paymentItem.Number}") · Saldo @Money(_paymentItem.BalanceDue)</p></div><button class="icon-button" @onclick="ClosePayment" aria-label="Cerrar"><AppIcon Name="close" /></button></div>
+        <section class="modal-card wrap-anywhere" @ref="_paymentDialog" tabindex="-1" @onkeydown="HandlePaymentKey" role="dialog" aria-modal="true" aria-labelledby="supplier-payment-title" @onclick:stopPropagation="true">
+            <div class="modal-heading"><div><span class="eyebrow">CUENTAS POR PAGAR</span><h2 id="supplier-payment-title">Registrar pago</h2><p>@_paymentItem.SupplierName · Saldo @Money(_paymentItem.BalanceDue)</p>
+                @if (_paymentItem.InvoiceNumber is not null) { <strong class="block text-sm">Factura @_paymentItem.InvoiceNumber</strong> }
+                <CommercialFolio Number="@_paymentItem.Number" Purchase Compact /></div><button class="icon-button" disabled="@_saving" @onclick="ClosePayment" aria-label="Cerrar"><AppIcon Name="close" /></button></div>
             <EditForm Model="_form" OnValidSubmit="SavePaymentAsync">
                 <DataAnnotationsValidator />
                 <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
@@ -105,7 +99,7 @@ else if (_report is not null)
                         <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Terminal de caja<select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind="_form.RegisterCode">@foreach (var register in _registers) { <option value="@register.Code">@register.Name</option> }</select></label>
                         @if (_registers.Count == 0) { <p class="text-sm text-amber-800 sm:col-span-2">Configura un terminal de caja activo antes de registrar pagos en efectivo.</p> }
                     }
-                    <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Reference" maxlength="100" placeholder="Transferencia, cheque o comprobante" /></label>
+                    <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2"><OptionalFieldCaption Text="Referencia" /><InputText class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.Reference" maxlength="100" placeholder="Transferencia, cheque o comprobante" /></label>
                 </div>
                 <ValidationSummary />
                 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mx-5" role="alert">@_error</div> }
@@ -179,10 +173,25 @@ else if (_report is not null)
         await LoadAsync();
     }
 
+    private ElementReference _paymentDialog;
+    private bool _focusPayment;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusPayment || _paymentItem is null) return;
+        _focusPayment = false;
+        await _paymentDialog.FocusAsync();
+    }
+
+    private void HandlePaymentKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") ClosePayment();
+    }
+
     private void OpenPayment(PayableAgingLineDto item)
     {
-        if (!IsCurrent) return;
+        if (_loading || _saving || !IsCurrent) return;
         _paymentItem = item;
+        _focusPayment = true;
         _form = new SupplierPaymentForm
         {
             IdempotencyKey = Guid.NewGuid(),
@@ -199,7 +208,7 @@ else if (_report is not null)
 
     private async Task SavePaymentAsync()
     {
-        if (!IsCurrent || _paymentItem is not { } item) return;
+        if (_saving || !IsCurrent || _paymentItem is not { } item) return;
         _saving = true;
         _error = null;
         try

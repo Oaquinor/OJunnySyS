@@ -77,6 +77,27 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
         return (await GetTenantBillingAsync(tenantId, cancellationToken))!;
     }
 
+    private static async Task<TenantSubscriptionInvoice> LockInvoiceAsync(StoreDbContext db, Guid tenantId,
+        Guid invoiceId, CancellationToken cancellationToken) =>
+        await db.TenantSubscriptionInvoices
+            .FromSqlInterpolated($"SELECT * FROM TenantSubscriptionInvoices WHERE Id = {invoiceId} AND TenantId = {tenantId} FOR UPDATE")
+            .IgnoreQueryFilters()
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("No se encontró la factura de suscripción.");
+
+    // Old builds saved a timeout as a decline. Keep its audit history, but never use it as proof of nonpayment.
+    private const string LegacyExpiry = "La sesión CardNET expiró sin confirmación. Inicia un nuevo intento desde la factura.";
+
+    private static async Task EnsureNoUnresolvedCardAsync(StoreDbContext db, Guid tenantId, Guid invoiceId,
+        CancellationToken cancellationToken)
+    {
+        if (await db.TenantSubscriptionPayments.AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoiceId
+            && x.Method == SubscriptionPaymentMethod.Cardnet
+            && (x.Status == SubscriptionPaymentStatus.AwaitingReview
+                || (x.Status == SubscriptionPaymentStatus.Rejected && x.ReviewNote == LegacyExpiry)), cancellationToken))
+            throw new DomainException(TenantSubscriptionPayment.CardNetPendingMessage);
+    }
+
     public async Task<SubscriptionPaymentSummary> SubmitPaymentAsync(Guid tenantId, Guid? actorUserId, Guid invoiceId,
         SubscriptionPaymentMethod method, decimal amount, string currencyCode, string reference,
         DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
@@ -85,8 +106,9 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
             throw new DomainException("El pago online con tarjeta aún no está habilitado para esta cuenta.");
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
-        var invoice = await db.TenantSubscriptionInvoices.SingleOrDefaultAsync(x => x.Id == invoiceId, cancellationToken)
-            ?? throw new DomainException("No se encontró la factura de suscripción.");
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var invoice = await LockInvoiceAsync(db, tenantId, invoiceId, cancellationToken);
+        await EnsureNoUnresolvedCardAsync(db, tenantId, invoiceId, cancellationToken);
         if (invoice.Status != SubscriptionInvoiceStatus.Open) throw new DomainException("Solo puedes reportar pagos de facturas abiertas.");
         if (amount != invoice.Amount || !string.Equals(currencyCode, invoice.CurrencyCode, StringComparison.OrdinalIgnoreCase))
             throw new DomainException("El importe y la moneda deben coincidir exactamente con la factura.");
@@ -101,6 +123,7 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
             "Reported", null, "SubscriptionPaymentReported", null, "[\"InvoiceId\",\"Amount\",\"CurrencyCode\"]",
             System.Text.Json.JsonSerializer.Serialize(new { payment.InvoiceId, payment.Amount, payment.CurrencyCode })));
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         var tenant = await db.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId, cancellationToken);
         return MapPayment(payment, tenant.Name, invoice.Number);
     }
@@ -113,6 +136,8 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
         db.CurrentTenantId = tenantId;
         var invoice = await db.TenantSubscriptionInvoices.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == invoiceId, cancellationToken);
+        if (invoice?.Status == SubscriptionInvoiceStatus.Open)
+            await EnsureNoUnresolvedCardAsync(db, tenantId, invoiceId, cancellationToken);
         return invoice is null ? null : new CardNetInvoiceForCheckout(invoice.Id, invoice.Number,
             invoice.Amount, invoice.CurrencyCode, invoice.Status);
     }
@@ -124,30 +149,10 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var invoice = await db.TenantSubscriptionInvoices
-            .FromSqlInterpolated($"SELECT * FROM TenantSubscriptionInvoices WHERE Id = {invoiceId} AND TenantId = {tenantId} FOR UPDATE")
-            .IgnoreQueryFilters()
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new DomainException("No se encontró la factura de suscripción.");
+        var invoice = await LockInvoiceAsync(db, tenantId, invoiceId, cancellationToken);
         if (invoice.Status != SubscriptionInvoiceStatus.Open)
             throw new DomainException("Solo puedes pagar facturas de suscripción abiertas.");
-        if (await db.TenantSubscriptionPayments.AnyAsync(x => x.InvoiceId == invoiceId
-            && x.Method == SubscriptionPaymentMethod.Cardnet
-            && x.Status == SubscriptionPaymentStatus.AwaitingReview
-            && x.SubmittedAtUtc >= nowUtc.AddMinutes(-30), cancellationToken))
-            throw new DomainException("Esta factura ya tiene una sesión CardNET abierta. Verifica ese pago antes de iniciar otra sesión.");
-        var expiredCheckouts = await db.TenantSubscriptionPayments.Where(x => x.InvoiceId == invoiceId
-            && x.Method == SubscriptionPaymentMethod.Cardnet
-            && x.Status == SubscriptionPaymentStatus.AwaitingReview
-            && x.SubmittedAtUtc < nowUtc.AddMinutes(-30)).ToListAsync(cancellationToken);
-        foreach (var expired in expiredCheckouts)
-        {
-            if (!expired.ExpireCardNetSession(nowUtc)) continue;
-            db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, null, null, AuditAction.Updated,
-                "Suscripciones", "Plan y facturas", "SubscriptionPayment", expired.Id, nowUtc,
-                "Expired", null, "CardNetCheckoutExpired", null, "[\"Status\"]",
-                System.Text.Json.JsonSerializer.Serialize(new { method = "Cardnet", status = expired.Status.ToString() })));
-        }
+        await EnsureNoUnresolvedCardAsync(db, tenantId, invoiceId, cancellationToken);
         if (await db.TenantSubscriptionPayments.AnyAsync(x => x.InvoiceId == invoiceId
             && x.Status == SubscriptionPaymentStatus.Confirmed, cancellationToken))
             throw new DomainException("Esta factura ya tiene un pago confirmado.");
@@ -168,20 +173,36 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
         return MapPayment(payment, tenant.Name, invoice.Number);
     }
 
-    public async Task<CardNetPendingCheckout?> GetCardNetCheckoutAsync(Guid tenantId, string sessionId,
-        CancellationToken cancellationToken = default)
+    public Task<CardNetPendingCheckout?> GetCardNetCheckoutAsync(Guid tenantId, string sessionId,
+        CancellationToken cancellationToken = default) =>
+        FindCardNetCheckoutAsync(tenantId, null, sessionId, cancellationToken);
+
+    public Task<CardNetPendingCheckout?> GetCardNetCheckoutByPaymentAsync(Guid tenantId, Guid paymentId,
+        CancellationToken cancellationToken = default) =>
+        FindCardNetCheckoutAsync(tenantId, paymentId, null, cancellationToken);
+
+    private async Task<CardNetPendingCheckout?> FindCardNetCheckoutAsync(Guid tenantId, Guid? paymentId,
+        string? sessionId, CancellationToken cancellationToken)
     {
-        if (tenantId == Guid.Empty || string.IsNullOrWhiteSpace(sessionId)) return null;
+        if (tenantId == Guid.Empty || paymentId == Guid.Empty ||
+            (paymentId is null && (string.IsNullOrWhiteSpace(sessionId) || sessionId.Length > 80))) return null;
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         db.CurrentTenantId = tenantId;
-        var payment = await db.TenantSubscriptionPayments.SingleOrDefaultAsync(x =>
-            x.Method == SubscriptionPaymentMethod.Cardnet && x.CardNetSessionId == sessionId, cancellationToken);
-        if (payment is null || payment.CardNetOrderId is null || payment.CardNetTransactionId is null) return null;
+        var payments = db.TenantSubscriptionPayments.Where(x =>
+            x.TenantId == tenantId && x.Method == SubscriptionPaymentMethod.Cardnet);
+        var payment = paymentId is { } id
+            ? await payments.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
+            : await payments.SingleOrDefaultAsync(x => x.CardNetSessionId == sessionId, cancellationToken);
+        if (payment is null || payment.CardNetOrderId is null || payment.CardNetTransactionId is null ||
+            string.IsNullOrWhiteSpace(payment.CardNetSessionId)) return null;
+        // MySQL puede ignorar mayúsculas y espacios finales. SESSION es un identificador opaco.
+        if (sessionId is not null && !string.Equals(payment.CardNetSessionId, sessionId, StringComparison.Ordinal))
+            return null;
         if (payment.ExpireCardNetSession(DateTimeOffset.UtcNow))
         {
             db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, null, null, AuditAction.Updated,
                 "Suscripciones", "Plan y facturas", "SubscriptionPayment", payment.Id, DateTimeOffset.UtcNow,
-                "Expired", null, "CardNetCheckoutExpired", null, "[\"Status\"]",
+                "LookupExpired", null, "CardNetLookupExpired", null, "[\"CardNetSessionKeyProtected\"]",
                 System.Text.Json.JsonSerializer.Serialize(new { method = "Cardnet", status = payment.Status.ToString() })));
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -189,10 +210,10 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
             x.Id == payment.InvoiceId, cancellationToken);
         var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(x => x.Id == tenantId, cancellationToken);
         if (invoice is null || tenant is null) return null;
-        return new CardNetPendingCheckout(payment.Id, payment.InvoiceId, sessionId,
+        var summary = MapPayment(payment, tenant.Name, invoice.Number);
+        return new CardNetPendingCheckout(payment.Id, payment.InvoiceId, payment.CardNetSessionId,
             payment.CardNetSessionKeyProtected, payment.CardNetOrderId, payment.CardNetTransactionId,
-            payment.Amount, payment.CurrencyCode, payment.Status, payment.SubmittedAtUtc,
-            MapPayment(payment, tenant.Name, invoice.Number));
+            payment.Amount, payment.CurrencyCode, summary.Status, payment.SubmittedAtUtc, summary);
     }
 
     public async Task<SubscriptionPaymentSummary> ConfirmCardNetPaymentAsync(Guid tenantId, Guid? actorUserId, string sessionId,
@@ -251,6 +272,8 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
             ?? throw new DomainException("No se encontró la factura de este pago.");
         if (payment.Status == SubscriptionPaymentStatus.Confirmed)
             throw new DomainException("El pago ya fue confirmado y no se puede rechazar.");
+        if (!string.IsNullOrWhiteSpace(result.AuthorizationCode))
+            throw new DomainException(TenantSubscriptionPayment.CardNetPendingMessage);
         payment.RejectFromCardNet(sessionId, result.OrderId ?? string.Empty, result.TransactionId ?? string.Empty,
             result.ResponseCode ?? string.Empty, result.RemoteResponseCode ?? string.Empty, nowUtc);
         db.TenantAuditEvents.Add(new TenantAuditEvent(tenantId, actorUserId, null, AuditAction.Updated,
@@ -283,6 +306,7 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
             ?? throw new DomainException("No se encontró la suscripción asociada a la factura.");
         if (confirm)
         {
+            await EnsureNoUnresolvedCardAsync(db, payment.TenantId, invoice.Id, cancellationToken);
             if (invoice.Status != SubscriptionInvoiceStatus.Open) throw new DomainException("La factura ya no está abierta.");
             if (await db.TenantSubscriptionPayments.AnyAsync(x => x.InvoiceId == invoice.Id && x.Id != payment.Id && x.Status == SubscriptionPaymentStatus.Confirmed, cancellationToken))
                 throw new DomainException("Otra conciliación ya confirmó el pago de esta factura.");
@@ -370,9 +394,14 @@ public sealed class EfSubscriptionBillingRepository(IDbContextFactory<StoreDbCon
                 tenant?.Name ?? "Empresa cerrada", invoiceMap[x.InvoiceId].Number)).ToArray());
     }
 
-    private static SubscriptionPaymentSummary MapPayment(TenantSubscriptionPayment payment, string tenantName, string invoiceNumber) =>
-        new(payment.Id, payment.TenantId, tenantName, invoiceNumber, payment.Method, payment.Amount, payment.CurrencyCode,
-            payment.Reference, payment.Status, payment.SubmittedAtUtc, payment.ReviewedAtUtc, payment.ReviewNote, payment.ReceiptNumber);
+    private static SubscriptionPaymentSummary MapPayment(TenantSubscriptionPayment payment, string tenantName, string invoiceNumber)
+    {
+        var legacy = payment.Method == SubscriptionPaymentMethod.Cardnet
+            && payment.Status == SubscriptionPaymentStatus.Rejected && payment.ReviewNote == LegacyExpiry;
+        return new(payment.Id, payment.TenantId, tenantName, invoiceNumber, payment.Method, payment.Amount, payment.CurrencyCode,
+            payment.Reference, legacy ? SubscriptionPaymentStatus.AwaitingReview : payment.Status, payment.SubmittedAtUtc,
+            legacy ? null : payment.ReviewedAtUtc, legacy ? null : payment.ReviewNote, payment.ReceiptNumber);
+    }
 
     private static async Task EnsurePlanLimitsAsync(StoreDbContext db, Tenant tenant, string planCode,
         CancellationToken cancellationToken)

@@ -6,33 +6,38 @@
 @using OJunnySyS.Application.Services
 @using OJunnySyS.Domain.Common
 @inject FixedAssetService AssetManager
+@inject ILogger<FixedAssets> Logger
 @inject AccountingService AccountingManager
 @using OJunnySyS.Domain.Accounting
 
 <PageTitle>Activos fijos · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONTABILIDAD / CONTROL DE BIENES" Title="Activos fijos"
-    Description="Registra bienes de la empresa y consulta una estimación lineal. Esta vista previa no contabiliza ni determina el tratamiento fiscal.">
-    <Actions><a class="button button-secondary" href="/app/accounting">Volver a contabilidad</a></Actions>
+<PageHeader Compact="true" Eyebrow="CONTABILIDAD / CONTROL DE BIENES" Title="Activos fijos"
+    Description="Registra bienes y revisa la depreciación lineal. La simulación no genera asientos ni define una política fiscal.">
+    <Actions><a class="button button-secondary" href="/app/accounting"><AppIcon Name="arrow-left" />Volver a contabilidad</a></Actions>
 </PageHeader>
 
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-@if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
+@if (_notice is not null) { <div class="success-banner" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
 
-<section class="mt-4 grid gap-3 sm:grid-cols-3" aria-label="Resumen de activos">
-    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos registrados</span><strong class="font-display text-2xl font-bold text-ink">@_summary.RegisteredCount</strong></article>
-    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Activos vigentes</span><strong class="font-display text-2xl font-bold text-emerald-800">@_summary.ActiveCount</strong></article>
-    <article class="panel grid gap-1 p-4"><span class="text-sm text-muted">Costo registrado</span><strong class="font-display text-2xl font-bold text-ink">@Money(_summary.ActiveAcquisitionCost)</strong></article>
+<div class="oj-assets">
+<section class="oj-assets-summary" aria-label="Resumen de activos">
+    <dl>
+        <div><dt>Registrados</dt><dd>@_summary.RegisteredCount</dd></div>
+        <div><dt>Vigentes</dt><dd>@_summary.ActiveCount</dd></div>
+        <div><dt>Costo de bienes vigentes</dt><dd>@Money(_summary.ActiveAcquisitionCost)</dd></div>
+    </dl>
+    <small>@(string.IsNullOrEmpty(_appliedSearch) ? "Todos los bienes de la empresa" : $"Resultados para «{_appliedSearch}»") · Importes en moneda de la empresa</small>
 </section>
 
-<div class="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(18rem,.78fr)_minmax(0,1.5fr)]">
-    <section class="panel grid gap-4 p-4 sm:p-5" aria-label="Ficha de activo">
+<div class="oj-assets-work">
+    <section class="oj-assets-pane" aria-label="Ficha de activo">
         <div>
-            <span class="eyebrow">REGISTRO OPERATIVO</span>
-            <h2 class="mt-1 font-display text-xl font-bold text-ink">@(_editing is null ? "Añadir activo" : "Editar activo")</h2>
-            <p class="mt-1 text-sm leading-6 text-muted">Los datos de compra son declarativos; aún no existe enlace validado con una factura.</p>
+
+            <h2 @ref="_editHeading" tabindex="-1">@(_editing is null ? "Añadir activo" : "Editar activo")</h2>
+            <p class="mt-1 text-sm leading-6 text-muted">La referencia es informativa y no valida la factura de adquisición.</p>
         </div>
         <EditForm Model="_form" OnValidSubmit="SaveAsync">
-            <div class="grid gap-3 sm:grid-cols-2">
+            <fieldset class="oj-assets-fields" disabled="@_saving">
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Código<InputText @bind-Value="_form.Code" maxlength="32" autocomplete="off" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Categoría<InputText @bind-Value="_form.Category" maxlength="60" placeholder="Equipo, mobiliario…" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Nombre<InputText @bind-Value="_form.Name" maxlength="120" /></label>
@@ -42,75 +47,75 @@
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Valor residual estimado<InputNumber @bind-Value="_form.ResidualValue" min="0" step="0.01" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Ubicación<InputText @bind-Value="_form.Location" maxlength="120" /></label>
                 <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Referencia documental (texto, sin vínculo validado)<InputText @bind-Value="_form.SourceReference" maxlength="160" /></label>
-            </div>
-            <div class="mt-4 flex flex-wrap gap-2">
-                <button type="submit" class="button button-primary" disabled="@_saving">@(_saving ? "Guardando…" : _editing is null ? "Guardar activo" : "Guardar cambios")</button>
-                @if (_editing is not null) { <button type="button" class="button button-secondary" @onclick="ResetForm">Cancelar edición</button> }
+            </fieldset>
+            <div class="oj-assets-actions">
+                <button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : _editing is null ? "Guardar activo" : "Guardar cambios")</button>
+                @if (_editing is not null) { <button type="button" class="button button-secondary" disabled="@_saving" @onclick="ResetForm"><AppIcon Name="cancel" />Cancelar edición</button> }
             </div>
         </EditForm>
     </section>
 
-    <section class="panel overflow-hidden" aria-label="Listado de activos">
-        <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between">
-            <div><span class="eyebrow">REGISTRO POR EMPRESA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">Bienes registrados</h2></div>
-            <div class="flex gap-2">
-                <InputText @bind-Value="_search" placeholder="Buscar código, nombre, ubicación" aria-label="Buscar activos" />
-                <button class="button button-secondary" type="button" @onclick="LoadAsync" disabled="@_loading">Buscar</button>
-            </div>
-        </div>
-        @if (_loading) { <p class="p-5 text-sm text-muted">Cargando activos…</p> }
-        else if (_assets.Count == 0) { <div class="p-6 text-center"><p class="font-semibold text-ink">Aún no hay activos</p><p class="mt-1 text-sm text-muted">Registra el primero desde la ficha. No se crean bienes de ejemplo.</p></div> }
+    <section class="oj-assets-pane" aria-label="Listado de activos">
+        <h2>Bienes registrados</h2>
+        <form class="oj-assets-tools" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <label>Buscar activos<input type="search" @bind="_search" @bind:event="oninput" placeholder="Código, nombre, categoría o ubicación" /></label>
+            <button class="button button-secondary" type="submit" disabled="@(_loading || _saving)"><AppIcon Name="search" />Buscar</button>
+        </form>
+        @if (_loading) { <p>Cargando activos…</p> }
+        else if (_loadFailed) { <p>No se pudo actualizar el listado. Vuelve a buscar.</p> }
+        else if (_assets.Count == 0) { <p>@(string.IsNullOrEmpty(_appliedSearch) ? "Completa la ficha para registrar el primer bien." : "Ningún activo coincide. Prueba otro término o borra el texto y pulsa Buscar.")</p> }
         else
         {
-            <div class="overflow-x-auto">
+            <div class="oj-assets-rows">
                 <table class="min-w-full text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-muted"><tr><th class="px-4 py-3">Activo</th><th class="px-4 py-3">Adquisición</th><th class="px-4 py-3">Costo / residual</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Acciones</th></tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach (var asset in _assets)
                         {
-                            <tr class="align-top">
+                            <tr role="row" @key="asset.Id" data-asset="@asset.Code" aria-current="@(_editing == asset.Id || _preview?.AssetId == asset.Id ? "true" : null)">
                                 <td class="px-4 py-3"><strong class="block text-ink">@asset.Code · @asset.Name</strong><span class="text-xs text-muted">@asset.Category · @asset.Location</span></td>
-                                <td class="whitespace-nowrap px-4 py-3">@asset.AcquiredOn.ToString("dd/MM/yyyy")<span class="block text-xs text-muted">@asset.UsefulLifeMonths meses</span></td>
-                                <td class="whitespace-nowrap px-4 py-3">@Money(asset.AcquisitionCost)<span class="block text-xs text-muted">Residual @Money(asset.ResidualValue)</span></td>
+                                <td data-title="Adquisición">@asset.AcquiredOn.ToString("dd/MM/yyyy")<span class="block text-xs text-muted">@asset.UsefulLifeMonths meses</span></td>
+                                <td data-title="Costo">@Money(asset.AcquisitionCost)<span class="block text-xs text-muted">Residual @Money(asset.ResidualValue)</span></td>
                                 <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @(asset.IsActive ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")">@(asset.IsActive ? "Vigente" : "Inactivo")</span></td>
-                                <td class="px-4 py-3"><div class="flex justify-end gap-2"><button type="button" class="button button-secondary" @onclick="() => Edit(asset)">Editar</button><button type="button" class="button button-secondary" @onclick="() => PreviewAsync(asset.Id)">Ver cálculo</button><button type="button" class="button button-secondary" @onclick="() => ToggleAsync(asset)">@(asset.IsActive ? "Desactivar" : "Activar")</button></div></td>
+                                <td><div class="oj-assets-actions"><button type="button" class="button button-secondary" disabled="@(_saving || _loading)" @onclick="() => Edit(asset)"><AppIcon Name="edit" />Editar</button><button type="button" class="button button-secondary oj-assets-calc" disabled="@(_saving || _loading || _calculating)" @onclick="() => PreviewAsync(asset.Id)"><AppIcon Name="report" />Ver cálculo</button><button type="button" class="button @(asset.IsActive ? "button-quiet-danger" : "button-quiet-success")" disabled="@(_saving || _loading || _changing || _editing == asset.Id)" @onclick="() => ToggleAsync(asset)"><AppIcon Name="@(asset.IsActive ? "lock" : "unlock")" />@(asset.IsActive ? "Desactivar" : "Activar")</button></div></td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
         }
-        <p class="border-t border-slate-100 px-4 py-3 text-xs text-muted">Se muestran hasta 250 resultados. La activación no borra el registro ni su historial de cambios.</p>
+        @if (_summary.RegisteredCount > _assets.Count) { <p>Se muestran @_assets.Count de @_summary.RegisteredCount bienes. Acota la búsqueda para ver los demás.</p> }
     </section>
 </div>
 
 @if (_preview is not null)
 {
-    @if (_assets.FirstOrDefault(x => x.Id == _preview.AssetId) is { } basisAsset) { <FixedAssetApprovalPanel @key="(basisAsset.Id, basisAsset.Revision)" Asset="basisAsset" /> }
-    <section class="panel mt-4 overflow-hidden" aria-label="Vista previa de depreciación">
+
+    <section class="oj-assets-pane oj-assets-preview" aria-label="Vista previa de depreciación" @ref="_previewHeading" tabindex="-1">
         <div class="flex flex-col gap-2 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><span class="eyebrow">SIMULACIÓN · NO CONTABILIZADA</span><h2 class="mt-1 font-display text-lg font-bold text-ink">@_preview.AssetCode · @_preview.AssetName</h2></div>
             <p class="text-sm text-muted">Base depreciable @Money(_preview.AcquisitionCost - _preview.ResidualValue) · @_preview.UsefulLifeMonths meses</p>
         </div>
         <p class="px-4 pt-3 text-sm text-amber-800">@_preview.Disclaimer</p>
-        <div class="max-h-80 overflow-auto p-4">
+        <div class="oj-assets-periods" tabindex="0" role="region" aria-label="Estimación por mes">
             <table class="min-w-full text-left text-sm">
                 <thead class="sticky top-0 bg-white text-xs uppercase text-muted"><tr><th class="py-2">Período</th><th class="py-2">No.</th><th class="py-2 text-right">Depreciación estimada</th><th class="py-2 text-right">Valor neto estimado</th></tr></thead>
-                <tbody class="divide-y divide-slate-100">@foreach (var period in _preview.Periods) { <tr><td class="py-2">@period.PeriodStart.ToString("yyyy-MM")</td><td class="py-2">@period.Sequence</td><td class="py-2 text-right">@Money(period.DepreciationAmount)</td><td class="py-2 text-right">@Money(period.ClosingBookValue)</td></tr> }</tbody>
+                <tbody class="divide-y divide-slate-100">@foreach (var period in _preview.Periods) { <tr class="@(period.Sequence == _draftSequence ? "oj-assets-current" : null)"><td class="py-2">@period.PeriodStart.ToString("yyyy-MM")</td><td class="py-2">@period.Sequence</td><td class="py-2 text-right">@Money(period.DepreciationAmount)</td><td class="py-2 text-right">@Money(period.ClosingBookValue)</td></tr> }</tbody>
             </table>
         </div>
         <div class="border-t border-slate-200 p-4">
             <h3 class="font-display text-lg font-bold text-ink">Propuesta de asiento</h3>
-            <p class="text-sm text-muted">Selecciona cuentas activas existentes. No se guardan preferencias ni se contabiliza automáticamente.</p>
-            <div class="mt-3 grid gap-3 sm:grid-cols-3">
-                <label class="grid gap-1 text-sm font-semibold">Período<select @bind="_draftSequence"><option value="0">Seleccionar</option>@foreach (var period in _preview.Periods.Where(x => x.DepreciationAmount > 0m)) { <option value="@period.Sequence">@period.PeriodStart.ToString("yyyy-MM")</option> }</select></label>
-                <label class="grid gap-1 text-sm font-semibold">Cuenta de gasto<select @bind="_expenseId"><option value="@Guid.Empty">Seleccionar</option>@foreach (var account in _accounts.Where(x => x.IsActive && x.Type == AccountType.Expense)) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
-                <label class="grid gap-1 text-sm font-semibold">Cuenta de depreciación acumulada<select @bind="_accumulatedId"><option value="@Guid.Empty">Seleccionar</option>@foreach (var account in _accounts.Where(x => x.IsActive && x.Type == AccountType.Asset)) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
+            <p class="text-sm text-muted">Elige un mes y dos cuentas activas para comprobar el débito y el crédito sin registrarlos.</p>
+            <div class="oj-assets-fields oj-assets-draft">
+                <label class="grid gap-1 text-sm font-semibold">Período<select @bind="_draftSequence" @bind:after="ClearProposal"><option value="0">Seleccionar</option>@foreach (var period in _preview.Periods.Where(x => x.DepreciationAmount > 0m)) { <option value="@period.Sequence">@period.PeriodStart.ToString("yyyy-MM")</option> }</select></label>
+                <label class="grid gap-1 text-sm font-semibold">Cuenta de gasto<select @bind="_expenseId" @bind:after="ClearProposal"><option value="@Guid.Empty">Seleccionar</option>@foreach (var account in _accounts.Where(x => x.IsActive && x.Type == AccountType.Expense)) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
+                <label class="grid gap-1 text-sm font-semibold">Cuenta de depreciación acumulada<select @bind="_accumulatedId" @bind:after="ClearProposal"><option value="@Guid.Empty">Seleccionar</option>@foreach (var account in _accounts.Where(x => x.IsActive && x.Type == AccountType.Asset)) { <option value="@account.Id">@account.Code · @account.Name</option> }</select></label>
             </div>
-            <button type="button" class="button button-secondary mt-3" @onclick="BuildAccountingDraftAsync">Revisar propuesta</button>
+            <button type="button" class="button button-secondary mt-3" disabled="@(_draftSequence <= 0 || _expenseId == Guid.Empty || _accumulatedId == Guid.Empty || _calculating)" @onclick="BuildAccountingDraftAsync"><AppIcon Name="audit" />Revisar propuesta</button>
             @if (_accountingDraft is { } draft && draft.Sequence == _draftSequence && draft.ExpenseAccount.Id == _expenseId && draft.AccumulatedAccount.Id == _accumulatedId)
             {
-                <div class="mt-3 grid gap-2 rounded border border-slate-200 p-3">
+                <div class="oj-assets-result" role="region" aria-label="Propuesta no contabilizada">
+                    <strong>Período @draft.PeriodStart.ToString("yyyy-MM") · @draft.Sequence de @_preview.UsefulLifeMonths</strong>
                     <p class="text-sm text-amber-800">@draft.Disclaimer</p>
                     <div class="flex flex-wrap justify-between gap-2 text-sm"><span>Débito · @draft.ExpenseAccount.Code · @draft.ExpenseAccount.Name</span><strong>@Money(draft.Amount)</strong></div>
                     <div class="flex flex-wrap justify-between gap-2 text-sm"><span>Crédito · @draft.AccumulatedAccount.Code · @draft.AccumulatedAccount.Name</span><strong>@Money(draft.Amount)</strong></div>
@@ -118,9 +123,28 @@
             }
         </div>
     </section>
+    @if (_assets.FirstOrDefault(x => x.Id == _preview.AssetId) is { } basisAsset) { <FixedAssetApprovalPanel @key="(basisAsset.Id, basisAsset.Revision)" Asset="basisAsset" /> }
 }
+</div>
 
 @code {
+    private string _appliedSearch = "";
+    private bool _changing, _calculating, _loadFailed;
+    private ElementReference _editHeading, _previewHeading;
+    private bool _focusPreview;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusPreview || _preview is null) return;
+        _focusPreview = false;
+        await _previewHeading.FocusAsync();
+    }
+
+    private Task SearchAsync()
+    {
+        _notice = null;
+        return LoadAsync();
+    }
+
     private IReadOnlyList<FixedAssetDto> _assets = [];
     private FixedAssetSummaryDto _summary = new(0, 0, 0m);
     private string _search = "";
@@ -146,10 +170,20 @@
         _error = null;
         try
         {
-            _assets = await AssetManager.SearchAsync(_search);
-            _summary = await AssetManager.GetSummaryAsync(_search);
+            var term = _search.Trim();
+            var rows = await AssetManager.SearchAsync(term);
+            var summary = await AssetManager.GetSummaryAsync(term);
+            _assets = rows;
+            _summary = summary;
+            _appliedSearch = term;
+            _loadFailed = false;
+            if (_preview is { } current && !_assets.Any(x => x.Id == current.AssetId))
+            {
+                _preview = null;
+                _accountingDraft = null;
+            }
         }
-        catch (Exception ex) { _error = ex.Message; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de activos."); _loadFailed = true; _error = "No se pudo actualizar el catálogo. Vuelve a buscar."; }
         finally { _loading = false; }
     }
 
@@ -175,6 +209,7 @@
                 _notice = "Activo registrado.";
             }
 
+            if (!string.IsNullOrWhiteSpace(_search)) _search = _form.Code;
             ResetForm();
             await LoadAsync();
         }
@@ -182,7 +217,7 @@
         finally { _saving = false; }
     }
 
-    private void Edit(FixedAssetDto asset)
+    private async Task Edit(FixedAssetDto asset)
     {
         _editing = asset.Id;
         _revision = asset.Revision;
@@ -193,21 +228,25 @@
             UsefulLifeMonths = asset.UsefulLifeMonths, Location = asset.Location, SourceReference = asset.SourceReference
         };
         _preview = null;
-        _notice = null;
+        _error = _notice = null;
+        await _editHeading.FocusAsync();
     }
 
     private async Task ToggleAsync(FixedAssetDto asset)
     {
         _error = null;
         _notice = null;
+        if (_changing) return;
+        _changing = true;
         try
         {
             await AssetManager.SetActiveAsync(asset.Id, new SetFixedAssetActiveRequest(!asset.IsActive, asset.Revision));
             if (_preview?.AssetId == asset.Id) { _preview = null; _accountingDraft = null; }
-            _notice = asset.IsActive ? "Activo desactivado; el registro se conserva." : "Activo reactivado.";
+            _notice = asset.IsActive ? "Activo desactivado. El registro se conserva." : "Activo reactivado.";
             await LoadAsync();
         }
         catch (Exception ex) when (ex is DomainException or ConcurrencyConflictException) { _error = ex.Message; }
+        finally { _changing = false; }
     }
 
     private async Task PreviewAsync(Guid id)
@@ -217,27 +256,45 @@
         _draftSequence = 0;
         _expenseId = Guid.Empty;
         _accumulatedId = Guid.Empty;
-        _preview = await AssetManager.PreviewAsync(id);
-        _accounts = await AccountingManager.GetChartOfAccountsAsync();
-        if (_preview is null) _error = "El activo ya no existe en esta empresa.";
+        _calculating = true;
+        try
+        {
+            var preview = await AssetManager.PreviewAsync(id);
+            _accounts = await AccountingManager.GetChartOfAccountsAsync();
+            _preview = preview;
+            if (_preview is null) _error = "El activo ya no existe en esta empresa.";
+            else _focusPreview = true;
+        }
+        catch (Exception ex) when (ex is DomainException or TenantAccessException) { _error = ex.Message; }
+        finally { _calculating = false; }
     }
+
+    private void ClearProposal() => _accountingDraft = null;
 
     private async Task BuildAccountingDraftAsync()
     {
         _accountingDraft = null;
         _error = null;
-        if (_preview is null) return;
+        if (_preview is null || _calculating) return;
+        var sequence = _draftSequence;
+        var expense = _expenseId;
+        var accumulated = _accumulatedId;
+        var assetId = _preview.AssetId;
+        _calculating = true;
         try
         {
             var asset = await AssetManager.GetAsync(_preview.AssetId);
             if (asset is null || !asset.IsActive) throw new DomainException("El activo ya no está vigente.");
             var current = await AssetManager.PreviewAsync(asset.Id);
             if (current is null) throw new DomainException("El activo ya no existe.");
+            var accounts = await AccountingManager.GetChartOfAccountsAsync();
+            if (_preview?.AssetId != assetId || sequence != _draftSequence || expense != _expenseId || accumulated != _accumulatedId) return;
             _preview = current;
-            _accounts = await AccountingManager.GetChartOfAccountsAsync();
-            _accountingDraft = FixedAssetAccountingDraft.Build(current, _draftSequence, _expenseId, _accumulatedId, _accounts);
+            _accounts = accounts;
+            _accountingDraft = FixedAssetAccountingDraft.Build(current, sequence, expense, accumulated, _accounts);
         }
         catch (DomainException ex) { _error = ex.Message; }
+        finally { _calculating = false; }
     }
 
     private void ResetForm()

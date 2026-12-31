@@ -1,27 +1,43 @@
 @inject OJunnySyS.Application.Abstractions.IReplenishmentSettings Settings
 @inject ILogger<ReplenishmentEditor> Logger
 
-@if (_ready)
-{
-    <p class="m-0 text-sm text-muted">
-        @(_saved.HasValue ? $"Mínimo propio: {_saved:0.####}" : $"Sin configurar · mínimo general: {ProductCatalogPolicy.LowStockThreshold}")
-    </p>
-    <label class="grid min-w-0 gap-1 text-sm">Mínimo en unidad base
-        <input class="min-h-10 w-full min-w-0 rounded-xl border border-line px-3" type="number" step="0.0001" min="0" max="100000"
-               @bind="_value" @bind:event="oninput" disabled="@_busy" />
-    </label>
-    <small>Usa 0 para desactivar la sugerencia. Al guardar se recalcula y se retira la sugerencia de este producto si ya la agregaste al formulario.</small>
-    <div class="flex flex-wrap gap-2">
-        <button type="button" class="button button-secondary" disabled="@(_busy || string.IsNullOrWhiteSpace(_value))" @onclick="SaveValue">Guardar mínimo</button>
-        <button type="button" class="button button-secondary" disabled="@(_busy || !_saved.HasValue)" @onclick="() => Save(null)">Usar general</button>
-    </div>
-}
-@if (_notice != null) { <p role="status" class="m-0 text-sm">@_notice</p> }
-@if (_error != null)
-{
-    <p role="alert" class="m-0 text-sm text-red-800">@_error</p>
-    <button type="button" class="button button-secondary" disabled="@_busy" @onclick="Load">Actualizar mínimo</button>
-}
+<section aria-label="Mínimo del producto en este almacén" class="replenishment-rule grid min-w-0 gap-2 border-t border-line pt-3 [overflow-wrap:anywhere]">
+    @if (_ready)
+    {
+        <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <span class="text-xs font-semibold text-muted">@(_saved.HasValue ? "Mínimo propio" : "Mínimo general")</span>
+            <strong class="text-lg tabular-nums text-ink">@Format(_saved ?? ProductCatalogPolicy.LowStockThreshold) ud.</strong>
+        </div>
+        @if (_saved == 0)
+        {
+            <span class="text-sm font-semibold text-bronze">Sugerencia desactivada para este producto.</span>
+        }
+        <label class="grid min-w-0 gap-1 text-sm font-semibold">Mínimo en unidad base
+            <input class="min-h-11 w-full min-w-0 rounded-lg border border-line px-3 tabular-nums" type="number" inputmode="decimal" step="0.0001" min="0" max="100000"
+                @bind="_value" @bind:event="oninput" @bind:after="DraftChanged" disabled="@_busy" aria-describedby="minimum-help" />
+        </label>
+        <p id="minimum-help" class="m-0 text-xs leading-5 text-muted">El mínimo general es de @ProductCatalogPolicy.LowStockThreshold ud. Usa 0 para desactivar la sugerencia. Al guardar se recalcula la reposición y se retira la línea sugerida si seguía sin editar.</p>
+        @if (TryValue(out var next) && next != _saved)
+        {
+            <p role="status" class="m-0 text-sm font-semibold text-bronze">@(next == 0 ? "Sin guardar · desactivar sugerencia" : $"Sin guardar · mínimo propio de {Format(next)} ud.")</p>
+        }
+        <div class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+            <button type="button" class="button button-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_value))" @onclick="SaveValue"><AppIcon Name="save" />Guardar mínimo</button>
+            <button type="button" class="button button-secondary" disabled="@(_busy || !_saved.HasValue)" @onclick="() => Save(null)"><AppIcon Name="return" />Usar general</button>
+        </div>
+    }
+    @if (_notice != null) { <p role="status" class="m-0 text-sm">@_notice</p> }
+    @if (_error != null)
+    {
+        <p role="alert" class="m-0 text-sm text-rose-800">@_error</p>
+        @if (_ready) { <small class="text-muted">Actualizar recupera el valor guardado en este almacén. No modifica la solicitud.</small> }
+        <button type="button" class="button button-secondary" disabled="@_busy" @onclick="Load"><AppIcon Name="refresh" />Actualizar mínimo</button>
+    }
+    @if (_recover is not null)
+    {
+        <button type="button" class="button button-secondary" disabled="@_busy" @onclick="RecoverDraft"><AppIcon Name="return" />Recuperar borrador · @_recover ud.</button>
+    }
+</section>
 
 @code {
     [Parameter] public Guid Warehouse { get; set; }
@@ -32,13 +48,27 @@
     private static string Format(decimal? minimum) =>
         minimum?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
+    private string? _recover;
+    private void DraftChanged() { _notice = null; _recover = null; }
+    private void RecoverDraft()
+    {
+        if (_busy || _recover is null) return;
+        _value = _recover;
+        DraftChanged();
+    }
+
+    private bool TryValue(out decimal value) =>
+        decimal.TryParse(_value, System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out value)
+            && value is >= 0m and <= 100000m && decimal.Round(value, 4) == value;
+
     private Task SaveValue()
     {
-        if (decimal.TryParse(_value, System.Globalization.NumberStyles.AllowDecimalPoint,
-                System.Globalization.CultureInfo.InvariantCulture, out var value))
+        if (_busy || !_ready) return Task.CompletedTask;
+        if (TryValue(out var value))
             return Save(value);
         _notice = null;
-        _error = "Escribe una cantidad válida mayor o igual a cero.";
+        _error = "Indica de 0 a 100000 unidades con hasta cuatro decimales.";
         return Task.CompletedTask;
     }
     private bool _ready, _busy;
@@ -48,6 +78,8 @@
 
     private async Task Load()
     {
+        if (_busy) return;
+        var draft = _ready && TryValue(out var proposed) && proposed != _saved ? Format(proposed) : null;
         _busy = true;
         _notice = "Consultando mínimo…";
         _error = null;
@@ -55,6 +87,7 @@
         {
             _saved = await Settings.GetAsync(Warehouse, Product);
             _value = Format(_saved);
+            _recover = draft != _value ? draft : null;
             _ready = true;
         }
         catch (Exception ex) { Fail(ex); }
@@ -70,6 +103,7 @@
         {
             await Settings.SaveAsync(Warehouse, Product, _saved, value);
             _saved = value;
+            _recover = null;
             _value = Format(value);
             _notice = value.HasValue ? "Mínimo guardado." : "Mínimo general restablecido.";
             await Changed.InvokeAsync(Product);

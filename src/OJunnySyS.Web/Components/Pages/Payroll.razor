@@ -16,8 +16,16 @@
     }
 </style>
 <PageTitle>Nómina · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="RECURSOS HUMANOS" Title="Nómina" Description="Calcula por empleado, revisa los importes y registra el gasto y los saldos por pagar." />
-<p class="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Cálculo interno por días trabajados. Los ajustes se introducen manualmente. No calcula retenciones legales ni realiza pagos.</p>
+<PageHeader Eyebrow="RECURSOS HUMANOS" Title="Nómina" Description="Calcula por empleado, revisa los importes y registra el gasto y los saldos por pagar." Compact="true">
+    <Actions>
+        @if (board is not null)
+        {
+            <a class="button button-secondary" href="/app/hr/payroll#payroll-review"><AppIcon Name="report" />Revisar cálculos</a>
+        }
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => Run(null, null)"><AppIcon Name="refresh" />Actualizar nómina</button>
+    </Actions>
+</PageHeader>
+<p role="note" class="mb-4 border-l-2 border-amber-700 px-3 py-1 text-sm text-slate-700">Cálculo interno por días trabajados. Los ajustes se introducen manualmente. No calcula retenciones legales ni realiza pagos.</p>
 @if (busy) { <p role="status">Actualizando nómina…</p> }
 @if (error != null) { <p role="alert" class="inline-error">@error</p> }
 @if (notice != null) { <p role="status" class="mb-4 rounded-xl bg-emerald-50 p-3 text-emerald-800">@notice</p> }
@@ -48,17 +56,24 @@
             previewTotalDeduction <= 999999999999.99m && decimal.Round(previewTotalDeduction, 2) == previewTotalDeduction && previewNet > 0;
     <fieldset disabled="@busy" class="grid min-w-0 gap-4">
         <details class="rounded-xl border border-line bg-white p-4" open="@(board.Employees.Count == 0)">
-            <summary class="cursor-pointer font-semibold">Nuevo empleado</summary>
+            <summary class="cursor-pointer font-semibold"><AppIcon Name="add" CssClass="mr-1 inline size-4" />Nuevo empleado</summary>
             <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <label class="grid gap-1">Código<input class="@Input" maxlength="24" @bind="code" /></label>
                 <label class="grid gap-1">Nombre completo<input class="@Input" maxlength="120" @bind="name" /></label>
                 <label class="grid gap-1">Tarifa diaria<input class="@Input" type="number" step="0.01" min="0.01" @bind="rate" /></label>
-                <button class="button button-secondary self-end" @onclick="Add">Guardar empleado</button>
+                <button class="button button-secondary self-end" @onclick="Add"><AppIcon Name="save" />Guardar empleado</button>
             </div>
         </details>
         @if (board.Employees.Count > 0)
         {
-            <section class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-3">
+            <section aria-labelledby="payroll-editor" class="grid min-w-0 gap-4 border-y border-line bg-white px-3 py-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-3">
+                <header class="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:col-span-2 xl:col-span-3">
+                    <h2 id="payroll-editor" tabindex="-1" @ref="editorTitle" class="scroll-mt-24 font-display text-xl font-bold">@(editingId.HasValue ? "Corregir período" : "Preparar período")</h2>
+                    @if (selectedEmployee != null)
+                    {
+                        <span class="text-sm tabular-nums text-slate-600">Tarifa diaria · @Money(selectedEmployee.DailyRate)</span>
+                    }
+                </header>
                 <label class="grid min-w-0 gap-1">Empleado<select id="payroll-employee" aria-label="Empleado" class="@Input" @bind="employee" disabled="@(editingId != null)">
                     @foreach (var person in board.Employees) { <option value="@person.Id">@person.Code · @person.Name</option> }
                 </select></label>
@@ -67,15 +82,15 @@
                 <label class="grid gap-1">Días trabajados<input class="@Input" type="number" min="1" @bind="days" @bind:event="oninput" /></label>
                 <label class="grid gap-1">Bonificación general manual (legado)<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="bonus" @bind:event="oninput" /></label>
                 <label class="grid gap-1">Deducción general manual (legado)<input class="@Input" type="number" min="0" max="999999999999.99" step="0.01" @bind="deduction" @bind:event="oninput" /></label>
-                <section aria-label="Conceptos manuales adicionales" class="grid min-w-0 gap-3 rounded-xl border border-line p-3 sm:col-span-2 xl:col-span-3">
+                <section aria-label="Conceptos manuales adicionales" class="grid min-w-0 gap-3 border-t border-line pt-3 sm:col-span-2 xl:col-span-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <strong>Conceptos adicionales</strong>
-                        <button type="button" class="button button-secondary" @onclick="AddAdjustment">Añadir concepto</button>
+                        <button type="button" class="button button-secondary" @onclick="AddAdjustment"><AppIcon Name="add" />Añadir concepto</button>
                     </div>
-                    @if (adjustments.Count == 0) { <p class="text-sm text-slate-600">Sin conceptos adicionales. Los campos generales de bonificación y deducción se mantienen por compatibilidad y no se repiten aquí.</p> }
+                    @if (adjustments.Count == 0) { <p class="text-sm text-slate-600">Añade aquí solo los ingresos o descuentos que aún no figuren en los campos generales.</p> }
                     @foreach (var item in adjustments)
                     {
-                        <div @key="item.Id" class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(8rem,1fr)_auto]">
+                        <div @key="item.Id" class="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(8rem,1fr)_auto]">
                             <label class="grid gap-1">Tipo
                                 <select class="@Input" @bind="item.Type">
                                     <option value="@PayrollAdjustmentType.Earning">Ingreso manual</option>
@@ -84,13 +99,13 @@
                             </label>
                             <label class="grid gap-1">Descripción<input class="@Input" maxlength="120" @bind="item.Description" @bind:event="oninput" /></label>
                             <label class="grid gap-1">Importe<input class="@Input" type="number" min="0.01" max="999999999999.99" step="0.01" @bind="item.Amount" @bind:event="oninput" /></label>
-                            <button type="button" class="button button-secondary self-end" aria-label="Quitar concepto" @onclick="() => RemoveAdjustment(item.Id)">Quitar</button>
+                            <button type="button" class="button button-secondary self-end" aria-label="Quitar concepto" @onclick="() => RemoveAdjustment(item.Id)"><AppIcon Name="minus" />Quitar</button>
                         </div>
                     }
-                    <span class="text-xs text-slate-600">Conceptos internos capturados por el usuario. No representan conceptos fiscales, retenciones de ley ni cálculo de aportes.</span>
+                    <span class="text-xs text-slate-600">Cada concepto requiere un importe positivo y una descripción de al menos dos caracteres.</span>
                 </section>
                 <section aria-label="Vista previa del cálculo" aria-live="polite" class="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm tabular-nums sm:col-span-2 xl:col-span-3">
-                    <strong>Vista previa · importe interno, sin cálculo fiscal</strong>
+                    <h3 class="font-bold">Vista previa del período · @fromDate.ToString("dd/MM/yyyy") – @toDate.ToString("dd/MM/yyyy")</h3>
                     <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                         <span>Base (@days × tarifa diaria): @Money(previewBase)</span>
                         <span>Bonificación general: @Money(bonus)</span>
@@ -100,23 +115,32 @@
                         <span>Deducciones adicionales: @Money(extraDeductions)</span>
                         <span>Deducciones totales: @Money(previewTotalDeduction)</span>
                     </div>
-                    <strong>Neto estimado: @Money(previewNet)</strong>
+                    <strong class="border-t border-line pt-2 text-lg text-ink">Neto estimado: @Money(previewNet)</strong>
                     @if (!validDraft)
                     {
-                        <span role="alert" class="text-rose-700">Revisa el empleado, las fechas, los días y los importes. El neto debe ser mayor que cero.</span>
+                        <span class="text-rose-800">@(periodDayCount < 1 ? "Revisa el inicio y el cierre del período." :
+                            days < 1 || days > periodDayCount ? $"Indica entre 1 y {periodDayCount} días trabajados." :
+                            !validAdjustmentRows ? "Revisa la descripción y los importes de cada concepto adicional." :
+                            "Revisa los importes. Admite hasta dos decimales y el neto debe ser mayor que cero.")</span>
                     }
-                    <span class="text-slate-600">Los campos generales son ajustes históricos; los conceptos adicionales se agregan una sola vez. Todo es manual y no fiscal: aquí no se calculan retenciones, aportes legales ni pagos.</span>
+                    <span class="text-slate-600">El cálculo queda pendiente de revisión. Contabilizar registra el asiento y deja el importe por pagar.</span>
                 </section>
                 @if (editingId != null)
                 {
                     <p role="status" class="text-sm font-semibold">Corrigiendo cálculo pendiente de revisión. No se crean asientos.</p>
-                    <button class="button button-secondary" @onclick="CancelEdit">Cancelar edición</button>
+                    <button class="button button-secondary" @onclick="CancelEdit"><AppIcon Name="cancel" />Cancelar edición</button>
                 }
-                <button class="button button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled="@(!validDraft)" @onclick="Calculate">@(editingId == null ? "Calcular período" : "Guardar corrección")</button>
+                <button class="button button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled="@(!validDraft)" @onclick="Calculate"><AppIcon Name="@(editingId == null ? "money" : "save")" />@(editingId == null ? "Calcular período" : "Guardar corrección")</button>
             </section>
         }
-        <h2 class="text-lg font-semibold">Últimos 100 cálculos</h2>
-        <section aria-label="Resumen de nómina" class="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-2">
+        <section aria-label="Resumen de nómina" class="grid min-w-0 gap-3 border-b border-line py-4 sm:grid-cols-2 xl:grid-cols-4">
+            <header class="flex flex-wrap items-center justify-between gap-3 sm:col-span-2 xl:col-span-4">
+                <div>
+                    <h2 id="payroll-review" tabindex="-1" class="scroll-mt-24 font-display text-xl font-bold">Últimos 100 cálculos</h2>
+                    <p class="text-sm text-slate-600">Los filtros se aplican a la fecha de cierre de los cálculos cargados.</p>
+                </div>
+                <button type="button" class="button button-secondary" @onclick="ClearReport"><AppIcon Name="filter" />Limpiar filtros</button>
+            </header>
             <label class="grid min-w-0 gap-1">Estado del cálculo
                 <select class="@Input" @bind="stage">
                     <option value="">Todos</option>
@@ -133,15 +157,28 @@
             </label>
             <label class="grid min-w-0 gap-1">Cierre desde<input class="@Input" type="date" @bind="reportStart" /></label>
             <label class="grid min-w-0 gap-1">Cierre hasta<input class="@Input" type="date" @bind="reportEnd" /></label>
-            <button type="button" class="button button-secondary" @onclick="ClearReport">Limpiar filtros</button>
-            @if (invalidDates) { <p role="alert">La fecha inicial supera la final.</p> }
-            <p role="status" class="break-words tabular-nums sm:col-span-2">Resultados @rows.Count · Bruto @Money(rows.Sum(x => x.Gross)) · Deducciones @Money(rows.Sum(x => x.TotalDeduction)) · Neto @Money(rows.Sum(x => x.Net))</p>
+            @if (invalidDates)
+            {
+                <p role="alert" class="text-rose-800 sm:col-span-2 xl:col-span-4">La fecha inicial supera la final. Corrige el rango para consultar los importes.</p>
+            }
+            else if (rows.Count == 0)
+            {
+                <p role="status" class="text-sm sm:col-span-2 xl:col-span-4">@(board.Periods.Count == 0 ? "Aún no hay cálculos registrados." : "Sin resultados para esta selección. Cambia el estado o limpia los filtros.")</p>
+            }
+            else
+            {
+                <div role="status" aria-atomic="true" class="flex flex-wrap items-baseline justify-between gap-3 border-t border-line pt-3 tabular-nums sm:col-span-2 xl:col-span-4">
+                    <span>@rows.Count de @board.Periods.Count cálculos</span>
+                    <span>Bruto @Money(rows.Sum(x => x.Gross))</span>
+                    <span>Deducciones @Money(rows.Sum(x => x.TotalDeduction))</span>
+                    <strong class="text-xl">Neto @Money(rows.Sum(x => x.Net))</strong>
+                </div>
+            }
         </section>
-        @if (rows.Count == 0) { <p>Sin resultados para esta selección.</p> }
         @foreach (var item in rows)
         {
             var person = board.Employees.First(e => e.Id == item.EmployeeId);
-            <article @key="item.Id" class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4">
+            <article @key="item.Id" class="grid min-w-0 gap-3 border-b border-line pb-4 [overflow-wrap:anywhere]">
                 <strong class="break-words">@person.Name · @item.StartsOn.ToString("dd/MM/yyyy") — @item.EndsOn.ToString("dd/MM/yyyy")</strong>
                 <div class="grid gap-2 text-sm tabular-nums sm:grid-cols-2 xl:grid-cols-4">
                     <span>@item.Days días × @Money(item.DailyRate)</span><span>Bonificación @Money(item.Bonus)</span>
@@ -152,24 +189,26 @@
                     <ul class="grid gap-1 text-sm text-slate-700">@foreach (var adjustment in item.Adjustments) { <li>@(adjustment.Type == PayrollAdjustmentType.Earning ? "Ingreso" : "Deducción") · @adjustment.Description · @Money(adjustment.Amount)</li> }</ul>
                 }
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <strong>Neto @Money(item.Net)</strong>
+                    <strong class="tabular-nums">Neto @Money(item.Net)</strong>
                     @if (item.Stage == PayrollStage.Calculated)
                     {
-                        <button class="button button-secondary" disabled="@(editingId != null)" @onclick="() => Edit(item)">Corregir cálculo</button>
-                        <button class="button button-secondary" disabled="@(editingId != null)" @onclick='() => Run(() => PayrollData.ReviewAsync(item.Id, item.DraftToken()), "Revisión registrada.")'>Confirmar revisión</button>
+                        <span class="text-sm font-semibold text-amber-900">Pendiente de revisión</span>
+                        <button class="button button-secondary" disabled="@(editingId != null)" @onclick="() => Edit(item)"><AppIcon Name="edit" />Corregir cálculo</button>
+                        <button class="button button-secondary" disabled="@(editingId != null)" @onclick='() => Run(() => PayrollData.ReviewAsync(item.Id, item.DraftToken()), "Revisión registrada.")'><AppIcon Name="check" />Confirmar revisión</button>
                     }
                     else if (item.Stage == PayrollStage.Reviewed)
                     {
                         <span>Revisada</span>
                         @if (board.CanPost)
                         {
-                            <button class="button button-primary" @onclick='() => Run(() => PayrollData.PostAsync(item.Id), "Asiento registrado sin desembolso.")'>Contabilizar nómina</button>
+                            <button class="button button-primary" @onclick='() => Run(() => PayrollData.PostAsync(item.Id), "Asiento registrado sin desembolso.")'><AppIcon Name="document" />Contabilizar nómina</button>
                         }
+                        else { <span class="text-sm text-slate-600">Pendiente de contabilización por una persona autorizada.</span> }
                     }
                     else
                     {
                         <span>Contabilizada</span>
-                        <AuthorizeView Policy="AccountingManage"><a class="font-semibold text-brand-700 underline" target="_top" href="@Journal(item)">Ver asiento</a></AuthorizeView>
+                        <AuthorizeView Policy="AccountingManage"><a class="inline-flex items-center gap-1 font-semibold text-brand-700 underline" target="_top" href="@Journal(item)"><AppIcon Name="document" />Ver asiento</a></AuthorizeView>
                     }
                 </div>
                 @if (item.Stage == PayrollStage.Posted)
@@ -181,7 +220,7 @@
                         <p>Bruto @Money(item.Gross) · Base @Money(item.Days * item.DailyRate) · Bonificación general @Money(item.Bonus) · Deducción general @Money(item.Deduction) · Conceptos adicionales +@Money(item.AdditionalEarnings) / −@Money(item.AdditionalDeductions)</p>
                         <strong>Neto por pagar @Money(item.Net)</strong>
                         <p>Referencia @item.JournalId · Este documento no acredita pago.</p>
-                        <button type="button" class="button button-secondary" @onclick='() => JS.InvokeVoidAsync("window.print").AsTask()'>Imprimir recibo</button>
+                        <button type="button" class="button button-secondary" @onclick='() => JS.InvokeVoidAsync("window.print").AsTask()'><AppIcon Name="print" />Imprimir recibo</button>
                     </details>
                 }
             </article>
@@ -225,10 +264,19 @@
         code = name = "";
         rate = 0;
     }, "Empleado registrado.");
+    private ElementReference editorTitle;
+    private bool focusEditor;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusEditor) return;
+        focusEditor = false;
+        await editorTitle.FocusAsync();
+    }
     private Guid? editingId;
     private string? editingToken;
     private void Edit(PayrollAccrual item)
     {
+        focusEditor = true;
         editingId = item.Id;
         editingToken = item.DraftToken();
         employee = item.EmployeeId;

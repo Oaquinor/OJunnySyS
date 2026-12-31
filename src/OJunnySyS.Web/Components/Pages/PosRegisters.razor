@@ -1,5 +1,6 @@
 @page "/app/pos/registers"
 @rendermode InteractiveServer
+@implements IDisposable
 @attribute [Authorize(Policy = "PosConfigure")]
 @inject PosRegisterService Registers
 @inject WarehouseService WarehouseService
@@ -11,47 +12,88 @@
 @inject ILogger<PosRegisters> Logger
 
 <PageTitle>Terminales POS · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN / POS" Title="Sucursales y terminales" Description="Administra cajas independientes para tus puntos de venta.">
+<PageHeader Compact="true" Eyebrow="CONFIGURACIÓN / POS" Title="Sucursales y terminales" Description="Administra cajas independientes para tus puntos de venta.">
     <Actions><a class="button button-secondary" href="/app/inventory/warehouses"><AppIcon Name="warehouse" />Administrar almacenes</a><a class="button button-secondary" href="/app/pos" data-enhance-nav="false"><AppIcon Name="arrow-left" />Volver al punto de venta</a></Actions>
 </PageHeader>
 
 @if (_loading)
 {
-    <div class="loading-panel">Cargando terminales…</div>
+    <div class="loading-panel" role="status">Cargando terminales…</div>
 }
 else
 {
-    @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner">✓ @_notice</div> }
-    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
+    @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="success-banner" role="status">@_notice</div> }
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
 
-    <div class="grid grid-cols-1 items-start gap-4 min-[70rem]:grid-cols-[minmax(0,1.35fr)_minmax(18.75rem,.8fr)]">
+    <div class="site-layout grid min-w-0 items-start gap-4 @(_editForm is null ? "" : "site-editing")">
         <section class="panel min-w-0">
-            <div class="panel-heading"><div><span class="eyebrow">PUNTOS DE ATENCIÓN</span><h2>Terminales configurados</h2><p>El código es permanente para conservar la trazabilidad de caja y ventas.</p></div></div>
-            @if (_registers.Count == 0)
+            <div class="panel-heading"><div><span class="eyebrow">PUNTOS DE ATENCIÓN</span><h2>Terminales configurados</h2><p>@_registers.Count(x => x.IsActive) activos de @_registers.Count. El código es permanente.</p></div></div>
+            @if (_registers.Count > 0)
             {
-                <EmptyState Icon="▣" Title="No hay terminales" Description="Crea un terminal para habilitar la caja y el punto de venta." />
+                <div class="flex flex-wrap items-end gap-3 px-4 pb-3">
+                    <label class="grid min-w-0 flex-1 gap-1 text-sm font-semibold">Buscar terminal por nombre o código
+                        <input class="min-h-11 w-full min-w-0 rounded-xl border border-line px-3 font-normal" type="search" maxlength="120" @bind="_registerQuery" @bind:event="oninput" />
+                    </label>
+                    @if (_registerQuery.Length > 0)
+                    {
+                        <button type="button" class="button button-secondary" @onclick="ClearSearch"><AppIcon Name="clear" />Limpiar búsqueda</button>
+                    }
+                </div>
+            }
+            @if (_registers.Count == 0 && _error is not null)
+            {
+                <p class="p-4">Revisa el aviso antes de crear otra terminal.</p>
+            }
+            else if (_registers.Count == 0)
+            {
+                <EmptyState Icon="terminal" Title="No hay terminales" Description="Crea un terminal para habilitar la caja y el punto de venta." />
+            }
+            else if (!VisibleRegisters.Any())
+            {
+                <p role="status" class="p-4">No hay terminales que coincidan. Prueba otro nombre o código.</p>
             }
             else
             {
-                <div class="table-wrap"><table><thead><tr><th>TERMINAL</th><th>CÓDIGO</th><th>ALMACÉN</th><th>LISTA PREDETERMINADA</th><th>VENDEDOR PREDETERMINADO</th><th>MEDIO PREDETERMINADO</th><th>CENTRO DE COSTO</th><th>USUARIOS POS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>
-                    @foreach (var register in _registers)
+                <div class="table-wrap site-ledger" role="region" aria-label="Terminales configurados" tabindex="0">
+                    <table><thead><tr><th scope="col">Terminal</th><th scope="col">Almacén y venta</th><th scope="col">Acciones</th></tr></thead><tbody>
+                    @foreach (var register in VisibleRegisters)
                     {
-                        <tr>
-                            <td><strong>@register.Name</strong></td><td><span class="font-mono text-xs text-slate-400">@register.Code</span></td><td>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</td><td>@(_priceLists.FirstOrDefault(x => x.Id == register.DefaultPriceListId)?.Name ?? "Precio general")</td><td>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</td><td>@(_paymentMethods.FirstOrDefault(x => x.Id == register.DefaultPaymentMethodId)?.Name ?? "Efectivo")</td><td>@(_costCenters.FirstOrDefault(x => x.Id == register.DefaultCostCenterId) is { } center ? $"{center.Code} · {center.Name}" : "Sin centro")</td><td>@AllowedUsersText(register)</td>
-                            <td><span class="status-pill @(register.IsActive ? "" : "status-warning")"><i></i>@(register.IsActive ? "Activo" : "Inactivo")</span></td>
-                            <td class="min-w-44"><div class="flex flex-wrap gap-1.5"><button class="button button-secondary" @onclick="() => Select(register)"><AppIcon Name="settings" />Configurar</button><button class="button @(register.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(register)"><AppIcon Name="@(register.IsActive ? "cancel" : "check")" />@((register.IsActive ? "Desactivar" : "Activar"))</button></div></td>
+                        <tr @key="register.Id">
+                            <td><strong>@register.Name</strong>
+                                <div class="mb-2 font-mono text-xs text-muted">@register.Code</div>
+                                <span class="status-pill @(register.IsActive ? "" : "status-warning")"><i></i>@(register.IsActive ? "Activo" : "Inactivo")</span>
+                            </td>
+                            <td>
+                                <strong>@(_warehouses.FirstOrDefault(x => x.Id == register.WarehouseId)?.Name ?? "Almacén inactivo")</strong>
+                                <div>@(_paymentMethods.FirstOrDefault(x => x.Id == register.DefaultPaymentMethodId)?.Name ?? "Efectivo")</div>
+                                <details>
+                                    <summary class="cursor-pointer py-2 font-semibold text-brand-700">Valores y acceso</summary>
+                                    <dl class="m-0 grid gap-1 text-xs">
+                                        <div><dt>Lista</dt><dd>@(_priceLists.FirstOrDefault(x => x.Id == register.DefaultPriceListId)?.Name ?? "Precio general")</dd></div>
+                                        <div><dt>Vendedor</dt><dd>@(_salespeople.FirstOrDefault(x => x.Id == register.DefaultSellerUserId)?.DisplayName ?? "Sin predeterminar")</dd></div>
+                                        <div><dt>Centro de costo</dt><dd>@(_costCenters.FirstOrDefault(x => x.Id == register.DefaultCostCenterId) is { } center ? $"{center.Code} · {center.Name}" : "Sin centro")</dd></div>
+                                        <div><dt>Usuarios POS</dt><dd>@AllowedUsersText(register)</dd></div>
+                                    </dl>
+                                </details>
+                            </td>
+                            <td><div class="site-actions">
+                                <button class="button button-secondary" aria-label="Configurar @register.Name" disabled="@(_saving || _editForm is not null)" @onclick="() => Select(register)"><AppIcon Name="settings" />Configurar</button>
+                                <button class="button @(register.IsActive ? "button-secondary" : "button-primary")" disabled="@(_saving || _editForm is not null)" @onclick="() => ToggleActiveAsync(register)"><AppIcon Name="@(register.IsActive ? "cancel" : "check")" />@(register.IsActive ? "Desactivar" : "Activar")</button>
+                            </div></td>
                         </tr>
                     }
                 </tbody></table></div>
             }
         </section>
 
-        <section class="panel min-w-0 overflow-hidden">
+        <section class="panel site-form min-w-0">
+            @if (_editForm is null)
+            {
             <div class="panel-heading"><div><span class="eyebrow">NUEVO PUNTO DE ATENCIÓN</span><h2>Crear terminal</h2><p>Asigna un código corto para usarlo al abrir caja y vender.</p></div></div>
-            <EditForm Model="_createForm" OnValidSubmit="CreateAsync" class="grid gap-4 px-4 pb-5 sm:px-5">
+            <EditForm Model="_createForm" OnValidSubmit="CreateAsync" class="grid gap-4 px-4 pb-5 sm:px-5" @key="_createForm">
                 <DataAnnotationsValidator />
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Código<InputText @bind-Value="_createForm.Code" maxlength="40" placeholder="SUCURSAL-02" /></label><label>Nombre visible<InputText @bind-Value="_createForm.Name" maxlength="120" placeholder="Sucursal Norte" /></label><label>Almacén<select @bind="_createForm.WarehouseId"><option value="">Selecciona el almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_createForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Medio de pago predeterminado<select @bind="_createForm.DefaultPaymentMethodId"><option value="">Efectivo</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_createForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _createForm.AllUsers || _createForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label><label>Centro de costo<select @bind="_createForm.DefaultCostCenterId"><option value="">Sin centro predeterminado</option>@foreach (var center in _costCenters) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label></div>
-                    <fieldset class="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
+                    <fieldset class="min-w-0 flex flex-col gap-3 border-x-0 border-b-0 border-t border-line px-0 py-3">
                         <legend class="px-2 font-semibold">Usuarios habilitados para vender</legend>
                         <label class="flex items-center gap-2"><input type="checkbox" checked="@_createForm.AllUsers" @onchange="SetCreateAllUsers" /> Todos los usuarios activos</label>
                         @if (!_createForm.AllUsers)
@@ -65,19 +107,19 @@ else
                         }
                         <span class="text-sm text-slate-500">Sin una lista restringida, cualquier usuario activo con permiso POS puede usar este terminal.</span>
                     </fieldset>
-                <p class="text-slate-400">El vendedor se preselecciona en cada venta y el cajero puede cambiarlo.</p>
-                <ValidationSummary />
+                <p class="text-slate-600">El vendedor se preselecciona en cada venta y el cajero puede cambiarlo.</p>
+                <div role="alert"><ValidationSummary /></div>
                 <button class="button button-primary" type="submit" disabled="@(_saving || _warehouses.Count == 0)"><AppIcon Name="add" />@(_saving ? "Creando…" : "Crear terminal")</button>
             </EditForm>
 
-            @if (_editForm is not null)
+            }
+            else
             {
-                <hr class="mx-4 my-6 border-0 border-t border-line sm:mx-5" />
-                <div class="panel-heading"><div><span class="eyebrow">EDITAR TERMINAL</span><h2>@_editForm.Code</h2></div></div>
-                <EditForm Model="_editForm" OnValidSubmit="SaveNameAsync" class="grid gap-4 px-4 pb-5 sm:px-5">
+                <div class="panel-heading"><div><span class="eyebrow">EDITAR TERMINAL</span><h2 @ref="_editorHeading" tabindex="-1" class="scroll-mt-24">@_editForm.Code</h2><p>@_editForm.Name · Los cambios solo se aplican al guardar.</p></div></div>
+                <EditForm Model="_editForm" OnValidSubmit="SaveNameAsync" class="grid gap-4 px-4 pb-5 sm:px-5" @key="_editForm">
                     <DataAnnotationsValidator />
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Nombre visible<InputText @bind-Value="_editForm.Name" maxlength="120" /></label><label>Almacén<select @bind="_editForm.WarehouseId">@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</select></label><label>Lista de precios predeterminada<select @bind="_editForm.DefaultPriceListId"><option value="">Precio general</option>@foreach (var list in _priceLists) { <option value="@list.Id">@list.Name</option> }</select></label><label>Medio de pago predeterminado<select @bind="_editForm.DefaultPaymentMethodId"><option value="">Efectivo</option>@foreach (var method in _paymentMethods) { <option value="@method.Id">@method.Name</option> }</select></label><label>Vendedor predeterminado<select @bind="_editForm.DefaultSellerUserId"><option value="">Sin vendedor predeterminado</option>@foreach (var seller in _salespeople.Where(x => _editForm.AllUsers || _editForm.SelectedUserIds.Contains(x.Id))) { <option value="@seller.Id">@seller.DisplayName</option> }</select></label><label>Centro de costo<select @bind="_editForm.DefaultCostCenterId"><option value="">Sin centro predeterminado</option>@foreach (var center in _costCenters) { <option value="@center.Id">@center.Code · @center.Name</option> }</select></label></div>
-                    <fieldset class="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-4">
+                    <fieldset class="min-w-0 flex flex-col gap-3 border-x-0 border-b-0 border-t border-line px-0 py-3">
                         <legend class="px-2 font-semibold">Usuarios habilitados para vender</legend>
                         <label class="flex items-center gap-2"><input type="checkbox" checked="@_editForm.AllUsers" @onchange="SetEditAllUsers" /> Todos los usuarios activos</label>
                         @if (!_editForm.AllUsers)
@@ -91,9 +133,11 @@ else
                         }
                         <span class="text-sm text-slate-500">Solo los usuarios seleccionados podrán abrir la caja, mantener ventas pendientes y cobrar.</span>
                     </fieldset>
-                    <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
-                        <legend class="px-2 font-semibold">Numeración por documento</legend>
-                        <p class="text-slate-400">Cada tipo mantiene su propio contador por terminal. Cambiar el prefijo conserva el siguiente número.</p>
+                    <details class="terminal-options">
+                        <summary>Numeración de documentos</summary>
+                    <fieldset class="min-w-0 grid gap-3 border-x-0 border-b-0 border-t-0 px-0 py-3">
+                        <legend class="sr-only">Numeración por documento</legend>
+                        <p class="text-slate-600">Cada tipo mantiene su propio contador por terminal. Cambiar el prefijo conserva el siguiente número.</p>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600">
                             <label>Prefijo de ventas<InputText @bind-Value="_editForm.SaleNumberPrefix" maxlength="48" /></label>
                             <label>Prefijo de devoluciones<InputText @bind-Value="_editForm.ReturnNumberPrefix" maxlength="48" /></label>
@@ -101,11 +145,19 @@ else
                             <label>Prefijo de gastos de caja<InputText @bind-Value="_editForm.CashExpenseNumberPrefix" maxlength="48" /></label>
                             <label>Dígitos de secuencia<InputNumber @bind-Value="_editForm.NumberWidth" min="1" max="12" /></label>
                         </div>
-                        <span class="text-slate-400">Próximo número: @_editForm.SaleNumberPrefix@_editForm.SaleNextNumber.ToString("D" + _editForm.NumberWidth) · @_editForm.ReturnNumberPrefix@_editForm.ReturnNextNumber.ToString("D" + _editForm.NumberWidth) · @_editForm.CashReceiptNumberPrefix@_editForm.CashReceiptNextNumber.ToString("D" + _editForm.NumberWidth) · @_editForm.CashExpenseNumberPrefix@_editForm.CashExpenseNextNumber.ToString("D" + _editForm.NumberWidth)</span>
+                        <dl class="terminal-folios">
+                            <div><dt>Venta</dt><dd>@_editForm.SaleNumberPrefix@_editForm.SaleNextNumber.ToString("D" + Math.Clamp(_editForm.NumberWidth, 1, 12))</dd></div>
+                            <div><dt>Devolución</dt><dd>@_editForm.ReturnNumberPrefix@_editForm.ReturnNextNumber.ToString("D" + Math.Clamp(_editForm.NumberWidth, 1, 12))</dd></div>
+                            <div><dt>Recibo de caja</dt><dd>@_editForm.CashReceiptNumberPrefix@_editForm.CashReceiptNextNumber.ToString("D" + Math.Clamp(_editForm.NumberWidth, 1, 12))</dd></div>
+                            <div><dt>Gasto de caja</dt><dd>@_editForm.CashExpenseNumberPrefix@_editForm.CashExpenseNextNumber.ToString("D" + Math.Clamp(_editForm.NumberWidth, 1, 12))</dd></div>
+                        </dl>
                     </fieldset>
-                    <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
-                        <legend class="px-2 font-semibold">Datos impresos en esta sucursal</legend>
-                        <p class="text-slate-400">Los campos vacíos heredan los datos generales de la empresa. Puedes definir aquí la identidad y los mensajes que aparecerán en los recibos de esta caja.</p>
+                    </details>
+                    <details class="terminal-options">
+                        <summary>Datos del recibo</summary>
+                    <fieldset class="min-w-0 grid gap-3 border-x-0 border-b-0 border-t-0 px-0 py-3">
+                        <legend class="sr-only">Datos impresos en esta sucursal</legend>
+                        <p class="text-slate-600">Los campos vacíos heredan los datos generales de la empresa. Puedes definir aquí la identidad y los mensajes que aparecerán en los recibos de esta caja.</p>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600">
                             <label>Nombre comercial/legal<InputText @bind-Value="_editForm.ReceiptLegalName" maxlength="120" placeholder="Usar nombre de la empresa" /></label>
                             <label>RNC / identificación fiscal<InputText @bind-Value="_editForm.ReceiptTaxIdentifier" maxlength="50" placeholder="Usar identificación de la empresa" /></label>
@@ -114,11 +166,16 @@ else
                             <label>Mensaje superior<InputTextArea @bind-Value="_editForm.ReceiptHeader" maxlength="500" rows="2" placeholder="Heredar mensaje general" /></label>
                             <label>Mensaje inferior<InputTextArea @bind-Value="_editForm.ReceiptFooter" maxlength="500" rows="2" placeholder="Heredar mensaje general" /></label>
                         </div>
-                        <a class="button button-secondary w-fit" href="/app/settings">Diseño, márgenes y tipografía generales</a>
+                        <AuthorizeView Policy="CompanyManage" Context="companyAccess">
+                            <a class="button button-secondary w-fit" href="/app/settings#receipt-design" target="_blank" rel="noopener" title="Abrir en otra pestaña"><AppIcon Name="print" />Diseño, márgenes y tipografía generales</a>
+                        </AuthorizeView>
                     </fieldset>
-                    <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
-                        <legend class="px-2 font-semibold">Formato de impresión de esta caja</legend>
-                        <p class="text-slate-400">Elige “Heredar de la empresa” para mantener un solo formato; cualquier ajuste seleccionado se aplica solo a esta terminal.</p>
+                    </details>
+                    <details class="terminal-options">
+                        <summary>Formato de impresión</summary>
+                    <fieldset class="min-w-0 grid gap-3 border-x-0 border-b-0 border-t-0 px-0 py-3">
+                        <legend class="sr-only">Formato de impresión de esta caja</legend>
+                        <p class="text-slate-600">Elige “Heredar de la empresa” para mantener un solo formato. Cada ajuste seleccionado se aplica solo a esta terminal.</p>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600">
                             <label>Ancho de papel<InputSelect @bind-Value="_editForm.LayoutPaperWidthMm"><option value="">Heredar de la empresa</option><option value="58">58 mm · compacto</option><option value="78">78 mm · térmico</option><option value="80">80 mm · estándar</option><option value="210">A4</option></InputSelect></label>
                             <label>Diseño<InputSelect @bind-Value="_editForm.LayoutDesign"><option value="">Heredar de la empresa</option><option value="classic">Clásico</option><option value="minimal">Minimalista</option><option value="detailed">Detallado</option></InputSelect></label>
@@ -136,9 +193,12 @@ else
                             <label class="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 p-3">Interlineado compacto<InputSelect @bind-Value="_editForm.LayoutCompactLineSpacing"><option value="">Empresa</option><option value="true">Compacto</option><option value="false">Estándar</option></InputSelect></label>
                         </div>
                     </fieldset>
-                    <fieldset class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4">
-                        <legend class="px-2 font-semibold">Cuentas de destino por medio de pago</legend>
-                        <p class="text-slate-400">El cobro se contabilizará en la cuenta bancaria elegida. Los medios sin asignación usan su cuenta contable habitual.</p>
+                    </details>
+                    <details class="terminal-options">
+                        <summary>Cuentas por medio de pago</summary>
+                    <fieldset class="min-w-0 grid gap-3 border-x-0 border-b-0 border-t-0 px-0 py-3">
+                        <legend class="sr-only">Cuentas de destino por medio de pago</legend>
+                        <p class="text-slate-600">El cobro se contabilizará en la cuenta bancaria elegida. Los medios sin asignación usan su cuenta contable habitual.</p>
                         @foreach (var method in _paymentMethods.Where(x => x.Type != PaymentMethodType.Cash))
                         {
                             <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-600">@method.Name
@@ -148,10 +208,14 @@ else
                                 </select>
                             </label>
                         }
-                        @if (_bankAccounts.Count == 0) { <span class="text-slate-400">No hay cuentas bancarias activas. <a href="/app/banking">Configura una cuenta</a>.</span> }
+                        @if (_bankAccounts.Count == 0) { <span class="text-muted">No hay cuentas bancarias activas.</span> }
+                        <AuthorizeView Policy="BankingManage" Context="bankAccess">
+                            <a class="button button-secondary w-fit" href="/app/banking#cuentas-bancarias" target="_blank" rel="noopener" title="Abrir en otra pestaña"><AppIcon Name="bank" />Configura una cuenta</a>
+                        </AuthorizeView>
                     </fieldset>
-                    <ValidationSummary />
-                    <div class="modal-actions"><button class="button button-secondary" type="button" @onclick="CancelEdit"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
+                    </details>
+                    <div role="alert"><ValidationSummary /></div>
+                    <div class="modal-actions"><button class="button button-secondary" type="button" disabled="@_saving" @onclick="CancelEdit"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving" aria-label="@(_saving ? "Guardando configuración" : "Guardar configuración")"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar")</button></div>
                 </EditForm>
             }
         </section>
@@ -161,6 +225,29 @@ else
 }
 
 @code {
+    private ElementReference _editorHeading;
+    private bool _focusEditor;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusEditor) return;
+        _focusEditor = false;
+        await _editorHeading.FocusAsync();
+    }
+
+    private string _registerQuery = "";
+    private void ClearSearch() => _registerQuery = "";
+    private IEnumerable<PosRegisterDto> VisibleRegisters
+    {
+        get
+        {
+            var filter = _registerQuery.Trim();
+            if (filter.Length == 0) return _registers;
+            return _registers.Where(register => register.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || register.Code.Contains(filter, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     private List<PosRegisterDto> _registers = [];
     private List<WarehouseDto> _warehouses = [];
     private IReadOnlyList<PriceListDto> _priceLists = [];
@@ -171,6 +258,8 @@ else
     private IReadOnlyList<CostCenterDto> _costCenters = [];
     private CreateForm _createForm = new();
     private EditFormModel? _editForm;
+    // La navegación termina las consultas del panel, nunca las escrituras de la terminal.
+    private readonly CancellationTokenSource _lifetime = new();
     private bool _loading = true;
     private bool _saving;
     private string? _error;
@@ -180,15 +269,48 @@ else
 
     private async Task LoadAsync()
     {
-        try { _warehouses = (await WarehouseService.GetAsync(includeInactive: false)).ToList(); _priceLists = await PriceLists.GetAsync(includeInactive: false); _registers = (await Registers.GetRegistersAsync(includeInactive: true)).ToList(); _salespeople = await TenantUsers.GetActiveSalespeopleAsync(); _members = await TenantUsers.GetActiveMembersAsync(); _bankAccounts = (await Banking.GetBankAccountsAsync()).Where(x => x.IsActive).ToArray(); _paymentMethods = (await PaymentMethods.GetAsync()).Where(x => x.IsActive).ToArray(); _costCenters = await CostCenters.GetAsync(); if (_createForm.WarehouseId == Guid.Empty) _createForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty; }
+        if (_lifetime.IsCancellationRequested) return;
+        var token = _lifetime.Token;
+
+        async Task<T> ReadAsync<T>(Func<CancellationToken, Task<T>> read)
+        {
+            token.ThrowIfCancellationRequested();
+            var result = await read(token);
+            token.ThrowIfCancellationRequested();
+            return result;
+        }
+
+        try
+        {
+            _warehouses = (await ReadAsync(ct => WarehouseService.GetAsync(false, ct))).ToList();
+            _priceLists = await ReadAsync(ct => PriceLists.GetAsync(false, ct));
+            _registers = (await ReadAsync(ct => Registers.GetRegistersAsync(true, ct))).ToList();
+            _salespeople = await ReadAsync(ct => TenantUsers.GetActiveSalespeopleAsync(ct));
+            _members = await ReadAsync(ct => TenantUsers.GetActiveMembersAsync(ct));
+            _bankAccounts = (await ReadAsync(ct => Banking.GetBankAccountsAsync(ct))).Where(x => x.IsActive).ToArray();
+            _paymentMethods = (await ReadAsync(ct => PaymentMethods.GetAsync(ct: ct))).Where(x => x.IsActive).ToArray();
+            _costCenters = await ReadAsync(ct => CostCenters.GetAsync(ct: ct));
+            if (_createForm.WarehouseId == Guid.Empty)
+                _createForm.WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { Logger.LogError(ex, "No se pudieron cargar los terminales POS."); _error = "No se pudieron cargar los terminales."; }
-        finally { _loading = false; }
+        finally { if (!token.IsCancellationRequested) _loading = false; }
+    }
+
+    public void Dispose()
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 
     private async Task CreateAsync()
     {
+        if (_saving || _editForm is not null) return;
         _saving = true; _error = null; _notice = null;
-        try { var register = await Registers.CreateAsync(new CreatePosRegisterRequest(_createForm.Code, _createForm.Name, _createForm.WarehouseId, _createForm.DefaultSellerUserId, GetAllowedUserIds(_createForm.AllUsers, _createForm.SelectedUserIds), _createForm.DefaultPriceListId, DefaultCostCenterId: _createForm.DefaultCostCenterId, DefaultPaymentMethodId: _createForm.DefaultPaymentMethodId)); _createForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; _notice = $"Terminal {register.Name} creado."; await LoadAsync(); }
+        try { var register = await Registers.CreateAsync(new CreatePosRegisterRequest(_createForm.Code, _createForm.Name, _createForm.WarehouseId, _createForm.DefaultSellerUserId, GetAllowedUserIds(_createForm.AllUsers, _createForm.SelectedUserIds), _createForm.DefaultPriceListId, DefaultCostCenterId: _createForm.DefaultCostCenterId, DefaultPaymentMethodId: _createForm.DefaultPaymentMethodId)); _createForm = new() { WarehouseId = _warehouses.FirstOrDefault(x => x.Code == "MAIN")?.Id ?? Guid.Empty }; ClearSearch(); _notice = $"Terminal {register.Name} creado."; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo crear un terminal POS."); _error = "No se pudo crear el terminal."; }
         finally { _saving = false; }
@@ -196,12 +318,15 @@ else
 
     private void Select(PosRegisterDto register)
     {
+        if (_saving || _editForm is not null) return;
+        _error = _notice = null;
+        _focusEditor = true;
         var allowed = register.AllowedUserIds ?? [];
         _editForm = new EditFormModel { Id = register.Id, Code = register.Code, Name = register.Name, WarehouseId = register.WarehouseId,
             DefaultSellerUserId = register.DefaultSellerUserId, DefaultPriceListId = register.DefaultPriceListId, DefaultCostCenterId = register.DefaultCostCenterId, DefaultPaymentMethodId = register.DefaultPaymentMethodId, ReceiptLegalName = register.ReceiptLegalName ?? "", ReceiptTaxIdentifier = register.ReceiptTaxIdentifier ?? "", ReceiptBusinessPhone = register.ReceiptBusinessPhone ?? "", ReceiptBusinessAddress = register.ReceiptBusinessAddress ?? "", ReceiptHeader = register.ReceiptHeader ?? "", ReceiptFooter = register.ReceiptFooter ?? "", LayoutPaperWidthMm = register.ReceiptLayout?.PaperWidthMm, LayoutDesign = register.ReceiptLayout?.Design, LayoutCompactLineSpacing = register.ReceiptLayout?.CompactLineSpacing, LayoutFontFamily = register.ReceiptLayout?.FontFamily, LayoutFontSize = register.ReceiptLayout?.FontSize, LayoutMarginLeftMm = register.ReceiptLayout?.MarginLeftMm, LayoutMarginRightMm = register.ReceiptLayout?.MarginRightMm, LayoutShowCustomer = register.ReceiptLayout?.ShowCustomer, LayoutShowSku = register.ReceiptLayout?.ShowSku, LayoutShowTax = register.ReceiptLayout?.ShowTax, LayoutShowUnitPrice = register.ReceiptLayout?.ShowUnitPrice, LayoutShowLineTotals = register.ReceiptLayout?.ShowLineTotals, Revision = register.Revision, AllUsers = allowed.Count == 0, SelectedUserIds = allowed.ToHashSet(), PaymentDestinationIds = (register.PaymentDestinations ?? []).ToDictionary(x => x.PaymentMethodId, x => (Guid?)x.BankAccountId),
             SaleNumberPrefix = register.SaleNumberPrefix ?? $"V-{register.Code}-", ReturnNumberPrefix = register.ReturnNumberPrefix ?? $"NC-{register.Code}-", CashReceiptNumberPrefix = register.CashReceiptNumberPrefix ?? $"RC-{register.Code}-", CashExpenseNumberPrefix = register.CashExpenseNumberPrefix ?? $"G-{register.Code}-", NumberWidth = register.NumberWidth, SaleNextNumber = register.SaleNextNumber, ReturnNextNumber = register.ReturnNextNumber, CashReceiptNextNumber = register.CashReceiptNextNumber, CashExpenseNextNumber = register.CashExpenseNextNumber };
     }
-    private void CancelEdit() => _editForm = null;
+    private void CancelEdit() { if (!_saving) { _editForm = null; _error = null; } }
     private void SetPaymentDestination(Guid methodId, ChangeEventArgs e)
     {
         if (_editForm is null) return;
@@ -210,9 +335,9 @@ else
 
     private async Task SaveNameAsync()
     {
-        if (_editForm is null) return;
+        if (_saving || _editForm is null) return;
         _saving = true; _error = null; _notice = null;
-        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId, _editForm.ReceiptLegalName, _editForm.ReceiptTaxIdentifier, _editForm.ReceiptBusinessPhone, _editForm.ReceiptBusinessAddress, _editForm.ReceiptHeader, _editForm.ReceiptFooter, UpdateReceiptDetails: true, ReceiptLayout: ReceiptLayoutFromForm(_editForm), UpdateReceiptLayout: true, DefaultPaymentMethodId: _editForm.DefaultPaymentMethodId)); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
+        try { await Registers.UpdateAsync(_editForm.Id, new UpdatePosRegisterRequest(_editForm.Name, _editForm.WarehouseId, _editForm.Revision, _editForm.DefaultSellerUserId, GetAllowedUserIds(_editForm.AllUsers, _editForm.SelectedUserIds), _editForm.DefaultPriceListId, _editForm.PaymentDestinationIds.Where(x => x.Value.HasValue).Select(x => new PosRegisterPaymentDestinationDto(x.Key, x.Value!.Value)).ToArray(), _editForm.SaleNumberPrefix, _editForm.ReturnNumberPrefix, _editForm.CashReceiptNumberPrefix, _editForm.CashExpenseNumberPrefix, _editForm.NumberWidth, _editForm.DefaultCostCenterId, _editForm.ReceiptLegalName, _editForm.ReceiptTaxIdentifier, _editForm.ReceiptBusinessPhone, _editForm.ReceiptBusinessAddress, _editForm.ReceiptHeader, _editForm.ReceiptFooter, UpdateReceiptDetails: true, ReceiptLayout: ReceiptLayoutFromForm(_editForm), UpdateReceiptLayout: true, DefaultPaymentMethodId: _editForm.DefaultPaymentMethodId)); ClearSearch(); _notice = "Terminal actualizado."; _editForm = null; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo actualizar el terminal POS."); _error = "No se pudo actualizar el terminal."; }
@@ -221,6 +346,7 @@ else
 
     private async Task ToggleActiveAsync(PosRegisterDto register)
     {
+        if (_saving || _editForm is not null) return;
         _saving = true; _error = null; _notice = null;
         try { await Registers.SetActiveAsync(register.Id, new SetPosRegisterActiveRequest(!register.IsActive, register.Revision)); _notice = register.IsActive ? "Terminal desactivado." : "Terminal activado."; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }

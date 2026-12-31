@@ -10,23 +10,45 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
     IDgiiConsumerInvoiceXmlBuilder invoiceBuilder,
     IDgiiElectronicFiscalRepresentationBuilder representationBuilder)
 {
+    // Before the first attempt, the persisted environment is only a default.
+    // Use the current destination for the confirmation, never for a past submission.
+    private async Task<ElectronicFiscalDocumentDto> ForReviewAsync(ElectronicFiscalDocument document, CancellationToken ct)
+    {
+        var dto = Map(document);
+        if (document.Status is not (ElectronicFiscalDocumentStatus.Prepared or ElectronicFiscalDocumentStatus.Signed))
+            return dto;
+        var profile = await profileService.GetAsync(ct);
+        return dto with { Environment = profile?.Environment.ToString().ToLowerInvariant() ?? string.Empty };
+    }
+
+    private static void EnsureConfirmation(string? expected, DgiiEnvironment current)
+    {
+        if (expected is not null && !string.Equals(expected, current.ToString(), StringComparison.OrdinalIgnoreCase))
+            throw new DomainException("Cambió el ambiente de emisión. Actualiza el recibo y vuelve a confirmarlo. No se transmitió el documento.");
+    }
+
     public async Task<ElectronicFiscalDocumentDto?> GetBySaleAsync(Guid saleId, CancellationToken cancellationToken = default)
     {
         var document = await repository.GetBySaleAsync(saleId, cancellationToken);
-        return document is null ? null : Map(document);
+        return document is null ? null : await ForReviewAsync(document, cancellationToken);
     }
 
     public async Task<ElectronicFiscalDocumentDto?> GetByReturnAsync(Guid returnId, CancellationToken cancellationToken = default)
     {
         var document = await repository.GetByReturnAsync(returnId, cancellationToken);
-        return document is null ? null : Map(document);
+        return document is null ? null : await ForReviewAsync(document, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ElectronicFiscalDocumentDto>> GetByReturnsAsync(IReadOnlyCollection<Guid> returnIds,
         CancellationToken cancellationToken = default)
     {
         var documents = await repository.GetByReturnsAsync(returnIds, cancellationToken);
-        return documents.Select(Map).ToArray();
+        var needsProfile = documents.Any(x => x.Status is ElectronicFiscalDocumentStatus.Prepared or ElectronicFiscalDocumentStatus.Signed);
+        if (!needsProfile) return documents.Select(Map).ToArray();
+        var profile = await profileService.GetAsync(cancellationToken);
+        var destination = profile?.Environment.ToString().ToLowerInvariant() ?? string.Empty;
+        return documents.Select(x => x.Status is ElectronicFiscalDocumentStatus.Prepared or ElectronicFiscalDocumentStatus.Signed
+            ? Map(x) with { Environment = destination } : Map(x)).ToArray();
     }
 
     public async Task<ElectronicFiscalDocumentDto> PrepareConsumerInvoiceAsync(Guid saleId,
@@ -46,11 +68,11 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
             document = await repository.RecordSignatureAsync(document.Id, signedEcf, signedSubmission, cancellationToken);
         }
 
-        return Map(document);
+        return await ForReviewAsync(document, cancellationToken);
     }
 
     public async Task<ElectronicFiscalDocumentDto> SubmitPreparedSaleAsync(Guid saleId, Guid documentId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? expectedEnvironment = null)
     {
         var document = await repository.GetAsync(documentId, cancellationToken);
         if (document.SaleId != saleId || document.SaleReturnId is not null)
@@ -59,6 +81,7 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
             return Map(document);
         var profile = await profileService.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura el certificado digital DGII antes de emitir.");
+        EnsureConfirmation(expectedEnvironment, profile.Environment);
         if (!await repository.TryBeginSubmissionAsync(document.Id, cancellationToken))
             return Map(await repository.GetAsync(document.Id, cancellationToken));
 
@@ -66,7 +89,7 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         try
         {
             var result = await profileService.SubmitDocumentAsync(document.IsConsumerSummary ? document.SubmissionXml! : document.SignedXml!,
-                document.IsConsumerSummary, cancellationToken);
+                document.IsConsumerSummary, cancellationToken, profile.Environment);
             document = document.IsConsumerSummary
                 ? await repository.RecordSummarySubmissionAsync(document.Id, environment, result.ElectronicNcf,
                     result.ResponseCode, result.Status, result.Message, result.SequenceUsed, cancellationToken)
@@ -98,11 +121,11 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
             var signedXml = await profileService.ValidateAndSignXmlAsync("34", document.UnsignedXml, cancellationToken);
             document = await repository.RecordSignatureAsync(document.Id, signedXml, null, cancellationToken);
         }
-        return Map(document);
+        return await ForReviewAsync(document, cancellationToken);
     }
 
     public async Task<ElectronicFiscalDocumentDto> SubmitPreparedCreditNoteAsync(Guid returnId, Guid documentId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? expectedEnvironment = null)
     {
         var document = await repository.GetAsync(documentId, cancellationToken);
         if (document.SaleReturnId != returnId)
@@ -110,12 +133,13 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         if (document.Status != ElectronicFiscalDocumentStatus.Signed) return Map(document);
         var profile = await profileService.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura el certificado digital DGII antes de emitir.");
+        EnsureConfirmation(expectedEnvironment, profile.Environment);
         if (!await repository.TryBeginSubmissionAsync(document.Id, cancellationToken))
             return Map(await repository.GetAsync(document.Id, cancellationToken));
         var environment = profile.Environment.ToString().ToLowerInvariant();
         try
         {
-            var result = await profileService.SubmitDocumentAsync(document.SignedXml!, false, cancellationToken);
+            var result = await profileService.SubmitDocumentAsync(document.SignedXml!, false, cancellationToken, profile.Environment);
             document = await repository.RecordTrackSubmissionAsync(document.Id, environment, result.TrackId,
                 result.ResponseCode, result.Message, cancellationToken);
             return Map(document);
@@ -140,6 +164,10 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         if (document.TrackId is null || document.Status is not (ElectronicFiscalDocumentStatus.Submitted or ElectronicFiscalDocumentStatus.Processing))
             throw new DomainException("Este documento no tiene un TrackId pendiente de consulta. Los RFCE reciben respuesta síncrona.");
         var result = await profileService.QueryDocumentAsync(document.TrackId, document.Environment, cancellationToken);
+        if (!string.Equals(result.TrackId, document.TrackId, StringComparison.Ordinal)
+            || (result.ElectronicNcf is not null && !string.Equals(result.ElectronicNcf, document.ENcf, StringComparison.OrdinalIgnoreCase))
+            || (result.IssuerRnc is not null && !MatchesIssuer(document, result.IssuerRnc)))
+            throw new DomainException("La respuesta no coincide con el comprobante consultado. Conservamos su estado y su TrackId sin reenviar.");
         var status = ParseStatus(result.Status)
             ?? throw new DomainException("DGII devolvió un estado no reconocido; conserva el TrackId e inténtalo más tarde.");
         return Map(await repository.RecordStatusAsync(document.Id, status, result.ResponseCode, result.Message, cancellationToken));
@@ -213,6 +241,18 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
         return Map(document);
     }
 
+    private static bool MatchesIssuer(ElectronicFiscalDocument document, string issuer)
+    {
+        // Compare against the issuer at issue time, not an editable company setting.
+        using var input = new StringReader(document.UnsignedXml);
+        using var xml = System.Xml.XmlReader.Create(input, new System.Xml.XmlReaderSettings
+        {
+            DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 2_000_000
+        });
+        if (!xml.ReadToFollowing("RNCEmisor")) return false;
+        return string.Equals(xml.ReadElementContentAsString(), new string(issuer.Where(char.IsAsciiDigit).ToArray()), StringComparison.Ordinal);
+    }
+
     private async Task<string> GetIssuerRncAsync(CancellationToken cancellationToken)
     {
         var settings = await tenantSettings.GetAsync(cancellationToken);
@@ -235,7 +275,7 @@ public sealed class ElectronicFiscalDocumentService(IElectronicFiscalDocumentRep
     {
         var representation = document.SignedXml is not null && document.Status is
             (ElectronicFiscalDocumentStatus.Accepted or ElectronicFiscalDocumentStatus.AcceptedWithObservations)
-            ? representationBuilder.Build(document.SignedXml, document.DocumentType, document.IsConsumerSummary)
+            ? representationBuilder.Build(document.SignedXml, document.DocumentType, document.IsConsumerSummary, document.Environment)
             : null;
         return new(document.Id, document.SaleId,
         document.DocumentType, document.ENcf, document.IssuedAtUtc, document.IsConsumerSummary, document.Status,

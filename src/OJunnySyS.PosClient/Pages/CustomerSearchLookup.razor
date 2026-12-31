@@ -2,32 +2,36 @@
 @inject PosApiClient PosApi
 @inject ILogger<CustomerSearchLookup> Logger
 
-<div class="grid min-w-0 gap-2">
+<div class="grid min-w-0 gap-2" role="group" aria-label="Selección de cliente">
     <label for="pos-customer-search" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar cliente
-        <input id="pos-customer-search" type="search" value="@_search" @oninput="SearchChangedAsync" placeholder="Nombre, RNC, teléfono o correo…" autocomplete="off" disabled="@Disabled" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink placeholder:text-slate-400" />
+        <input @ref="_searchField" id="pos-customer-search" aria-keyshortcuts="F3" type="search" value="@_search" @oninput="SearchChangedAsync" placeholder="Nombre, RNC, teléfono o correo…" autocomplete="off" disabled="@Disabled" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink placeholder:text-slate-400" />
     </label>
-    @if (_error is not null)
-    {
-        <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button class="button button-secondary button-small justify-self-start" type="button" @onclick="() => LoadPageAsync()" disabled="@_loading"><AppIcon Name="refresh" />Reintentar</button></div>
-    }
     <label for="pos-customer-selection" class="grid gap-1.5 text-sm font-semibold text-slate-700">Cliente
-        <select id="pos-customer-selection" value="@SelectedId" @onchange="SelectCustomerAsync" disabled="@(Disabled || _loading || (_customers.Count == 0 && SelectedId is null))" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink">
-            <option value="">Consumidor final</option>
+        @* Al volver a la página de la selección, la opción provisional se vuelve un resultado normal.
+           Reconstruir solo el selector permite aplicar el valor una vez insertadas las opciones. *@
+        <select @key="_customers" id="pos-customer-selection" value="@(SelectedId?.ToString() ?? string.Empty)" @onchange="SelectCustomerAsync" disabled="@(Disabled || _loading || (_customers.Count == 0 && SelectedId is null))" class="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink">
+            <option value="" selected="@(SelectedId is null)">Consumidor final</option>
             @if (SelectedId is { } selectedId && _customers.All(customer => customer.Id != selectedId))
             {
-                <option value="@selectedId">@(SelectedLabel ?? _selectedLabel ?? "Cliente seleccionado")</option>
+                <option value="@selectedId" selected>@(SelectedLabel ?? _selectedLabel ?? "Cliente seleccionado")</option>
             }
             @foreach (var customer in _customers)
             {
-                <option value="@customer.Id">@CustomerLabel(customer)</option>
+                <option value="@customer.Id" selected="@(customer.Id == SelectedId)">@CustomerLabel(customer)</option>
             }
         </select>
     </label>
+    @if (_error is not null)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <span class="min-w-0 flex-1 basis-48 text-sm leading-5 text-amber-950" role="alert">@_error</span>
+            <button class="button button-secondary min-h-11" type="button" @onclick="RetryAsync" disabled="@(_loading || Disabled)"><AppIcon Name="refresh" />Reintentar</button>
+        </div>
+    }
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span role="status">@(_loading ? "Buscando clientes…" : $"{_totalCount} clientes · página {_page} de {TotalPages}")</span>
+        <span role="status">@(_loading ? "Buscando clientes…" : _error is not null ? $"Página {_page} sin actualizar" : $"{_totalCount} clientes · página {_page} de {TotalPages}")</span>
         <div class="flex gap-1">
-            <button class="button button-secondary button-small" type="button" @onclick="PreviousPageAsync" disabled="@(_loading || _page <= 1 || Disabled)"><AppIcon Name="arrow-left" />Anterior</button>
-            <button class="button button-secondary button-small" type="button" @onclick="NextPageAsync" disabled="@(_loading || _page >= TotalPages || Disabled)"><AppIcon Name="arrow-right" />Siguiente</button>
+            <PageControls Previous="PreviousPageAsync" Next="NextPageAsync" PreviousDisabled="@(_loading || _error is not null || _page <= 1 || Disabled)" NextDisabled="@(_loading || _error is not null || _page >= TotalPages || Disabled)" />
         </div>
     </div>
 </div>
@@ -40,6 +44,7 @@
     [Parameter] public bool Disabled { get; set; }
 
     private IReadOnlyList<PosCustomerLookupDto> _customers = [];
+    private ElementReference _searchField;
     private string _search = string.Empty;
     private string? _selectedLabel, _error;
     private int _page = 1, _totalCount;
@@ -95,6 +100,13 @@
         await LoadPageAsync(debounce: true);
     }
 
+    private async Task RetryAsync()
+    {
+        if (Disabled || _loading) return;
+        await _searchField.FocusAsync(preventScroll: true);
+        await LoadPageAsync();
+    }
+
     private async Task PreviousPageAsync()
     {
         if (_loading || _page <= 1) return;
@@ -120,6 +132,7 @@
         {
             if (debounce) await Task.Delay(250, currentLoad.Token);
             var result = await PosApi.SearchCustomersPageAsync(_search, _page, 25, currentLoad.Token);
+            if (currentLoad.IsCancellationRequested) return;
             _customers = result.Items;
             _page = result.Page;
             _totalCount = result.TotalCount;
@@ -127,6 +140,9 @@
         catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (currentLoad.IsCancellationRequested) return;
+            _customers = [];
+            _totalCount = 0;
             Logger.LogError(ex, "No se pudo cargar la búsqueda de clientes del POS.");
             _error = "No se pudieron buscar los clientes. Inténtalo de nuevo.";
         }

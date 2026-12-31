@@ -7,36 +7,79 @@
 @inject ILogger<Warehouses> Logger
 
 <PageTitle>Almacenes · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="INVENTARIO / CONFIGURACIÓN" Title="Almacenes" Description="Separa existencias por ubicación y asigna cada terminal a su almacén de venta.">
-    <Actions><a class="button button-secondary" href="/app/pos/registers">Configurar terminales POS</a></Actions>
+<PageHeader Compact="true" Eyebrow="INVENTARIO / CONFIGURACIÓN" Title="Almacenes" Description="Separa existencias por ubicación y asigna cada terminal a su almacén de venta.">
+    <Actions><a class="button button-secondary" href="/app/inventory/kardex"><AppIcon Name="report" />Kardex</a><AuthorizeView Policy="PosConfigure"><a class="button button-secondary" href="/app/pos/registers" aria-label="Configurar terminales POS"><AppIcon Name="settings" />Terminales POS</a></AuthorizeView></Actions>
 </PageHeader>
 
 @if (_loading) { <div class="loading-panel">Cargando almacenes…</div> }
 else
 {
-    @if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
-    @if (_error is not null) { <div class="inline-error">@_error</div> }
-    <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <section class="panel pos-register-list"><div class="panel-heading"><div><span class="eyebrow">UBICACIONES</span><h2>Almacenes configurados</h2><p>Las existencias se guardan por almacén. El saldo del catálogo muestra el total de la empresa.</p></div></div>
-            @if (_warehouses.Count == 0) { <EmptyState Icon="▤" Title="No hay almacenes" Description="Crea un almacén para registrar existencias y habilitar las terminales." /> }
-            else { <div class="table-wrap"><table><thead><tr><th>ALMACÉN</th><th>CÓDIGO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>@foreach (var warehouse in _warehouses) { <tr><td><strong>@warehouse.Name</strong></td><td><span class="font-mono text-xs text-slate-400">@warehouse.Code</span></td><td><span class="status-pill @(warehouse.IsActive ? "" : "status-warning")"><i></i>@(warehouse.IsActive ? "Activo" : "Inactivo")</span></td><td class="flex gap-2 whitespace-nowrap"><button class="button button-small button-secondary" @onclick="() => Select(warehouse)"><AppIcon Name="edit" />Editar nombre</button><button class="button button-small @(warehouse.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleActiveAsync(warehouse)"><AppIcon Name="clear" />@((warehouse.IsActive ? "Desactivar" : "Activar"))</button></td></tr> }</tbody></table></div> }
+    @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
+    @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+    <div class="site-layout grid min-w-0 items-start gap-4">
+        <section class="panel min-w-0 pos-register-list"><div class="panel-heading"><div><span class="eyebrow">UBICACIONES</span><h2>Almacenes configurados</h2><p>@_warehouses.Count(x => x.IsActive) activos de @_warehouses.Count. El catálogo suma el inventario de todas las ubicaciones.</p></div></div>
+            @if (_warehouses.Count == 0) { <EmptyState Icon="warehouse" Title="No hay almacenes" Description="Crea un almacén para registrar existencias y habilitar las terminales." /> }
+            else
+            {
+                <label class="mx-4 mb-3 grid min-w-0 gap-1 text-sm font-semibold">Buscar almacén por nombre o código
+                    <input type="search" maxlength="120" class="min-w-0 font-normal" @bind="_warehouseQuery" @bind:event="oninput" />
+                </label>
+                @if (!VisibleWarehouses.Any())
+                {
+                    <p class="px-4 pb-3 text-sm text-muted" role="status">No hay almacenes que coincidan con la búsqueda.</p>
+                }
+                <div class="table-wrap site-ledger" role="region" aria-label="Almacenes configurados" tabindex="0">
+                    <table><thead><tr><th scope="col">Almacén</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+                        <tbody>
+                        @foreach (var warehouse in VisibleWarehouses)
+                        {
+                            <tr @key="warehouse.Id">
+                                <td><strong>@warehouse.Name</strong><div class="font-mono text-xs text-muted">@warehouse.Code</div></td>
+                                <td><span class="status-pill @(warehouse.IsActive ? "" : "status-warning")"><i></i>@(warehouse.IsActive ? "Activo" : "Inactivo")</span></td>
+                                <td><div class="site-actions">
+                                    <button class="button button-small button-secondary" disabled="@(_saving || _edit is not null)" @onclick="() => Select(warehouse)"><AppIcon Name="edit" />Editar nombre</button>
+                                    <button class="button button-small @(warehouse.IsActive ? "button-secondary" : "button-primary")" disabled="@(_saving || _edit is not null || _pendingTransfer is not null)" @onclick="() => ToggleActiveAsync(warehouse)"><AppIcon Name="@(warehouse.IsActive ? "cancel" : "check")" />@(warehouse.IsActive ? "Desactivar" : "Activar")</button>
+                                </div></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </section>
-        <section class="panel pos-register-form-panel"><div class="panel-heading"><div><span class="eyebrow">NUEVA UBICACIÓN</span><h2>Crear almacén</h2><p>Los productos existentes iniciarán con saldo cero aquí.</p></div></div>
-            <EditForm Model="_create" OnValidSubmit="CreateAsync" class="grid gap-4 p-5"><DataAnnotationsValidator /><div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Código<InputText @bind-Value="_create.Code" maxlength="40" placeholder="NORTE" /></label><label>Nombre visible<InputText @bind-Value="_create.Name" maxlength="120" placeholder="Almacén Norte" /></label></div><ValidationSummary /><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Creando…" : "Crear almacén")</button></EditForm>
-            @if (_edit is not null) { <hr /><div class="panel-heading"><div><span class="eyebrow">EDITAR ALMACÉN</span><h2>@_edit.Code</h2></div></div><EditForm Model="_edit" OnValidSubmit="SaveNameAsync" class="grid gap-4 p-5"><DataAnnotationsValidator /><label>Nombre visible<InputText @bind-Value="_edit.Name" maxlength="120" /></label><ValidationSummary /><div class="modal-actions"><button class="button button-secondary" type="button" @onclick="() => _edit = null"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="check" />Guardar nombre</button></div></EditForm> }
+        <section class="panel site-form pos-register-form-panel">
+            @if (_edit is null)
+            {
+            <div class="panel-heading"><div><span class="eyebrow">NUEVA UBICACIÓN</span><h2>Crear almacén</h2><p>Los productos existentes iniciarán con saldo cero aquí.</p></div></div>
+                <EditForm Model="_create" @key="_create" OnValidSubmit="CreateAsync" class="grid gap-3 px-4 pb-4"><DataAnnotationsValidator /><div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Código<InputText @bind-Value="_create.Code" maxlength="40" placeholder="NORTE" /></label><label>Nombre visible<InputText @bind-Value="_create.Name" maxlength="120" placeholder="Almacén Norte" /></label></div><ValidationSummary /><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Creando…" : "Crear almacén")</button></EditForm>
+            }
+            else
+            {
+                <div class="panel-heading"><div><span class="eyebrow">EDITAR ALMACÉN</span><h2 @ref="_nameHeading" class="scroll-mt-24" tabindex="-1">@_edit.Code</h2><p>El código y las existencias se conservan.</p></div></div><EditForm Model="_edit" @key="_edit" OnValidSubmit="SaveNameAsync" class="grid gap-3 px-4 pb-4"><DataAnnotationsValidator /><label>Nombre visible<InputText @bind-Value="_edit.Name" maxlength="120" /></label><ValidationSummary /><div class="modal-actions"><button class="button button-secondary" type="button" disabled="@_saving" @onclick="() => _edit = null"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="save" />Guardar nombre</button></div></EditForm> }
         </section>
     </div>
-    <section class="panel mt-5 min-w-0"><div class="panel-heading"><div><span class="eyebrow">OPERACIÓN DE INVENTARIO</span><h2>Trasladar existencias</h2><p>El traslado descuenta y acredita las dos ubicaciones en una sola operación auditable.</p></div></div>
+    <section class="panel site-form mt-4 min-w-0"><div class="panel-heading"><div><span class="eyebrow">OPERACIÓN DE INVENTARIO</span><h2>Trasladar existencias</h2><p>El traslado descuenta y acredita las dos ubicaciones en una sola operación auditable.</p></div></div>
         <EditForm Model="_transfer" OnValidSubmit="TransferAsync" class="grid gap-4 p-5"><DataAnnotationsValidator /><fieldset disabled="@(_saving || _pendingTransfer is not null)" class="min-w-0 border-0 p-0"><div class="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>label]:flex [&>label]:flex-col [&>label]:gap-1.5 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:text-slate-600"><label>Almacén de origen<InputSelect @bind-Value="_transfer.SourceWarehouseId" @bind-Value:after="ChangeSourceWarehouseAsync"><option value="@Guid.Empty">Selecciona origen</option>@foreach (var warehouse in _warehouses.Where(x => x.IsActive)) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label><label>Almacén de destino<InputSelect @bind-Value="_transfer.DestinationWarehouseId"><option value="@Guid.Empty">Selecciona destino</option>@foreach (var warehouse in _warehouses.Where(x => x.IsActive && x.Id != _transfer.SourceWarehouseId)) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
             <div class="col-span-full grid gap-2">
                 <label for="transfer-product-search" class="text-sm font-semibold text-slate-600">Buscar producto en el almacén de origen</label>
                 <div class="flex flex-wrap items-center gap-2">
                     <input id="transfer-product-search" type="search" class="min-w-0 flex-1 rounded-lg border border-line px-3 py-2" value="@_sourceProductQuery" @oninput="SetSourceProductQuery" maxlength="100" placeholder="Nombre, SKU o código de barras" disabled="@(_transfer.SourceWarehouseId == Guid.Empty)" />
-                    <button class="button button-secondary" type="button" @onclick="LoadSourceProductsAsync" disabled="@(_loadingProducts || _transfer.SourceWarehouseId == Guid.Empty)">Buscar</button>
+                    <button class="button button-secondary" type="button" @onclick="LoadSourceProductsAsync" disabled="@(_loadingProducts || _transfer.SourceWarehouseId == Guid.Empty)"><AppIcon Name="search" />Buscar</button>
                 </div>
                 <p class="m-0 text-xs text-muted" role="status">@SourceProductsStatus</p>
             </div>
-            <label>Producto<InputSelect @bind-Value="_transfer.ProductId" disabled="@(_loadingProducts || _sourceQueryChanged || _sourceProducts.Count == 0)"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _sourceProducts) { <option value="@product.Id">@product.Name · SKU @product.Sku · disponible @product.StockOnHand</option> }</InputSelect></label><label>Cantidad<NumericInput @bind-Value="_transfer.Quantity" min="0.0001" step="0.0001" /></label><label class="col-span-full">Referencia <span class="optional">Opcional</span><InputText @bind-Value="_transfer.Reference" maxlength="100" placeholder="Traspaso interno o número de documento" /></label></div></fieldset><ValidationSummary /><button class="button button-primary" type="submit" disabled="@(_saving || _transfer.ProductId == Guid.Empty || _transfer.SourceWarehouseId == Guid.Empty || _transfer.DestinationWarehouseId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Trasladando…" : "Confirmar traslado")</button></EditForm>
+            <label>Producto<InputSelect @bind-Value="_transfer.ProductId" disabled="@(_loadingProducts || _sourceQueryChanged || _sourceProducts.Count == 0)"><option value="@Guid.Empty">Selecciona producto</option>@foreach (var product in _sourceProducts) { <option value="@product.Id">@product.Name · SKU @product.Sku · disponible @product.StockOnHand</option> }</InputSelect></label><label>Cantidad<NumericInput required="required" @bind-Value="_transfer.Quantity" min="0.0001" step="0.0001" /></label><label class="col-span-full"><OptionalFieldCaption Text="Referencia" /><InputText @bind-Value="_transfer.Reference" maxlength="100" placeholder="Traspaso o documento" /></label></div>
+            @if (_sourceProducts.FirstOrDefault(x => x.Id == _transfer.ProductId) is { } item)
+            {
+                var remaining = item.StockOnHand - _transfer.Quantity;
+                <div class="mt-3 grid gap-1 border-y border-line py-3 text-sm tabular-nums" aria-live="polite">
+                    <strong>@item.Sku · Traslado previsto</strong>
+                    <span>Origen · @DisplayFormat.Quantity(item.StockOnHand) → @DisplayFormat.Quantity(remaining) unidades</span>
+                    <span>Destino · @(_warehouses.FirstOrDefault(x => x.Id == _transfer.DestinationWarehouseId)?.Name ?? "Selecciona almacén") · +@DisplayFormat.Quantity(_transfer.Quantity) unidades</span>
+                    @if (remaining < 0) { <span class="text-rose-800">La cantidad excede las existencias consultadas.</span> }
+                </div>
+            }
+            </fieldset><ValidationSummary /><button class="button button-primary" type="submit" disabled="@(_saving || _transfer.ProductId == Guid.Empty || _transfer.SourceWarehouseId == Guid.Empty || _transfer.DestinationWarehouseId == Guid.Empty)"><AppIcon Name="check" />@(_saving ? "Trasladando…" : _pendingTransfer is null ? "Confirmar traslado" : "Comprobar el mismo traslado")</button></EditForm>
     </section>
     <p class="mt-4 text-sm leading-6 text-slate-500">No se puede desactivar un almacén si aún tiene existencias, órdenes pendientes o terminales activos asignados. Traslada el inventario primero; el historial de ventas y compras conserva su almacén de origen.</p>
 }
@@ -78,17 +121,38 @@ else
     }
     private async Task CreateAsync()
     {
+        if (_saving) return;
         _saving = true; _error = null; _notice = null;
-        try { var item = await WarehouseManager.CreateAsync(new CreateWarehouseRequest(_create.Code, _create.Name)); _create = new(); _notice = $"Almacén {item.Name} creado."; await LoadAsync(); }
+        try { var item = await WarehouseManager.CreateAsync(new CreateWarehouseRequest(_create.Code, _create.Name)); _create = new(); _warehouseQuery = ""; _notice = $"Almacén {item.Name} creado."; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo crear el almacén."); _error = "No se pudo crear el almacén."; }
         finally { _saving = false; }
     }
-    private void Select(WarehouseDto item) => _edit = new EditModel { Id = item.Id, Code = item.Code, Name = item.Name, Revision = item.Revision };
+    private string _warehouseQuery = "";
+    private ElementReference _nameHeading;
+    private bool _focusName;
+    private IEnumerable<WarehouseDto> VisibleWarehouses => _warehouses.Where(item =>
+        item.Name.Contains(_warehouseQuery.Trim(), StringComparison.OrdinalIgnoreCase)
+        || item.Code.Contains(_warehouseQuery.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusName || _edit is null) return;
+        _focusName = false;
+        await _nameHeading.FocusAsync();
+    }
+
+    private void Select(WarehouseDto item)
+    {
+        if (_saving || _edit is not null) return;
+        _focusName = true;
+        _notice = _error = null;
+        _edit = new EditModel { Id = item.Id, Code = item.Code, Name = item.Name, Revision = item.Revision };
+    }
     private async Task SaveNameAsync()
     {
-        if (_edit is null) return; _saving = true; _error = null; _notice = null;
-        try { await WarehouseManager.UpdateAsync(_edit.Id, new UpdateWarehouseRequest(_edit.Name, _edit.Revision)); _edit = null; _notice = "Nombre del almacén actualizado."; await LoadAsync(); }
+        if (_saving || _edit is null) return; _saving = true; _error = null; _notice = null;
+        try { await WarehouseManager.UpdateAsync(_edit.Id, new UpdateWarehouseRequest(_edit.Name, _edit.Revision)); _edit = null; _warehouseQuery = ""; _notice = "Nombre del almacén actualizado."; await LoadAsync(); }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo renombrar el almacén."); _error = "No se pudo actualizar el almacén."; }
@@ -96,8 +160,18 @@ else
     }
     private async Task ToggleActiveAsync(WarehouseDto item)
     {
+        if (_saving || _edit is not null || _pendingTransfer is not null) return;
         _saving = true; _error = null; _notice = null;
-        try { await WarehouseManager.SetActiveAsync(item.Id, new SetWarehouseActiveRequest(!item.IsActive, item.Revision)); _notice = item.IsActive ? "Almacén desactivado." : "Almacén activado."; await LoadAsync(); }
+        try { await WarehouseManager.SetActiveAsync(item.Id, new SetWarehouseActiveRequest(!item.IsActive, item.Revision)); _notice = item.IsActive ? "Almacén desactivado." : "Almacén activado.";
+            await LoadAsync();
+            if (item.IsActive && _transfer.DestinationWarehouseId == item.Id)
+                _transfer.DestinationWarehouseId = Guid.Empty;
+            if (item.IsActive && _transfer.SourceWarehouseId == item.Id)
+            {
+                _transfer.SourceWarehouseId = Guid.Empty;
+                await ChangeSourceWarehouseAsync();
+            }
+        }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del almacén."); _error = "No se pudo actualizar el almacén."; }
@@ -113,6 +187,7 @@ else
 
     private void SetSourceProductQuery(ChangeEventArgs args)
     {
+        if (_saving || _pendingTransfer is not null) return;
         _sourceProductQuery = args.Value?.ToString() ?? "";
         _transfer.ProductId = Guid.Empty;
         _sourceQueryChanged = true;
@@ -151,6 +226,7 @@ else
     }
     private async Task TransferAsync()
     {
+        if (_saving) return;
         _saving = true; _error = null; _notice = null;
         try
         {

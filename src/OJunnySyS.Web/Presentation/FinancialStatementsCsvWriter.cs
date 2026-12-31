@@ -16,7 +16,7 @@ public static class FinancialStatementsCsvWriter
         var period = $"{profit.From:yyyy-MM-dd} a {profit.To:yyyy-MM-dd}";
         var previousPeriod = $"{comparisonProfit.From:yyyy-MM-dd} a {comparisonProfit.To:yyyy-MM-dd}";
 
-        AppendSection(csv, "Estado de resultados", period, "Ingresos");
+        AppendSection(csv, "Estado de resultados", period, $"Comparativo {previousPeriod}");
         AppendLines(csv, "Estado de resultados", period, "Ingresos", profit.Revenue,
             comparisonProfit.Revenue, profit.TotalRevenue);
         AppendTotal(csv, "Estado de resultados", period, "Total ingresos", profit.TotalRevenue,
@@ -48,10 +48,10 @@ public static class FinancialStatementsCsvWriter
         AppendTotal(csv, "Situación financiera", positionPeriod, "Pasivos más patrimonio",
             position.TotalLiabilities + position.TotalEquity,
             comparisonPosition.TotalLiabilities + comparisonPosition.TotalEquity);
-        csv.Append(Csv("Situación financiera")).Append(',').Append(Csv(positionPeriod)).Append(',').Append(Csv("Cuadre"))
-            .Append(",,Estado de cuadre,,").Append(Number(position.TotalAssets - position.TotalLiabilities - position.TotalEquity))
-            .Append(",,").Append(Number(comparisonPosition.TotalAssets - comparisonPosition.TotalLiabilities - comparisonPosition.TotalEquity)).Append(',')
-            .Append(Csv(position.TotalAssets == position.TotalLiabilities + position.TotalEquity ? "Cuadrado" : "Revisar diferencia")).AppendLine();
+        AppendSummary(csv, "Situación financiera", positionPeriod, "Cuadre", "Estado de cuadre",
+            position.TotalAssets - position.TotalLiabilities - position.TotalEquity,
+            comparisonPosition.TotalAssets - comparisonPosition.TotalLiabilities - comparisonPosition.TotalEquity,
+            position.TotalAssets == position.TotalLiabilities + position.TotalEquity ? "Cuadrado" : "Revisar diferencia");
 
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv.ToString())];
     }
@@ -72,10 +72,15 @@ public static class FinancialStatementsCsvWriter
     }
 
     private static void AppendTotal(StringBuilder csv, string report, string period, string section,
-        decimal amount, decimal previousAmount) => csv.Append(Csv(report)).Append(',').Append(Csv(period)).Append(',')
-        .Append(Csv(section)).Append(",,Total,").Append(Number(amount)).Append(",,")
-        .Append(Number(previousAmount)).Append(',')
-        .Append(Csv(FinancialStatementAnalysisBuilder.FormatPercentageChange(amount, previousAmount))).AppendLine();
+        decimal amount, decimal previousAmount) =>
+        AppendSummary(csv, report, period, section, "Total", amount, previousAmount,
+            FinancialStatementAnalysisBuilder.FormatPercentageChange(amount, previousAmount));
+
+    // Código y cuenta quedan vacíos. Tipo e importes ocupan las mismas columnas que en el detalle.
+    private static void AppendSummary(StringBuilder csv, string report, string period, string section,
+        string type, decimal amount, decimal previousAmount, string change) =>
+        csv.AppendLine(string.Join(',', Csv(report), Csv(period), Csv(section), "", "", type,
+            Number(amount), "", Number(previousAmount), Csv(change)));
 
     private static void AppendSection(StringBuilder csv, string report, string period, string section) =>
         csv.Append(Csv(report)).Append(',').Append(Csv(period)).Append(',').Append(Csv(section)).AppendLine(",,,,,,,");

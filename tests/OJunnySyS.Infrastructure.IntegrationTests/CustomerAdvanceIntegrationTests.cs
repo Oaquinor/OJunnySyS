@@ -85,6 +85,10 @@ public sealed class CustomerAdvanceIntegrationTests
         Assert.AreEqual(sale.Number, (await repository.GetRecentApplicationsAsync(10)).Single().SaleNumber);
 
         var salesRepository = new EfSalesRepository(factory, tenantContext, new TenantAccessGuard(factory, clock), clock);
+        var printable = await salesRepository.GetSaleReceiptAsync(sale.Id);
+        Assert.IsNotNull(printable);
+        Assert.AreEqual(100m, printable.Total);
+        Assert.AreEqual(40m, printable.BalanceDue, "La factura descuenta el anticipo aplicado una sola vez.");
         var saleDate = DateOnly.FromDateTime(sale.CreatedAtUtc.UtcDateTime);
         var (start, end) = clock.GetUtcRange(saleDate, saleDate);
         var reportSource = await salesRepository.GetSalesReportSourceAsync(start, end, documentNumber: sale.Number);

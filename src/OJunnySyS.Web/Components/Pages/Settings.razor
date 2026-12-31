@@ -6,23 +6,27 @@
 @inject ILogger<Settings> Logger
 
 <PageTitle>Empresa e impuestos · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN" Title="Empresa y POS" Description="Configura datos fiscales, terminales y la impresión de tus comprobantes."><Actions><a class="button button-secondary" href="/app/settings/taxes">Administrar perfiles de impuesto</a><a class="button button-secondary" href="/app/settings/fiscal-sequences">Secuencias NCF en papel</a><a class="button button-secondary" href="/app/settings/electronic-invoicing">Facturación electrónica</a></Actions></PageHeader>
+<PageHeader Compact="true" Eyebrow="CONFIGURACIÓN" Title="Empresa y POS" Description="Configura datos fiscales, terminales y la impresión de tus comprobantes."><Actions><a class="button button-secondary" href="/app/settings/taxes"><AppIcon Name="percent" />Administrar perfiles de impuesto</a><a class="button button-secondary" href="/app/settings/fiscal-sequences"><AppIcon Name="document" />Secuencias NCF en papel</a><a class="button button-secondary" href="/app/settings/electronic-invoicing"><AppIcon Name="shield" />Facturación electrónica</a></Actions></PageHeader>
 
 @if (_loading)
 {
-    <div class="loading-panel">Cargando la configuración de tu empresa…</div>
+    <div class="loading-panel" role="status">Cargando la configuración de tu empresa…</div>
 }
 else if (_model is not null)
 {
     <section class="panel settings-panel">
-        <div class="panel-heading"><div><h2>@_model.Name</h2><p>Espacio <span class="font-mono text-xs text-slate-400">@_model.Slug</span></p></div></div>
+        <nav class="flex flex-wrap gap-2" aria-label="Secciones de configuración">
+            <a class="button button-secondary" href="/app/settings#receipt-identity"><AppIcon Name="document" />Formato del recibo</a>
+            <a class="button button-secondary" href="/app/settings#receipt-design"><AppIcon Name="print" />Diseño de impresión</a>
+        </nav>
+        <div class="panel-heading"><div><h2>@_model.Name</h2><p>Espacio <span class="font-mono text-xs text-slate-600">@_model.Slug</span></p></div></div>
         <EditForm Model="_model" OnValidSubmit="SaveAsync" class="grid gap-6 px-6 pb-6 max-sm:px-4">
             <DataAnnotationsValidator />
             <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1">
                 <label>Moneda (código ISO)<InputText @bind-Value="_model.CurrencyCode" maxlength="3" /></label>
                 <label>Tasa general de impuesto (%)<NumericInput @bind-Value="_model.TaxPercent" min="0" max="100" step="0.01" /></label>
             </div>
-            <h2 class="mt-7 mb-4 text-base font-semibold text-slate-800">Identidad y formato del recibo</h2>
+            <h2 id="receipt-identity" tabindex="-1" class="mt-7 mb-4 scroll-mt-24 text-base font-semibold text-slate-800">Identidad y formato del recibo</h2>
             <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4">
                 <label>Nombre legal<InputText @bind-Value="_model.LegalName" maxlength="160" /></label>
                 <label>RNC / identificación fiscal<InputText @bind-Value="_model.TaxIdentifier" maxlength="40" /></label>
@@ -38,7 +42,7 @@ else if (_model is not null)
                 <label>Mensaje al pie<InputText @bind-Value="_model.ReceiptFooter" maxlength="240" /></label>
                 <label>Ancho de papel<InputSelect @bind-Value="_model.ReceiptPaperWidthMm"><option value="58">58 mm · compacto</option><option value="78">78 mm · térmico</option><option value="80">80 mm · estándar</option><option value="210">210 mm · A4</option></InputSelect></label>
             </div>
-            <h2 class="mt-7 mb-4 text-base font-semibold text-slate-800">Diseñador de impresión</h2>
+            <h2 id="receipt-design" tabindex="-1" class="mt-7 mb-4 scroll-mt-24 text-base font-semibold text-slate-800">Diseñador de impresión</h2>
             <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4">
                 <label>Diseño<InputSelect @bind-Value="_model.ReceiptDesign"><option value="classic">Clásico</option><option value="minimal">Minimalista</option><option value="detailed">Detallado</option></InputSelect></label>
                 <label>Tipografía<InputSelect @bind-Value="_model.ReceiptFontFamily"><option value="classic">Clásica · monoespaciada</option><option value="modern">Moderna</option><option value="compact">Compacta</option></InputSelect></label>
@@ -54,17 +58,17 @@ else if (_model is not null)
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowLineTotals" /> Mostrar importe por artículo</label>
                 <label><InputCheckbox @bind-Value="_model.ReceiptShowTax" /> Mostrar impuestos</label>
             </div>
-            <p class="text-slate-400">Esta tasa se calcula en el servidor y queda guardada en cada venta como snapshot. Configura el porcentaje que corresponda a tu negocio. Los NCF en papel y la emisión e-CF se administran en sus secciones fiscales separadas.</p>
-            <ValidationSummary />
-            @if (_error is not null) { <div class="inline-error">@_error</div> }
-            @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
-            <div class="modal-actions"><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
+            <p class="text-slate-600">Cada venta conserva la tasa de impuesto que se aplicó al cobrar. Los cambios solo afectan a ventas posteriores. Los NCF en papel y la emisión e-CF se administran en sus secciones fiscales separadas.</p>
+            <div role="alert"><ValidationSummary /></div>
+            @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+            @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
+            <div class="modal-actions"><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar configuración")</button></div>
         </EditForm>
     </section>
 }
 else
 {
-    <div class="inline-error">No se pudo cargar la configuración de la empresa.</div>
+    <div class="inline-error" role="alert">No se pudo cargar la configuración de la empresa.</div>
 }
 
 @code {

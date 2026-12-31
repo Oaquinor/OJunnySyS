@@ -3,30 +3,33 @@
 @inject IRecruitmentRepository Hiring
 
 <details class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4">
-    <summary class="cursor-pointer font-semibold">Configurar flujo · versión @current</summary>
+    <summary class="cursor-pointer font-semibold"><AppIcon Name="settings" CssClass="mr-1 inline size-4" />Configurar flujo · versión @current</summary>
     <p class="my-3">Las revisiones se completan en orden. Los plazos comienzan al entrar en la etapa. Las candidaturas activas conservan su versión.</p>
     <fieldset disabled="@busy" class="grid min-w-0 gap-3">
         @foreach (var stage in Enum.GetValues<HiringStage>().Take(4))
         {
-            <h3 class="font-bold">@stage</h3>
+            <h3 class="mt-2 border-t border-line pt-3 font-bold">@stage</h3>
             @foreach (var item in steps.Where(x => x.Stage == stage))
             {
-                <div @key="item" class="grid min-w-0 gap-2 rounded-xl border border-line p-3">
+                var position = steps.TakeWhile(x => x != item).Count(x => x.Stage == stage) + 1;
+                <div @key="item" class="grid min-w-0 gap-2 bg-slate-50 p-3">
+                    <strong class="text-sm tabular-nums">Paso @position · @stage</strong>
                     <label class="grid gap-1">Revisión · @stage<input class="@Input" maxlength="200" @bind="item.Text" /></label>
                     <label class="grid gap-1">Plazo en días<input class="@Input" min="1" max="365" type="number" @bind="item.Days" /></label>
                     <label class="flex items-center gap-2"><input type="checkbox" @bind="item.File" />Documento obligatorio</label>
                     <div class="flex flex-wrap gap-2">
-                        <button class="button button-secondary" disabled="@(!CanMove(item, -1))" @onclick="() => Move(item, -1)">Subir</button>
-                        <button class="button button-secondary" disabled="@(!CanMove(item, 1))" @onclick="() => Move(item, 1)">Bajar</button>
-                        <button class="button button-secondary" disabled="@(steps.Count(x => x.Stage == stage) == 1)" @onclick="() => steps.Remove(item)">Quitar paso</button>
+                        <button type="button" aria-label="Subir · paso @position de @stage" class="button button-secondary" disabled="@(!CanMove(item, -1))" @onclick="() => Move(item, -1)"><AppIcon Name="arrow-up" />Subir</button>
+                        <button type="button" aria-label="Bajar · paso @position de @stage" class="button button-secondary" disabled="@(!CanMove(item, 1))" @onclick="() => Move(item, 1)"><AppIcon Name="arrow-down" />Bajar</button>
+                        <button type="button" aria-label="Quitar paso · paso @position de @stage" class="button button-secondary" disabled="@(steps.Count(x => x.Stage == stage) == 1)" @onclick="() => steps.Remove(item)"><AppIcon Name="minus" />Quitar paso</button>
                     </div>
                 </div>
             }
-            <button class="button button-secondary justify-self-start" disabled="@(steps.Count >= 24)" @onclick="() => Add(stage)">Añadir paso · @stage</button>
+            <button class="button button-secondary justify-self-start" disabled="@(steps.Count >= 24)" @onclick="() => Add(stage)"><AppIcon Name="add" />Añadir paso · @stage</button>
         }
         <label class="grid gap-1">Motivo de la versión<input class="@Input" maxlength="500" @bind="reason" /></label>
+        @if (busy) { <p role="status">Publicando versión para nuevas candidaturas…</p> }
         @if (error != null) { <p role="alert">@error</p> }
-        <button class="button button-primary" @onclick="Publish">Publicar versión para nuevas candidaturas</button>
+        <button class="button button-primary" @onclick="Publish"><AppIcon Name="check" />Publicar versión para nuevas candidaturas</button>
     </fieldset>
     @foreach (var version in Board.Workflows.Where(x => x.VacancyId == Job.Id))
     {

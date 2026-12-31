@@ -1,0 +1,71 @@
+@using System.Globalization
+
+<section class="panel atelier-sale-trend" aria-labelledby="@HeadingId">
+    <div class="panel-heading">
+        <div><span class="eyebrow">EVOLUCIÓN DEL PERÍODO</span><h2 id="@HeadingId">Ventas netas por día</h2><p>Con impuestos, menos notas de crédito · @Currency</p></div>
+        <span class="result-count">@Items.Count día(s) con datos</span>
+    </div>
+    <p class="m-0 px-4 pb-2 text-xs text-muted">Período: @From.ToString("dd/MM/yyyy") — @To.ToString("dd/MM/yyyy")</p>
+    @if (Items.Count == 0)
+    {
+        <p class="m-0 px-4 pb-4 text-sm text-muted">Sin movimientos en el período.</p>
+    }
+    else
+    {
+        <div class="atelier-trend-chart">
+            <div class="atelier-trend-stat"><span>Total de los días mostrados</span><strong>@Money(Items.Sum(item => item.Total))</strong></div>
+            <svg viewBox="0 0 620 220" style="display:block;width:100%;height:auto" role="img" aria-label="Importe neto por fecha. La línea horizontal representa cero. Los valores exactos están en el detalle.">
+                <line x1="0" x2="620" y1="20" y2="20" stroke="#e4e8e5" stroke-dasharray="3 5" />
+                <line x1="0" x2="620" y1="200" y2="200" stroke="#e4e8e5" stroke-dasharray="3 5" />
+                <line x1="0" x2="620" y1="@Y(0)" y2="@Y(0)" stroke="#98a6a2" stroke-dasharray="4 4" />
+                @for (var index = 1; index < Ordered.Length; index++)
+                {
+                    var previous = Ordered[index - 1];
+                    var current = Ordered[index];
+                    // A missing day is not a reported zero or an interpolated amount.
+                    @if (current.Date.DayNumber - previous.Date.DayNumber == 1)
+                    {
+                        <line x1="@X(previous.Date)" y1="@Y(previous.Total)" x2="@X(current.Date)" y2="@Y(current.Total)" stroke="@Accent" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+                    }
+                }
+                @foreach (var point in Ordered)
+                {
+                    <circle cx="@X(point.Date)" cy="@Y(point.Total)" r="3.7" fill="@(point.Total < 0 ? "#ba5047" : Accent)" stroke="#fff" stroke-width="1.2">
+                        <title>@point.Date.ToString("dd/MM/yyyy"): @Money(point.Total)</title>
+                    </circle>
+                }
+            </svg>
+            <div class="atelier-trend-axis"><span>@From.ToString("dd/MM")</span><span>0 · rango @Money(Minimum) a @Money(Maximum)</span><span>@To.ToString("dd/MM")</span></div>
+            <p class="atelier-small-note">Se muestran las fechas devueltas por el informe, sin inventar movimientos en fechas ausentes.</p>
+        </div>
+        <details class="atelier-chart-detail">
+            <summary>Ver importes por día <span aria-hidden="true"><AppIcon Name="chevron-down" /></span></summary>
+            <div class="table-wrap"><table><thead><tr><th>FECHA</th><th class="text-right">VENTA NETA</th></tr></thead><tbody>
+                @foreach (var point in Ordered)
+                {
+                    <tr><td>@point.Date.ToString("dd/MM/yyyy")</td><td class="text-right tabular-nums">@Money(point.Total)</td></tr>
+                }
+            </tbody></table></div>
+        </details>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<DailySalesSummary> Items { get; set; } = [];
+    [Parameter, EditorRequired] public DateOnly From { get; set; }
+    [Parameter, EditorRequired] public DateOnly To { get; set; }
+    [Parameter, EditorRequired] public string Currency { get; set; } = "DOP";
+    [Parameter] public string HeadingId { get; set; } = "sales-trend-heading";
+    [Parameter] public string Accent { get; set; } = "#24725b";
+    private DailySalesSummary[] Ordered = [];
+    private decimal Minimum, Maximum;
+    protected override void OnParametersSet()
+    {
+        Ordered = Items.OrderBy(item => item.Date).ToArray();
+        Minimum = Ordered.Length == 0 ? 0m : Math.Min(0m, Ordered.Min(item => item.Total));
+        Maximum = Ordered.Length == 0 ? 0m : Math.Max(0m, Ordered.Max(item => item.Total));
+    }
+    private string X(DateOnly date) => (10m + 600m * Math.Clamp((date.DayNumber - From.DayNumber) / (decimal)Math.Max(1, To.DayNumber - From.DayNumber), 0m, 1m)).ToString("0.##", CultureInfo.InvariantCulture);
+    private string Y(decimal value) => (Maximum == Minimum ? 110m : 20m + 180m * (Maximum - value) / (Maximum - Minimum)).ToString("0.##", CultureInfo.InvariantCulture);
+    private string Money(decimal value) => DisplayFormat.Money(value, Currency, showCents: true);
+}

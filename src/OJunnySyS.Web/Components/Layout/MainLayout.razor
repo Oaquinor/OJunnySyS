@@ -4,47 +4,80 @@
 @inject TenantContext TenantScope
 @inject NavigationManager Navigation
 @using OJunnySyS.Web.Navigation
-<div class="workspace-shell flex min-h-screen flex-col md:flex-row @(IsPosPage ? "md:h-dvh md:min-h-0 md:overflow-hidden" : "")">
-    <aside class="workspace-sidebar flex w-full shrink-0 flex-col border-b border-slate-700 bg-[#102a42] text-white px-4 py-4 md:overflow-y-auto md:min-h-screen md:w-64 md:border-b-0 md:border-r md:px-4 md:py-6 print:hidden">
+<a href="@Navigation.SectionHref("workspace-body")" class="sr-only z-50 rounded-lg bg-white p-3 text-brand-700 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 print:hidden">Saltar al contenido</a>
+<div class="workspace-shell workspace-atelier flex min-h-screen flex-col lg:flex-row @(IsPosPage ? "md:h-dvh md:min-h-0 md:overflow-hidden" : "")">
+    <aside class="workspace-sidebar flex w-full shrink-0 flex-col border-b border-slate-700 bg-[#102a42] text-white px-4 py-4 lg:overflow-y-auto lg:min-h-screen lg:w-64 lg:border-b-0 lg:border-r lg:px-4 lg:py-6 print:hidden">
         <NavMenu />
     </aside>
     <main class="min-w-0 flex-1 @(IsPosPage ? "md:flex md:min-h-0 md:flex-col md:overflow-hidden" : "")">
         <header class="workspace-topbar flex min-h-16 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 xl:px-10 print:hidden">
             <div class="workspace-company-context pr-3" aria-label="Empresa activa">
                 <span class="workspace-company-mark" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none">
-                        <path d="M4 18.5h16M6 15V9m4 6V5m4 10v-4m4 4V7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                        <circle cx="6" cy="7" r="1.25" fill="#d8a84e" />
-                        <circle cx="18" cy="5" r="1.25" fill="#d8a84e" />
-                    </svg>
+                    <AppIcon Name="activity" CssClass="size-5 shrink-0" />
                 </span>
                 <span class="workspace-company-copy">
                     <span>ESPACIO DE TRABAJO</span>
                     <strong class="truncate" title="@_company">@_company</strong>
                 </span>
             </div>
-            <div class="flex items-center gap-3"><div class="relative"><button type="button" class="flex min-h-10 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink motion-safe:transition-colors hover:border-brand-500 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600" @ref="_moduleToggle" @onclick="() => _showModuleMenu = !_showModuleMenu" @onkeydown="HandleModuleMenuKey" aria-expanded="@_showModuleMenu" aria-controls="module-switcher" ><AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true">⌄</span></button>
+            <div class="workspace-topbar-actions">
+                <span class="workspace-module-context">@CurrentModuleLabel</span>
+                <div class="relative">
+                    <button type="button" class="atelier-module-button" aria-label="Módulos" aria-keyshortcuts="Control+k Meta+k" title="Buscar módulos (Ctrl+K)" @ref="_moduleToggle"
+                            @onclick="ToggleModuleMenuAsync" @onkeydown="HandleModuleMenuKey"
+                            aria-expanded="@(_showModuleMenu ? "true" : "false")" aria-controls="@(_showModuleMenu ? "module-switcher" : null)">
+                        <AppIcon Name="modules" /><span>Módulos</span><span aria-hidden="true"><AppIcon Name="chevron-down" /></span>
+                    </button>
                     @if (_showModuleMenu)
                     {
-                        <nav id="module-switcher" class="fixed right-4 top-16 z-50 max-h-[80dvh] overflow-y-auto grid w-[min(42rem,calc(100vw-2rem))] gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-5" aria-label="Cambiar de módulo" @onkeydown="HandleModuleMenuKey">
-                        <TaskLinks OnClose="CloseModuleMenu" AllowedPaths="@(VisibleModules.SelectMany(x => x.Module.GetVisibleItems(_currentUser!)).Select(x => x.Href))" />
-                            <div class="grid gap-1"><strong class="text-sm font-semibold text-ink">Soluciones de la empresa</strong><span class="text-xs text-muted">Elige un módulo o usa un acceso directo.</span></div>
-                            <div class="grid gap-2 sm:grid-cols-2">
-                                @foreach (var entry in VisibleModules)
-                                {
-                                    var module = entry.Module;
-                                    <NavLink href="@entry.EntryPath" @onclick="CloseModuleMenu" class="@ModuleCardClass(module.Key)">
-                                        <span class="@ModuleIconClass(module.Key)"><AppIcon Name="@module.Icon" CssClass="size-5" /></span>
-                                        <span class="grid min-w-0 flex-1 gap-1"><strong class="text-sm">@module.Label</strong><small class="text-xs text-muted">@module.Description</small></span>
-                                        @if (IsCurrentModuleKey(module.Key)) { <span class="text-[0.65rem] font-bold tracking-wide text-brand-600">ACTUAL</span> }
-                                    </NavLink>
-                                }
+                        <nav id="module-switcher" class="atelier-module-switcher" aria-label="Cambiar de módulo" @onkeydown="HandleModuleMenuKey">
+                            <div class="atelier-switcher-heading">
+                                <div><span class="eyebrow">TU ESPACIO</span><h2>Encuentra lo que necesitas</h2></div>
+                                <button type="button" class="atelier-icon-button" aria-label="Cerrar módulos" @onclick="CloseAndRestoreFocusAsync"><AppIcon Name="close" /></button>
                             </div>
+                            <label class="atelier-module-search">
+                                <AppIcon Name="search" />
+                                <input @ref="_moduleSearchField" type="search" placeholder="Buscar pantalla, módulo o tarea…" aria-label="Buscar pantallas" @bind="_moduleSearch" @bind:event="oninput" />
+                            </label>
+                            @if (string.IsNullOrWhiteSpace(_moduleSearch))
+                            {
+                                <TaskLinks ShowClose="false" OnClose="CloseAndRestoreFocusAsync" AllowedPaths="@(VisibleModules.SelectMany(x => x.Module.GetVisibleItems(_currentUser!)).Select(x => x.Href))" />
+                                <div class="atelier-switcher-list">
+                                    @foreach (var entry in VisibleModules)
+                                    {
+                                        var module = entry.Module;
+                                        <a href="@entry.EntryPath" @onclick="CloseModuleMenu" class="atelier-module-row" aria-current="@(IsCurrentModuleKey(module.Key) ? "location" : null)" data-enhance-nav="@(entry.EntryPath == "/app/pos" ? "false" : null)">
+                                            <span class="atelier-module-icon"><AppIcon Name="@module.Icon" CssClass="size-5" /></span>
+                                            <span class="atelier-module-copy"><strong>@module.Label</strong><small>@module.Description</small></span>
+                                            @if (IsCurrentModuleKey(module.Key)) { <span class="atelier-module-tag">Actual</span> }
+                                            <AppIcon Name="arrow-right" CssClass="size-4 shrink-0" />
+                                        </a>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                var results = SearchResults;
+                                <div class="atelier-search-count" role="status">@(results.Count == 1 ? "1 coincidencia" : $"{results.Count} coincidencias")</div>
+                                @if (results.Count == 0)
+                                {
+                                    <p class="atelier-module-empty">No encontramos pantallas con esos términos dentro de tus accesos.</p>
+                                }
+                                @foreach (var result in results)
+                                {
+                                    <a href="@result.Item.Href" class="atelier-module-row" @onclick="CloseModuleMenu" data-enhance-nav="false">
+                                        <span class="atelier-module-icon"><AppIcon Name="@result.Item.Icon" CssClass="size-5" /></span>
+                                        <span class="atelier-module-copy"><strong>@result.Item.Label</strong><small>@result.Module · @result.Item.SidebarSection</small></span>
+                                        <AppIcon Name="arrow-right" CssClass="size-4 shrink-0" />
+                                    </a>
+                                }
+                            }
                         </nav>
                     }
-                </div><div class="workspace-status flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-emerald-500 ring-4 ring-emerald-50"></span><span class="hidden sm:inline">Conectado</span></div></div>
+                </div>
+            </div>
         </header>
-        <section class="workspace-content mx-auto w-full max-w-[98rem] px-4 sm:px-6 xl:px-10 @(IsPosPage ? "md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-hidden py-2" : IsCurrentModuleKey("sales") ? "py-3" : "py-7")">
+        <section id="workspace-body" tabindex="-1" class="workspace-content mx-auto w-full max-w-[98rem] px-4 sm:px-6 xl:px-10 @(IsPosPage ? "md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-hidden py-2" : IsCurrentModuleKey("sales") ? "py-3" : "py-7")">
             @if (RequiresTenant && TenantScope.CurrentTenantId is null)
             {
                 <section class="mx-auto grid w-full max-w-2xl gap-4 rounded-2xl border border-line bg-white p-6 shadow-sm sm:p-8">
@@ -53,24 +86,26 @@
                     <p class="m-0 text-sm leading-6 text-muted">@(_isPlatformAdministrator ? "La administración de plataforma debe abrir un espacio de empresa antes de usar sus módulos." : "Solicita al administrador que te asigne una empresa activa y vuelve a iniciar sesión.")</p>
                     @if (_isPlatformAdministrator)
                     {
-                        <a class="button button-primary w-fit" href="/platform/tenants">Abrir administración de empresas</a>
+                        <a class="button button-primary w-fit" href="/platform/tenants"><AppIcon Name="company" />Abrir administración de empresas</a>
                     }
                     else
                     {
-                        <a class="button button-secondary w-fit" href="/account/tenant-unavailable">Ver detalles de acceso</a>
+                        <a class="button button-secondary w-fit" href="/account/tenant-unavailable"><AppIcon Name="shield" />Ver detalles de acceso</a>
                     }
                 </section>
             }
             else
             {
+                <div class="report-imprint" aria-hidden="true"><strong>@_company</strong><span>OJunnySyS</span></div>
                 @Body
             }
         </section>
     </main>
 </div>
 <div id="blazor-error-ui" data-nosnippet class="fixed inset-x-0 bottom-0 z-[1000] hidden items-center justify-between gap-4 border-t border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-950 shadow-lg">
-    <span>Ocurrió un error. <a href="." class="font-bold underline">Recargar</a></span>
-    <span class="dismiss cursor-pointer" aria-label="Cerrar">×</span>
+    <span role="alert">La pantalla dejó de responder. Los cambios sin guardar podrían perderse.</span>
+    <a href="@Navigation.Uri" data-enhance-nav="false" class="reload button button-secondary"><AppIcon Name="refresh" />Recargar</a>
+    <button type="button" class="dismiss icon-button" aria-label="Cerrar"><AppIcon Name="close" /></button>
 </div>
 
 @code {
@@ -90,37 +125,43 @@
             return path.Equals("/app", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/app/", StringComparison.OrdinalIgnoreCase);
         }
     }
-    private void CloseModuleMenu() => _showModuleMenu = false;
+    private string _moduleSearch = "";
+    private bool _focusModuleSearch;
+    private ElementReference _moduleSearchField;
+    private string CurrentModuleLabel => ModuleNavigationCatalog.GetModuleForPath(new Uri(Navigation.Uri).AbsolutePath)?.Label ?? "Gestión comercial";
+    private IReadOnlyList<(string Module, NavigationItemDefinition Item)> SearchResults =>
+        _currentUser is null ? [] : ModuleNavigationCatalog.Search(_currentUser, _moduleSearch);
+
+    private void CloseModuleMenu() { _showModuleMenu = false; _moduleSearch = ""; _focusModuleSearch = false; }
+    private async Task CloseAndRestoreFocusAsync()
+    {
+        CloseModuleMenu();
+        await _moduleToggle.FocusAsync();
+    }
+    private async Task ToggleModuleMenuAsync()
+    {
+        if (_showModuleMenu) await CloseAndRestoreFocusAsync();
+        else { _showModuleMenu = true; _focusModuleSearch = true; }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusModuleSearch)
+        {
+            _focusModuleSearch = false;
+            await _moduleSearchField.FocusAsync();
+        }
+    }
     private bool IsCurrentModuleKey(string key)
     {
         return CurrentModuleKey.Equals(key, StringComparison.Ordinal);
     }
-
-    private static string ModuleCardClass(string key) => key switch
-    {
-        "management" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-brand-50/40",
-        "sales" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-emerald-50/40",
-        "accounting" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-sky-50/40",
-        "reports" => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-violet-50/40",
-        _ => "flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white p-3 motion-safe:transition-colors hover:border-brand-500 hover:bg-amber-50/40"
-    };
-
-    private static string ModuleIconClass(string key) => key switch
-    {
-        "management" => "grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600",
-        "sales" => "grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700",
-        "accounting" => "grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700",
-        "reports" => "grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-violet-700",
-        _ => "grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"
-    };
 
     private ElementReference _moduleToggle;
     private async Task HandleModuleMenuKey(KeyboardEventArgs args)
     {
         if (args.Key == "Escape" && _showModuleMenu)
         {
-            CloseModuleMenu();
-            await _moduleToggle.FocusAsync();
+            await CloseAndRestoreFocusAsync();
         }
     }
     protected override async Task OnInitializedAsync()
@@ -133,4 +174,3 @@
             _company = (await BusinessSettings.GetAsync()).Name;
     }
 }
-

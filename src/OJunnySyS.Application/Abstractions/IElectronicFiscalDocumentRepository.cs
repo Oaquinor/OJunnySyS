@@ -69,5 +69,5 @@ public interface IDgiiIncomingFiscalDocumentRepository
 
 public interface IDgiiElectronicFiscalRepresentationBuilder
 {
-    ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary);
+    ElectronicFiscalRepresentationDto Build(string signedXml, string documentType, bool isConsumerSummary, string environment);
 }

@@ -2,23 +2,24 @@
 @implements IAsyncDisposable
 @inject ILogger<PagedSearchLookup<TItem>> Logger
 
-<div class="grid min-w-0 gap-2">
+<div class="paged-search grid min-w-0 gap-2" role="group" aria-label="Buscar @EntityName" aria-busy="@(_loading ? "true" : "false")">
     <label for="@InputId" class="grid gap-1.5 text-sm font-semibold text-slate-700">Buscar @EntityName</label>
     <SearchField InputId="@InputId" Value="@_search" ValueChanged="SearchChangedAsync" InputStarted="BeginSearchAsync" Placeholder="@Placeholder" />
-    @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Reintentar</button></div> }
-    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">
+    @if (_error is not null) { <div class="grid gap-2"><div class="inline-error" role="alert">@_error</div><button type="button" class="button button-secondary button-small justify-self-start" @onclick="LoadAsync" disabled="@(_loading || Disabled)"><AppIcon Name="refresh" />Reintentar</button></div> }
+    <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">
         @SelectionLabel
-        <select class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@SelectedId" @onchange="SelectionChangedAsync" disabled="@(_loading || _items.Count == 0 || Disabled)">
-            <option value="">@(_items.Count == 0 ? $"No hay {EntityName} coincidentes" : EmptySelectionLabel ?? $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
-            @if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) { <option value="@SelectedId">@(SelectedLabel ?? _selectedLabel ?? $"{SelectionLabel} seleccionado")</option> }
-            @foreach (var item in _items) { <option value="@GetId(item)">@GetLabel(item)</option> }
+        @* Al cargar la página, la opción provisional puede pasar a formar parte de la lista.
+           Recrear solo el selector al reemplazar los resultados evita que el navegador vuelva al primer elemento. *@
+        <select @key="_items" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" value="@(SelectedId == Guid.Empty ? string.Empty : SelectedId.ToString())" @onchange="SelectionChangedAsync" disabled="@(_loading || _error is not null || _items.Count == 0 || Disabled)">
+            <option value="">@(_error is not null ? "Consulta pendiente" : _items.Count == 0 ? $"No hay {EntityName} coincidentes" : EmptySelectionLabel ?? $"Selecciona {SelectionLabel.ToLowerInvariant()}")</option>
+            @if (SelectedId != Guid.Empty && _items.All(item => GetId(item) != SelectedId)) { <option value="@SelectedId" selected>@(SelectedLabel ?? _selectedLabel ?? $"{SelectionLabel} seleccionado")</option> }
+            @foreach (var item in _items) { <option value="@GetId(item)" selected="@(GetId(item) == SelectedId)">@GetLabel(item)</option> }
         </select>
     </label>
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span role="status">@(_loading ? "Buscando…" : $"{_totalItems} {EntityName} · página {_page} de {TotalPages}")</span>
+        <span role="status">@(_loading ? "Buscando…" : _error is not null ? $"Página {_page} sin actualizar" : $"{_totalItems} {EntityName} · página {_page} de {TotalPages}")</span>
         <div class="flex gap-1">
-            <button type="button" class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading || Disabled)"><AppIcon Name="arrow-left" />Anterior</button>
-            <button type="button" class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading || Disabled)"><AppIcon Name="arrow-right" />Siguiente</button>
+            <PageControls Previous="PreviousPageAsync" Next="NextPageAsync" PreviousDisabled="@(_page <= 1 || _loading || Disabled || _error is not null)" NextDisabled="@(_page >= TotalPages || _loading || Disabled || _error is not null)" />
         </div>
     </div>
 </div>
@@ -67,14 +68,14 @@
 
     private async Task PreviousPageAsync()
     {
-        if (_page <= 1 || _loading) return;
+        if (_page <= 1 || _loading || Disabled || _error is not null) return;
         _page--;
         await LoadAsync();
     }
 
     private async Task NextPageAsync()
     {
-        if (_page >= TotalPages || _loading) return;
+        if (_page >= TotalPages || _loading || Disabled || _error is not null) return;
         _page++;
         await LoadAsync();
     }
@@ -97,6 +98,9 @@
         catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (currentLoad.IsCancellationRequested) return;
+            _items = [];
+            _totalItems = 0;
             Logger.LogError(ex, "No se pudo cargar el selector de {EntityName}.", EntityName);
             _error = $"No se pudo cargar {EntityName}. Inténtalo de nuevo.";
         }
@@ -109,7 +113,7 @@
 
     private async Task SelectionChangedAsync(ChangeEventArgs args)
     {
-        if (_loading || Disabled) return;
+        if (_loading || Disabled || _error is not null) return;
         var id = Guid.TryParse(args.Value?.ToString(), out var parsed) ? parsed : Guid.Empty;
         var selectedItem = _items.FirstOrDefault(item => GetId(item) == id);
         _selectedLabel = selectedItem is null ? null : GetLabel(selectedItem);

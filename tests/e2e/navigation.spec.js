@@ -81,9 +81,8 @@ test('POS presenta el QR configurado para un medio de pago y su endpoint devuelv
   await createPanel.getByRole('button', { name: 'Agregar medio' }).click();
   await expect(page.getByText(/Medio de pago creado\./)).toBeVisible();
 
-  const posPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await posPageInteractive;
+  await waitForPosClient(page);
   await page.getByLabel('Medio de pago', { exact: true }).selectOption({ label: 'Transferencia QR E2E' });
   const qrImage = page.getByRole('img', { name: 'Código QR para pagar con Transferencia QR E2E' });
   await expect(qrImage).toBeVisible();
@@ -143,7 +142,7 @@ test('conciliación bancaria importa extractos con débito y crédito separados 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado', async ({ page }) => {
+test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
     window.__ojunnySySPrintCalls = 0;
@@ -151,13 +150,12 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
   });
   await signIn(page);
   await ensureCashClosed(page);
-  const posPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await posPageInteractive;
+  await waitForPosClient(page);
 
   await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toBeVisible();
   await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
-  await expect(page.getByRole('heading', { name: 'Orden' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Venta actual' }).getByRole('heading', { name: 'Venta', exact: true })).toBeVisible();
   await page.locator('#pos-checkout').click();
   const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
   await expect(openingDialog).toBeVisible();
@@ -173,10 +171,16 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
 
   await page.getByLabel('Cantidad a devolver de Café de origen · 250 g').fill('1');
   await expect(page.getByText('Crédito estimado:').locator('..')).toContainText('RD$566.40');
+  await page.getByText('Comparar con otro artículo',{exact:true}).click();
+  await page.getByLabel('Total del reemplazo con impuestos').fill('600');
+  await expect(page.locator('#exchange-preview')).toContainText('33.60 más caro');
+  await page.locator('#exchange-preview').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('cambio-1280.png'), animations: 'disabled' });
   await page.getByLabel('Medio de reembolso (solo si el valor ya fue pagado)').selectOption({ label: 'Efectivo' });
   await page.getByRole('button', { name: 'Registrar devolución' }).click();
   await expect(page.getByText('Devolución registrada con su nota de crédito y movimiento contable.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Notas de crédito registradas' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Documentos de posventa' })).toHaveCount(0);
   await expect(page.locator('article.receipt-paper')).toContainText('Café de origen · 250 g');
 
   await page.getByRole('link', { name: 'Volver al punto de venta' }).click();
@@ -194,9 +198,8 @@ test('venta en efectivo recorre POS, recibo y cierre de caja con saldo cuadrado'
 test('POS responde a 320/390/1366 px y al ancho equivalente a zoom 200 %, con foco de teclado en búsqueda', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);
-  const interactive = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await interactive;
+  await waitForPosClient(page);
   await expect(page.getByRole('textbox', { name: 'Buscar productos' })).toBeVisible({ timeout: 60_000 });
 
   const screenshots = process.env.OJUNNYSYS_QA_SCREENSHOT_DIR || require('node:path').resolve('test-results/pos-park-auth-responsive');
@@ -223,9 +226,8 @@ test('venta en espera se retoma en otro terminal con vendedor revalidado y se pu
   expect(sellers.length).toBeGreaterThan(0);
   const sellerId = sellers[0].id;
   const cardMethod = paymentOptions.find(method => method.type === 1 || method.type === 'Card');
-  const interactive = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await interactive;
+  await waitForPosClient(page);
   await page.locator('#seller').selectOption(sellerId);
   if (cardMethod) await page.getByRole('combobox', { name: 'Medio de pago' }).selectOption(cardMethod.id);
   const product = page.getByRole('button', { name: /Café de origen · 250 g/ });
@@ -235,9 +237,8 @@ test('venta en espera se retoma en otro terminal con vendedor revalidado y se pu
 
   const otherTerminal = await page.context().newPage();
   try {
-    const otherInteractive = waitForInteractiveRender(otherTerminal);
     await otherTerminal.goto('/app/pos');
-    await otherInteractive;
+    await waitForPosClient(otherTerminal);
     const parkedSales = otherTerminal.locator('details').filter({ hasText: 'Ventas en espera' });
     await expect(parkedSales).toBeVisible();
     await parkedSales.locator('summary').click();
@@ -278,9 +279,8 @@ test('venta a crédito conserva cliente, vencimiento, lista y NCF al reanudarse'
   const customers = customerPage.items;
   const lists = await (await page.request.get('/api/v1/pos/client/price-lists')).json();
   const ncfTypes = await (await page.request.get('/api/v1/pos/client/ncf-types')).json();
-  const interactive = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await interactive;
+  await waitForPosClient(page);
   await page.locator('#pos-customer-selection').selectOption(customers[0].id);
   await page.locator('#sale-mode').selectOption('True');
   const dueDate = new Date();
@@ -296,9 +296,8 @@ test('venta a crédito conserva cliente, vencimiento, lista y NCF al reanudarse'
 
   const otherTerminal = await page.context().newPage();
   try {
-    const otherInteractive = waitForInteractiveRender(otherTerminal);
     await otherTerminal.goto('/app/pos');
-    await otherInteractive;
+    await waitForPosClient(otherTerminal);
     const parkedSales = otherTerminal.locator('details').filter({ hasText: 'Ventas en espera' });
     await expect(parkedSales).toBeVisible();
     await parkedSales.locator('summary').click();
@@ -908,9 +907,8 @@ test('POS busca cualquier cliente y conserva la selección al cambiar de página
       createdCustomers.push(await response.json());
     }
 
-    const interactive = waitForInteractiveRender(page);
     await page.goto('/app/pos');
-    await interactive;
+    await waitForPosClient(page);
     const search = page.getByLabel('Buscar cliente');
     const selection = page.locator('#pos-customer-selection');
     const targetCustomer = createdCustomers.at(-1);
@@ -944,7 +942,12 @@ test('diseñador no imprime ni exporta ventas bajo un tipo sin fuente', async ({
   const paper = page.locator('.report-designer-page');
   await type.selectOption('Reporte de ventas');
   await page.locator('[data-report-component]').filter({ hasText: 'Gráfico' }).click();
-  await expect(paper).toContainText('VENTAS · ÚLTIMOS 30 DÍAS');
+  await expect(paper).toContainText('Ventas netas por día');
+  const period = /Ventas del (\d{2}\/\d{2}\/\d{4}) al (\d{2}\/\d{2}\/\d{4})/;
+  await expect(paper).toContainText(period);
+  const [, first, last] = period.exec(await paper.innerText());
+  const utcDay = day => Date.parse(day.split('/').reverse().join('-') + 'T00:00:00Z');
+  expect((utcDay(last) - utcDay(first)) / 86400000).toBe(29);
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Exportar ventas CSV', exact: true }).click();
   const sales = await downloading;
@@ -958,13 +961,13 @@ test('diseñador no imprime ni exporta ventas bajo un tipo sin fuente', async ({
     await expect(page.getByText(/No tiene una fuente de datos para imprimir ni exportar/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Imprimir', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Exportar CSV', exact: true })).toBeDisabled();
-    await expect(paper).not.toContainText('VENTAS · ÚLTIMOS 30 DÍAS');
+    await expect(paper).not.toContainText('Ventas netas por día');
     await expect(paper).not.toContainText('SUBTOTAL');
   }
 
   await type.selectOption('Factura de venta');
   await expect(page.getByRole('button', { name: 'Exportar CSV', exact: true })).toBeDisabled();
-  await expect(paper).not.toContainText('VENTAS · ÚLTIMOS 30 DÍAS');
+  await expect(paper).not.toContainText('Ventas netas por día');
 });
 
 test('diseñador permite mover controles y elegir rollo POS de 58 mm', async ({ page }) => {
@@ -1046,9 +1049,8 @@ test('la plantilla aplicada desde el diseñador controla el recibo real del POS'
   try {
     await ensureCashClosed(page);
     await ensureCashOpen(page);
-    const posReady = waitForInteractiveRender(page);
     await page.goto('/app/pos');
-    await posReady;
+    await waitForPosClient(page);
     await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
     await page.locator('#pos-checkout').click();
     const openingDialog = page.getByRole('dialog', { name: 'Abre el turno para cobrar' });
@@ -1142,7 +1144,7 @@ test('POS cliente conserva el borrador al perder la red y valida el catálogo al
 
   await page.goto('/app/pos');
   await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: /Café de origen · 250 g/ }).click();
+  await page.locator('button.pos-product-action').filter({ hasText: 'Café de origen · 250 g' }).click();
   await expect(page.getByText(/Borrador cifrado guardado en este dispositivo/)).toBeVisible();
 
   await page.context().setOffline(true);
@@ -1151,18 +1153,18 @@ test('POS cliente conserva el borrador al perder la red y valida el catálogo al
   await expect(page.getByText(/catálogo cifrado guardado en este dispositivo/i)).toBeVisible();
   await page.getByLabel('Buscar productos').fill('Café de origen');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toBeVisible();
+  await expect(page.locator('button.pos-product-action').filter({ hasText: 'Café de origen · 250 g' })).toBeVisible();
   await page.getByLabel('Buscar productos').fill('ARTICULO-SIN-CACHE');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect(page.getByText('No encontramos productos disponibles para esta terminal.')).toBeVisible();
   await page.getByLabel('Buscar productos').fill('Café de origen');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toBeVisible();
+  await expect(page.locator('button.pos-product-action').filter({ hasText: 'Café de origen · 250 g' })).toBeVisible();
 
   await page.context().setOffline(false);
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('status').filter({ hasText: /Conexión restablecida · revisa el borrador/ })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole('button', { name: /Café de origen · 250 g/ })).toContainText('1 en orden');
+  await expect(page.locator('button.pos-product-action').filter({ hasText: 'Café de origen · 250 g' })).toContainText('1 en la venta');
 });
 
 test('el historial conserva, busca y filtra la venta con devolución', async ({ page }) => {
@@ -1191,7 +1193,7 @@ test('venta a crédito crea cartera y el cobro la liquida con recibo', async ({ 
   await page.getByLabel('Forma de venta').selectOption({ label: 'A crédito' });
   await expect(page.getByLabel('Forma de venta')).toHaveValue('True');
   await expect(page.getByLabel('Vencimiento')).toBeVisible();
-  await page.getByLabel('Vencimiento').fill('2026-12-30');
+  await page.getByLabel('Vencimiento').fill(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 7 * 86_400_000)));
   await expect(page.locator('#pos-checkout')).toBeEnabled();
   const receiptNavigation = page.waitForURL(/\/app\/receipts\/[^?]+\?print=true$/, { timeout: 60_000 });
   await page.locator('#pos-checkout').click();
@@ -1227,6 +1229,19 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   await supplierDialog.getByLabel('Nombre comercial').fill(supplierName);
   await supplierDialog.getByRole('button', { name: 'Guardar proveedor' }).click();
   await expect(page.getByRole('status')).toContainText('Proveedor creado y disponible para compras');
+  await page.getByPlaceholder('Buscar por nombre, RNC, correo o teléfono…').fill(supplierName);
+  await page.getByRole('button', { name: 'Consultar ficha de ' + supplierName }).click();
+  const supplierFicha = page.getByRole('region', { name: supplierName });
+  await expect(supplierFicha).toBeVisible();
+  await expect(supplierFicha).toContainText('Activo');
+  await supplierFicha.getByRole('button', { name: 'Editar ficha' }).click();
+  const supplierEdit = page.getByRole('dialog', { name: 'Editar proveedor' });
+  await expect(supplierEdit.getByLabel('Nombre comercial')).toHaveValue(supplierName);
+  await supplierEdit.getByLabel('Notas').fill('Ficha de compra E2E ' + suffix);
+  await supplierEdit.getByRole('button', { name: 'Guardar proveedor' }).click();
+  await expect(supplierFicha).toContainText('Ficha de compra E2E ' + suffix);
+  await supplierFicha.getByRole('button', { name: 'Cerrar ficha' }).click();
+  await expect(supplierFicha).toBeHidden();
 
   await navigateMenu(page, 'Solicitudes de compra', /\/app\/purchase-requests$/);
   const product = page.getByRole('combobox', { name: 'Producto' });
@@ -1281,7 +1296,7 @@ test('compras conecta solicitud, aprobación, recepción, factura y pago', async
   const registerInvoice = page.getByRole('button', { name: 'Registrar factura' });
   await expect(registerInvoice).toBeEnabled();
   await registerInvoice.click();
-  await expect(page.getByText(`✓ Factura ${invoiceNumber} conciliada por RD$ 566.40.`)).toBeVisible();
+  await expect(page.getByText(`Factura ${invoiceNumber} conciliada por RD$ 566.40.`)).toBeVisible();
 
   await navigateMenu(page, 'Cuentas por pagar', /\/app\/payables$/);
   const payable = page.locator('table tbody tr').filter({ hasText: invoiceNumber });
@@ -1431,13 +1446,15 @@ async function signIn(page) {
   await page.goto('/account/login?returnUrl=%2Fapp%2Fpos');
   await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
   await page.getByLabel('Contraseña').fill('E2e-local-2026!');
-  const interactive = waitForInteractiveRender(page);
-  const blazorConnected = page.waitForEvent('console', message =>
-    message.text().includes('/_blazor'));
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/app\/pos$/);
-  await blazorConnected;
-  await interactive;
+  await waitForPosClient(page);
+}
+
+async function waitForPosClient(page) {
+  // POS usa WebAssembly sin prerender. El circuito del HeadOutlet no indica que la caja esté lista.
+  await expect(page.locator('#pos-search')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#pos-search')).toBeEnabled();
 }
 
 test('una plantilla del diseñador resuelve datos reales en la orden de compra imprimible', async ({ page }) => {
@@ -1512,6 +1529,10 @@ test('una plantilla del diseñador resuelve datos reales en la orden de compra i
     await page.evaluate(() => { window.print = () => {}; });
     await page.getByRole('button', { name: 'Imprimir / guardar PDF' }).click();
     await expect(page.locator('#ojunnysy-receipt-page-size')).toBeAttached();
+    const article = page.locator('#purchase-print-document[data-paper="roll"]');
+    await expect(article.locator('.purchase-roll-lines > div')).toHaveCount(order.lines.length);
+    await expect(article).toContainText(order.lines[0].productName);
+    expect(await article.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
     const roll = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
     const box = roll.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
     expect(Number(box[1])).toBeCloseTo(width * 72 / 25.4, 0);
@@ -1584,11 +1605,11 @@ test('POS deja el catálogo visible al entrar y se ajusta al móvil sin desborda
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(product).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Ver orden', exact: true }).click();
-  const orderPanel = page.getByRole('complementary', { name: 'Orden actual' });
+  await page.getByRole('button', { name: 'Ver venta', exact: true }).click();
+  const orderPanel = page.getByRole('complementary', { name: 'Venta actual' });
   await expect(orderPanel).toBeVisible();
   await expect(orderPanel.locator('#pos-checkout')).toBeInViewport();
-  await orderPanel.getByRole('button', { name: 'Cerrar orden', exact: true }).click();
+  await orderPanel.getByRole('button', { name: 'Cerrar panel de venta', exact: true }).click();
   await page.getByRole('button', { name: 'Impresión rápida', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Impresión rápida' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -1839,7 +1860,7 @@ test('usuarios permite crear roles con permisos y asignar varios roles por perso
   const usersPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/users');
   await usersPageInteractive;
-
+  const memberEmail = `operador-${randomUUID()}@example.test`;
   const roleName = `Auditor E2E ${Date.now()}`;
   await page.getByRole('button', { name: /Crear rol/ }).click();
   await page.getByLabel('Nombre del rol').fill(roleName);
@@ -1848,11 +1869,11 @@ test('usuarios permite crear roles con permisos y asignar varios roles por perso
   await page.getByRole('button', { name: 'Guardar rol' }).click();
   await expect(page.getByRole('status')).toContainText('Rol guardado.');
   const customRole = page.locator('li').filter({ hasText: roleName });
-  await expect(customRole).toContainText('1 permisos');
+  await expect(customRole).toContainText('1 permiso');
 
   await page.getByRole('button', { name: /Agregar usuario/ }).click();
   await page.getByLabel('Nombre completo').fill('Operador con roles E2E');
-  await page.getByLabel('Correo electrónico').fill(`operador-${Date.now()}@example.test`);
+  await page.getByLabel('Correo electrónico').fill(memberEmail);
   const inviteRole = page.locator('label').filter({ has: page.getByText(roleName, { exact: true }) });
   await inviteRole.getByRole('checkbox').check();
   const cashierRole = page.locator('label').filter({ has: page.getByText('Cajero', { exact: true }) });
@@ -1862,7 +1883,7 @@ test('usuarios permite crear roles con permisos y asignar varios roles por perso
   await expect(page.getByRole('heading', { name: invitationHeading })).toBeVisible();
   await page.getByRole('button', { name: 'Entendido' }).click();
 
-  const member = page.locator('tr').filter({ hasText: 'Operador con roles E2E' });
+  const member = page.getByRole('row').filter({ hasText: memberEmail });
   await expect(member).toContainText(roleName);
   await expect(member).toContainText('Cajero');
   await member.getByRole('button', { name: 'Asignar roles' }).click();
@@ -1901,14 +1922,13 @@ test('POS señala cambios del catálogo en el borrador y exige revisarlos antes 
   const { product } = await createIsolatedPosProduct(page, 'CAT');
   const updatedName = `${product.name} actualizado`;
   const updatedSku = `${product.sku}-ACT`;
-  const posReady = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await posReady;
+  await waitForPosClient(page);
   await page.getByLabel('Buscar productos').fill(product.sku);
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await page.getByRole('button', { name: new RegExp(product.sku) }).click();
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await expect(page.getByText(/Orden guardada en este dispositivo/)).toBeVisible();
+  await expect(page.getByText(/Borrador de venta guardado en este dispositivo/)).toBeVisible();
 
   const productsPageInteractive = waitForInteractiveRender(page);
   await page.goto('/app/products');
@@ -1960,9 +1980,8 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
   await ensureCashClosed(page);
   await ensureCashOpen(page);
 
-  const posReady = waitForInteractiveRender(page);
   await page.goto('/app/pos');
-  await posReady;
+  await waitForPosClient(page);
   await page.locator('#pos-register').selectOption(register.code);
   await page.getByLabel('Buscar productos').fill(product.sku);
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
@@ -1994,7 +2013,7 @@ test('reporte de rentabilidad muestra costos por producto y exporta CSV', async 
 test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluciones y cartera', async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page);
-  await page.goto('/app');
+  await Promise.all([waitForInteractiveRender(page), page.goto('/app')]);
   await expect(page.getByRole('heading', { name: 'Actividad y resultados' })).toBeVisible();
   await expect(page.getByText('VENTAS BRUTAS', { exact: true })).toBeVisible();
   await expect(page.getByText('DEVOLUCIONES', { exact: true })).toBeVisible();
@@ -2008,12 +2027,12 @@ test('resumen del negocio filtra períodos y muestra ventas, impuestos, devoluci
 
   await page.getByRole('button', { name: 'Organizar tablero' }).click();
   await page.getByRole('button', { name: 'Restaurar valores iniciales' }).click();
-  await expect(page.getByRole('status')).toContainText('Se restauraron las secciones y el orden iniciales');
+  await expect(page.getByRole('region', { name: 'Organiza tu tablero' }).getByRole('status')).toContainText('Se restauraron las secciones y el orden iniciales');
   await page.getByRole('button', { name: 'Subir Indicadores de hoy e inventario' }).click();
   await page.getByRole('checkbox', { name: 'Tendencia diaria de ventas' }).uncheck();
   await page.getByRole('button', { name: 'Guardar tablero' }).click();
-  await expect(page.getByRole('status')).toContainText('Tu tablero se guardó');
-  await page.reload();
+  await expect(page.getByRole('region', { name: 'Organiza tu tablero' }).getByRole('status')).toContainText('Tu tablero se guardó');
+  await Promise.all([waitForInteractiveRender(page), page.reload()]);
   await expect(page.getByRole('heading', { name: 'Actividad y resultados' })).toBeVisible();
   await expect(page.locator('[data-dashboard-widget="daily-sales"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Organizar tablero' }).click();

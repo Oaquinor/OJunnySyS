@@ -15,19 +15,19 @@
 else if (_order is null || _settings is null) { <EmptyState Title="No encontramos la orden de compra" Description="El documento no está disponible para esta empresa." /> }
 else
 {
-    <div class="mx-auto mb-4 flex max-w-5xl flex-wrap items-end justify-between gap-3 print:hidden">
-        <a class="button button-secondary" href="/app/purchases">Volver a compras</a>
+    <div class="purchase-document-actions mx-auto mb-4 flex max-w-5xl flex-wrap items-end justify-between gap-3 print:hidden">
+        <a class="button button-secondary" href="/app/purchases"><AppIcon Name="arrow-left" />Volver a compras</a>
         @if (_templates.Count > 0) { <label class="grid gap-1.5 text-sm font-semibold">Plantilla de impresión<select class="min-h-11 rounded-xl border border-slate-200 px-3" @bind="_templateId"><option value="">Formato estándar</option>@foreach (var template in _templates) { <option value="@template.Id">@template.Name</option> }</select></label> }
         <button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir / guardar PDF</button>
-        <button class="button button-secondary" disabled="@_exporting" @onclick="ExportAsync"><AppIcon Name="arrow-right" />Exportar compra CSV</button>
+        <button class="button button-secondary" disabled="@_exporting" @onclick="ExportAsync"><AppIcon Name="download" />Exportar compra CSV</button>
     </div>
     @if (_exportError is not null) { <p class="inline-error print:hidden" role="alert">@_exportError</p> }
-    <article id="purchase-print-document" class="quote-printable mx-auto grid w-[var(--document-width)] max-w-full gap-6 rounded-2xl border border-slate-200 bg-white p-[var(--document-margin)] print:rounded-none print:border-0 print:p-0 print:shadow-none" style="--document-width:@Paper.WidthCss;--document-margin:@Paper.MarginCss">
+    <article id="purchase-print-document" data-paper="@(Paper.Continuous ? "roll" : "sheet")" class="quote-printable mx-auto grid w-[var(--document-width)] max-w-full gap-6 rounded-2xl border border-slate-200 bg-white p-[var(--document-margin)] print:rounded-none print:border-0 print:p-0 print:shadow-none" style="--document-width:@Paper.WidthCss;--document-margin:@Paper.MarginCss">
         <header class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4"><div class="grid gap-1"><strong class="text-lg">@(_settings.LegalName.Length > 0 ? _settings.LegalName : _settings.Name)</strong><span>@_settings.TaxIdentifier</span><span>@_settings.BusinessAddress</span></div><div class="grid gap-1 text-right"><h1 class="m-0 text-xl font-bold">Orden de compra</h1><strong>@_order.Number</strong><span>@Clock.ToBusinessTime(_order.CreatedAtUtc).ToString("dd/MM/yyyy")</span></div></header>
         <section class="grid gap-2 sm:grid-cols-2"><div><strong>Proveedor:</strong> @_order.SupplierName</div><div><strong>Referencia:</strong> @(_order.Reference ?? "—")</div><div><strong>Vencimiento:</strong> @(_order.DueDate?.ToString("dd/MM/yyyy") ?? "—")</div><div><strong>Estado:</strong> @StatusLabel(_order.Status)</div></section>
         @if (Definition is { } definition) { <ReportTemplateLayout Definition="definition" Fields="DocumentFields" Detail="OrderLines" /> }
         else { @OrderLines }
-        <section class="grid gap-2 border-t border-slate-200 pt-4 text-right"><div>Subtotal: <strong>@Money(_order.Subtotal)</strong></div><div>Impuestos: <strong>@Money(_order.TaxAmount)</strong></div><div class="text-lg">Total: <strong>@Money(_order.Total)</strong></div></section>
+        <section class="grid break-inside-avoid gap-2 border-t border-slate-200 pt-4 text-right"><div>Subtotal: <strong>@Money(_order.Subtotal)</strong></div><div>Impuestos: <strong>@Money(_order.TaxAmount)</strong></div><div class="text-lg">Total: <strong>@Money(_order.Total)</strong></div></section>
         <footer class="border-t border-slate-200 pt-4 text-xs text-slate-600">Orden de compra · no constituye factura ni acredita recepción de mercancía. Documento generado por OJunnySyS.</footer>
     </article>
 }
@@ -38,6 +38,7 @@ else
     private TenantBusinessSettingsDto? _settings;
     private IReadOnlyList<ReportTemplateDto> _templates = [];
     private Guid? _templateId;
+    private long _loadVersion;
     private bool _loading = true;
     private bool _exporting;
     private string? _exportError;
@@ -55,20 +56,31 @@ else
         ["compra.subtotal"] = Money(_order.Subtotal), ["compra.impuestos"] = Money(_order.TaxAmount), ["compra.total"] = Money(_order.Total),
         ["reporte.titulo"] = "Orden de compra"
     };
-    private RenderFragment OrderLines => @<PurchaseOrderLines Order="_order!" />;
+    private RenderFragment OrderLines => @<PurchaseOrderLines Order="_order!" Continuous="Paper.Continuous" />;
     protected override async Task OnParametersSetAsync()
     {
+        var version = ++_loadVersion;
+        var orderId = OrderId;
         _loading = true;
+        _exportError = null;
+        _order = null;
+        _templateId = null;
+        _templates = [];
         try
         {
-            _order = await Store.GetPurchaseOrderAsync(OrderId);
-            _settings = await Settings.GetAsync();
+            var order = await Store.GetPurchaseOrderAsync(orderId);
+            var settings = await Settings.GetAsync();
             var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            IReadOnlyList<ReportTemplateDto> templates = [];
             if (user.HasClaim(TenantPermissions.ClaimType, TenantPermissions.ReportsRead))
-                _templates = (await Templates.GetAsync()).Where(x => x.IsActive && x.ReportType == "Orden de compra").ToArray();
+                templates = (await Templates.GetAsync()).Where(x => x.IsActive && x.ReportType == "Orden de compra").ToArray();
+            if (version != _loadVersion) return;
+            _order = order;
+            _settings = settings;
+            _templates = templates;
         }
-        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la orden imprimible {OrderId}.", OrderId); _order = null; }
-        finally { _loading = false; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar la orden imprimible {OrderId}.", orderId); }
+        finally { if (version == _loadVersion) _loading = false; }
     }
     private Task PrintAsync() => JS.InvokeVoidAsync("printReportDocument", "#purchase-print-document", Paper.WidthMm, Paper.HeightMm, Paper.MarginMm, Paper.Continuous).AsTask();
     private async Task ExportAsync()
@@ -77,9 +89,18 @@ else
         _exporting = true; _exportError = null;
         try
         {
+            var version = _loadVersion;
             var current = await Store.GetPurchaseOrderAsync(OrderId) ?? throw new DomainException("La orden ya no está disponible.");
+            if (version != _loadVersion || _order?.Id != current.Id) return;
+            if (current.Status != _order.Status || current.AmountPaid != _order.AmountPaid || current.BalanceDue != _order.BalanceDue || !current.Lines.OrderBy(x => x.Id).SequenceEqual(_order.Lines.OrderBy(x => x.Id)))
+            {
+                _order = current;
+                _exportError = "La orden cambió. Revisa los datos actualizados antes de descargar el CSV.";
+                return;
+            }
             var date = DateOnly.FromDateTime(Clock.ToBusinessTime(current.CreatedAtUtc).DateTime);
             await Audit.RecordReportExportAsync(new(ReportExportType.PurchaseOrder, date, date, HasDocumentFilter: true));
+            if (version != _loadVersion) return;
             await JS.InvokeVoidAsync("ojunny.downloadText", $"{current.Number}.csv", PurchaseOrderCsvWriter.Write(current), "text/csv;charset=utf-8");
         }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo exportar la orden {OrderId}.", OrderId); _exportError = "No se pudo preparar la descarga. Intenta nuevamente."; }

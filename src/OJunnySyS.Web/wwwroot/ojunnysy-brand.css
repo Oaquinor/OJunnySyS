@@ -174,7 +174,7 @@
   gap: .1rem;
 }
 .workspace-company-copy > span {
-  color: #75857b;
+  color: #576860;
   font-size: .59rem;
   font-weight: 800;
   letter-spacing: .14em;
@@ -533,4 +533,167 @@
   .workspace-topbar::after {
     display: none !important;
   }
+}
+
+/* Atelier workspace: light editorial surface, a quiet ledger and precise accents.
+   Scope to MainLayout; the independently hosted POS keeps its established theme. */
+@media screen {
+.workspace-atelier {
+  --atelier-ink: var(--color-ink);
+  --atelier-muted: #5c6865;
+  --atelier-line: #dce1df;
+  --atelier-paper: #f3f4f3;
+  --atelier-jade: var(--color-brand-600);
+  --atelier-wash: #eaf1ed;
+  color: var(--atelier-ink);
+  background: var(--atelier-paper);
+}
+.workspace-atelier .workspace-sidebar {
+  background: #fff !important;
+  color: var(--atelier-ink);
+  border-color: var(--atelier-line) !important;
+}
+.workspace-atelier .workspace-sidebar::before { background: none; }
+.workspace-atelier .workspace-sidebar::after {
+  background: linear-gradient(90deg,var(--atelier-jade) 0 46px,#c7a56b 46px 74px,transparent 74px);
+}
+.workspace-atelier .workspace-brand-note { color:#62746d; letter-spacing:.1em; margin-top:.2rem; }
+.workspace-atelier .workspace-nav-main nav > span { color:#62706b; margin-bottom:.3rem; letter-spacing:.095em; }
+.workspace-atelier .workspace-sidebar .workspace-nav-main nav a {
+  min-height:2.75rem; color:#475854; padding-inline:.8rem; border-radius:.5rem;
+  font-weight:550; background:transparent; box-shadow:none;
+}
+.workspace-atelier .workspace-sidebar .workspace-nav-main nav a:hover { color:#183f32; background:#f0f3f1; border-color:transparent; }
+.workspace-atelier .workspace-sidebar .workspace-nav-main nav a.is-current {
+  color:#184e3c; background:#e9f1ec; border-color:transparent;
+  box-shadow:inset 3px 0 0 var(--atelier-jade); font-weight:700;
+}
+.workspace-atelier .workspace-sidebar .workspace-nav-main nav details > summary { color:#566460; letter-spacing:.055em; font-size:.73rem; }
+.workspace-atelier .workspace-sidebar .workspace-nav-main nav details > summary:hover { color:#183f32; background:#f0f3f1; }
+.workspace-atelier .workspace-sidebar .workspace-nav-main nav details > div { border-color:#e0e5e2; }
+.workspace-atelier .workspace-nav-account { border-color:var(--atelier-line) !important; }
+.workspace-atelier .workspace-nav-account small { color:#5c6865; }
+.workspace-atelier .workspace-nav-account button { color:#334b41; background:#fff; border-color:var(--atelier-line); }
+.workspace-atelier .workspace-nav-account button:hover { background:#eaf1ed; color:#174a38; }
+.workspace-atelier .workspace-topbar { background:#fff !important; box-shadow:none; min-height:4.1rem; }
+.workspace-atelier .workspace-topbar::after { background:transparent; }
+.workspace-atelier .workspace-company-mark { background:#eff2f0; color:#206c53; border:0; border-radius:.7rem; }
+.workspace-atelier .workspace-company-copy strong { font-size:.95rem; color:#233331; font-weight:700; }
+.workspace-topbar-actions { display:flex; align-items:center; gap:1.05rem; flex-shrink:0; }
+.workspace-module-context { color:#64726e; font-size:.83rem; border-left:1px solid #dce1df; padding-left:1rem; }
+.atelier-module-button,.atelier-icon-button { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:44px; padding:.6rem .85rem; border:1px solid #d9dedc; border-radius:.65rem; background:#fff; color:#29463b; font-size:.86rem; font-weight:650; }
+.atelier-icon-button { width:44px; padding:.5rem; }
+.atelier-module-button:hover,.atelier-icon-button:hover { background:#ecf2ee; border-color:#9eb9a9; }
+.atelier-module-switcher { position:fixed; z-index:70; top:4.35rem; right:clamp(.6rem,2vw,1.5rem); width:min(33rem,calc(100vw - 1.2rem)); max-height:calc(100dvh - 5rem); overflow:auto; display:grid; gap:.85rem; padding:1.05rem; background:#fff; border:1px solid #dce1df; border-radius:1rem; box-shadow:0 24px 75px #1c30272b; animation:atelier-enter .16s ease-out; overscroll-behavior:contain; }
+.atelier-switcher-heading { display:flex; justify-content:space-between; align-items:center; gap:.8rem; }
+.atelier-switcher-heading h2 { font-size:1.16rem; font-weight:700; margin:.15rem 0 0; color:#233331; }
+.atelier-module-search { display:flex; gap:.65rem; align-items:center; color:#426457; }
+.atelier-module-search input { flex:1; width:100%; min-width:0; padding:.7rem .8rem; }
+.atelier-switcher-list,.atelier-report-index { display:grid; }
+.atelier-module-row { display:flex; align-items:center; gap:.7rem; color:#304841; min-height:52px; padding:.6rem .4rem; border-bottom:1px solid #e5e9e7; }
+.atelier-module-row:last-child { border-bottom:0; }
+.atelier-module-row:hover,.atelier-module-row:focus-visible { background:#f2f5f3; border-radius:.5rem; }
+.atelier-module-icon { display:grid; place-items:center; width:2.25rem; height:2.25rem; flex:none; border-radius:50%; color:#2c6b58; background:#edf2ef; }
+.atelier-module-copy { display:grid; flex:1; min-width:0; gap:.15rem; }
+.atelier-module-copy strong { font-size:.88rem; font-weight:700; }
+.atelier-module-copy small,.atelier-search-count,.atelier-module-empty { color:#5c6865; font-size:.78rem; }
+.atelier-module-tag { font-size:.67rem; color:#23664f; font-weight:700; }
+.workspace-atelier .workspace-page-heading { border-color:#dce1df; padding-bottom:1.15rem; margin-bottom:1.2rem; }
+.workspace-atelier .workspace-page-heading h1 { color:var(--atelier-ink); font-family:Georgia, "Times New Roman", serif; font-size:clamp(1.9rem,2.55vw,2.55rem); font-weight:500; letter-spacing:-.035em; }
+.workspace-atelier .workspace-page-heading p { color:#56645f; font-size:.88rem; }
+.workspace-atelier .eyebrow { color:var(--color-bronze); font-weight:650; letter-spacing:.1em; }
+.workspace-atelier :is(.panel,.panel-card,.surface-card,.stat-card) { box-shadow:none; border-color:var(--atelier-line); border-radius:.65rem; }
+.workspace-atelier .panel-heading h2 { color:#293c35; font-size:1.06rem; letter-spacing:-.012em; }
+.workspace-atelier table th { background:#f4f5f4; color:#4e5d57; }
+.workspace-atelier table tbody tr:hover { background:#f7f9f7; }
+.workspace-atelier :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),select,textarea) { border-color:#b6c4c0; }
+.workspace-atelier .atelier-report-jump,.atelier-procurement-journey {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .65rem; padding:.65rem 0; border-block:1px solid #dce1df; margin-bottom:.95rem; color:#53646a; font-size:.81rem;
+}
+.atelier-report-jump a,.atelier-procurement-journey a { display:inline-flex; align-items:center; min-height:40px; padding:.4rem .55rem; color:#37564a; border-radius:.5rem; font-weight:600; }
+.atelier-report-jump a:hover,.atelier-procurement-journey a:hover { background:#e5eee8; }
+.atelier-journey-current { display:inline-flex; align-items:center; gap:.35rem; color:#1f674f; font-weight:750; padding:.4rem .55rem; }
+.atelier-report-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.75rem; padding:.75rem .35rem; border-bottom:1px solid #e0e6e2; }
+.atelier-report-entry:last-child { border-bottom:0; }
+.atelier-report-entry:hover { background:#f6f8f6; }
+.atelier-report-favorite { display:grid; gap:.2rem; padding:.65rem .75rem; border-left:2px solid #b39965; background:#f4f3ef; border-radius:.4rem; }
+.atelier-report-favorite strong { color:#233331; font-size:.86rem; }
+.atelier-report-favorite small { color:#566460; line-height:1.5; }
+.atelier-report-jump ~ [id], #sales-trend-heading, #sales-documents, #cash-reports { scroll-margin-top:5rem; }
+.atelier-trend-chart { padding: .5rem 1rem 1rem; }
+.atelier-trend-stat { display:grid; gap:.3rem; }
+.atelier-trend-stat span { font-size:.77rem; color:#596962; }
+.atelier-trend-stat strong { font-size:clamp(1.25rem,2.3vw,1.8rem); font-variant-numeric:tabular-nums; letter-spacing:-.03em; color:#254538; font-weight:700; overflow-wrap:anywhere; }
+.atelier-trend-chart svg { display:block; width:100%; height:auto; margin-top:.75rem; }
+.atelier-trend-axis { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.4rem .6rem; font-size:.7rem; color:#546760; }
+.atelier-small-note { font-size:.73rem; color:#64726d; margin:.75rem 0 0; line-height:1.5; }
+.atelier-chart-detail { border-top:1px solid #dce1df; padding:.4rem .9rem; }
+.atelier-chart-detail summary { cursor:pointer; display:flex; align-items:center; justify-content:space-between; min-height:42px; font-weight:650; color:#33594a; font-size:.82rem; }
+.atelier-directory-summary { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:1.35rem; border-bottom:1px solid #dce1df; padding:.35rem .2rem 1.25rem; margin-bottom:1rem; }
+.atelier-directory-summary h2 { margin:.25rem 0; font-size:1.28rem; letter-spacing:-.02em; font-weight:680; }
+.atelier-directory-summary p { color:#5a6a63; font-size:.84rem; line-height:1.5; margin:.35rem 0 0; max-width:38em; }
+.atelier-directory-stat { border-left:1px solid #dadfdd; padding-left:1.15rem; display:grid; align-content:start; gap:.65rem; min-width:7.2rem; }
+.atelier-directory-stat span { display:flex; align-items:center; gap:.4rem; font-size:.78rem; color:#54625c; }
+.atelier-directory-stat strong { font-size:1.85rem; font-weight:650; letter-spacing:-.06em; font-variant-numeric:tabular-nums; color:#263b32; }
+.active-dot,.inactive-dot { width:.5rem; height:.5rem; display:inline-block; border-radius:50%; background:#267759; flex:none; }
+.inactive-dot { background:#8b9491; }
+.atelier-supplier-row { border:0; background:transparent; display:flex; text-align:left; align-items:center; gap:.7rem; width:100%; min-height:44px; padding:.15rem 0; }
+.atelier-supplier-row span:last-child { display:grid; gap:.1rem; }
+.atelier-supplier-row small { color:#2e725b; font-size:.7rem; }
+.atelier-supplier-row:hover strong { text-decoration:underline; text-underline-offset:3px; }
+.atelier-supplier-letter { display:grid; place-items:center; flex:none; border-radius:.65rem; width:2.5rem; height:2.5rem; background:#e8eeea; color:#2b6550; font-weight:750; font-size:1rem; text-transform:uppercase; }
+.atelier-supplier-ficha { background:#fff; padding:1.2rem; margin-block:1rem; border:1px solid #dce1df; border-radius:.85rem; }
+.atelier-supplier-ficha header { display:flex; align-items:center; gap:.8rem; border-bottom:1px solid #e0e5e2; padding-bottom:1rem; }
+.atelier-supplier-ficha header div { flex:1; min-width:0; }
+.atelier-supplier-ficha h2 { font-size:1.35rem; font-weight:680; margin:.1rem 0; overflow-wrap:anywhere; }
+.atelier-supplier-ficha header div > span:last-child { font-size:.8rem; color:#52665b; }
+.atelier-supplier-ficha dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem 1rem; margin:1rem 0; }
+.atelier-supplier-ficha dt { color:#65736d; font-size:.75rem; margin-bottom:.25rem; }
+.atelier-supplier-ficha dd { color:#253d31; font-weight:550; font-size:.88rem; overflow-wrap:anywhere; }
+.atelier-supplier-ficha footer { display:flex; gap:.6rem; flex-wrap:wrap; }
+.atelier-drawer-backdrop { position:fixed; inset:0; z-index:80; background:#15272055; display:flex; justify-content:flex-end; animation:atelier-enter .16s ease-out; }
+.atelier-supplier-drawer { width:min(100%,38rem); height:100dvh; display:grid; align-content:start; gap:1.2rem; overflow:auto; overscroll-behavior:contain; background:#fff; padding:clamp(1rem,2.4vw,1.8rem); box-shadow:-15px 0 60px #12281d20; animation:atelier-drawer-enter .2s ease-out; }
+.atelier-form-section { font-size:.75rem; text-transform:uppercase; font-weight:700; letter-spacing:.09em; border-bottom:1px solid #e1e6e3; padding-bottom:.5rem; color:#607267; margin:.4rem 0 0; }
+.workspace-atelier .atelier-purchase-ledger,.workspace-atelier .atelier-metrics-ledger { gap:0; background:#fff; border:1px solid #dce1df; border-radius:.85rem; overflow:hidden; }
+.workspace-atelier .atelier-purchase-ledger > article,.workspace-atelier .atelier-metrics-ledger > * { border:0; border-radius:0; box-shadow:none; border-right:1px solid #e1e6e3; border-bottom:1px solid #e1e6e3; background:#fff; }
+.atelier-purchase-builder { border-top:3px solid #699280 !important; }
+}
+@media screen and (max-width:900px) { .workspace-module-context { display:none; } }
+@media screen and (max-width:767px) {
+  .workspace-atelier .workspace-topbar { min-height:3.5rem; }
+  .atelier-module-switcher { top:4rem; }
+  .atelier-directory-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
+  .atelier-directory-summary > div:first-child { grid-column:1/-1; }
+  .atelier-directory-stat { min-width:0; padding-left:.65rem; }
+  .atelier-supplier-ficha dl { grid-template-columns:1fr; }
+}
+@keyframes atelier-enter { from { opacity:0; transform:translateY(-3px); } to { opacity:1; transform:translateY(0); } }
+@keyframes atelier-drawer-enter { from { transform:translateX(20px); } to { transform:translateX(0); } }
+@media (prefers-reduced-motion:reduce) { .atelier-module-switcher,.atelier-drawer-backdrop,.atelier-supplier-drawer { animation:none!important; } }
+
+/* Acceso desde pantallas pequeñas y teclados externos. */
+.account-form-stage :is(form, form > div, input, label, .account-private-field) { min-width: 0; }
+.account-form-stage main { overflow-wrap: anywhere; }
+.account-form-stage .account-private-field { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .375rem; align-items: stretch; }
+.account-private-field button {
+  background: #f2f7f5; color: #115949; border: 1px solid #b7cec7;
+  border-radius: .65rem; font-size: .8125rem; font-weight: 700; padding: .45rem .65rem;
+}
+.account-form-stage :is(input, button, a, .validation-summary-errors):focus-visible {
+  outline: 3px solid #116b58; outline-offset: 2px;
+}
+.account-form-stage .input-validation-error { border-color: #a32940; }
+.account-form-stage input[type=checkbox] { min-height: 1.125rem; min-width: 1.125rem; }
+.account-form-stage label:has(input[type=checkbox]) { min-height: 44px; }
+.account-form-stage :is(button, a) { white-space: normal; }
+@media (max-width: 860px) {
+  .account-body { padding: .625rem; align-items: start; }
+  .account-brand-panel { padding: .875rem 1.125rem; }
+  .account-brand-panel :is(.account-brand-copy, .account-brand-footer, .account-brand-flow) { display: none; }
+  .account-brand-title { font-size: 1.25rem; margin-top: .25rem; }
+  .account-brand-title br { display: none; }
+  .account-brand-title span::before { content: " "; }
+  .account-form-stage input:not([type=checkbox]) { font-size: 1rem; }
+  .account-form-stage a { display: inline-flex; min-height: 44px; align-items: center; }
+  .account-form-stage .account-private-field button { padding-inline: .5rem; }
 }

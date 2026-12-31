@@ -1,0 +1,30 @@
+<section class="aging-overview mb-5 grid gap-3 border-y border-line py-4" aria-label="Resumen de vencimientos">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+        <div><h2 class="text-sm font-semibold text-slate-700">@Title al @Cutoff.ToString("dd/MM/yyyy")</h2>
+        <strong class="text-2xl tabular-nums text-ink">@Money(Total)</strong></div>
+        <span class="text-sm text-slate-600">@(Count == 1 ? "1 documento abierto" : $"{Count} documentos abiertos") · Todas las páginas</span>
+    </div>
+    <div class="aging-bands">
+    @foreach (var band in Bands)
+    {
+        <div class="aging-band">
+            <span>@band.Bucket <small class="text-slate-600">(@band.Count)</small></span>
+            @if (Total > 0)
+            {
+                <progress class="accent-brand-600" aria-hidden="true"
+                    value="@band.Balance.ToString(CultureInfo.InvariantCulture)" max="@Total.ToString(CultureInfo.InvariantCulture)"></progress>
+            }
+            <strong class="tabular-nums">@Money(band.Balance)</strong>
+        </div>
+    }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public DateOnly Cutoff { get; set; }
+    [Parameter] public int Count { get; set; }
+    [Parameter] public decimal Total { get; set; }
+    [Parameter, EditorRequired] public IEnumerable<(string Bucket, int Count, decimal Balance)> Bands { get; set; } = [];
+    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+}

@@ -12,11 +12,11 @@
 
 <PageTitle>Solicitudes de compra · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="COMPRAS / ABASTECIMIENTO" Title="Solicitudes de compra" Description="Registra necesidades, solicita aprobación y convierte las autorizadas en órdenes sin volver a capturar sus productos.">
-    <Actions><AuthorizeView Policy="PurchasingWrite"><Authorized><a class="button button-secondary" href="/app/purchases">Órdenes de compra</a><a class="button button-secondary" href="/app/suppliers">Proveedores</a></Authorized></AuthorizeView></Actions>
+    <Actions><AuthorizeView Policy="PurchasingWrite"><Authorized><a class="button button-secondary" href="/app/purchases"><AppIcon Name="cart" />Órdenes de compra</a><a class="button button-secondary" href="/app/suppliers"><AppIcon Name="company" />Proveedores</a></Authorized></AuthorizeView></Actions>
 </PageHeader>
 
 @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error mb-4" role="alert">@_error</div> }
-@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">✓ @_notice</div> }
+@if (!string.IsNullOrWhiteSpace(_notice)) { <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
 
 <div class="grid items-start gap-4 @(_canManagePurchases ? "xl:grid-cols-[minmax(20rem,0.75fr)_minmax(0,1.5fr)]" : "")">
     @if (_canManagePurchases)
@@ -25,11 +25,12 @@
         <div class="border-b border-line p-4"><span class="eyebrow">NUEVA SOLICITUD</span><h2 class="m-0 mt-1 font-display text-lg font-bold text-ink">Necesidad de compra</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">La solicitud no cambia inventario ni crea obligaciones.</p></div>
         <EditForm Model="_form" OnValidSubmit="CreateAsync" class="grid gap-4 p-4">
             <DataAnnotationsValidator />
+            <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0" disabled="@_saving">
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Almacén destino
                 <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.WarehouseId" @bind-Value:after="ResetSuggestions"><option value="">Selecciona almacén</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect>
             </label>
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Fecha requerida<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink" @bind-Value="_form.NeededBy" /></label>
-            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Justificación <span class="font-normal text-muted">Opcional</span><InputTextArea class="min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink" @bind-Value="_form.Justification" maxlength="1000" /></label>
+            <label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Justificación" /><InputTextArea class="min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink" @bind-Value="_form.Justification" maxlength="1000" /></label>
             <section class="grid min-w-0 gap-2 rounded-xl border border-line p-3" aria-labelledby="replenishment-heading">
                 <h3 id="replenishment-heading" class="m-0 font-semibold">Sugerencias por existencias bajas</h3>
                 <p class="m-0 text-sm text-muted">Hasta 20 productos con saldo o mínimo registrado y sin solicitud abierta. El borrador redondea el faltante hacia arriba a unidades enteras.</p>
@@ -43,7 +44,7 @@
                         }
                     </div>
                 </details>
-                <button type="button" class="button button-secondary justify-self-start" @onclick="LoadSuggestionsAsync" disabled="@(_form.WarehouseId == Guid.Empty || _suggestionsLoading || _saving)">Calcular reposición</button>
+                <button type="button" class="button button-secondary justify-self-start" @onclick="LoadSuggestionsAsync" disabled="@(_form.WarehouseId == Guid.Empty || _suggestionsLoading || _saving)"><AppIcon Name="inventory" />Calcular reposición</button>
                 @if (_suggestionsLoading) { <p class="m-0 text-sm" role="status">Consultando existencias…</p> }
                 else if (_suggestions is { Count: 0 }) { <p class="m-0 text-sm" role="status">No hay productos para sugerir.</p> }
                 else if (_suggestions is not null)
@@ -52,7 +53,7 @@
                     {
                         <div @key="suggestion.ProductId" class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-2 [overflow-wrap:anywhere]">
                             <span class="text-sm"><strong>@suggestion.ProductName</strong><small class="block text-muted">@suggestion.Sku · Saldo @suggestion.OnHand.ToString("0.####") · Mínimo @suggestion.Minimum.ToString("0.####") · Faltante @((suggestion.Minimum - suggestion.OnHand).ToString("0.####")) · Sugerido @suggestion.Quantity</small></span>
-                            <button type="button" class="button button-secondary button-small" @onclick="() => AddSuggestion(suggestion)" disabled="@(_saving || _form.Lines.Any(x => x.ProductId == suggestion.ProductId))" aria-label="Agregar sugerencia para @suggestion.ProductName">Agregar sugerencia</button>
+                            <button type="button" class="button button-secondary button-small" @onclick="() => AddSuggestion(suggestion)" disabled="@(_saving || _form.Lines.Any(x => x.ProductId == suggestion.ProductId))" aria-label="Agregar sugerencia para @suggestion.ProductName"><AppIcon Name="add" />Agregar sugerencia</button>
                         </div>
                     }
                 }
@@ -68,12 +69,32 @@
                 <div class="grid gap-2 rounded-xl border border-line bg-slate-50 p-3">
                     @foreach (var line in _form.Lines)
                     {
-                        <div class="flex items-center justify-between gap-3 border-b border-line pb-2 last:border-0 last:pb-0"><span class="min-w-0 text-sm font-medium text-ink">@line.ProductName <small class="block text-xs text-muted">@line.Sku · @line.Quantity unidad(es) · estimado @Money(line.EstimatedUnitCost)</small></span><button type="button" class="button button-secondary button-small" @onclick="() => RemoveLine(line.ProductId)" aria-label="Quitar @line.ProductName"><AppIcon Name="clear" />Quitar</button></div>
+                        <div @key="line.ProductId" class="grid grid-cols-2 gap-2 border-b border-line pb-3">
+                            <strong class="col-span-2 break-words text-sm">@line.ProductName · @line.Sku</strong>
+                            @if (line.EditedSuggestion)
+                            {
+                                <small class="col-span-2 text-muted">Línea manual. Se conserva al cambiar el mínimo o el almacén.</small>
+                            }
+                            <label class="grid gap-1 text-xs font-semibold">Unidades
+                                <input type="number" class="min-h-10 w-full rounded-xl border border-line px-2" min="1" step="1" required @bind="line.Quantity" @bind:event="oninput" @bind:after="() => PreserveLine(line)" />
+                            </label>
+                            <label class="grid gap-1 text-xs font-semibold">Estimado por unidad
+                                <input type="number" class="min-h-10 w-full rounded-xl border border-line px-2" min="0" step="0.01" required @bind="line.EstimatedUnitCost" @bind:event="oninput" @bind:after="() => PreserveLine(line)" />
+                            </label>
+                            <span class="self-center text-sm tabular-nums">@Money(line.Quantity * line.EstimatedUnitCost)</span>
+                            <button type="button" class="button button-secondary button-small justify-self-end" @onclick="() => RemoveLine(line.ProductId)" aria-label="Quitar @line.ProductName"><AppIcon Name="clear" />Quitar</button>
+                        </div>
                     }
+                    <strong class="text-sm tabular-nums" aria-live="polite">Estimado total · @Money(_form.Lines.Sum(x => x.Quantity * x.EstimatedUnitCost))</strong>
                 </div>
             }
             <ValidationSummary />
-            <button class="button button-primary w-full" type="submit" disabled="@(_saving || _form.WarehouseId == Guid.Empty || _form.Lines.Count == 0)"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar borrador")</button>
+            @if (_selectedProductId != Guid.Empty && _form.Lines.Count > 0)
+            {
+                <p class="text-sm text-amber-800" role="status">Agrega el producto seleccionado o quita la selección antes de guardar.</p>
+            }
+            <button class="button button-primary w-full" type="submit" disabled="@(_saving || _form.WarehouseId == Guid.Empty || _form.Lines.Count == 0 || _selectedProductId != Guid.Empty)"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar borrador")</button>
+            </fieldset>
         </EditForm>
     </section>
     }
@@ -81,25 +102,29 @@
     <section class="panel min-w-0 overflow-hidden">
         <div class="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.45fr)]">
             <SearchField InputId="purchase-request-search" @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Número, justificación o producto…" />
-            <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_status" @bind-Value:after="SearchAsync"><option value="">Todos los estados</option>@foreach (var state in Enum.GetValues<PurchaseRequestStatus>()) { <option value="@state">@StatusLabel(state)</option> }</InputSelect>
+            <InputSelect aria-label="Estado de la solicitud" class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_status" @bind-Value:after="SearchAsync"><option value="">Todos los estados</option>@foreach (var state in Enum.GetValues<PurchaseRequestStatus>()) { <option value="@state">@StatusLabel(state)</option> }</InputSelect>
         </div>
-        <AuthorizeView Policy="PurchasingApprove"><div class="border-b border-line px-4 pb-4"><label class="grid max-w-xl gap-1.5 text-xs font-semibold text-slate-600">Nota de aprobación o motivo de rechazo<InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal text-ink" @bind-Value="_decisionNote" maxlength="500" placeholder="Obligatoria al rechazar; opcional al aprobar" /></label></div></AuthorizeView>
         @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando solicitudes…</div> }
-        else if (_items.Count == 0) { <EmptyState Icon="↗" Title="No hay solicitudes" Description="Crea un borrador para iniciar el proceso de abastecimiento." /> }
+        else if (_items.Count == 0) { <EmptyState Icon="document" Title="No hay solicitudes" Description="Crea un borrador para iniciar el proceso de abastecimiento." /> }
         else
         {
             <div class="overflow-x-auto"><table class="w-full min-w-[58rem]"><thead><tr><th>SOLICITUD</th><th>PRODUCTOS</th><th>FECHA REQUERIDA</th><th>ESTADO</th><th>DECISIÓN / ORDEN</th><th>ACCIONES</th></tr></thead><tbody>
                 @foreach (var item in _items)
                 {
-                    <tr><td><strong class="font-mono text-xs text-slate-400">@item.Number</strong><small class="mt-1 block text-xs text-muted">@Clock.ToBusinessTime(item.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</small>@if (!string.IsNullOrWhiteSpace(item.Justification)) { <small class="mt-1 block max-w-52 whitespace-normal text-muted">@item.Justification</small> }</td>
+                    <tr @key="item.Id"><td><strong class="font-mono text-xs text-slate-400">@item.Number</strong><small class="mt-1 block text-xs text-muted">@Clock.ToBusinessTime(item.CreatedAtUtc).ToString("dd/MM/yyyy HH:mm")</small>@if (!string.IsNullOrWhiteSpace(item.Justification)) { <small class="mt-1 block max-w-52 whitespace-normal text-muted">@item.Justification</small> }</td>
                         <td class="whitespace-normal">@foreach (var line in item.Lines) { <span class="mb-1 block text-sm">@line.ProductName <small class="text-muted">× @line.Quantity</small></span> }</td>
                         <td>@item.NeededBy.ToString("dd/MM/yyyy")</td><td><span class="status-pill @(item.Status == PurchaseRequestStatus.Approved ? "" : "status-warning")"><i></i>@StatusLabel(item.Status)</span></td>
-                        <td class="whitespace-normal">@if (item.PurchaseOrderId is not null) { <a class="font-semibold text-brand-700 underline" href="/app/purchases">Orden generada</a> } else if (item.DecisionNote is not null) { <span class="text-sm text-muted">@item.DecisionNote</span> } else { <span class="text-muted">—</span> }</td>
+                        <td class="whitespace-normal">@if (item.PurchaseOrderId is not null) { if (_canManagePurchases) { <a class="font-semibold text-brand-700 underline" href="/app/purchases/@item.PurchaseOrderId/print"><AppIcon Name="print" />Orden generada</a> } else { <span>Orden generada</span> } } else if (item.DecisionNote is not null) { <span class="text-sm text-muted">@item.DecisionNote</span> } else { <span class="text-muted">—</span> }</td>
                         <td><div class="flex min-w-44 flex-wrap gap-1.5">
                             @if (item.Status == PurchaseRequestStatus.Draft && _canManagePurchases) { <button class="button button-secondary button-small" @onclick="() => SubmitAsync(item)" disabled="@_saving"><AppIcon Name="arrow-right" />Enviar</button> }
                             @if (item.Status == PurchaseRequestStatus.PendingApproval)
                             {
-                                <AuthorizeView Policy="PurchasingApprove"><Authorized><button class="button button-primary button-small" @onclick="() => DecideAsync(item, true)" disabled="@_saving"><AppIcon Name="check" />Aprobar</button><button class="button button-secondary button-small" @onclick="() => DecideAsync(item, false)" disabled="@_saving"><AppIcon Name="clear" />Rechazar</button></Authorized></AuthorizeView>
+                                <AuthorizeView Policy="PurchasingApprove"><Authorized>
+                                    <label class="grid w-full gap-1 text-xs font-semibold">Nota de decisión · @item.Number
+                                        <input class="min-h-10 rounded-lg border border-line px-2" maxlength="500" placeholder="Obligatoria al rechazar" disabled="@_saving"
+                                               value="@_decisionNotes.GetValueOrDefault(item.Id)" @oninput="e => _decisionNotes[item.Id] = e.Value?.ToString() ?? string.Empty" />
+                                    </label>
+                                    <button class="button button-primary button-small" @onclick="() => DecideAsync(item, true)" disabled="@_saving"><AppIcon Name="check" />Aprobar</button><button class="button button-secondary button-small" @onclick="() => DecideAsync(item, false)" disabled="@_saving"><AppIcon Name="clear" />Rechazar</button></Authorized></AuthorizeView>
                             }
                             @if (item.Status == PurchaseRequestStatus.Approved) { <AuthorizeView Policy="PurchasingWrite"><button class="button button-primary button-small" @onclick="() => OpenConversion(item)"><AppIcon Name="add" />Crear orden</button></AuthorizeView> }
                             @if (_canManagePurchases && item.Status is PurchaseRequestStatus.Draft or PurchaseRequestStatus.PendingApproval) { <button class="button button-secondary button-small" @onclick="() => CancelAsync(item)" disabled="@_saving"><AppIcon Name="close" />Cancelar</button> }
@@ -107,18 +132,24 @@
                     </tr>
                 }
             </tbody></table></div>
-            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de solicitudes"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav>
+            <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de solicitudes"><span class="text-sm text-muted">Mostrando @_items.Count de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><PageControls Previous="PreviousPageAsync" Next="NextPageAsync" PreviousDisabled="@(_page <= 1 || _loading)" NextDisabled="@(_page >= TotalPages || _loading)" /></div></nav>
         }
     </section>
 </div>
 
 @if (_conversion is not null)
 {
-    <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="CloseConversion">
+    <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
         <section class="grid max-h-[calc(100dvh-2rem)] w-full max-w-2xl content-start gap-4 overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="convert-request-title" @onclick:stopPropagation="true">
-            <div><span class="eyebrow">SOLICITUD APROBADA</span><h2 id="convert-request-title" class="m-0 mt-1 font-display text-xl font-bold text-ink">Convertir @_conversion.Number en orden</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">La orden conservará el enlace y las cantidades solicitadas. El costo estimado puede ajustarse después en la factura del proveedor.</p></div>
+            <div><span class="eyebrow">SOLICITUD APROBADA</span><h2 id="convert-request-title" class="m-0 mt-1 font-display text-xl font-bold text-ink">Convertir @_conversion.Number en orden</h2><p class="m-0 mt-1 text-sm leading-6 text-muted">Revisa los productos, las cantidades y los costos de la solicitud antes de convertirla.</p></div>
+            <ul class="m-0 grid max-h-48 gap-2 overflow-auto p-0 text-sm" aria-label="Detalle de solicitud">
+                @foreach (var line in _conversion.Lines)
+                {
+                    <li class="flex flex-wrap justify-between gap-2"><span>@line.ProductName · @line.Sku</span><strong>@line.Quantity × @Money(line.EstimatedUnitCost)</strong></li>
+                }
+            </ul>
             <PagedSearchLookup TItem="SupplierDto" InputId="request-supplier-search" EntityName="proveedores" SelectionLabel="Proveedor" Placeholder="Nombre, RNC o correo…" LoadPageAsync="LoadSuppliersAsync" GetId="@(x => x.Id)" GetLabel="@(x => x.Name)" @bind-SelectedId="_supplierId" PageSize="25" />
-            <div class="grid gap-3 sm:grid-cols-2"><label class="grid gap-1.5 text-sm font-semibold text-slate-700">Referencia <span class="font-normal text-muted">Opcional</span><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_reference" maxlength="100" /></label><label class="grid gap-1.5 text-sm font-semibold text-slate-700">Vencimiento <span class="font-normal text-muted">Opcional</span><InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_dueDate" /></label></div>
+            <div class="grid gap-3 sm:grid-cols-2"><label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Referencia" /><InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_reference" maxlength="100" /></label><label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Vencimiento" /><InputDate class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_dueDate" /></label></div>
             @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
             <div class="flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseConversion"><AppIcon Name="arrow-left" />Volver</button><button type="button" class="button button-primary" @onclick="ConvertAsync" disabled="@(_saving || _supplierId == Guid.Empty)"><AppIcon Name="add" />@(_saving ? "Creando orden…" : "Crear orden de compra")</button></div>
         </section>
@@ -137,7 +168,8 @@
     private int _suggestionVersion;
     private PurchaseRequestDto? _conversion;
     private Guid _actorId, _selectedProductId, _supplierId;
-    private string _search = string.Empty, _reference = string.Empty, _decisionNote = string.Empty;
+    private string _search = string.Empty, _reference = string.Empty;
+    private readonly Dictionary<Guid, string> _decisionNotes = [];
     private PurchaseRequestStatus? _status;
     private DateOnly? _dueDate;
     private int _page = 1, _total, _quantity = 1;
@@ -168,6 +200,7 @@
 
     private async Task CreateAsync()
     {
+        if (_selectedProductId != Guid.Empty || _saving) return;
         if (_form.NeededBy is null || _form.WarehouseId == Guid.Empty || _form.Lines.Count == 0) { _error = "Indica almacén, fecha requerida y al menos un producto."; return; }
         await RunAsync(async () => { await Requests.CreateAsync(new(_form.WarehouseId, _form.NeededBy.Value, _form.Justification, _form.Lines.Select(x => new PurchaseRequestLineRequest(x.ProductId, x.Quantity, x.EstimatedUnitCost)).ToArray()), _actorId); _form.ClearLines(); ResetSuggestions(); _form.Justification = null; _notice = "Borrador de solicitud guardado."; _page = 1; await LoadAsync(); });
     }
@@ -226,6 +259,11 @@
         _form.Lines.Add(new(suggestion.ProductId, suggestion.Sku, suggestion.ProductName, suggestion.Quantity, suggestion.EstimatedCost));
     }
 
+    private void PreserveLine(DraftLine line)
+    {
+        if (_suggestedLines.Remove(line.ProductId)) line.EditedSuggestion = true;
+    }
+
     private void RemoveLine(Guid productId)
     {
         _suggestedLines.Remove(productId);
@@ -239,7 +277,7 @@
     private Task NextPageAsync() { if (_page < TotalPages) _page++; return LoadAsync(); }
     private Task SubmitAsync(PurchaseRequestDto item) => RunAsync(async () => { await Requests.SubmitAsync(item.Id, item.Revision); _notice = $"{item.Number} enviada para aprobación."; await LoadAsync(); });
     private Task CancelAsync(PurchaseRequestDto item) => RunAsync(async () => { await Requests.CancelAsync(item.Id, item.Revision); _notice = $"{item.Number} cancelada."; await LoadAsync(); });
-    private Task DecideAsync(PurchaseRequestDto item, bool approve) => RunAsync(async () => { if (!approve && string.IsNullOrWhiteSpace(_decisionNote)) throw new DomainException("Escribe el motivo del rechazo en el campo de decisión."); var decision = new PurchaseRequestDecisionRequest(item.Revision, _decisionNote); if (approve) await Requests.ApproveAsync(item.Id, _actorId, decision); else await Requests.RejectAsync(item.Id, _actorId, decision); _decisionNote = string.Empty; _notice = approve ? $"{item.Number} aprobada." : $"{item.Number} rechazada."; await LoadAsync(); });
+    private Task DecideAsync(PurchaseRequestDto item, bool approve) => RunAsync(async () => { var note = _decisionNotes.GetValueOrDefault(item.Id) ?? ""; if (!approve && string.IsNullOrWhiteSpace(note)) throw new DomainException("Escribe el motivo del rechazo en el campo de decisión."); var decision = new PurchaseRequestDecisionRequest(item.Revision, note); if (approve) await Requests.ApproveAsync(item.Id, _actorId, decision); else await Requests.RejectAsync(item.Id, _actorId, decision); _decisionNotes.Remove(item.Id); _notice = approve ? $"{item.Number} aprobada." : $"{item.Number} rechazada."; await LoadAsync(); });
     private void OpenConversion(PurchaseRequestDto item) { _conversion = item; _supplierId = Guid.Empty; _reference = item.Number; _dueDate = null; _error = null; }
     private void CloseConversion() { if (!_saving) _conversion = null; }
     private Task ConvertAsync() => _conversion is null ? Task.CompletedTask : RunAsync(async () => { var id = _conversion.Id; var number = _conversion.Number; await Requests.ConvertToOrderAsync(id, new(_supplierId, _reference, _dueDate, _conversion.Revision)); _conversion = null; _notice = $"{number} convertida en orden de compra."; await LoadAsync(); });
@@ -263,5 +301,13 @@
         public List<DraftLine> Lines { get; } = [];
         public void ClearLines() => Lines.Clear();
     }
-    private sealed record DraftLine(Guid ProductId, string Sku, string ProductName, int Quantity, decimal EstimatedUnitCost);
+    private sealed class DraftLine(Guid productId, string sku, string productName, int quantity, decimal estimatedUnitCost)
+    {
+        public Guid ProductId { get; } = productId;
+        public string Sku { get; } = sku;
+        public string ProductName { get; } = productName;
+        public bool EditedSuggestion { get; set; }
+        public int Quantity { get; set; } = quantity;
+        public decimal EstimatedUnitCost { get; set; } = estimatedUnitCost;
+    }
 }

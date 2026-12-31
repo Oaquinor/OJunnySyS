@@ -1,0 +1,63 @@
+@using System.Globalization
+
+<label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Monto
+    <input type="number" inputmode="decimal" min="0.01" step="0.01" max="@Invariant(Limit)"
+           class="min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal tabular-nums"
+           disabled="@(Limit <= 0 || Busy)" value="@_input" @oninput="Change"
+           aria-invalid="@(HasError ? "true" : "false")" aria-describedby="@_hintId" />
+</label>
+<button type="button" class="button button-primary" disabled="@(Busy || !ValidAmount(Amount, Limit))" @onclick="Apply">
+    <AppIcon Name="check" />@(Busy ? "Aplicando…" : "Aplicar anticipo")
+</button>
+<div id="@_hintId" class="advance-result">
+    @if (Number is not null && CommercialFolio.HasGeneratedAdvanceNumber(Number))
+    {
+        <CommercialFolio Advance="true" Number="@Number" />
+    }
+    @if (Limit > 0)
+    {
+        <span class="advance-limit text-slate-600">Máximo <strong>@Money(Limit)</strong></span>
+        @if (HasError)
+        {
+            <span class="text-rose-800" role="alert">@ErrorMessage</span>
+        }
+        else if (ValidAmount(Amount, Limit))
+        {
+            <div class="advance-preview" role="status">
+                <span>Anticipo restante<strong>@Money(Available - Amount)</strong></span>
+                <span>Por pagar<strong>@Money(Due - Amount)</strong></span>
+            </div>
+        }
+        <button type="button" class="button button-secondary button-small" @onclick="Fill" disabled="@(Busy || Amount == Limit)">
+            <AppIcon Name="arrow-up" />Usar máximo
+        </button>
+    }
+    else
+    {
+        <span class="text-slate-600">Elige un anticipo y un documento con saldo pendiente.</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public decimal Available { get; set; }
+    [Parameter, EditorRequired] public decimal Due { get; set; }
+    [Parameter, EditorRequired] public EventCallback<decimal> Submit { get; set; }
+    [Parameter] public string? Number { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    private readonly string _hintId = $"advance-hint-{Guid.NewGuid():N}";
+    private string _input = "";
+    private decimal Limit => Math.Min(Available, Due);
+    private decimal Amount => decimal.TryParse(_input, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+        CultureInfo.InvariantCulture, out var value) ? value : 0m;
+    private bool HasError => _input.Length > 0 && !ValidAmount(Amount, Limit);
+    private string ErrorMessage => Amount > Limit
+        ? $"El importe supera el máximo de {Money(Limit)}."
+        : "Escribe un importe positivo con un máximo de dos decimales.";
+    public static bool ValidAmount(decimal amount, decimal limit) =>
+        amount > 0m && amount <= limit && amount == decimal.Round(amount, 2);
+    private static string Invariant(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
+    private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);
+    private void Change(ChangeEventArgs args) => _input = args.Value?.ToString() ?? "";
+    private void Fill() => _input = Invariant(Limit);
+    private Task Apply() => Busy || !ValidAmount(Amount, Limit) ? Task.CompletedTask : Submit.InvokeAsync(Amount);
+}

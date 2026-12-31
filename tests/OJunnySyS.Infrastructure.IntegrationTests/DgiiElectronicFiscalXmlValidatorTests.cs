@@ -272,6 +272,15 @@ public sealed class DgiiElectronicFiscalXmlValidatorTests
             invoiceDate, 3, "Devolución parcial", [new("SKU-1", "Producto devuelto", 1, 100m, 0m, 100m, 18m,
                 DgiiTaxIndicator.Itbis18Percent, 0.18m)], "010100", "010000");
 
+        var line = draft.Lines.Single();
+        var scaled = draft with { Lines = [line with { Quantity = 1.0000m }] };
+        StringAssert.Contains(builder.Build(scaled), "<CantidadItem>1</CantidadItem>");
+        var fraction = draft with { Lines = [line with { Quantity = 1.2500m, UnitPrice = 80m }] };
+        StringAssert.Contains(builder.Build(fraction), "<CantidadItem>1.25</CantidadItem>");
+        var tooPrecise = draft with { Lines = [line with { Quantity = 1.0010m, UnitPrice = 99.90m }] };
+        var error = Assert.Throws<DomainException>(() => builder.Build(tooPrecise));
+        StringAssert.Contains(error.Message, "No se redondeó");
+
         var xml = builder.Build(draft);
 
         StringAssert.Contains(xml, "<TipoeCF>34</TipoeCF>");

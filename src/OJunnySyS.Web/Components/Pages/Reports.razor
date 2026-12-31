@@ -1,4 +1,5 @@
 @page "/app/reports"
+@inject NavigationManager Navigation
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ReportsRead")]
 @using OJunnySyS.Web.Presentation
@@ -8,55 +9,154 @@
 @inject TenantUserService TenantUsers
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject ReportFavoriteService ReportFavorites
+@inject ILogger<Reports> Logger
 
 <PageTitle>Reportes · OjunnySyS</PageTitle>
-<PageHeader Eyebrow="ANÁLISIS / VENTAS" Title="Reportes" Description="Entiende el rendimiento de las ventas en el período que elijas.">
-    <Actions><a class="button button-secondary" href="/app/reports/history">Historial de exportaciones</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/reports/designer">Diseñar documentos</a>@if (_report is not null)
+<ReportHeader Eyebrow="ANÁLISIS / VENTAS" Title="Reportes" Description="Ventas, notas de crédito y arqueos de caja."
+    Ready="@(!_loading && _report is not null && _applied is not null)" ExportUrl="@(_applied?.Url)">
+    <Tools>
+        <a href="/app/reports/history"><AppIcon Name="clock" />Historial de exportaciones</a>
+        <a href="/app/reports/designer"><AppIcon Name="edit" />Diseñar documentos</a>
+    </Tools>
+</ReportHeader>
+@if (_report is not null)
+{
+    <div id="sales-overview" class="mb-3 flex min-w-0 scroll-mt-20 flex-wrap items-end justify-between gap-x-5 gap-y-2">
+        <div class="min-w-0 flex-1 basis-72">
+            <span class="eyebrow"><span>VENTAS NETAS</span> · @_currencyCode</span>
+            <p class="m-0 text-sm font-semibold text-ink tabular-nums">@_report.From.ToString("dd/MM/yyyy") — @_report.To.ToString("dd/MM/yyyy") · @_report.SalesCount @(_report.SalesCount == 1 ? "venta" : "ventas")</p>
+            @if (_applied is { } applied)
+            {
+                <p class="sales-paper-context m-0 mt-1 wrap-anywhere text-xs leading-5 text-muted">
+                    <span class="font-semibold text-brand-700">Aplicado</span> · Almacén · @(applied.Warehouse.HasValue ? _warehouses.FirstOrDefault(x => x.Id == applied.Warehouse)?.Name ?? "Selección aplicada" : "Todos")
+                    · Vendedor · @(applied.Seller.HasValue ? _sellers.FirstOrDefault(x => x.Id == applied.Seller)?.DisplayName ?? "Selección aplicada" : "Todos")
+                    @if (!string.IsNullOrWhiteSpace(applied.Number)) { <span class="font-semibold text-ink"> · Documento · @applied.Number</span> }
+                    <span class="hidden print:block">Los arqueos de caja usan solo el período.</span>
+                </p>
+            }
+        </div>
+        <div class="min-w-0 sm:text-right">
+            <strong class="block wrap-anywhere font-display text-3xl text-ink tabular-nums sm:text-4xl">@Money(_report.Total)</strong>
+            <span class="text-xs text-muted">Con impuestos, menos notas de crédito</span>
+        </div>
+    </div>
+    <dl class="atelier-metrics-ledger m-0 grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4 [&>div]:min-w-0 [&>div]:p-3 [&_dt]:text-[0.68rem] [&_dt]:font-bold [&_dt]:tracking-wide [&_dt]:text-muted [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dd]:text-xs [&_dd]:leading-5 [&_dd]:text-muted"
+        aria-label="Composición y cobro de las ventas">
+        @foreach (var figure in new[]
         {
-            if (_loading) { <button type="button" class="button button-secondary" disabled aria-busy="true">↓ Descargar CSV</button> }
-            else if (_applied is not null) { <a class="button button-secondary" href="@_applied.Url">↓ Descargar CSV</a> }
-        }</Actions>
-</PageHeader>
+            (Label: "NETO SIN IMPUESTOS", Value: Money(_report.Subtotal), Note: "Ventas menos notas de crédito"),
+            (Label: "IMPUESTOS", Value: Money(_report.TaxAmount), Note: "Impuestos calculados"),
+            (Label: "COBRO INICIAL NETO", Value: Money(InitialNetCollected), Note: "Pagos al emitir menos reembolsos"),
+            (Label: "VENTA NETA PROMEDIO", Value: _report.SalesCount == 0 ? "—" : Money(Average), Note: "Con impuestos por venta emitida")
+        })
+        {
+            <div>
+                <dt>@figure.Label</dt>
+                <dd><strong class="my-1 block font-display text-lg leading-tight font-bold tracking-tight text-ink tabular-nums sm:text-xl">@figure.Value</strong></dd>
+                <dd>@figure.Note</dd>
+            </div>
+        }
+    </dl>
+}
 @if (_favoriteError is not null) { <div class="inline-error" role="alert">@_favoriteError</div> }
-<details class="reports-library panel mb-3 p-3 sm:p-4"><summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold text-ink"><span><AppIcon Name="trend" /> Biblioteca de informes y favoritos</span><span class="result-count">@_favoriteKeys.Count favorito(s)</span></summary><div class="mt-3 grid gap-3"><section class="panel grid gap-4 p-4 sm:p-5" aria-labelledby="saved-reports-title">
-    <div class="flex flex-wrap items-end justify-between gap-3"><div><span class="eyebrow">ACCESO PERSONAL</span><h2 id="saved-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Mis informes favoritos</h2><p class="m-0 mt-1 text-sm leading-5 text-muted">Se guardan para tu usuario dentro de esta empresa y aparecen en cualquier dispositivo.</p></div><span class="result-count">@_favoriteKeys.Count guardado(s)</span></div>
-    @if (_favoriteKeys.Count == 0) { <p class="m-0 rounded-xl bg-slate-50 p-4 text-sm text-muted">Todavía no guardas informes. Usa la estrella en los informes disponibles para fijarlos aquí.</p> }
-    else { <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog.Where(x => _favoriteKeys.Contains(x.Key))) { <a class="grid min-w-0 gap-1 rounded-xl border border-brand-100 bg-brand-50/60 p-3 transition hover:border-brand-300 hover:bg-brand-50" href="@report.Href"><span class="text-xs font-bold uppercase tracking-wide text-brand-700">★ Favorito</span><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a> }</div> }
-</section>
-<section class="grid gap-3" aria-labelledby="available-reports-title"><div class="flex items-end justify-between gap-3"><div><span class="eyebrow">CENTRO DE REPORTES</span><h2 id="available-reports-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Informes disponibles</h2></div></div><div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@foreach (var report in ReportCatalog) { <article class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-xl border border-line bg-white p-3"><a class="grid min-w-0 gap-1" href="@report.Href"><strong class="text-sm text-ink">@report.Name</strong><small class="text-xs leading-5 text-muted">@report.Description</small></a><button type="button" class="grid size-9 place-items-center rounded-lg border border-line text-amber-500 transition hover:bg-amber-50" aria-label="@(_favoriteKeys.Contains(report.Key) ? "Quitar" : "Guardar") favorito: @report.Name" aria-pressed="@(_favoriteKeys.Contains(report.Key) ? "true" : "false")" title="@(_favoriteKeys.Contains(report.Key) ? "Quitar de favoritos" : "Guardar en favoritos")" @onclick="() => ToggleFavoriteAsync(report.Key)"><AppIcon Name="star" CssClass="size-4" Filled="@_favoriteKeys.Contains(report.Key)" /></button></article> }</div></section>
-</div></details>
-<div class="report-presets" aria-label="Períodos rápidos">
-    <span>Período rápido</span>
-    <button class="button button-secondary" @onclick="() => SetPeriodAsync(Today.AddDays(-6), Today)"><AppIcon Name="calendar" />Últimos 7 días</button>
-    <button class="button button-secondary" @onclick="() => SetPeriodAsync(Today.AddDays(-29), Today)"><AppIcon Name="calendar" />Últimos 30 días</button>
-    <button class="button button-secondary" @onclick="() => SetPeriodAsync(new DateOnly(Today.Year, Today.Month, 1), Today)"><AppIcon Name="calendar" />Este mes</button>
-    <button class="button button-secondary" @onclick="PreviousMonthAsync"><AppIcon Name="arrow-left" />Mes anterior</button>
+<div class="my-2 grid min-w-0 items-center xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-x-4 print:hidden">
+    <details class="reports-library group min-w-0 open:col-span-full">
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1.5 text-sm font-semibold text-ink hover:bg-white">
+            <span class="min-w-0"><AppIcon Name="report" CssClass="size-4 shrink-0 text-brand-700" /> Biblioteca de informes y favoritos</span>
+            <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                <AppIcon Name="star" CssClass="size-4 text-bronze" Filled="@(_favoriteKeys.Count > 0)" />
+                <span aria-live="polite">@_favoriteKeys.Count <span class="sr-only min-[450px]:not-sr-only">@(_favoriteKeys.Count == 1 ? "favorito" : "favoritos")</span></span>
+                <AppIcon Name="arrow-down" CssClass="size-3.5 group-open:rotate-180 motion-safe:transition-transform" />
+            </span>
+        </summary>
+        <div class="mb-2 grid min-w-0 gap-4 rounded-xl border border-line bg-white p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <section class="min-w-0" aria-labelledby="saved-reports-title">
+                <h2 id="saved-reports-title" class="m-0 font-display text-base font-bold text-ink">Mis informes favoritos</h2>
+                <p class="mt-1 mb-2 text-xs leading-5 text-muted">Solo para tu usuario en esta empresa.</p>
+                @if (_favoriteKeys.Count == 0)
+                {
+                    <p class="m-0 border-l-2 border-bronze pl-3 text-sm leading-5 text-muted">Usa la estrella junto a un informe para tenerlo aquí.</p>
+                }
+                else
+                {
+                    <div class="grid gap-1">
+                        @foreach (var report in ReportCatalog.Where(x => _favoriteKeys.Contains(x.Key)))
+                        {
+                            <a class="flex min-h-11 min-w-0 items-center gap-2 rounded-lg bg-canvas px-3 py-2 text-sm font-semibold text-ink hover:bg-brand-50" href="@report.Href">
+                                <AppIcon Name="star" Filled="true" CssClass="size-4 shrink-0 text-bronze" />
+                                <span class="wrap-anywhere">@report.Name</span>
+                            </a>
+                        }
+                    </div>
+                }
+            </section>
+            <section class="min-w-0 border-t border-line pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4" aria-labelledby="available-reports-title">
+                <h2 id="available-reports-title" class="m-0 mb-1 font-display text-base font-bold text-ink">Informes disponibles</h2>
+                <div class="atelier-report-index divide-y divide-line">
+                    @foreach (var report in ReportCatalog)
+                    {
+                        var saved = _favoriteKeys.Contains(report.Key);
+                        <article class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1">
+                            <a class="grid min-h-11 min-w-0 content-center gap-x-3 rounded-lg px-2 py-1 hover:bg-canvas xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-center" href="@report.Href">
+                                <strong class="text-sm text-ink">@report.Name</strong>
+                                <small class="text-xs leading-5 text-muted">@report.Description</small>
+                            </a>
+                            <button type="button" class="grid size-11 place-items-center rounded-lg text-muted hover:bg-amber-50 aria-pressed:text-bronze"
+                                    aria-label="@(saved ? "Quitar" : "Guardar") favorito: @report.Name" aria-pressed="@(saved ? "true" : "false")"
+                                    title="@(saved ? "Quitar de favoritos" : "Guardar en favoritos")" @onclick="() => ToggleFavoriteAsync(report.Key)">
+                                <AppIcon Name="star" CssClass="size-5" Filled="@saved" />
+                            </button>
+                        </article>
+                    }
+                </div>
+            </section>
+        </div>
+    </details>
+    <nav class="flex min-w-0 flex-wrap items-center justify-between gap-x-1 border-t border-line text-xs font-semibold text-brand-700 sm:justify-start sm:gap-x-2 sm:text-sm xl:border-t-0 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-1 sm:[&_a]:px-2 [&_a:hover]:bg-white" aria-label="Contenido del reporte">
+        @if (_report is not null) { <a href="@Navigation.SectionHref("sales-overview")">Indicadores</a> }
+        @if (_report?.Documents is { Count: > 0 }) { <a href="@Navigation.SectionHref("sales-trend-heading")">Evolución</a><a href="@Navigation.SectionHref("sales-documents")">Documentos</a> }
+        @if (_cashReport is not null) { <a href="@Navigation.SectionHref("cash-reports")">Caja y arqueos</a> }
+    </nav>
 </div>
-<section class="reports-filter panel mb-4 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_input]:min-w-0 [&_select]:min-w-0 [&_input]:min-h-11 [&_select]:min-h-11 [&_input]:rounded-xl [&_select]:rounded-xl [&_input]:border [&_select]:border [&_input]:px-3 [&_select]:px-3">
-    <label>Desde<InputDate @bind-Value="_from" /></label>
-    <label>Hasta<InputDate @bind-Value="_to" /></label>
-    <label>Almacén<InputSelect @bind-Value="_warehouseId"><option value="">Todos los almacenes</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
-    <label>Vendedor<InputSelect @bind-Value="_sellerUserId"><option value="">Todos los vendedores</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</InputSelect></label>
-    <label>Número de venta o nota<InputText @bind-Value="_documentNumber" maxlength="64" placeholder="Ej. V-2026… o NC-…" /></label>
-    <button class="button button-primary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar reporte")</button>
-    <small class="col-span-full text-xs leading-5 text-slate-600">Caja usa solo el período. Los demás filtros se aplican a ventas y notas de crédito.</small>
-    @if (_loading) { <span role="status" class="col-span-full text-sm">Actualizando resultados…</span> }
-    else if (_applied is not null && Draft != _applied)
+<section class="reports-filter panel mb-4 grid min-w-0 gap-3 p-3 sm:p-4 print:hidden [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1 [&_label]:text-xs [&_label]:font-semibold [&_label]:text-muted [&_input]:w-full [&_select]:w-full [&_input]:min-w-0 [&_select]:min-w-0 [&_input]:rounded-xl [&_select]:rounded-xl [&_input]:border [&_select]:border [&_input]:px-2 [&_select]:px-2 [&_input]:text-sm [&_select]:text-sm [&_input]:font-normal [&_select]:font-normal [&_input]:text-ink [&_select]:text-ink" aria-label="Filtros de ventas y caja">
+    <div class="grid min-w-0 items-end gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div class="grid min-w-0 gap-1">
+            <span class="flex items-center gap-1.5 text-xs font-semibold text-muted"><AppIcon Name="calendar" CssClass="size-4" /> Período rápido</span>
+            <div role="group" aria-label="Períodos rápidos"
+                 class="grid min-w-0 grid-cols-2 gap-1 rounded-lg bg-canvas sm:grid-cols-4 [&_button]:min-h-11 [&_button]:rounded-lg [&_button]:px-1 [&_button]:text-xs [&_button]:font-semibold [&_button]:text-muted [&_button:hover]:bg-white [&_button[aria-pressed=true]]:bg-white [&_button[aria-pressed=true]]:text-brand-700 [&_button[aria-pressed=true]]:shadow-sm [&_button[aria-pressed=true]]:ring-1 [&_button[aria-pressed=true]]:ring-brand-600">
+                <button type="button" aria-pressed="@PeriodPressed(Today.AddDays(-6), Today)" @onclick="() => SetPeriodAsync(Today.AddDays(-6), Today)">Últimos 7 días</button>
+                <button type="button" aria-pressed="@PeriodPressed(Today.AddDays(-29), Today)" @onclick="() => SetPeriodAsync(Today.AddDays(-29), Today)">Últimos 30 días</button>
+                <button type="button" aria-pressed="@PeriodPressed(MonthStart, Today)" @onclick="() => SetPeriodAsync(new DateOnly(Today.Year, Today.Month, 1), Today)">Este mes</button>
+                <button type="button" aria-pressed="@PeriodPressed(MonthStart.AddMonths(-1), MonthStart.AddDays(-1))" @onclick="PreviousMonthAsync">Mes anterior</button>
+            </div>
+        </div>
+        <div class="grid min-w-0 gap-3 min-[380px]:grid-cols-2">
+            <label>Desde<InputDate @bind-Value="_from" /></label>
+            <label>Hasta<InputDate @bind-Value="_to" /></label>
+        </div>
+    </div>
+    <div class="grid min-w-0 items-end gap-3 min-[390px]:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <label>Almacén<InputSelect @bind-Value="_warehouseId"><option value="">Todos los almacenes</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Name</option> }</InputSelect></label>
+        <label>Vendedor<InputSelect @bind-Value="_sellerUserId"><option value="">Todos los vendedores</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</InputSelect></label>
+        <label>Número de venta o nota<InputText @bind-Value="_documentNumber" maxlength="64" placeholder="Ej. V-2026… o NC-…" /></label>
+        <button type="button" class="button button-primary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="report" />@(_loading ? "Generando…" : "Generar reporte")</button>
+    </div>
+    @if (_loading)
     {
-        <p role="status" class="col-span-full m-0 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Filtros sin aplicar. La tabla y el CSV conservan la última consulta. Pulsa Generar reporte para actualizar ambos.</p>
+        <span role="status" class="text-sm text-muted">Actualizando resultados…</span>
     }
+    else if (_applied is { } last && PendingFilters(last) is { Length: > 0 } pending)
+    {
+        <p role="status" class="m-0 border-l-2 border-bronze bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            <strong>Filtros sin aplicar · @(pending).</strong> El informe y el CSV conservan la consulta anterior hasta que pulses Generar reporte.
+        </p>
+    }
+    <small class="text-xs leading-4 text-muted">Caja usa solo el período. Los demás filtros se aplican a ventas y notas de crédito.</small>
 </section>
-<div class="report-period">REPORTES OPERATIVOS <strong>Ventas · Caja y arqueos</strong></div>
+
 @if (!string.IsNullOrWhiteSpace(_error)) { <div role="alert" class="inline-error">@_error</div> }
 @if (_report is not null)
 {
-    <div class="report-period">PERÍODO <strong>@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</strong></div>
-    <div class="mb-3.5 grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-        <MetricCard Label="VENTAS NETAS" Value="@Money(_report.Subtotal)" Icon="↗" Tone="green"><span class="text-slate-400">@_report.SalesCount ventas sin impuestos</span></MetricCard>
-        <MetricCard Label="IMPUESTOS" Value="@Money(_report.TaxAmount)" Icon="◈" Tone="lilac"><span class="text-slate-400">Impuestos calculados</span></MetricCard>
-        <MetricCard Label="COBRO INICIAL NETO" Value="@Money(InitialNetCollected)" Icon="▤" Tone="blue"><span class="text-slate-400">Pagos al emitir menos reembolsos</span></MetricCard>
-        <MetricCard Label="VENTA NETA PROMEDIO" Value="@Money(Average)" Icon="◷" Tone="amber"><span class="text-slate-400">Promedio con impuestos</span></MetricCard>
-    </div>
     @if (_report.Documents is { } summaryDocuments)
     {
         var invoiceDocuments = summaryDocuments.Where(x => x.Type == "Venta").ToArray();
@@ -68,8 +168,8 @@
         int BarWidth(decimal value) => comparisonMaximum <= 0 ? 0 : (int)Math.Clamp(decimal.Round(value / comparisonMaximum * 100m), 0m, 100m);
         <section class="panel mb-4 grid gap-3 p-4 sm:p-5" aria-labelledby="sales-collection-title">
             <div class="flex flex-wrap items-end justify-between gap-2">
-                <div><span class="eyebrow">LECTURA GERENCIAL</span><h2 id="sales-collection-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Facturado, cobrado, anticipos y saldo vigente</h2><p class="m-0 mt-1 text-sm text-muted">Ventas del período. Cobros, anticipos aplicados y saldos corresponden al estado actual; los anticipos no representan un nuevo cobro.</p></div>
-                <span class="result-count">@invoiceDocuments.Length venta(s)</span>
+                <div><span class="eyebrow">LECTURA GERENCIAL</span><h2 id="sales-collection-title" class="m-0 mt-1 font-display text-lg font-bold text-ink">Facturado, cobrado, anticipos y saldo vigente</h2><p class="m-0 mt-1 text-sm text-muted">Cobros, anticipos y saldos actuales de las ventas del período. Aplicar un anticipo no genera otro cobro.</p></div>
+                <span class="result-count">@invoiceDocuments.Length @(invoiceDocuments.Length == 1 ? "venta" : "ventas")</span>
             </div>
             @if (invoiceDocuments.Length == 0)
             {
@@ -77,7 +177,7 @@
             }
             else
             {
-                <div class="grid gap-3" aria-label="Comparación de ventas facturadas, cobros aplicados y saldos actuales">
+                <div class="grid min-w-0 gap-3 [&_strong]:min-w-0 [&_strong]:wrap-anywhere" aria-label="Comparación de ventas facturadas, cobros aplicados y saldos actuales">
                     <div class="grid gap-1.5" aria-label="Facturado @Money(invoicedTotal)">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="font-semibold text-slate-700">Facturado</span><strong class="tabular-nums text-ink">@Money(invoicedTotal)</strong></div>
                         <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-brand-600" style="width:@(BarWidth(invoicedTotal))%"></div></div>
@@ -95,65 +195,113 @@
                         <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full bg-amber-500" style="width:@(BarWidth(outstandingTotal))%"></div></div>
                     </div>
                 </div>
-                <p class="m-0 text-xs leading-5 text-muted">Escala común: el mayor importe ocupa toda la barra. Las notas de crédito se presentan por separado y el CSV conserva empresa, período y filtros.</p>
+                <p class="m-0 text-xs leading-5 text-muted">Las barras comparten escala. El detalle separa las notas de crédito y el CSV conserva los filtros aplicados.</p>
             }
-        </section>
-    }
-    @if (_report.Documents is { Count: > 0 })
-    {
-        <section class="panel report-document-panel">
-            <div class="panel-heading"><div><span class="eyebrow">DOCUMENTOS DEL PERÍODO</span><h2>Ventas y notas de crédito</h2><p>Cobros registrados, anticipos aplicados, saldo actual y estado del documento. Las notas de crédito reducen el saldo; las ventas anuladas no integran el informe neto.</p></div><span class="result-count">@_report.Documents.Count documentos</span></div>
-            <div class="table-wrap"><table><thead><tr><th>NÚMERO</th><th>TIPO</th><th>FECHA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FORMA DE PAGO</th><th class="text-right">SUBTOTAL</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th><th class="text-right">COBRADO</th><th class="text-right">SALDO ACTUAL</th><th>ESTADO DEL DOCUMENTO</th><th class="text-right">ANTICIPOS APLICADOS</th></tr></thead><tbody>
-            @foreach (var document in _report.Documents)
-            {
-                <tr><td class="font-mono text-xs text-slate-400"><strong>@document.Number</strong>@if (document.RelatedSaleNumber is not null) { <small class="bank-subline">Venta @document.RelatedSaleNumber</small> }</td><td>@document.Type</td><td>@Clock.ToBusinessTime(document.Date).ToString("dd/MM/yyyy HH:mm")</td><td>@document.CustomerName</td><td>@(document.SellerName ?? "—")</td><td>@document.PaymentMethod</td><td class="text-right">@Money(document.Subtotal)</td><td class="text-right">@Money(document.TaxAmount)</td><td class="text-right amount">@Money(document.Total)</td><td class="text-right">@Money(document.Collected)</td><td class="text-right">@Money(document.Balance)</td><td><span class="status-pill @(document.Status == "Con devolución" ? "status-warning" : "")"><i></i>@document.Status</span></td><td class="text-right">@Money(document.AppliedAdvance)</td></tr>
-            }
-            </tbody></table></div>
         </section>
     }
     @if (_report.Documents is null || _report.Documents.Count == 0)
     {
-        <section class="panel"><EmptyState Icon="▤" Title="Sin ventas en este período" Description="Prueba con otras fechas o registra una venta desde el punto de venta." /></section>
+        <section class="panel"><EmptyState Icon="report" Title="Sin ventas en este período" Description="Prueba con otras fechas o registra una venta desde el punto de venta." /></section>
     }
     else
     {
         <div class="grid gap-3 sm:grid-cols-2 items-start">
-            <ReportDistribution Heading="Ventas netas por día" Subtitle="@($"Con impuestos, menos notas de crédito · {_currencyCode}")"
-                Items="@(_report.DailySales.Select(day => new ReportDistribution.Row(day.Date.ToString("dd MMM"), day.Total, Money(day.Total))).ToArray())" />
+            <SalesTrend Items="@_report.DailySales" From="@_report.From" To="@_report.To" Currency="@_currencyCode" />
             <ReportDistribution Heading="Métodos de pago" ShowComposition="true" Subtitle="Cobros iniciales netos, incluidos reembolsos"
-                Items="@(_report.Payments.Select(payment => new ReportDistribution.Row(payment.Method, payment.Total, Money(payment.Total), $"{payment.Sales} ventas")).ToArray())" />
+                Items="@(_report.Payments.Select(payment => new ReportDistribution.Row(payment.Method, payment.Total, Money(payment.Total), $"{payment.Sales} {(payment.Sales == 1 ? "venta" : "ventas")}")).ToArray())" />
         </div>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start">
             <ReportDistribution Heading="Ventas por vendedor" Subtitle="Ventas completadas atribuidas en el período"
-                Items="@((_report.Sellers ?? []).Select(seller => new ReportDistribution.Row(seller.SellerName, seller.Revenue, Money(seller.Revenue), $"{seller.Sales} ventas")).ToArray())" />
+                Items="@((_report.Sellers ?? []).Select(seller => new ReportDistribution.Row(seller.SellerName, seller.Revenue, Money(seller.Revenue), $"{seller.Sales} {(seller.Sales == 1 ? "venta" : "ventas")}")).ToArray())" />
             <ReportDistribution Heading="Ventas por cliente" Subtitle="Total del período e impuestos por cliente"
-                Items="@((_report.Customers ?? []).Select(customer => new ReportDistribution.Row(customer.CustomerName, customer.Total, Money(customer.Total), $"{customer.Sales} ventas · Impuestos {Money(customer.TaxAmount)}")).ToArray())" />
+                Items="@((_report.Customers ?? []).Select(customer => new ReportDistribution.Row(customer.CustomerName, customer.Total, Money(customer.Total), $"{customer.Sales} {(customer.Sales == 1 ? "venta" : "ventas")} · Impuestos {Money(customer.TaxAmount)}")).ToArray())" />
             <ReportDistribution Heading="Ventas por almacén" Subtitle="Desempeño del almacén asignado a la terminal"
-                Items="@((_report.Warehouses ?? []).Select(warehouse => new ReportDistribution.Row(WarehouseName(warehouse.WarehouseId), warehouse.Total, Money(warehouse.Total), $"{warehouse.Sales} ventas · Impuestos {Money(warehouse.TaxAmount)}")).ToArray())" />
+                Items="@((_report.Warehouses ?? []).Select(warehouse => new ReportDistribution.Row(WarehouseName(warehouse.WarehouseId), warehouse.Total, Money(warehouse.Total), $"{warehouse.Sales} {(warehouse.Sales == 1 ? "venta" : "ventas")} · Impuestos {Money(warehouse.TaxAmount)}")).ToArray())" />
         </div>
 
             <section class="panel top-products-panel">
                 <div class="panel-heading"><div><h2>Productos más vendidos</h2><p>Margen calculado sobre unidades con costo conocido</p></div></div>
-                <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th class="text-right">UNIDADES</th><th class="text-right">INGRESOS</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">MARGEN BRUTO*</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="text-right">@product.Quantity</td><td class="text-right amount">@Money(product.Revenue)</td><td class="text-right">@Money(product.Cost)</td><td class="text-right amount">@Money(product.GrossProfit)</td><td class="text-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="col-span-full text-xs leading-5 text-slate-600">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
+                <div class="table-wrap" role="region" aria-label="Productos por ingresos" tabindex="0"><table><thead><tr><th>PRODUCTO</th><th class="text-right">UNIDADES</th><th class="text-right">INGRESOS</th><th class="text-right">COSTO CONOCIDO</th><th class="text-right">MARGEN BRUTO*</th><th class="text-right">SIN COSTO</th></tr></thead><tbody>@foreach (var product in _report.TopProducts) { <tr><td><strong>@product.ProductName</strong></td><td class="text-right">@product.Quantity</td><td class="text-right amount">@Money(product.Revenue)</td><td class="text-right">@Money(product.Cost)</td><td class="text-right amount">@Money(product.GrossProfit)</td><td class="text-right">@product.UncostedUnits</td></tr> }</tbody></table></div><small class="col-span-full text-xs leading-5 text-slate-600">* El margen es parcial cuando la columna «Sin costo» muestra unidades. Los costos históricos desconocidos no se incluyen.</small>
             </section>
 
+    }
+    @if (_report.Documents is { Count: > 0 })
+    {
+        var visibleDocuments = _documentDay is { } day
+            ? _report.Documents.Where(x => BusinessDay(x.Date).DayNumber == day).ToArray()
+            : _report.Documents;
+        var visibleNet = visibleDocuments.Sum(x => x.Total);
+        var expectedNet = _documentDay is null ? _report.Total : _report.DailySales.FirstOrDefault(x => x.Date.DayNumber == _documentDay)?.Total;
+        <section id="sales-documents" class="panel report-document-panel">
+            <div class="panel-heading"><div><span class="eyebrow">DOCUMENTOS DEL PERÍODO</span><h2>Ventas y notas de crédito</h2><p>Cobros registrados, anticipos aplicados, saldo actual y estado del documento. Las notas de crédito reducen el saldo. El neto excluye las ventas anuladas.</p></div><span class="result-count">@_report.Documents.Count @(_report.Documents.Count == 1 ? "documento" : "documentos")</span></div>
+            <div class="flex flex-wrap items-end justify-between gap-3 px-4 pb-4">
+                <label class="grid min-w-0 gap-1 text-sm font-semibold print:hidden">Día del detalle
+                    <InputSelect class="min-h-11 rounded-lg border border-line px-3" @bind-Value="_documentDay" disabled="@_loading">
+                        <option value="">Todo el período</option>
+                        @foreach (var point in _report.DailySales)
+                        {
+                            <option value="@point.Date.DayNumber">@point.Date.ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"))</option>
+                        }
+                    </InputSelect>
+                </label>
+                <div role="status" class="min-w-0 text-sm sm:text-right">
+                    @if (_documentDay is int selectedDay)
+                    {
+                        <span class="hidden print:block">Detalle del @DateOnly.FromDayNumber(selectedDay).ToString("dd/MM/yyyy")</span>
+                    }
+                    <strong class="min-w-0 wrap-anywhere tabular-nums">@visibleDocuments.Count @(visibleDocuments.Count == 1 ? "documento" : "documentos") · Neto @Money(visibleNet)</strong>
+                    @if (expectedNet != visibleNet)
+                    {
+                        <p class="m-0 text-rose-800">Revisar diferencia con el informe · @(expectedNet.HasValue ? Money(visibleNet - expectedNet.Value) : "Sin referencia diaria")</p>
+                    }
+                    else
+                    {
+                        <p class="m-0 text-muted">Coincide con el neto @(_documentDay is null ? "del período" : "del día").</p>
+                    }
+                    @if (_documentDay.HasValue) { <small>El CSV mantiene todo el período aplicado.</small> }
+                </div>
+            </div>
+            <div class="table-wrap print:hidden" role="region" aria-label="Ventas y notas de crédito del detalle" tabindex="0"><table><thead><tr><th>NÚMERO</th><th>TIPO</th><th>FECHA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FORMA DE PAGO</th><th class="text-right">SUBTOTAL</th><th class="text-right">IMPUESTO</th><th class="text-right">TOTAL</th><th class="text-right">COBRADO</th><th class="text-right">SALDO ACTUAL</th><th>ESTADO DEL DOCUMENTO</th><th class="text-right">ANTICIPOS APLICADOS</th></tr></thead><tbody>
+            @foreach (var document in visibleDocuments)
+            {
+                <tr><td class="font-mono text-xs text-slate-400"><strong>@document.Number</strong>@if (document.RelatedSaleNumber is not null) { <small class="bank-subline">Venta @document.RelatedSaleNumber</small> }</td><td>@document.Type</td><td>@Clock.ToBusinessTime(document.Date).ToString("dd/MM/yyyy HH:mm")</td><td>@document.CustomerName</td><td>@(document.SellerName ?? "—")</td><td>@document.PaymentMethod</td><td class="text-right">@Money(document.Subtotal)</td><td class="text-right">@Money(document.TaxAmount)</td><td class="text-right amount">@Money(document.Total)</td><td class="text-right">@Money(document.Collected)</td><td class="text-right">@Money(document.Balance)</td><td><span class="status-pill @(document.Status == "Con devolución" ? "status-warning" : "")"><i></i>@document.Status</span></td><td class="text-right">@Money(document.AppliedAdvance)</td></tr>
+            }
+            </tbody></table></div>
+            <table class="sales-print-lines hidden print:table">
+                <thead><tr><th>Documento y fecha</th><th>Cliente y vendedor</th><th>Pago y estado</th><th class="text-right">Neto e impuesto</th><th class="text-right">Cobro y anticipo</th><th class="text-right">Total y saldo</th></tr></thead>
+                <tbody>
+                    @foreach (var document in visibleDocuments)
+                    {
+                        <tr>
+                            <td><strong>@document.Number</strong><small>@document.Type · @Clock.ToBusinessTime(document.Date).ToString("dd/MM/yyyy HH:mm")</small>
+                            @if (document.RelatedSaleNumber is not null) { <small>Venta @document.RelatedSaleNumber</small> }</td>
+                            <td>@document.CustomerName<small>@(document.SellerName ?? "Sin vendedor")</small></td>
+                            <td>@document.PaymentMethod<small>@document.Status</small></td>
+                            <td class="text-right">@Money(document.Subtotal)<small>@Money(document.TaxAmount)</small></td>
+                            <td class="text-right">@Money(document.Collected)<small>@Money(document.AppliedAdvance)</small></td>
+                            <td class="text-right"><strong>@Money(document.Total)</strong><small>@Money(document.Balance)</small></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
     }
 }
 @if (_cashReport is not null)
 {
-    <section class="panel report-panel cash-report-panel">
-        <div class="panel-heading"><div><span class="eyebrow">CAJA · ARQUEOS</span><h2>Turnos y movimientos de efectivo</h2><p>@_cashReport.Sessions turnos · @_cashReport.OpenSessions abiertos en el período</p></div></div>
+    <section id="cash-reports" class="panel report-panel cash-report-panel">
+        <div class="panel-heading"><div><span class="eyebrow">CAJA · ARQUEOS</span><h2>Turnos y movimientos de efectivo</h2><p>@_cashReport.Sessions @(_cashReport.Sessions == 1 ? "turno" : "turnos") · @_cashReport.OpenSessions @(_cashReport.OpenSessions == 1 ? "abierto" : "abiertos") en el período</p></div></div>
         <div class="mb-3.5 grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-            <MetricCard Label="VENTAS EN EFECTIVO" Value="@Money(_cashReport.CashSales)" Icon="＄" Tone="green" />
-            <MetricCard Label="ENTRADAS DE CAJA" Value="@Money(_cashReport.CashIn)" Icon="↘" Tone="blue" />
-            <MetricCard Label="RETIROS DE CAJA" Value="@Money(_cashReport.CashOut)" Icon="↗" Tone="amber" />
-            <MetricCard Label="DIFERENCIA DE ARQUEO" Value="@Money(_cashReport.CountedDifference)" Icon="◈" Tone="lilac" />
+            <MetricCard Label="VENTAS EN EFECTIVO" Value="@Money(_cashReport.CashSales)" Icon="cash" Tone="green" />
+            <MetricCard Label="ENTRADAS DE CAJA" Value="@Money(_cashReport.CashIn)" Icon="inbound" Tone="blue" />
+            <MetricCard Label="RETIROS DE CAJA" Value="@Money(_cashReport.CashOut)" Icon="outbound" Tone="amber" />
+            <MetricCard Label="DIFERENCIA DE ARQUEO" Value="@Money(_cashReport.CountedDifference)" Icon="target" Tone="lilac" />
         </div>
-        @if (_cashReport.Items.Count == 0) { <EmptyState Icon="＄" Title="Sin turnos en este período" Description="Al abrir y cerrar turnos de caja, los arqueos aparecerán en este informe." /> }
+        @if (_cashReport.Items.Count == 0) { <EmptyState Icon="cash" Title="Sin turnos en este período" Description="Al abrir y cerrar turnos de caja, los arqueos aparecerán en este informe." /> }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>CAJA</th><th>APERTURA</th><th>CIERRE</th><th>FONDO</th><th>VENTAS EFECTIVO</th><th>ENTRADAS</th><th>RETIROS</th><th>ARQUEO</th><th>DIFERENCIA</th><th>ESTADO</th></tr></thead><tbody>
-            @foreach (var item in _cashReport.Items) { <tr><td><strong>@item.RegisterCode</strong></td><td>@Clock.ToBusinessTime(item.OpenedAtUtc).ToString("dd/MM/yy HH:mm")</td><td>@(item.ClosedAtUtc is { } closed ? Clock.ToBusinessTime(closed).ToString("dd/MM/yy HH:mm") : "—")</td><td class="text-right">@Money(item.OpeningFloat)</td><td class="text-right">@Money(item.CashSales)</td><td class="text-right">@Money(item.CashIn)</td><td class="text-right">@Money(item.CashOut)</td><td class="text-right">@(item.CountedCash is { } counted ? Money(counted) : "—")</td><td class="text-right">@Money(item.Difference ?? 0m)</td><td>@(item.Status == CashSessionStatus.Open ? "Abierta" : "Cerrada")</td></tr> }
+            <div class="table-wrap" role="region" aria-label="Arqueos de caja" tabindex="0"><table><thead><tr><th>CAJA</th><th>APERTURA</th><th>CIERRE</th><th>FONDO</th><th>VENTAS EFECTIVO</th><th>ENTRADAS</th><th>RETIROS</th><th>ARQUEO</th><th>DIFERENCIA</th><th>ESTADO</th></tr></thead><tbody>
+            @foreach (var item in _cashReport.Items) { <tr><td><strong>@item.RegisterCode</strong></td><td>@Clock.ToBusinessTime(item.OpenedAtUtc).ToString("dd/MM/yy HH:mm")</td><td>@(item.ClosedAtUtc is { } closed ? Clock.ToBusinessTime(closed).ToString("dd/MM/yy HH:mm") : "—")</td><td class="text-right">@Money(item.OpeningFloat)</td><td class="text-right">@Money(item.CashSales)</td><td class="text-right">@Money(item.CashIn)</td><td class="text-right">@Money(item.CashOut)</td><td class="text-right">@(item.CountedCash is { } counted ? Money(counted) : "—")</td><td class="text-right">@(item.Difference is { } difference ? Money(difference) : "Pendiente")</td><td>@(item.Status == CashSessionStatus.Open ? "Abierta" : "Cerrada")</td></tr> }
             </tbody></table></div>
         }
     </section>
@@ -166,6 +314,8 @@
     public string? QueryTo { get; set; }
 
     private DateOnly _from, _to;
+    private int? _documentDay;
+    private DateOnly BusinessDay(DateTimeOffset value) => DateOnly.FromDateTime(Clock.ToBusinessTime(value).DateTime);
     private SalesReport? _report;
     private CashSessionReport? _cashReport;
     private IReadOnlyList<WarehouseDto> _warehouses = [];
@@ -186,6 +336,21 @@
     private string? _error;
     private bool _loading;
     private DateOnly Today => DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+    private DateOnly MonthStart => new(Today.Year, Today.Month, 1);
+    private string PeriodPressed(DateOnly start, DateOnly end) =>
+        _applied is { } saved && saved.From == start && saved.To == end ? "true" : "false";
+
+    private string PendingFilters(Filters applied)
+    {
+        var draft = Draft;
+        var names = new List<string>(4);
+        if (draft.From != applied.From || draft.To != applied.To) names.Add("período");
+        if (draft.Warehouse != applied.Warehouse) names.Add("almacén");
+        if (draft.Seller != applied.Seller) names.Add("vendedor");
+        if ((draft.Number ?? "") != (applied.Number ?? "")) names.Add("documento");
+        return string.Join(", ", names);
+    }
+
     private decimal Average => _report is null || _report.SalesCount == 0 ? 0 : decimal.Round(_report.Total / _report.SalesCount, 2);
     private decimal InitialNetCollected => _report?.Payments.Sum(x => x.Total) ?? 0m;
     private sealed record Filters(DateOnly From, DateOnly To, Guid? Warehouse, Guid? Seller, string? Number)
@@ -250,10 +415,19 @@
             _report = sales;
             _cashReport = cash;
             _applied = filters;
+            _documentDay = null;
         }
         catch (DomainException ex)
         {
             if (version == _queryVersion) _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo consultar el informe operativo.");
+            if (version == _queryVersion)
+                _error = _applied is null
+                    ? "No se pudo consultar el informe. Vuelve a generarlo."
+                    : "No se pudo actualizar. Los importes y el CSV corresponden a la última consulta completada.";
         }
         finally { if (version == _queryVersion) _loading = false; }
     }

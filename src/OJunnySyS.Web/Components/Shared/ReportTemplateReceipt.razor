@@ -12,18 +12,25 @@
         @if (!string.IsNullOrWhiteSpace(branch?.BusinessPhone ?? Settings?.BusinessPhone)) { <span class="text-xs">@(branch?.BusinessPhone ?? Settings?.BusinessPhone)</span> }
         <span class="text-xs font-semibold tracking-wide">COMPROBANTE DE VENTA</span>
     </header>
-    <div class="receipt-meta"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@Receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(Receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(Receipt.RegisterCode ?? "—")</strong></div></div>
-    @if (!string.IsNullOrWhiteSpace(Receipt.FiscalNcf)) { <div class="receipt-customer"><span>NCF · @Receipt.FiscalNcfType</span><strong class="font-mono text-xs text-slate-400">@Receipt.FiscalNcf</strong></div> }
-    @if (Settings?.ReceiptShowCustomer ?? true) { <div class="receipt-customer"><span>CLIENTE</span><strong>@Receipt.CustomerName</strong></div> }
-    @if (!string.IsNullOrWhiteSpace(Receipt.SellerName)) { <div class="receipt-customer"><span>VENDEDOR</span><strong>@Receipt.SellerName</strong></div> }
+    <div class="receipt-meta grid gap-1 text-xs [&>div]:grid"><div><span>N.º DE VENTA</span><strong class="font-mono text-sm font-bold text-slate-900">@Receipt.Number</strong></div><div><span>FECHA</span><strong>@Clock.ToBusinessTime(Receipt.CreatedAtUtc).ToString("dd MMM yyyy · HH:mm")</strong></div><div><span>CAJA</span><strong>@(Receipt.RegisterCode ?? "—")</strong></div></div>
+    @if (!string.IsNullOrWhiteSpace(Receipt.FiscalNcf)) { <div class="receipt-customer grid text-xs"><span>NCF · @Receipt.FiscalNcfType</span><strong class="font-mono text-xs text-slate-400">@Receipt.FiscalNcf</strong></div> }
+    @if (ShowCustomer) { <div class="receipt-customer grid text-xs"><span>CLIENTE</span><strong>@Receipt.CustomerName</strong></div> }
+    @if (!string.IsNullOrWhiteSpace(Receipt.SellerName)) { <div class="receipt-customer grid text-xs"><span>VENDEDOR</span><strong>@Receipt.SellerName</strong></div> }
 
     <section class="report-designer-elements receipt-design-elements" aria-label="Diseño personalizado del recibo POS">
         @foreach (var element in Definition.Elements.OrderBy(x => Math.Max(1, x.GridRow)).ThenBy(x => Math.Clamp(x.GridColumn, 1, 12)))
         {
+            // A partially redacted QR or barcode would encode a different destination.
+            if ((element.Type is "qr" or "barcode") &&
+                ((!ShowCustomer && element.Text.Contains(CustomerToken, StringComparison.OrdinalIgnoreCase)) ||
+                 (!Visibility.Tax && element.Text.Contains("{{venta.impuestos}}", StringComparison.OrdinalIgnoreCase))))
+            {
+                continue;
+            }
             <div class="report-designer-element receipt-design-element" style="--element-column:@Math.Clamp(element.GridColumn, 1, 12);--element-row:@Math.Clamp(element.GridRow, 1, 100);--element-column-span:@GridColumnSpan(element);--element-row-span:@Math.Clamp(element.HeightRows, 1, 12);--element-size:@Math.Clamp(element.FontSize, 8, 40)px;--element-color:@SafeColor(element.Color)">
                 @if (element.Type == "table")
                 {
-                    <ReceiptLines Receipt="Receipt" />
+                    <ReceiptLines Receipt="Receipt" Visibility="Visibility" />
                 }
                 else if (element.Type == "line") { <hr class="receipt-rule" /> }
                 else if (element.Type == "image" && IsSafeImage(element.Text)) { <img class="max-w-full" src="@element.Text" alt="Imagen de recibo" /> }
@@ -35,17 +42,17 @@
         }
         @if (!Definition.Elements.Any(x => x.Type == "table"))
         {
-            <div class="report-designer-element receipt-design-element" style="--element-column:1;--element-row:@NextGridRow;--element-column-span:12;--element-size:0.75rem;--element-color:#22342b"><ReceiptLines Receipt="Receipt" /></div>
+            <div class="report-designer-element receipt-design-element" style="--element-column:1;--element-row:@NextGridRow;--element-column-span:12;--element-size:0.75rem;--element-color:#22342b"><ReceiptLines Receipt="Receipt" Visibility="Visibility" /></div>
         }
     </section>
 
-    <div class="receipt-totals">
+    <div class="receipt-totals grid break-inside-avoid gap-1 text-xs tabular-nums [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-1">
         <div><span>Subtotal</span><strong>@Money(Receipt.Subtotal + Receipt.DiscountAmount)</strong></div>
         @if (Receipt.DiscountAmount > 0) { <div><span>Descuentos</span><strong>−@Money(Receipt.DiscountAmount)</strong></div> }
-        <div><span>Impuestos</span><strong>@Money(Receipt.TaxAmount)</strong></div>
-        <div class="receipt-grand"><span>Total</span><strong>@Money(Receipt.Total)</strong></div>
+        @if (Visibility.Tax) { <div><span>Impuestos</span><strong>@Money(Receipt.TaxAmount)</strong></div> }
+        <div class="receipt-grand border-t border-black pt-1 text-base font-bold"><span>Total</span><strong>@Money(Receipt.Total)</strong></div>
     </div>
-    <div class="receipt-payment"><span>FORMA DE PAGO</span><strong>@PaymentLabel</strong></div>
+    <div class="receipt-payment grid text-xs"><span>FORMA DE PAGO</span><strong>@PaymentLabel</strong></div>
     <footer>@(branch?.Footer is { Length: > 0 } ? branch.Footer : Settings?.ReceiptFooter is { Length: > 0 } ? Settings.ReceiptFooter : "Gracias por su compra.")<br /><small>@TemplateName</small></footer>
 }
 
@@ -55,6 +62,9 @@
     [Parameter] public TenantBusinessSettingsDto? Settings { get; set; }
     [Parameter, EditorRequired] public string TemplateName { get; set; } = string.Empty;
 
+    private const string CustomerToken = "{{venta.cliente}}";
+    private ReceiptVisibility Visibility => ReceiptVisibility.For(Receipt, Settings);
+    private bool ShowCustomer => Visibility.Customer;
     private int NextGridRow => Definition.Elements.Select(x => Math.Max(1, x.GridRow)).DefaultIfEmpty(0).Max() + 1;
     private static int GridColumnSpan(ReportDesignElement element) => Math.Clamp((int)Math.Round(Math.Clamp(element.WidthPercent, 10, 100) / 100d * 12, MidpointRounding.AwayFromZero), 1, 12);
     private string PaymentLabel => Receipt.Payments is { Count: > 0 }
@@ -69,10 +79,10 @@
         .Replace("{{reporte.fecha}}", ClockText, StringComparison.OrdinalIgnoreCase)
         .Replace("{{reporte.total}}", Money(Receipt.Total), StringComparison.OrdinalIgnoreCase)
         .Replace("{{reporte.subtotal}}", Money(Receipt.Subtotal), StringComparison.OrdinalIgnoreCase)
-        .Replace("{{reporte.impuestos}}", Money(Receipt.TaxAmount), StringComparison.OrdinalIgnoreCase)
+        .Replace("{{reporte.impuestos}}", Visibility.Tax ? Money(Receipt.TaxAmount) : string.Empty, StringComparison.OrdinalIgnoreCase)
         .Replace("{{venta.numero}}", Receipt.Number, StringComparison.OrdinalIgnoreCase)
         .Replace("{{venta.fecha}}", ClockText, StringComparison.OrdinalIgnoreCase)
-        .Replace("{{venta.cliente}}", Receipt.CustomerName, StringComparison.OrdinalIgnoreCase)
+        .Replace(CustomerToken, ShowCustomer ? Receipt.CustomerName : string.Empty, StringComparison.OrdinalIgnoreCase)
         .Replace("{{venta.vendedor}}", Receipt.SellerName ?? string.Empty, StringComparison.OrdinalIgnoreCase)
         .Replace("{{venta.caja}}", Receipt.RegisterCode ?? string.Empty, StringComparison.OrdinalIgnoreCase)
         .Replace("{{venta.subtotal}}", Money(Receipt.Subtotal), StringComparison.OrdinalIgnoreCase)

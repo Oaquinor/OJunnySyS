@@ -1,0 +1,19 @@
+@{
+    Layout = "_AccountLayout";
+    ViewData["Title"] = "Acceso denegado · OJunnySyS";
+}
+
+@await Html.PartialAsync("_AccountBrand")
+<span class="text-xs font-bold tracking-widest text-brand-700">PERMISOS DE ACCESO</span>
+<h1 class="mt-2 font-display text-2xl font-bold text-ink">Acceso denegado</h1>
+<p class="mt-2 text-sm leading-6 text-slate-700">Tu cuenta no tiene permiso para esta sección. Si necesitas utilizarla, pide a la persona que administra tu empresa que revise tu rol.</p>
+<div class="mt-6 grid gap-2">
+    <a class="button button-primary justify-center" href="/"><partial name="_AppIcon" model='@("home")' />Volver al inicio</a>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <form action="/account/logout" method="post">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="button button-secondary w-full justify-center"><partial name="_AppIcon" model='@("lock")' />Cerrar sesión</button>
+        </form>
+    }
+</div>

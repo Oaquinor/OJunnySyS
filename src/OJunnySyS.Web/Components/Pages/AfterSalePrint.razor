@@ -1,0 +1,255 @@
+@page "/app/receipts/{SaleId:guid}/after-sale"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "SalesRead")]
+@attribute [Authorize(Policy = "SalesInvoiceManage")]
+@inject StoreService Store
+@inject TenantSettingsService Settings
+@inject AuditLogService Audit
+@inject IBusinessClock Clock
+@inject IJSRuntime JS
+@inject ILogger<AfterSalePrint> Logger
+
+<PageTitle>@Title · OJunnySyS</PageTitle>
+<PageHeader Compact Eyebrow="VENTAS / POSVENTA" Title="@Title"
+            Description="@(Gift ? "El ticket omite precios, pagos y datos del comprador." : "Guarda el PDF para conservar las condiciones acordadas con el cliente.")">
+    <Actions>
+        <a class="button button-secondary" href="@Back"><AppIcon Name="arrow-left" />@(Invoice ? "Volver a la factura" : "Volver al recibo")</a>
+    </Actions>
+</PageHeader>
+
+@if (_loading) { <p role="status">Comprobando venta y devoluciones…</p> }
+else if (_document is not { Items.Count: > 0 } sale)
+{
+    <EmptyState Icon="document" Title="Documento no disponible" Description="@(_error ?? "Esta venta no tiene artículos disponibles para este documento.")">
+        <button class="button button-secondary" type="button" @onclick="LoadAsync"><AppIcon Name="refresh" />Volver a comprobar</button>
+    </EmptyState>
+}
+else
+{
+    var item = Selected;
+    <div class="mx-auto grid min-w-0 max-w-6xl items-start gap-4 lg:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.4fr)]">
+        <form class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 print:hidden" @onsubmit="PrintAsync" @onsubmit:preventDefault>
+            <fieldset disabled="@_busy" class="m-0 grid min-w-0 gap-3 border-0 p-0 text-sm">
+                @if (Gift)
+                {
+                    <legend class="mb-3 font-display text-lg font-bold">Artículos del regalo</legend>
+                    <p class="m-0 text-xs text-muted">Elige qué incluir. Deja en cero lo que no forma parte del regalo.</p>
+                    @foreach (var line in sale.Items)
+                    {
+                        <label @key="line.Id" class="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-2 border-b border-slate-200 pb-3">
+                            <span class="grid gap-1 [overflow-wrap:anywhere]"><strong>@line.Product</strong><span class="text-xs text-muted">Línea @line.Position · @Qty(line.Remaining) @(line.Remaining == 1 ? "disponible" : "disponibles")</span></span>
+                            <input type="number" class="min-w-0 w-full" required min="0" max="@line.Remaining.ToString(CultureInfo.InvariantCulture)" step="0.0001" @bind="_gift[line.Id]" />
+                        </label>
+                    }
+                }
+                else
+                {
+                <legend class="mb-3 font-display text-lg font-bold">Cobertura del artículo</legend>
+                <label class="grid min-w-0 gap-1 font-semibold">Artículo vendido
+                    <select required @bind="_line" @bind:after="ChangeLine" class="w-full min-w-0">
+                        @if (sale.Items.Count > 1) { <option value="">Selecciona un artículo</option> }
+                        @foreach (var line in sale.Items)
+                        {
+                            <option value="@line.Id">@line.Position · @line.Product · @Qty(line.Remaining) disp.</option>
+                        }
+                    </select>
+                </label>
+                <div class="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+                    <label class="grid min-w-0 gap-1 font-semibold">Cantidad
+                        <input class="w-full min-w-0" type="number" required min="0.0001" max="@item?.Remaining.ToString(CultureInfo.InvariantCulture)" step="0.0001" @bind="_units" />
+                    </label>
+                    <label class="grid min-w-0 gap-1 font-semibold">Serie opcional
+                        <input class="w-full min-w-0" maxlength="80" @bind="_serial" @bind:event="oninput" placeholder="Una por unidad" />
+                    </label>
+                </div>
+                <label class="grid min-w-0 gap-1 font-semibold">Válida hasta
+                    <input class="w-full min-w-0" type="date" min="@(sale.SoldOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" required @bind="_until" />
+                </label>
+                <label class="grid min-w-0 gap-1 font-semibold">Cobertura y condiciones
+                    <textarea rows="4" maxlength="800" required @bind="_terms" @bind:event="oninput" placeholder="Qué cubre, dónde solicitar servicio y qué presentar."></textarea>
+                </label>
+                @if (!string.IsNullOrWhiteSpace(sale.Customer))
+                {
+                    <label class="flex min-h-10 items-center gap-2"><input type="checkbox" @bind="_includeName" />Incluir nombre del cliente</label>
+                }
+                }
+                @if (Gift)
+                {
+                    <label class="grid min-w-0 gap-1 font-semibold">Formato de impresión
+                        <select @bind="_format" class="min-w-0 w-full">
+                            <option value="A4">A4 · Hoja</option>
+                            <option value="80">80 mm · Rollo térmico</option>
+                        </select>
+                    </label>
+                }
+                @if (_error is not null) { <p role="alert" class="text-sm text-rose-800">@_error</p> }
+                <button type="submit" class="button button-primary w-full"><AppIcon Name="print" />@(_busy ? "Verificando…" : "Imprimir o guardar PDF")</button>
+                <span class="text-xs text-muted">@(Gift ? "No registra cambios ni reembolsos." : "A4 · El certificado no se archiva en el sistema.")</span>
+            </fieldset>
+        </form>
+        <article id="after-sale-document" class="quote-printable grid min-w-0 rounded-xl border border-slate-200 bg-white text-slate-800 shadow-sm [overflow-wrap:anywhere] print:border-0 print:p-0 print:shadow-none @(Thermal ? "thermal-gift mx-auto w-[80mm] max-w-full gap-3 p-[4mm] text-xs [&_h2]:text-xl" : "gap-5 p-5 text-sm sm:p-8")">
+            <p class="after-sale-draft hidden text-center font-bold">BORRADOR · Usa «Imprimir o guardar PDF» para verificar la venta.</p>
+            <header class="flex flex-wrap items-start justify-between gap-3 border-b-2 border-emerald-800 pb-4">
+                <div class="grid min-w-0 gap-1">
+                    <strong class="font-display text-lg">@sale.Issuer</strong>
+                    @if (!string.IsNullOrWhiteSpace(sale.TaxIdentifier)) { <span>RNC @sale.TaxIdentifier</span> }
+                </div>
+                <div class="grid min-w-0 gap-1 text-xs sm:text-right print:text-right">
+                    @if (OJunnySyS.Infrastructure.Persistence.SalesFolio.FromOfficialNumber(sale.Number) is { } folio)
+                    {
+                        <strong class="text-base text-emerald-900">VT-@folio</strong>
+                    }
+                    <span>Venta @sale.Number</span>
+                </div>
+            </header>
+            @if (Gift)
+            {
+                <div class="grid gap-1">
+                    <div class="text-xs font-bold tracking-widest text-amber-900">PARA TI</div>
+                    <h2 class="m-0 flex items-center gap-3 font-display text-2xl font-bold text-emerald-950 sm:text-3xl"><AppIcon Name="gift" />Ticket de regalo</h2>
+                    <span>Compra del @sale.SoldOn.ToString("dd/MM/yyyy")</span>
+                </div>
+                <ul class="m-0 grid list-none gap-3 border-y border-slate-200 px-0 py-4">
+                    @foreach (var line in sale.Items.Where(i => _gift[i.Id] > 0))
+                    {
+                        <li class="flex break-inside-avoid justify-between gap-4">
+                            <div class="grid gap-1">
+                                <strong>@line.Product</strong>
+                                <span class="text-xs">Línea @line.Position @if (line.Sku is { Length: > 0 }) { <span>· SKU @line.Sku</span> }</span>
+                            </div>
+                            <strong class="shrink-0 tabular-nums">× @Qty(_gift[line.Id])</strong>
+                        </li>
+                    }
+                    @if (!_gift.Values.Any(q => q > 0)) { <li>Selecciona los artículos del regalo.</li> }
+                </ul>
+                <section>
+                    <h3 class="m-0 mb-1 text-sm font-bold">Para solicitar un cambio</h3>
+                    <p class="m-0">Presenta este ticket junto con el artículo en la tienda. El equipo verificará la compra, las devoluciones y las condiciones aplicables. Este ticket no tiene saldo canjeable.</p>
+                </section>
+            }
+            else
+            {
+            <div>
+                <div class="mb-2 text-xs font-bold tracking-widest text-amber-900">SERVICIO POSVENTA</div>
+                <h2 class="m-0 font-display text-2xl font-bold text-emerald-950 sm:text-3xl">Certificado de garantía</h2>
+            </div>
+            <dl class="m-0 grid grid-cols-2 gap-3 border-y border-slate-200 py-4 tabular-nums">
+                <div><dt>Fecha de compra</dt><dd class="m-0 mt-1 font-bold">@sale.SoldOn.ToString("dd/MM/yyyy")</dd></div>
+                <div><dt>Válida hasta</dt><dd class="m-0 mt-1 font-bold text-emerald-900">@(_until?.ToString("dd/MM/yyyy") ?? "Por indicar")</dd></div>
+                @if (_includeName && sale.Customer is not null) { <div class="col-span-2"><dt>Cliente</dt><dd class="m-0 font-bold">@sale.Customer</dd></div> }
+            </dl>
+            <section class="break-inside-avoid">
+                <h3 class="m-0 mb-1 text-base font-bold">@(item?.Product ?? "Artículo por seleccionar")</h3>
+                <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                    @if (item is not null) { <span>Línea @item.Position</span> }
+                    @if (!string.IsNullOrWhiteSpace(item?.Sku)) { <span>SKU @item.Sku</span> }
+                    @if (_units is not null) { <span>Cantidad @Qty(_units.Value)</span> }
+                    @if (!string.IsNullOrWhiteSpace(_serial)) { <strong>Serie @_serial.Trim()</strong> }
+                </div>
+            </section>
+            <section>
+                <h3 class="m-0 mb-1 text-sm font-bold">Cobertura y condiciones</h3>
+                <p class="m-0 whitespace-pre-line leading-relaxed">@(string.IsNullOrWhiteSpace(_terms) ? "Pendiente de completar" : _terms.Trim())</p>
+            </section>
+            }
+            <footer class="flex break-inside-avoid flex-wrap items-end justify-between gap-5 pt-4 text-xs">
+                <div class="grid max-w-sm gap-1"><strong>@sale.Issuer</strong><span>@sale.Address</span><span>@sale.Phone</span></div>
+                @if (!Gift) { <span class="min-w-40 border-t border-slate-400 pt-2">Firma y sello del emisor</span> }
+            </footer>
+        </article>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid SaleId { get; set; }
+    [SupplyParameterFromQuery] public bool Invoice { get; set; }
+    [SupplyParameterFromQuery] public bool Gift { get; set; }
+    private string _format = "A4";
+    private bool Thermal => Gift && _format == "80";
+    private string Title => Gift ? "Ticket de regalo" : "Certificado de garantía";
+    private readonly Dictionary<Guid, decimal> _gift = new();
+    private string Back => Invoice ? $"/app/sales/invoices/{SaleId}/print" : $"/app/receipts/{SaleId}";
+    private AfterSaleDocument? _document;
+    private AfterSaleItem? Selected => _document?.Items.FirstOrDefault(i => i.Id == _line);
+    private decimal? _units;
+    private Guid? _line;
+    private DateOnly? _until;
+    private string _serial = "", _terms = "";
+    private string? _error;
+    private bool _includeName, _loading, _busy;
+    private int _version;
+    private static string Qty(decimal value) => value.ToString("0.####");
+
+    private void ChangeLine()
+    {
+        _error = null;
+        _serial = _terms = "";
+        _until = null;
+        _units = Selected is { } item ? Math.Min(1m, item.Remaining) : null;
+    }
+
+    private async Task<AfterSaleDocument?> ReadAsync(Guid id)
+    {
+        if (await Store.GetSaleReceiptAsync(id) is not { } receipt || receipt.Id != id) return null;
+        await Audit.RecordSaleReceiptReadAsync(new(id));
+        var sold = DateOnly.FromDateTime(Clock.ToBusinessTime(receipt.CreatedAtUtc).DateTime);
+        return AfterSaleDocument.From(receipt, await Settings.GetAsync(), sold, Gift);
+    }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+    private async Task LoadAsync()
+    {
+        var version = ++_version;
+        _loading = true;
+        _busy = _includeName = false;
+        _format = "A4";
+        _document = null;
+        _line = null;
+        ChangeLine();
+        try
+        {
+            var sale = await ReadAsync(SaleId);
+            if (version != _version) return;
+            _document = sale;
+            _gift.Clear();
+            if (sale is not null && Gift)
+                foreach (var line in sale.Items)
+                    _gift[line.Id] = sale.Items.Count == 1 ? Math.Min(1m, line.Remaining) : 0m;
+            _line = sale is { Items.Count: 1 } ? sale.Items[0].Id : null;
+            ChangeLine();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "No se pudo consultar la venta para posventa.");
+            if (version == _version) _error = "No se pudo verificar la venta. Inténtalo otra vez.";
+        }
+        finally { if (version == _version) _loading = false; }
+    }
+
+    private async Task PrintAsync()
+    {
+        if (_busy || _document is not { } sale) return;
+        _error = Gift ? sale.ValidateGift(_gift) : sale.ValidateWarranty(_line, _units, _until, _serial, _terms);
+        if (_error is not null) return;
+        var version = _version;
+        _busy = true;
+        try
+        {
+            var current = await ReadAsync(sale.SaleId);
+            if (version != _version) return;
+            if (current is null || !sale.Matches(current))
+            {
+                _document = null;
+                _error = "La venta o su configuración cambió. Comprueba los artículos antes de imprimir.";
+                return;
+            }
+            await JS.InvokeVoidAsync("printReportDocument", "#after-sale-document", Thermal ? 80 : 210, Thermal ? 0 : 297, Thermal ? 4 : 14, Thermal);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error al verificar o imprimir el documento.");
+            if (version == _version) _error = "No se pudo verificar o imprimir el documento. Conservamos los campos para que puedas reintentar.";
+        }
+        finally { if (version == _version) _busy = false; }
+    }
+}

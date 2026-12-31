@@ -3,12 +3,12 @@
 <section class="grid gap-2" aria-label="Accesos por tarea">
     <div class="flex items-center justify-between gap-2">
         <strong class="text-sm text-ink">¿Qué quieres hacer?</strong>
-        <button type="button" class="flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-2" @onclick="OnClose">Cerrar <span aria-hidden="true">&#215;</span></button>
+        @if (ShowClose) { <button type="button" class="flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-2" @onclick="OnClose">Cerrar <AppIcon Name="close" /></button> }
     </div>
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
         @foreach (var task in Tasks.Where(t => AllowedPaths.Contains(t.Path)))
         {
-            <a href="@task.Path" data-enhance-nav="false" class="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700">
+            <a href="@task.Path" data-enhance-nav="false" class="flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-emerald-700">
                 <AppIcon Name="@task.Icon" CssClass="size-4 shrink-0" />@task.Label
             </a>
         }
@@ -16,6 +16,7 @@
 </section>
 
 @code {
+    [Parameter] public bool ShowClose { get; set; } = true;
     [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
     [Parameter, EditorRequired] public IEnumerable<string> AllowedPaths { get; set; } = [];
 

@@ -1,51 +1,93 @@
-<svg class="@CssClass" viewBox="0 0 24 24" fill="@(Filled ? "currentColor" : "none")" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<svg data-oj-icon="@Name" class="@CssClass" viewBox="0 0 24 24" fill="@(Filled ? "currentColor" : "none")" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="@(HasLabel ? "img" : null)" aria-label="@(HasLabel ? Label : null)"
+     aria-hidden="@(HasLabel ? null : "true")" focusable="false">
     @switch (Name)
     {
         case "search": <circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /> break;
-        case "home": case "⌂": <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z" /> break;
-        case "people": case "♧": <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7.8a4 4 0 0 1 0 7.6M20 21v-2a4 4 0 0 0-3-3.9" /> break;
-        case "catalog": case "▦": <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /> break;
+        case "preview": <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /> break;
+        case "copy": <rect x="8" y="8" width="12" height="13" rx="2" /><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2" /> break;
+        case "ruler": <rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 6v4m4-4v6m4-6v4m4-4v6" /> break;
+        case "text": <path d="M4 7V4h16v3M12 4v16m-4 0h8" /> break;
+        case "image": <rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m4 18 5-5 3 3 5-6 4 5" /> break;
+        case "shape": <rect x="3" y="3" width="12" height="12" rx="2" /><circle cx="15" cy="15" r="6" /> break;
+        case "table": <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M10 9v11" /> break;
+        case "signature": <path d="M3 17c5-3 11-12 8-13S4 19 8 18s5-8 6-6-1 4 2 4c2 0 3-2 5-2M3 21h18" /> break;
+        case "qr": <path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm10-2h3v3h-3zm7 0h1v5h-3m-5 1v2h3m4 0h1" /> break;
+        case "barcode": <path d="M3 4v16M6 4v16M10 4v12m4-12v16m3-16v12m4-12v16" /> break;
+        case "number": <path d="m10 3-4 18M18 3l-4 18M4 9h17M3 15h17" /> break;
+        case "watermark": <path d="M12 3s7 8 7 12a7 7 0 1 1-14 0c0-4 7-12 7-12ZM9 15a3 3 0 0 0 3 3" /> break;
+        case "receipt":
+            <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Zm3 5h8m-8 4h4m3 0h1m-8 3h8" />
+            break;
+        case "delivery":
+            <path d="M4 17H2V5h12v12H8M14 9h4l4 5v3h-2m-4 0h-2" />
+            <circle cx="6" cy="17.5" r="2" /><circle cx="18" cy="17.5" r="2" />
+            break;
+        case "home": <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z" /> break;
+        case "people": <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-7.8a4 4 0 0 1 0 7.6M20 21v-2a4 4 0 0 0-3-3.9" /> break;
+        case "catalog": <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /> break;
         case "box": <path d="m4 7 8-4 8 4v10l-8 4-8-4V7Z" /><path d="m4 7 8 4 8-4M12 11v10M8 5l8 4" /> break;
         case "coffee": <path d="M5 8h12v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Z" /><path d="M17 10h1a3 3 0 0 1 0 6h-1M8 4c0 1-1 1-1 2m5-3c0 1-1 1-1 2" /> break;
         case "drink": <path d="m6 4 2 17h8l2-17H6Z" /><path d="M7 9h10m-6-5 4-3" /> break;
         case "gift": <path d="M3 10h18v11H3V10Zm-1-4h20v4H2V6Zm10 0v15m0-15c-4 0-6-1-6-3a2 2 0 0 1 2-2c2 0 4 5 4 5Zm0 0c4 0 6-1 6-3a2 2 0 0 0-2-2c-2 0-4 5-4 5Z" /> break;
         case "tools": <path d="M14 6a5 5 0 0 0-6 6l-5 5a2 2 0 0 0 3 3l5-5a5 5 0 0 0 6-6l-3 3-3-3 3-3Z" /><path d="m14 6 3-3 4 4-3 3" /> break;
         case "filter": <path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5Z" /> break;
-        case "tag": <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1" /> break;
+        case "price": case "tag": <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1" /> break;
         case "star": <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z" /> break;
         case "calendar": <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" /> break;
-        case "money": case "＄": <path d="M12 2v20m5-15a4 4 0 0 0-4-2h-2a4 4 0 0 0 0 8h2a4 4 0 0 1 0 8h-2a4 4 0 0 1-4-2" /> break;
-        case "price": <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1" /> break;
+        case "money": <path d="M12 2v20m5-15a4 4 0 0 0-4-2h-2a4 4 0 0 0 0 8h2a4 4 0 0 1 0 8h-2a4 4 0 0 1-4-2" /> break;
         case "warehouse": <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Z" /><path d="M8 21v-7h8v7M7 10h.01M12 10h.01M17 10h.01" /> break;
         case "cart": <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6" /><circle cx="10" cy="20" r="1" /><circle cx="18" cy="20" r="1" /> break;
-        case "trend": case "↗": <path d="m3 17 6-6 4 4 8-9M15 6h6v6" /> break;
-        case "target": case "◉": <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="1" /> break;
-        case "document": case "▤": <path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M14 3v5h5M8 12h8M8 16h8" /> break;
-        case "minus": case "−": <path d="M5 12h14" /> break;
-        case "transfer": case "↔": <path d="M4 8h15l-4-4m5 12H5l4 4" /> break;
+        case "trend": <path d="m3 17 6-6 4 4 8-9M15 6h6v6" /> break;
+        case "target": <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="1" /> break;
+        case "document": <path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M14 3v5h5M8 12h8M8 16h8" /> break;
+        case "minus": <path d="M5 12h14" /> break;
+        case "transfer": <path d="M4 8h15l-4-4m5 12H5l4 4" /> break;
         case "arrow-left": <path d="M19 12H5m7 7-7-7 7-7" /> break;
         case "arrow-right": <path d="M5 12h14m-7-7 7 7-7 7" /> break;
         case "arrow-up": <path d="M12 19V5m-7 7 7-7 7 7" /> break;
-        case "arrow-down": case "↘": <path d="M12 5v14m-7-7 7 7 7-7" /> break;
+        case "arrow-down": <path d="M12 5v14m-7-7 7 7 7-7" /> break;
         case "envelope": <rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /> break;
         case "shield": <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /> break;
-        case "company": case "◫": <path d="M4 21V5a2 2 0 0 1 2-2h8v18M14 9h6v12M2 21h20M7 7h3m-3 4h3m-3 4h3m7-2h2m-2 4h2" /> break;
+        case "company": <path d="M4 21V5a2 2 0 0 1 2-2h8v18M14 9h6v12M2 21h20M7 7h3m-3 4h3m-3 4h3m7-2h2m-2 4h2" /> break;
         case "bank": <path d="m3 9 9-6 9 6M4 10h16M5 20V11m5 9V11m4 9V11m5 9V11M3 21h18" /> break;
-        case "modules": <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /> break;
+        case "modules":
+            <g stroke="none" fill="currentColor">
+                <circle cx="5" cy="5" r="1.75" /><circle cx="12" cy="5" r="1.75" /><circle cx="19" cy="5" r="1.75" />
+                <circle cx="5" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="19" cy="12" r="1.75" />
+                <circle cx="5" cy="19" r="1.75" /><circle cx="12" cy="19" r="1.75" /><circle cx="19" cy="19" r="1.75" />
+            </g>
+            break;
+        case "lock": <rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /> break;
+        case "accounting": <rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v18m3-13h5m-5 4h5m-5 4h3" /> break;
+        case "cost-center": <rect x="9" y="3" width="6" height="5" rx="1" /><path d="M12 8v4M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z" /> break;
+        case "upload": <path d="M12 17V3m-5 5 5-5 5 5M4 16v5h16v-5" /> break;
         case "menu": <path d="M4 6h16M4 12h16M4 18h16" /> break;
-        case "user": case "♙": <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /> break;
-        case "settings": case "⚙": <circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.3 1-1.4 2.4-1.6-.6a8 8 0 0 1-1.6.9L16 20.5h-2.8l-.3-1.7a8 8 0 0 1-1.7-.9l-1.6.6-1.4-2.4 1.3-1a8 8 0 0 1 0-1.8l-1.3-1 1.4-2.4 1.6.6a8 8 0 0 1 1.7-.9l.3-1.7H16l.3 1.7a8 8 0 0 1 1.6.9l1.6-.6 1.4 2.4-1.3 1a8 8 0 0 1-.2 1.7Z" /> break;
-        case "inventory": case "↕": <path d="M12 3v18m-5-5 5 5 5-5M7 8l5-5 5 5" /> break;
-        case "warning": case "⚠": <path d="m10.3 4.3-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4.3Z" /><path d="M12 9v4m0 4h.01" /> break;
-        case "return": case "↩": <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2" /> break;
-        case "quote": case "◇": case "◈": <path d="m12 3 9 9-9 9-9-9 9-9Z" /><path d="M9 12h6m-3-3v6" /> break;
-        case "pos": case "▣": case "▧": <rect x="3" y="7" width="18" height="13" rx="2" /><path d="M7 7V4h10v3m-7 5h4m-2-2v4" /> break;
-        case "report": case "▥": <path d="M4 20V10m5 10V4m6 16v-7m5 7V7M2 20h20" /> break;
-        case "percent": case "％": <path d="M19 5 5 19" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /> break;
-        case "audit": case "◷": <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /> break;
+        case "user": <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /> break;
+        case "settings": <circle cx="12" cy="12" r="3" /><path d="M10 2h4l.6 2.5 2.2 1.2 2.4-.7 2 3.5-1.9 1.8v3.4l1.9 1.8-2 3.5-2.4-.7-2.2 1.2L14 22h-4l-.6-2.5-2.2-1.2-2.4.7-2-3.5 1.9-1.8v-3.4L2.8 8.5l2-3.5 2.4.7 2.2-1.2L10 2Z" /> break;
+        case "audit":
+            <path d="M10 20H5V3h13v6M8 7h7M8 11h3" /><circle cx="16" cy="15" r="4" /><path d="m19 18 3 3" />
+            break;
+        case "ledger": <rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v18M11 8h6m-6 4h6m-6 4h3" /> break;
+        case "factory": <path d="M3 21V9l6 4V9l6 4V4h4l2 17H3Zm4-4h1m3 0h1m3 0h1" /> break;
+        case "dining": <path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 21V3q-5 3-5 11h5" /> break;
+        case "recipe": <path d="M6 14a4.5 4.5 0 0 1 2-8 4.3 4.3 0 0 1 8 0 4.5 4.5 0 0 1 2 8v7H6Zm0 3h12M10 14l-1-3m5 3 1-3" /> break;
+        case "terminal": <rect x="3" y="3" width="18" height="14" rx="2" /><path d="M3 13h18m-9 4v4m-4 0h8" /> break;
+        case "card": <rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" /> break;
+        case "property": <path d="M3 21h18M5 21V4h10v17m0-12h4v12M9 8h2m-2 4h2m-2 9v-5h2v5" /> break;
+        case "study": <path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v6q6 5 12 0v-6m4-2v7" /> break;
+        case "inbound": <path d="M3 14v6h18v-6M12 3v12m-4-4 4 4 4-4" /> break;
+        case "outbound": <path d="M3 14v6h18v-6M12 15V3M8 7l4-4 4 4" /> break;
+        case "inventory": <path d="M12 3v18m-5-5 5 5 5-5M7 8l5-5 5 5" /> break;
+        case "warning": <path d="m10.3 4.3-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4.3Z" /><path d="M12 9v4m0 4h.01" /> break;
+        case "return": <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2" /> break;
+        case "quote": <path d="M8 21H4V3h11l4 4v3M8 8h5m-5 4h2m2 1h4l5 5-4 4-5-5Z" /><circle cx="15" cy="16" r=".6" /> break;
+        case "pos": <path d="M4 17h16l-2-7H6l-2 7Zm0 0v4h16v-4M8 10V4h8v6M9 14h.1m2.9 0h.1m2.9 0h.1" /> break;
+        case "report": <path d="M5 2h10l5 5v15H5zM14 2v6h6M9 18v-4m3 4v-7m3 7v-5" /> break;
+        case "percent": <path d="M19 5 5 19" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /> break;
+        case "clock": <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /> break;
         case "info": <circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /> break;
         case "unlock": <rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 7.5-2" /><path d="M12 14v3" /> break;
-        case "check": case "✓": <path d="m5 12 4 4L19 6" /> break;
+        case "check": <path d="m5 12 4 4L19 6" /> break;
         case "save": <path d="M5 3h12l4 4v14H3V3h2Z" /><path d="M7 3v6h10V3M7 21v-8h10v8" /> break;
         case "clear": <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" /> break;
         case "refresh": <path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.5 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.5-3" /> break;
@@ -53,16 +95,33 @@
         case "edit": <path d="m4 16.5-.8 4.3 4.3-.8L20 7.5 16.5 4 4 16.5Z" /><path d="m14.5 6 3.5 3.5" /> break;
         case "cancel": case "close": <path d="M18 6 6 18M6 6l12 12" /> break;
         case "add": <path d="M12 5v14M5 12h14" /> break;
-        case "checkout": <path d="M4 12h15m-6-6 6 6-6 6" /> break;
-        case "cash": <rect x="3" y="6" width="18" height="13" rx="2" /><path d="M7 6V4h10v2m-5 4v5m0-5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" /> break;
+        case "checkout": <path d="M11 18H4a2 2 0 0 1-2-2V6h18v4M2 10h18M14 17l3 3 5-6" /> break;
+        case "cash": <rect x="2.5" y="6" width="19" height="13" rx="2" /><circle cx="12" cy="12.5" r="3" /><path d="M6 12.5h.1m11.8 0h.1M6 3h12" /> break;
         case "print": <path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M7 14h10v7H7z" /> break;
-        case "download": <path d="M12 3v12m-5-5 5 5 5-5M4 20h16" /> break;
-        default: <circle cx="12" cy="12" r="9" /> break;
+        case "download": <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /> break;
+        case "phone":
+            <path d="M6 3h2l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v2a3 3 0 0 1-3.4 3A17 17 0 0 1 3 6.4 3 3 0 0 1 6 3Z" />
+            break;
+        case "chevron-down": <path d="m6 9 6 6 6-6" /> break;
+        case "drag":
+            <g stroke="none" fill="currentColor">
+                <circle cx="9" cy="5" r="1.8" /><circle cx="15" cy="5" r="1.8" />
+                <circle cx="9" cy="12" r="1.8" /><circle cx="15" cy="12" r="1.8" />
+                <circle cx="9" cy="19" r="1.8" /><circle cx="15" cy="19" r="1.8" />
+            </g>
+            break;
+        case "activity":
+            <path d="M4 18.5h16M6 15V9m4 6V5m4 10v-4m4 4V7" />
+            <g stroke="none" fill="#d8a84e"><circle cx="6" cy="7" r="1.25" /><circle cx="18" cy="5" r="1.25" /></g>
+            break;
+        default: <path data-unknown-icon="true" d="M9 8a3 3 0 1 1 4 3c-1 1-1 2-1 3m0 4h.01" /> break;
     }
 </svg>
 
 @code {
     [Parameter, EditorRequired] public string Name { get; set; } = "";
     [Parameter] public string CssClass { get; set; } = "size-4 shrink-0";
+    [Parameter] public string? Label { get; set; }
+    private bool HasLabel => !string.IsNullOrWhiteSpace(Label);
     [Parameter] public bool Filled { get; set; }
 }

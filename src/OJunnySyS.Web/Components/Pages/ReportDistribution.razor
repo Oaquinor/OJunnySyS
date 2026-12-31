@@ -13,7 +13,7 @@
     {
         var max = Items.Max(row => Math.Abs(row.Amount));
         var total = ShowComposition ? Items.Sum(row => row.Amount) : 0m;
-        var composition = ShowComposition && Items.All(row => row.Amount >= 0m) && total > 0m;
+        var composition = ShowComposition && Items.Count is >= 2 and <= 5 && Items.All(row => row.Amount > 0m) && total > 0m;
         @if (composition) { <div class="report-composition"><div class="report-composition-ring" style="@CompositionStyle()" aria-hidden="true"><span>@Items.Count</span></div><div><strong class="text-sm text-ink">Composición de cobros</strong><p class="m-0 text-xs text-muted">Participación de cada medio sobre los cobros iniciales netos.</p></div></div> }
         <div class="grid gap-3 px-4 pb-4" style="max-height:18rem;overflow:auto" tabindex="0" aria-label="@($"Detalle gráfico: {Heading}")">
             @for (var index = 0; index < Items.Count; index++)
@@ -22,7 +22,7 @@
                 <div class="grid min-w-0 gap-1">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <strong class="min-w-0 break-words text-sm text-slate-700">@if (composition) { <span class="report-composition-key" style="@($"background:{Palette[index % Palette.Length]}")" aria-hidden="true"></span> } @row.Name</strong>
-                        <strong class="tabular-nums text-sm text-ink">@row.FormattedAmount</strong>
+                        <strong class="tabular-nums text-sm text-ink">@row.FormattedAmount@if (composition) { <span class="ml-1 text-xs text-muted">@((row.Amount / total).ToString("P1"))</span> }</strong>
                     </div>
                     @if (!composition) { <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
                         <div class="h-full rounded-full @(row.Amount < 0m ? "bg-rose-500" : "bg-brand-600")" style="width:@(Width(row.Amount, max))%"></div>

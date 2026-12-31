@@ -1,0 +1,34 @@
+@using OJunnySyS.Application.Contracts
+<div class="grid min-w-0 gap-2">
+    @if (Document.Environment == "production")
+    {
+        <strong class="text-sm text-amber-900">El envío tiene efectos fiscales.</strong>
+    }
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <label class="flex min-h-11 min-w-0 flex-1 basis-56 items-center gap-2 text-sm font-semibold text-ink">
+            <input type="checkbox" class="size-5 shrink-0" checked="@Confirmed" disabled="@(Busy || !Ready)"
+                   @onchange="e => ConfirmedChanged.InvokeAsync(e.Value is true)" />
+            @(IsNote ? "Confirmo transmitir la nota" : "Confirmo transmitir a DGII")
+        </label>
+        <button type="button" class="button button-primary w-full sm:w-auto" disabled="@(Busy || !Confirmed || !Ready)" @onclick="Send">
+            <AppIcon Name="arrow-right" />@(Busy ? "Transmitiendo…" : IsNote ? "Enviar e-CF34 a DGII" : "Enviar e-CF a DGII")
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ElectronicFiscalDocumentDto Document { get; set; } = default!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Confirmed { get; set; }
+    [Parameter] public EventCallback<bool> ConfirmedChanged { get; set; }
+    [Parameter, EditorRequired] public EventCallback Send { get; set; }
+    private bool Ready => Document.Environment is "test" or "certification" or "production";
+    private bool IsNote => Document.SaleReturnId.HasValue;
+    public static string Label(string environment) => environment switch
+    {
+        "test" => "Precertificación",
+        "certification" => "Certificación",
+        "production" => "Producción",
+        _ => "Configura el ambiente de emisión"
+    };
+}

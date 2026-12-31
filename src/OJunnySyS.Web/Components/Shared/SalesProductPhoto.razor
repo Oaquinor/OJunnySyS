@@ -1,0 +1,64 @@
+@if (_source is { } url)
+{
+    <button @key="url" type="button" aria-haspopup="dialog" aria-label="Ampliar foto de @Name · @Sku"
+            title="Ampliar foto de @Name" @onclick="Open"
+            class="@(Compact ? "size-12 sm:size-14" : "size-16 sm:size-20") inline-grid shrink-0 cursor-zoom-in place-items-center overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5 hover:border-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 print:hidden">
+        <img src="@url" alt="" class="size-full min-h-0 min-w-0 object-contain" loading="@(Compact ? "lazy" : "eager")"
+             decoding="async" referrerpolicy="no-referrer" @onerror="() => Unavailable(url)" />
+    </button>
+    @if (_expanded)
+    {
+        <div class="modal-backdrop grid-cols-1 place-items-center p-3 whitespace-normal print:hidden">
+            <section class="mx-auto grid w-full min-w-0 max-w-3xl gap-3 rounded-2xl bg-white p-3 text-left text-ink shadow-xl sm:p-5"
+                     role="dialog" aria-modal="true" aria-label="Foto de @Name">
+                <div class="flex min-w-0 items-center justify-between gap-3">
+                    <div class="min-w-0 wrap-anywhere">
+                        <h3 class="m-0 text-base font-bold">@Name</h3>
+                        <span class="text-sm text-muted">@Sku</span>
+                    </div>
+                    <button type="button" class="button button-secondary min-h-11 shrink-0" data-dialog-dismiss="true"
+                            @onclick="Close"><AppIcon Name="close" />Cerrar</button>
+                </div>
+                @if (_largeUnavailable)
+                {
+                    <p role="status" class="m-0 text-sm text-muted">No se pudo ampliar la foto. Puedes seguir con el artículo seleccionado.</p>
+                }
+                else
+                {
+                    <img src="@url" class="mx-auto max-h-[min(68dvh,36rem)] w-full object-contain"
+                         alt="Foto de @Name · @Sku" referrerpolicy="no-referrer" @onerror="() => LargeUnavailable(url)" />
+                }
+            </section>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public string? ImageUrl { get; set; }
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public string Sku { get; set; } = "";
+    [Parameter] public bool Compact { get; set; }
+
+    private string? _lastUrl, _source;
+    private bool _expanded, _largeUnavailable;
+
+    protected override void OnParametersSet()
+    {
+        if (_lastUrl == ImageUrl) return;
+        _lastUrl = ImageUrl;
+        _source = ProductPhotoSource.IsAllowed(ImageUrl) ? ImageUrl : null;
+        _expanded = false;
+    }
+
+    private void Open() { _largeUnavailable = false; _expanded = true; }
+    private void LargeUnavailable(string url) { if (_source == url) _largeUnavailable = true; }
+    private void Close() => _expanded = false;
+
+    private void Unavailable(string url)
+    {
+        // Keep the adjacent product name and SKU. Ignore a late error from the previous selection.
+        if (_source != url) return;
+        _expanded = false;
+        _source = null;
+    }
+}

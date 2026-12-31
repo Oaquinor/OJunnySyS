@@ -1,44 +1,118 @@
 @page "/app/sales"
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "SalesRead")]
-@inject StoreService Store
+@using OJunnySyS.Infrastructure.Persistence
+@inject ISalesRepository SalesCatalog
 @inject OJunnySyS.Application.Abstractions.IBusinessClock Clock
 @inject ILogger<Sales> Logger
 
 <PageTitle>Ventas · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="VENTAS / HISTORIAL" Title="Historial de ventas" Description="Consulta, filtra y localiza las ventas de tu empresa, incluidas sus devoluciones y saldos.">
-    <Actions><AuthorizeView Policy="SalesInvoiceManage"><a class="button button-primary" href="/app/sales/invoices/new"><AppIcon Name="add" />Nueva factura</a></AuthorizeView><a class="button button-secondary" href="/app/receivables">Cuentas por cobrar</a><a class="button button-secondary" href="/app/cash">Caja y arqueo</a><a class="button button-primary" href="/app/pos" data-enhance-nav="false"><AppIcon Name="pos" /> Abrir POS</a></Actions>
+<PageHeader Eyebrow="VENTAS / HISTORIAL" Title="Historial de ventas" Description="Facturas, saldos y devoluciones por caja.">
+    <Actions>
+        <AuthorizeView Policy="SalesInvoiceManage"><a class="button button-primary" href="/app/sales/invoices/new"><AppIcon Name="add" />Nueva factura</a></AuthorizeView>
+        <AuthorizeView Policy="PosAccess" Context="linkAuthorization"><a class="button button-secondary" href="/app/pos" data-enhance-nav="false"><AppIcon Name="pos" />Abrir POS</a></AuthorizeView>
+        <details class="report-tools sales-tools">
+            <summary aria-label="Más acciones de ventas"><AppIcon Name="settings" /><span>Más acciones</span></summary>
+            <nav aria-label="Más acciones de ventas">
+                <AuthorizeView Policy="ReceivablesView" Context="linkAuthorization"><a href="/app/receivables"><AppIcon Name="accounting" />Cuentas por cobrar</a></AuthorizeView>
+                <AuthorizeView Policy="CashManagement" Context="linkAuthorization"><a href="/app/cash"><AppIcon Name="cash" />Caja y arqueo</a></AuthorizeView>
+            </nav>
+        </details>
+    </Actions>
 </PageHeader>
 
 @if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
 <section class="panel min-w-0 overflow-hidden" aria-label="Historial de ventas">
-    <div class="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(11rem,0.45fr)_auto_auto] sm:items-center">
-        <SearchField InputId="sales-search" @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Número, cliente, vendedor o devolución…" />
+    <div class="sales-filter grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(11rem,0.45fr)_auto_auto] sm:items-center">
+        <div class="grid min-w-0 gap-1.5">
+            <SearchField InputId="sales-search" @bind-Value="_search" @bind-Value:after="ChangeSearchAsync" Placeholder="Folio, cliente o vendedor…" AccessibleLabel="Número, cliente, vendedor o devolución" />
+            <small class="text-xs text-muted">Admite 1, VT-1, el número completo o una devolución.</small>
+        </div>
         <InputSelect class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-ink" @bind-Value="_status" @bind-Value:after="SearchAsync" aria-label="Filtrar por estado">
             <option value="">Todos los estados</option><option value="Completed">Completadas</option><option value="Voided">Anuladas</option>
         </InputSelect>
-        <span class="whitespace-nowrap text-sm text-muted">@_total ventas</span>
-        @if (!string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_status)) { <button class="button button-secondary button-small" @onclick="ClearFiltersAsync"><AppIcon Name="clear" />Limpiar filtros</button> }
+        <span class="whitespace-nowrap text-sm text-muted">@_total @(_total == 1 ? "venta" : "ventas")</span>
+        @if (!string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_status)) { <AppAction Label="Limpiar" AccessibleLabel="Limpiar filtros" Icon="clear" Compact OnClick="ClearFiltersAsync" /> }
     </div>
+    @if (SalesFolio.FromSearch(_search) is { } folio)
+    {
+        <div class="sales-match flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 text-sm">
+            <span class="min-w-0 [overflow-wrap:anywhere]" role="status">
+                @if (_asText) { <span>Coincidencias de texto para «@_search»</span> }
+                else { <strong>Folio exacto VT-@folio</strong><span> · Verifica la caja y el número oficial.</span> }
+            </span>
+            <button type="button" class="button button-secondary button-small" disabled="@_loading" @onclick="ToggleSearchModeAsync">
+                <AppIcon Name="@(_asText ? "filter" : "search")" />@(_asText ? "Buscar folio exacto" : "Buscar como texto")
+            </button>
+        </div>
+    }
     @if (_loading) { <div class="p-6 text-sm text-muted" role="status">Cargando ventas…</div> }
-    else if (_sales.Count == 0) { <EmptyState Icon="↗" Title="No hay ventas para estos filtros" Description="Ajusta la búsqueda o registra una venta desde el punto de venta."><ChildContent><a class="button button-secondary" href="/app/pos" data-enhance-nav="false">Abrir punto de venta</a></ChildContent></EmptyState> }
+    else if (_error is not null) { <button type="button" class="button button-secondary m-4" @onclick="LoadAsync"><AppIcon Name="refresh" />Reintentar</button> }
+    else if (_sales.Count == 0) { <EmptyState Icon="trend" Title="No hay ventas para estos filtros" Description="Ajusta la búsqueda o registra una venta desde el punto de venta."><ChildContent><AuthorizeView Policy="PosAccess" Context="linkAuthorization"><a class="button button-secondary" href="/app/pos" data-enhance-nav="false"><AppIcon Name="pos" />Abrir punto de venta</a></AuthorizeView></ChildContent></EmptyState> }
     else
     {
-        <div class="overflow-x-auto"><table class="w-full min-w-[68rem]"><thead><tr><th>REFERENCIA</th><th>CLIENTE</th><th>VENDEDOR</th><th>FECHA</th><th>MÉTODO DE PAGO</th><th>ESTADO</th><th>RECIBO / MOVIMIENTOS</th><th class="text-right">TOTAL</th><th class="text-right">SALDO</th></tr></thead><tbody>
+        <div class="sales-results min-w-0">
+            <table class="sales-register" aria-label="Facturas y recibos">
+                <thead>
+                    <tr><th scope="col">Referencia</th><th scope="col">Cliente</th><th scope="col">Fecha</th>
+                        <th scope="col">Estado</th><th scope="col" class="text-right">Total</th><th scope="col">Documentos</th></tr>
+                </thead>
+                <tbody>
             @foreach (var sale in _sales)
             {
-                <tr><td class="font-mono text-xs text-slate-400">@sale.Number@if (sale.Origin == SaleOrigin.AdministrativeInvoice) { <small class="mt-1 block font-sans text-xs text-brand-700">Factura administrativa</small> }</td><td>@sale.CustomerName</td><td>@(sale.SellerName ?? "—")</td><td class="whitespace-nowrap">@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd MMM yyyy, HH:mm")</td><td>@(sale.PaymentSummary ?? DisplayFormat.PaymentLabel(sale.PaymentMethod))</td><td><span class="status-pill @(sale.Status == SaleStatus.Voided ? "status-warning" : sale.BalanceDue > 0 ? "status-warning" : "")"><i></i>@(sale.Status == SaleStatus.Voided ? "Anulada" : sale.ReturnHistory?.Count > 0 ? "Con devolución" : sale.BalanceDue > 0 ? "Pendiente" : "Completada")</span></td><td><a class="font-semibold text-brand-700 underline" href="/app/receipts/@sale.Id">Ver recibo</a>
-                    <a class="mt-1 block font-semibold text-brand-700 underline" href="/app/sales/@sale.Id/delivery">Conduce</a>
-                    @if ((sale.ReceiptHistory?.Count ?? 0) + (sale.ReturnHistory?.Count ?? 0) > 0) { <small class="mt-1 block text-xs text-muted">@(sale.ReceiptHistory?.Count ?? 0) cobro(s) · @(sale.ReturnHistory?.Count ?? 0) devolución(es)</small> }</td><td class="whitespace-nowrap text-right font-semibold">@Money(sale.Total)</td><td class="whitespace-nowrap text-right">@Money(sale.BalanceDue)</td></tr>
+                <tr @key="sale.Id" role="row"><td class="sale-reference">
+                    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                        @if (SalesFolio.FromOfficialNumber(sale.Number) is { } shortNumber)
+                        {
+                            <strong class="text-base font-bold tabular-nums text-ink">VT-@shortNumber</strong>
+                        }
+                        <span class="text-xs font-semibold text-slate-700">Caja @sale.RegisterCode</span>
+                    </div>
+                    <a class="inline-flex min-h-10 items-center gap-1 font-mono text-xs font-semibold text-brand-700 underline"
+                       href="/app/sales/invoices/@sale.Id/print" aria-label="Ver factura @sale.Number de caja @sale.RegisterCode">
+                        <AppIcon Name="document" /><span>@sale.Number</span>
+                    </a>
+                    @if (sale.Origin == SaleOrigin.AdministrativeInvoice) { <small class="mt-1 block font-sans text-xs text-brand-700">Factura administrativa</small> }
+                </td>
+                <td class="sale-customer">
+                    <strong>@sale.CustomerName</strong>
+                    <small>Vendedor · @(sale.SellerName ?? "Sin asignar")</small>
+                </td>
+                <td class="sale-date">
+                    <span>@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd/MM/yyyy")</span>
+                    <small>@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("HH:mm")</small>
+                </td>
+                <td class="sale-state">
+                    <span class="status-pill @(sale.Status == SaleStatus.Voided || sale.BalanceDue > 0 ? "status-warning" : "")">
+                        <i></i>@(sale.Status == SaleStatus.Voided ? "Anulada" : sale.Returns.Count > 0 ? "Con devolución" : sale.BalanceDue > 0 ? "Pendiente" : "Completada")
+                    </span>
+                    <small>@(sale.Payments.Count == 0 ? DisplayFormat.PaymentLabel(sale.PaymentMethod) : string.Join(" + ", sale.Payments.Select(x => x.MethodName).Distinct()))</small>
+                </td>
+                <td class="sale-amount text-right">
+                    <strong>@Money(sale.Total)</strong>
+                    <small>Saldo · @Money(sale.BalanceDue)</small>
+                </td>
+                <td class="sale-documents">
+                    <a href="/app/receipts/@sale.Id"><AppIcon Name="receipt" />Ver recibo</a>
+                    <a href="/app/sales/@sale.Id/delivery"><AppIcon Name="delivery" />Conduce</a>
+                    @if (sale.Receipts.Count + sale.Returns.Count > 0)
+                    {
+                        <small>@sale.Receipts.Count cobro(s) · @sale.Returns.Count devolución(es)</small>
+                    }
+                </td>
+                </tr>
             }
-        </tbody></table></div>
-        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de ventas"><span class="text-sm text-muted">Mostrando @FirstItem–@LastItem de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><button class="button button-secondary button-small" @onclick="PreviousPageAsync" disabled="@(_page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary button-small" @onclick="NextPageAsync" disabled="@(_page >= TotalPages || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></nav>
+                </tbody>
+            </table>
+        </div>
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4" aria-label="Paginación de ventas"><span class="text-sm text-muted">Mostrando @FirstItem–@LastItem de @_total · página @_page de @TotalPages</span><div class="flex gap-2"><PageControls Previous="PreviousPageAsync" Next="NextPageAsync" PreviousDisabled="@(_page <= 1 || _loading)" NextDisabled="@(_page >= TotalPages || _loading)" /></div></nav>
     }
 </section>
 
 @code {
     private const int PageSize = 25;
-    private IReadOnlyList<SaleDto> _sales = [];
+    private IReadOnlyList<Sale> _sales = [];
+    private bool _asText;
     private string _search = string.Empty;
     private string _status = string.Empty;
     private int _page = 1, _total, _loadGeneration;
@@ -57,13 +131,26 @@
         try
         {
             var state = Enum.TryParse<SaleStatus>(_status, out var parsed) ? parsed : (SaleStatus?)null;
-            var result = await Store.GetSalesPageAsync(_search, state, _page, PageSize);
+            // SaleDto omits RegisterCode. Read the same paged catalog through its application
+            // abstraction so the historical register is not inferred from a configurable prefix.
+            var term = _search.Trim();
+            if (term.Length > 100)
+            {
+                _error = "La búsqueda de ventas no puede superar 100 caracteres.";
+                _total = 0;
+                _sales = [];
+                return;
+            }
+            if (_asText && SalesFolio.FromSearch(term) is not null) term = $"\"{term}\"";
+            var result = await SalesCatalog.GetPageAsync(term, state, Math.Max(_page, 1), PageSize);
             if (generation != _loadGeneration) return;
             _sales = result.Items; _page = result.Page; _total = result.TotalCount;
         }
         catch (Exception ex)
         {
             if (generation != _loadGeneration) return;
+            _sales = [];
+            _total = 0;
             Logger.LogError(ex, "No se pudo cargar el historial paginado de ventas.");
             _error = "No se pudo cargar el historial de ventas. Actualiza la pantalla e inténtalo de nuevo.";
         }
@@ -71,7 +158,9 @@
     }
 
     private Task SearchAsync() { _page = 1; return LoadAsync(); }
-    private Task ClearFiltersAsync() { _search = string.Empty; _status = string.Empty; return SearchAsync(); }
+    private Task ChangeSearchAsync() { _asText = false; return SearchAsync(); }
+    private Task ToggleSearchModeAsync() { _asText = !_asText; return SearchAsync(); }
+    private Task ClearFiltersAsync() { _asText = false; _search = string.Empty; _status = string.Empty; return SearchAsync(); }
     private Task PreviousPageAsync() { if (_page > 1) _page--; return LoadAsync(); }
     private Task NextPageAsync() { if (_page < TotalPages) _page++; return LoadAsync(); }
     private static string Money(decimal amount) => DisplayFormat.Money(amount, showCents: true);

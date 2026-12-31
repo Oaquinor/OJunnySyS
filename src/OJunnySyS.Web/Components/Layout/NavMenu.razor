@@ -3,15 +3,15 @@
 @inject AuthenticationStateProvider AuthenticationState
 @using OJunnySyS.Web.Navigation
 
-<div @key="CurrentPath" class="workspace-nav-main mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 pb-2 md:mb-7 md:grid-cols-1 md:pb-0">
-    <div class="grid min-w-0 content-start gap-2">
-        <BrandLogo CssClass="h-auto w-36 max-w-full rounded-xl bg-white p-2" />
+<div @key="CurrentPath" class="workspace-nav-main mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 pb-2 lg:mb-7 lg:grid-cols-1 lg:pb-0">
+    <div class="grid min-w-0 content-start gap-0.5 lg:gap-2">
+        <BrandLogo CssClass="h-auto w-28 max-w-full rounded-lg bg-white p-1 lg:w-36 lg:p-2" />
         <div class="workspace-brand-note" aria-hidden="true"><span class="workspace-brand-note__line"></span>GESTIÓN CONECTADA</div>
     </div>
-    <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only" aria-label="Mostrar menú" aria-controls="primary-navigation" />
-    <label for="primary-navigation-toggle" class="col-start-2 row-start-1 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink hover:border-brand-500 hover:text-brand-600 md:hidden"><AppIcon Name="menu" />Menú</label>
-    <nav id="primary-navigation" class="col-span-2 hidden max-h-[32dvh] grid-cols-1 content-start gap-1 overflow-y-auto peer-checked:grid md:col-span-1 md:grid md:max-h-none md:grid-cols-1 md:overflow-visible" aria-label="Navegación principal">
-        <span class="hidden px-3 pb-1 pt-0 text-xs font-bold tracking-[0.12em] text-slate-300 md:col-span-1 md:block">@ModuleLabel</span>
+    <input id="primary-navigation-toggle" type="checkbox" class="peer sr-only lg:hidden" aria-label="Mostrar menú" aria-controls="primary-navigation" />
+    <label for="primary-navigation-toggle" title="Menú del módulo" class="col-start-2 row-start-1 inline-flex peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-700 min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink hover:border-brand-500 hover:text-brand-600 lg:hidden"><AppIcon Name="menu" /><span>Menú</span></label>
+    <nav id="primary-navigation" class="col-span-2 hidden max-h-[32dvh] grid-cols-1 content-start gap-1 overflow-y-auto peer-checked:grid lg:col-span-1 lg:grid lg:max-h-none lg:grid-cols-1 lg:overflow-visible" aria-label="Navegación principal">
+        <span class="hidden px-3 pb-1 pt-0 text-xs font-bold tracking-[0.12em] text-slate-300 lg:col-span-1 lg:block">@ModuleLabel</span>
         <div class="grid content-start gap-1">
             @foreach (var navGroup in VisibleSections)
             {
@@ -26,7 +26,7 @@
                 {
                     <details open="@(navGroup.ActiveHref is not null)" class="group/nav rounded-lg">
                         <summary class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden">
-                            @navGroup.Label <span aria-hidden="true" class="transition-transform group-open/nav:rotate-180 motion-reduce:transition-none">⌄</span>
+                            @navGroup.Label <span aria-hidden="true" class="transition-transform group-open/nav:rotate-180 motion-reduce:transition-none"><AppIcon Name="chevron-down" /></span>
                         </summary>
                         <div class="ml-3 grid gap-1 border-l border-line pl-1">
                             @foreach (var item in navGroup.Items)
@@ -41,7 +41,7 @@
     </nav>
 </div>
 
-<div class="workspace-nav-account mt-3 border-t border-line pt-3 md:mt-auto">
+<div class="workspace-nav-account mt-3 border-t border-line pt-3 lg:mt-auto">
     <AuthorizeView>
         <Authorized Context="auth">
             <div class="flex items-center gap-2">

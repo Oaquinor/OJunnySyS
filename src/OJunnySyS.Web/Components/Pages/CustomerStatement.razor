@@ -7,61 +7,164 @@
 @inject CustomerService CustomersService
 @inject IBusinessClock Clock
 @inject ILogger<CustomerStatement> Logger
-@inject IJSRuntime JS
 
 <PageTitle>Estado de cuenta · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ANÁLISIS / CLIENTES" Title="Estado de cuenta" Description="Consulta ventas, cobros y saldo de cada cliente hasta la fecha de corte.">
-    <Actions>@if (_statement is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a><button class="button button-primary" @onclick="PrintAsync"><AppIcon Name="print" />Imprimir</button> }</Actions>
-</PageHeader>
+<ReportHeader Eyebrow="ANÁLISIS / CLIENTES" Title="Estado de cuenta" Description="Consulta el saldo de un cliente y comprueba cada movimiento con su documento de origen."
+    Ready="@(!_loading && IsCurrent)" ExportUrl="@(IsCurrent ? ExportUrl : null)" />
 
-<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.5fr)_repeat(2,minmax(10rem,.8fr))_auto] sm:p-5 print:hidden">
-    <CustomerPicker Label="Cliente" SelectedCustomerId="_customerId" SelectedCustomerIdChanged="CustomerChangedAsync" />
-    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
-    <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta / corte<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
-    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@(_loading || _customerId is null)"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar estado")</button>
+@if (IsCurrent)
+{
+    <button class="button button-secondary statement-toggle mb-3 print:hidden" type="button" aria-expanded="@(_editPeriod ? "true" : "false")" aria-controls="statement-criteria" @onclick="() => _editPeriod = !_editPeriod">
+        <AppIcon Name="filter" />@(_editPeriod ? "Ocultar filtros" : "Cambiar cliente o período")
+    </button>
+}
+<section id="statement-criteria" data-collapsed="@(IsCurrent && !_editPeriod ? "yes" : "no")" class="panel mb-4 grid min-w-0 grid-cols-1 items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.5fr)_repeat(2,minmax(10rem,.8fr))_auto] print:hidden"
+         aria-label="Cliente y período" aria-busy="@(_loading ? "true" : "false")">
+    <CustomerPicker Label="Cliente" ContainerClass="sm:col-span-2 xl:col-span-1" SelectedCustomerId="_customerId" SelectedCustomerIdChanged="CustomerChangedAsync" Disabled="_loading" />
+    <label class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600">Desde
+        <InputDate class="min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" disabled="@_loading" />
+    </label>
+    <label class="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-600">Hasta / corte
+        <InputDate class="min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" disabled="@_loading" />
+    </label>
+    <button class="button button-primary sm:col-span-2 xl:col-span-1" type="button" @onclick="LoadAsync" disabled="@(_loading || _customerId is null || _from is null || _to is null)">
+        <AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar estado")
+    </button>
 </section>
 
-@if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error">@_error</div> }
-@if (_statement is not null)
+@if (_loading) { <p class="mb-4 text-sm text-muted print:hidden" role="status">Consultando movimientos…</p> }
+else if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
+else if (_from is null || _to is null)
 {
-    <div class="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end"><div><span class="eyebrow">CLIENTE</span><h2 class="mb-1 mt-1 font-display text-xl font-bold text-ink">@_statement.CustomerName</h2><p class="m-0 text-sm text-muted">Estado desde @_statement.From.ToString("dd MMM yyyy") hasta @_statement.To.ToString("dd MMM yyyy") · DOP</p></div><AuthorizeView Policy="CustomerManage"><a class="font-semibold text-brand-700 underline-offset-4 hover:underline print:hidden" href="/app/customers/@_statement.CustomerId">Ver ficha ↗</a></AuthorizeView></div>
-    <section class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">SALDO DE APERTURA</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.OpeningBalance)</strong></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">VENTAS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Invoiced)</strong></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">COBROS DEL PERÍODO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Collected)</strong></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">NOTAS DE CRÉDITO</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Credited)</strong></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">REEMBOLSOS PAGADOS</span><strong class="break-words font-display text-lg font-bold text-ink">@Money(_statement.Refunded)</strong></article>
-        <article class="grid min-w-0 gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-xs font-bold tracking-wider text-emerald-800">SALDO AL CORTE</span><strong class="break-words font-display text-lg font-bold text-emerald-950">@Money(_statement.ClosingBalance)</strong></article>
+    <p class="text-sm text-muted" role="status">Completa las dos fechas para consultar el estado.</p>
+}
+else if (_statement is not null && !IsCurrent)
+{
+    <p class="text-sm text-muted" role="status">Cambió el período. Pulsa «Generar estado» para consultar, imprimir o descargar las nuevas fechas.</p>
+}
+else if (_statement is null)
+{
+    <p class="text-sm text-muted" role="status">@(_customerId is null ? "Selecciona un cliente y un período de hasta 366 días." : "Pulsa «Generar estado» para consultar los movimientos del cliente.")</p>
+}
+else
+{
+    <section class="statement-cut panel mb-4 min-w-0 p-4 sm:p-5 print:break-inside-avoid" aria-label="Resumen del estado">
+        <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:flex-row print:justify-between">
+            <div class="min-w-0 [overflow-wrap:anywhere]">
+                <div class="flex flex-wrap items-center gap-x-3">
+                    <h2 class="m-0 font-display text-xl font-bold text-ink">@_statement.CustomerName</h2>
+                    <AuthorizeView Policy="CustomerManage">
+                        <a class="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 underline underline-offset-4 print:hidden" href="/app/customers/@_statement.CustomerId">Ver ficha <AppIcon Name="arrow-right" CssClass="inline-block size-4 shrink-0 align-middle" /></a>
+                    </AuthorizeView>
+                </div>
+                <p class="m-0 text-sm text-muted">Del @_statement.From.ToString("dd/MM/yyyy") al @_statement.To.ToString("dd/MM/yyyy") · DOP</p>
+            </div>
+            <div class="grid min-w-0 gap-1 sm:text-right print:text-right">
+                <span class="text-xs font-bold tracking-wide text-brand-700">SALDO AL CORTE</span>
+                <strong class="font-display text-2xl font-bold tabular-nums text-ink [overflow-wrap:anywhere]">@Money(_statement.ClosingBalance)</strong>
+            </div>
+        </div>
+        <dl class="mb-0 mt-3 grid min-w-0 gap-x-4 gap-y-2 border-t border-line pt-3 text-sm tabular-nums xl:grid-cols-5 print:grid-cols-5">
+            <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 xl:grid xl:justify-stretch print:grid print:justify-stretch">
+                <dt class="text-xs font-semibold text-muted">SALDO DE APERTURA</dt>
+                <dd class="m-0 min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">@Money(_statement.OpeningBalance)</dd>
+            </div>
+            <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 xl:grid xl:justify-stretch print:grid print:justify-stretch">
+                <dt class="text-xs font-semibold text-muted">VENTAS DEL PERÍODO</dt>
+                <dd class="m-0 min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">@Money(_statement.Invoiced)</dd>
+            </div>
+            <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 xl:grid xl:justify-stretch print:grid print:justify-stretch">
+                <dt class="text-xs font-semibold text-muted">COBROS DEL PERÍODO</dt>
+                <dd class="m-0 min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">@Money(_statement.Collected)</dd>
+            </div>
+            <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 xl:grid xl:justify-stretch print:grid print:justify-stretch">
+                <dt class="text-xs font-semibold text-muted">NOTAS DE CRÉDITO</dt>
+                <dd class="m-0 min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">@Money(_statement.Credited)</dd>
+            </div>
+            <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 xl:grid xl:justify-stretch print:grid print:justify-stretch">
+                <dt class="text-xs font-semibold text-muted">REEMBOLSOS PAGADOS</dt>
+                <dd class="m-0 min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">@Money(_statement.Refunded)</dd>
+            </div>
+        </dl>
     </section>
-    <section class="panel min-w-0 overflow-hidden rounded-2xl">
-        @if (_statement.Entries.Count == 0) { <p class="m-0 border-b border-line px-4 py-3 text-sm text-muted">El cliente no registra ventas ni cobros en estas fechas; se muestra su saldo anterior.</p> }
-        <div class="overflow-x-auto print:overflow-visible"><table class="min-w-[56rem] print:min-w-0 print:w-full"><thead><tr><th>FECHA</th><th>REFERENCIA</th><th>DETALLE</th><th>VENCE</th><th class="text-right">DÉBITO</th><th class="text-right">CRÉDITO</th><th class="text-right">SALDO</th></tr></thead><tbody>
-            <tr class="bg-slate-50 font-bold text-ink"><td colspan="6">Saldo anterior al @_statement.From.ToString("dd/MM/yyyy")</td><td class="text-right amount">@Money(_statement.OpeningBalance)</td></tr>
-            @foreach (var entry in _statement.Entries)
-            {
-                <tr><td>@Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy")</td><td>@if (entry.SaleId == Guid.Empty) { <span class="font-mono text-xs text-slate-400">@entry.Reference</span> } else { <AuthorizeView Policy="SalesRead">
-                    <Authorized><a target="_blank" rel="noopener" class="font-mono font-semibold text-brand-700 underline" href="/app/receipts/@entry.SaleId">@entry.Reference</a></Authorized>
-                    <NotAuthorized>@entry.Reference</NotAuthorized>
-                </AuthorizeView> }</td><td>
-                    @if (entry.Receipt is { } receipt)
+
+    <section class="panel report-document-panel min-w-0">
+        <div class="panel-heading flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
+            <h3 class="m-0 text-base font-bold text-ink">Movimientos</h3>
+            <span class="text-xs text-muted">El débito aumenta el saldo y el crédito lo reduce.</span>
+        </div>
+        @if (_statement.Entries.Count == 0)
+        {
+            <p class="m-0 border-t border-line px-4 py-3 text-sm text-muted" role="status">Sin movimientos en estas fechas. El saldo de apertura se mantiene al corte.</p>
+        }
+        <div class="table-wrap ledger-responsive customer-movements overflow-x-auto" role="region" aria-label="Movimientos por fecha y saldo" tabindex="0">
+            <table class="w-full tabular-nums" aria-label="Movimientos del estado de cuenta">
+                <thead>
+                    <tr>
+                        <th scope="col">FECHA</th><th scope="col">REFERENCIA</th><th scope="col">DETALLE</th><th scope="col">VENCE</th>
+                        <th scope="col" class="text-right">DÉBITO</th><th scope="col" class="text-right">CRÉDITO</th><th scope="col" class="text-right">SALDO</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="bg-slate-50 font-semibold text-ink">
+                        <td colspan="6">Saldo anterior al @_statement.From.ToString("dd/MM/yyyy")</td>
+                        <td class="text-right">@Money(_statement.OpeningBalance)</td>
+                    </tr>
+                    @foreach (var entry in _statement.Entries)
                     {
-                        <details>
-                            <summary class="cursor-pointer font-semibold">@entry.Description</summary>
-                            <p>@_statement.CustomerName · @entry.Reference · @Clock.ToBusinessTime(entry.OccurredAtUtc).ToString("dd/MM/yyyy HH:mm")</p>
-                            <p>@receipt.Method · @(entry.Debit > 0 ? "Reversión" : "Cobro") @Money(entry.Debit + entry.Credit) · Saldo @Money(entry.Balance)</p>
-                            @if (receipt.EntryId is Guid id && receipt.EntryDate is DateOnly day)
-                            {
-                                <AuthorizeView Policy="AccountingManage">
-                                    <a target="_blank" rel="noopener" class="font-semibold text-brand-700 underline" href="@($"/app/accounting?receiptDay={day:yyyy-MM-dd}&entry={id}#journal-{id}")">Ver asiento @receipt.Number</a>
-                                </AuthorizeView>
-                            }
-                        </details>
+                        var localTime = Clock.ToBusinessTime(entry.OccurredAtUtc);
+                        <tr class="movement-line">
+                            <td>@localTime.ToString("dd/MM/yyyy")</td>
+                            <td>
+                                @if (entry.SaleId == Guid.Empty)
+                                {
+                                    <span class="text-slate-700">@entry.Reference</span>
+                                }
+                                else
+                                {
+                                    <AuthorizeView Policy="SalesRead">
+                                        <Authorized>
+                                            <a target="_blank" rel="noopener" class="inline-block font-semibold text-brand-700 underline underline-offset-4" href="/app/receipts/@entry.SaleId">@entry.Reference</a>
+                                        </Authorized>
+                                        <NotAuthorized>@entry.Reference</NotAuthorized>
+                                    </AuthorizeView>
+                                }
+                            </td>
+                            <td class="col-span-2">
+                                @if (entry.Receipt is { } receipt)
+                                {
+                                    <span class="hidden print:inline">@entry.Description</span>
+                                    <details class="print:hidden">
+                                        <summary class="cursor-pointer font-semibold text-ink">@entry.Description</summary>
+                                        <div class="mt-1 grid gap-1 border-l-2 border-line pl-2 text-xs text-muted print:hidden">
+                                            <p class="m-0">@_statement.CustomerName · @entry.Reference · @localTime.ToString("dd/MM/yyyy HH:mm")</p>
+                                            <p class="m-0">@receipt.Method · @(entry.Debit > 0 ? "Reversión" : "Cobro") @Money(entry.Debit + entry.Credit) · Saldo @Money(entry.Balance)</p>
+                                            @if (receipt.EntryId is Guid id && receipt.EntryDate is DateOnly day)
+                                            {
+                                                <AuthorizeView Policy="AccountingManage">
+                                                    <a target="_blank" rel="noopener" class="inline-flex min-h-11 items-center font-semibold text-brand-700 underline underline-offset-4" href="@($"/app/accounting?receiptDay={day:yyyy-MM-dd}&entry={id}#journal-{id}")">Ver asiento @receipt.Number</a>
+                                                </AuthorizeView>
+                                            }
+                                        </div>
+                                    </details>
+                                }
+                                else { @entry.Description }
+                            </td>
+                            <td class="col-span-2 text-muted" data-ledger-label="Vence" data-empty="@(entry.DueDate is null ? "yes" : "no")">@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                            <td class="text-right" data-ledger-label="Débito" data-empty="@(entry.Debit > 0 ? "no" : "yes")">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td>
+                            <td class="text-right" data-ledger-label="Crédito" data-empty="@(entry.Credit > 0 ? "no" : "yes")">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td>
+                            <td class="text-right font-bold text-ink" data-ledger-label="Saldo">@Money(entry.Balance)</td>
+                        </tr>
                     }
-                    else { @entry.Description }
-                </td><td>@(entry.DueDate?.ToString("dd/MM/yyyy") ?? "—")</td><td class="text-right">@(entry.Debit > 0 ? Money(entry.Debit) : "—")</td><td class="text-right">@(entry.Credit > 0 ? Money(entry.Credit) : "—")</td><td class="text-right amount">@Money(entry.Balance)</td></tr>
-            }
-            <tr class="border-t border-slate-200 bg-slate-50 font-bold text-ink"><td colspan="4">Totales del período</td><td class="text-right">@Money(_statement.TotalDebits)</td><td class="text-right">@Money(_statement.TotalCredits)</td><td class="text-right amount">@Money(_statement.ClosingBalance)</td></tr>
-        </tbody></table></div>
+                    <tr class="border-t border-line bg-slate-50 font-bold text-ink">
+                        <td colspan="4" class="col-span-2">Totales del período</td>
+                        <td class="text-right" data-ledger-label="Débito">@Money(_statement.TotalDebits)</td>
+                        <td class="text-right" data-ledger-label="Crédito">@Money(_statement.TotalCredits)</td>
+                        <td class="col-span-2 text-right" data-ledger-label="Saldo">@Money(_statement.ClosingBalance)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </section>
 }
 
@@ -70,8 +173,10 @@
     [SupplyParameterFromQuery(Name = "cutoff")] private DateOnly? Cutoff { get; set; }
     private CustomerStatementReport? _statement;
     private Guid? _customerId;
-    private DateOnly _from, _to;
-    private bool _loading;
+    private DateOnly? _from, _to;
+    private bool IsCurrent => _statement is not null && _customerId == _statement.CustomerId &&
+        _from == _statement.From && _to == _statement.To;
+    private bool _loading, _editPeriod;
     private string? _error;
 
     private string ExportUrl => $"/api/v1/customers/{_statement!.CustomerId}/statement.csv?from={_statement.From:yyyy-MM-dd}&to={_statement.To:yyyy-MM-dd}";
@@ -95,7 +200,7 @@
 
     private async Task LoadAsync()
     {
-        if (_customerId is not { } id) return;
+        if (_loading || _customerId is not { } id || _from is not { } from || _to is not { } to) return;
         _loading = true; _error = null;
         try {
             var state = await AuthenticationState.GetAuthenticationStateAsync();
@@ -105,12 +210,13 @@
                 _error = "Ya no tienes acceso al estado de cuenta.";
                 return;
             }
-            _statement = await CustomersService.GetStatementAsync(id, _from, _to); }
+            _statement = await CustomersService.GetStatementAsync(id, from, to);
+            _editPeriod = false;
+        }
         catch (DomainException ex) { _statement = null; _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo generar el estado de cuenta de {CustomerId}.", id); _statement = null; _error = "No se pudo generar el estado de cuenta. Inténtalo de nuevo."; }
         finally { _loading = false; }
     }
 
-    private async Task PrintAsync() => await JS.InvokeVoidAsync("window.print");
     private static string Money(decimal value) => DisplayFormat.Money(value, showCents: true);
 }

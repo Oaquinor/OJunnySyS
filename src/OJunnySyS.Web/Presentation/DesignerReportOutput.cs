@@ -1,3 +1,6 @@
+using System.Globalization;
+using OJunnySyS.Application.Contracts;
+
 namespace OJunnySyS.Web.Presentation;
 
 public enum DesignerReportSource
@@ -24,4 +27,8 @@ public static class DesignerReportOutput
 
     public static bool CanExportCsv(DesignerReportSource source, bool hasPersistedData) =>
         hasPersistedData && source is DesignerReportSource.SalesSummary or DesignerReportSource.PurchaseOrder;
+
+    public static string WriteSalesCsv(IEnumerable<DailySalesSummary> days) =>
+        "\uFEFFFecha,Total" + string.Concat(days.Select(day =>
+            $"\r\n{day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)},{day.Total.ToString(CultureInfo.InvariantCulture)}"));
 }

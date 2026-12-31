@@ -8,12 +8,12 @@
 
 <PageTitle>Mi empresa · OJunnySyS</PageTitle>
 <PageHeader Eyebrow="ESPACIO DE TRABAJO" Title="Mi empresa" Description="Consulta el estado de tu espacio y completa la puesta en marcha del negocio.">
-    <Actions><a class="button button-secondary" href="/app/settings">Configurar empresa</a></Actions>
+    <Actions><a class="button button-secondary" href="/app/settings"><AppIcon Name="settings" />Configurar empresa</a></Actions>
 </PageHeader>
 
 @if (_loading)
 {
-    <div class="loading-panel">Cargando el estado de tu empresa…</div>
+    <div class="loading-panel" role="status">Cargando el estado de tu empresa…</div>
 }
 else if (_workspace is not null)
 {
@@ -38,10 +38,10 @@ else if (_workspace is not null)
                 @foreach (var step in _steps)
                 {
                     <article class="flex min-h-[4.5rem] items-center gap-3 border-t border-line py-3">
-                        <span class="grid size-8 shrink-0 place-items-center rounded-full border text-xs font-bold @(step.Done ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-400")" aria-hidden="true">@(step.Done ? "✓" : step.Number.ToString("00"))</span>
+                        <span class="grid size-8 shrink-0 place-items-center rounded-full border text-xs font-bold @(step.Done ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-400")" aria-hidden="true">@if (step.Done) { <AppIcon Name="check" /> } else { @step.Number.ToString("00") }</span>
                         <div class="min-w-0 flex-1"><strong class="text-sm">@step.Title</strong><p class="mt-1 mb-0 text-sm leading-6 text-muted">@step.Description</p></div>
                         @if (step.Done) { <span class="shrink-0 text-sm font-bold text-emerald-700">Listo</span> }
-                        else { <a class="text-link shrink-0 whitespace-nowrap" href="@step.Href">@step.Action <span>→</span></a> }
+                        else { <a class="text-link shrink-0 whitespace-nowrap" href="@step.Href">@step.Action <AppIcon Name="arrow-right" /></a> }
                     </article>
                 }
             </div>
@@ -61,7 +61,7 @@ else if (_workspace is not null)
 }
 else
 {
-    <div class="inline-error">No se pudo cargar la información del espacio.</div>
+    <div class="inline-error" role="alert">No se pudo cargar la información del espacio.</div>
 }
 
 @code {

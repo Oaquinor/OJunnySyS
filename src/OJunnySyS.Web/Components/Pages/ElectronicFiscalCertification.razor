@@ -8,26 +8,31 @@
 @inject ILogger<ElectronicFiscalCertification> Logger
 
 <PageTitle>Certificación DGII · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN / DGII" Title="Certificación e-CF" Description="Prepara y acompaña la certificación de esta empresa ante la DGII.">
-    <Actions><a class="button button-secondary" href="/app/settings/electronic-invoicing">Certificado y conexión</a><a class="button button-secondary" href="/app/settings/electronic-sequences">Rangos e-NCF</a></Actions>
+<PageHeader Compact="true" Eyebrow="CONFIGURACIÓN / DGII" Title="Certificación e-CF" Description="Prepara y acompaña la certificación de esta empresa ante la DGII.">
+    <Actions><a class="button button-secondary" href="/app/settings/electronic-invoicing"><AppIcon Name="shield" />Certificado y conexión</a><a class="button button-secondary" href="/app/settings/electronic-sequences"><AppIcon Name="document" />Rangos e-NCF</a></Actions>
 </PageHeader>
 
 <section class="mb-5 grid gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950 sm:grid-cols-[1fr_auto] sm:items-center">
     <div><strong>El proceso oficial se completa en el portal CerteCF.</strong><p class="m-0">OJunnySyS prepara el certificado y la autenticación; la DGII administra escenarios, revisa resultados y concede la autorización. No marcamos etapas como aprobadas sin una respuesta oficial verificable.</p></div>
-    <a class="button button-primary" href="https://ecf.dgii.gov.do/certecf/" target="_blank" rel="noopener noreferrer">Abrir portal CerteCF ↗</a>
+    <a class="button button-primary" href="https://ecf.dgii.gov.do/certecf/" target="_blank" rel="noopener noreferrer" aria-label="Abrir portal CerteCF en otra pestaña"><AppIcon Name="arrow-right" />Abrir portal CerteCF</a>
 </section>
 
 @if (_loading)
 {
-    <div class="loading-panel">Revisando preparación fiscal…</div>
+    <div class="loading-panel" role="status">Revisando preparación fiscal…</div>
 }
 else
 {
-    <section class="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Flujo oficial de certificación DGII">
+    <nav aria-label="Secciones de certificación" class="mb-4 flex flex-wrap gap-2">
+        <a class="button button-secondary" href="/app/settings/electronic-certification#dgii-evidence"><AppIcon Name="report" />Revisar evidencia</a>
+        <a class="button button-secondary" href="/app/settings/electronic-certification#dgii-test"><AppIcon Name="check" />Pruebas técnicas</a>
+        <a class="button button-secondary" href="/app/settings/electronic-certification#dgii-history"><AppIcon Name="audit" />Historial de envíos</a>
+    </nav>
+    <ol class="mb-5 grid list-none divide-y divide-line rounded-xl border border-line bg-white p-0" aria-label="Flujo oficial de certificación DGII">
         @foreach (var stage in Stages)
         {
-            <article class="grid content-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <div class="flex flex-wrap items-center justify-between gap-2"><span class="eyebrow">PASO @stage.Number · @stage.Group</span>
+            <li class="grid min-w-0 gap-2 p-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-x-6">
+                <div class="flex flex-wrap items-center gap-2 lg:row-span-3 lg:flex-col lg:items-start"><span class="eyebrow">PASO @stage.Number · @stage.Group</span>
                     @if (stage.InApplication) { <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">Disponible en OJunnySyS</span> }
                     else if (stage.External) { <span class="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">Gestión en CerteCF</span> }
                     else { <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">Integración pendiente</span> }
@@ -35,9 +40,9 @@ else
                 <h2 class="m-0 font-display text-base font-bold text-ink">@stage.Title</h2>
                 <p class="m-0 text-sm leading-6 text-muted">@stage.Description</p>
                 <p class="m-0 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600"><strong>@stage.Owner:</strong> @stage.Result</p>
-            </article>
+            </li>
         }
-    </section>
+    </ol>
 
     <section class="panel grid gap-5 p-4 sm:p-6">
         <div class="grid gap-1"><span class="eyebrow">LISTA DE PREPARACIÓN</span><h2 class="m-0 font-display text-lg font-bold text-ink">Antes de enviar escenarios</h2></div>
@@ -48,8 +53,8 @@ else
             <li class="list-none rounded-xl border border-slate-200 p-4"><strong>4. Escenarios y aprobación</strong><p class="m-0 text-muted">Descarga los casos desde CerteCF, envía sus XML y registra allí las aprobaciones comerciales y la simulación.</p></li>
         </ul>
         <section class="grid gap-3 border-t border-slate-200 pt-5">
-            <div><span class="eyebrow">EVIDENCIA TÉCNICA</span><h3 class="m-0 text-base font-bold text-ink">Seguimiento por tipo de e-CF y aprobación</h3><p class="m-0 text-sm leading-6 text-muted">El estado refleja la respuesta de DGII. La aprobación oficial de cada escenario y la autorización de producción se confirman en CerteCF.</p></div>
-            <div class="overflow-x-auto"><table class="w-full min-w-[44rem]"><thead><tr><th>TIPO</th><th>ÚLTIMO ESCENARIO</th><th>RESPUESTA</th><th>RANGO e-NCF</th></tr></thead><tbody>
+            <div><span class="eyebrow">EVIDENCIA TÉCNICA</span><h3 id="dgii-evidence" tabindex="-1" class="scroll-mt-24 m-0 text-base font-bold text-ink">Seguimiento por tipo de e-CF y aprobación</h3><p class="m-0 text-sm leading-6 text-muted">El estado refleja la respuesta de DGII. La aprobación oficial de cada escenario y la autorización de producción se confirman en CerteCF.</p></div>
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-label="Escenarios por tipo de comprobante"><table class="w-full min-w-[44rem]"><thead><tr><th>TIPO</th><th>ÚLTIMO ESCENARIO</th><th>RESPUESTA</th><th>RANGO e-NCF</th></tr></thead><tbody>
                 @foreach (var type in ElectronicFiscalDocumentTypes.All)
                 {
                     var attempt = LatestAttempt(type.Code);
@@ -61,7 +66,7 @@ else
             </tbody></table></div>
         </section>
         <section class="grid gap-4 border-t border-slate-200 pt-5">
-            <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 class="m-0 text-base font-bold text-ink">@(_documentType == "ACECF" ? "Validar aprobación comercial" : "Enviar escenario de certificación")</h3>
+            <div class="grid gap-1"><span class="eyebrow">PRUEBAS TÉCNICAS</span><h3 id="dgii-test" tabindex="-1" class="scroll-mt-24 m-0 text-base font-bold text-ink">@(_documentType == "ACECF" ? "Validar aprobación comercial" : "Enviar escenario de certificación")</h3>
                 @if (_documentType == "ACECF") { <p class="m-0 text-sm leading-6 text-muted">Carga el XML ACECF del set DGII. El servidor valida el XSD, lo firma con el PFX de la empresa y transmite la respuesta comercial al servicio oficial de Certificación.</p> }
                 else { <p class="m-0 text-sm leading-6 text-muted">Descarga el XML del escenario desde CerteCF y súbelo aquí. El servidor valida el XSD oficial, firma con el PFX de la empresa y lo transmite al ambiente de certificación.</p> }
             </div>
@@ -107,7 +112,7 @@ else
             }
         </section>
         <section class="grid gap-3 border-t border-slate-200 pt-5">
-            <div><span class="eyebrow">HISTORIAL</span><h3 class="m-0 text-base font-bold text-ink">Escenarios enviados</h3><p class="m-0 text-sm leading-6 text-muted">Se conserva el TrackId, el estado y la huella del XML por empresa; el archivo XML y las llaves privadas no se guardan.</p></div>
+            <div><span class="eyebrow">HISTORIAL</span><h3 id="dgii-history" tabindex="-1" class="scroll-mt-24 m-0 text-base font-bold text-ink">Escenarios enviados</h3><p class="m-0 text-sm leading-6 text-muted">Se conserva el TrackId, el estado y la huella del XML por empresa; el archivo XML y las llaves privadas no se guardan.</p></div>
             @if (_recoveryAttemptId is not null)
             {
                 <form class="grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" @onsubmit="RecoverScenarioAsync" @onsubmit:preventDefault>
@@ -119,7 +124,7 @@ else
             @if (_attempts.Count == 0) { <p class="m-0 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-muted">Aún no se han enviado escenarios desde OJunnySyS.</p> }
             else
             {
-                <div class="overflow-x-auto"><table class="w-full min-w-[48rem]"><thead><tr><th>ESCENARIO</th><th>TIPO</th><th>FECHA</th><th>TRACK ID</th><th>ESTADO DGII</th><th></th></tr></thead><tbody>
+                <div class="overflow-x-auto" role="region" tabindex="0" aria-label="Estado de los envíos a DGII"><table class="w-full min-w-[48rem]"><thead><tr><th>ESCENARIO</th><th>TIPO</th><th>FECHA</th><th>TRACK ID</th><th>ESTADO DGII</th><th></th></tr></thead><tbody>
                     @foreach (var item in _attempts)
                     {
                         <tr><td><strong>@item.ScenarioName</strong><small class="mt-1 block font-mono text-xs text-muted">SHA256 @item.XmlSha256[..12]…</small></td><td>@(item.DocumentType == "ACECF" ? "ACECF" : "E" + item.DocumentType)</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td class="max-w-48 break-all font-mono text-xs">@(item.TrackId ?? "—")</td><td>@StatusName(item.Status)<small class="mt-1 block text-xs text-muted">@(item.ResponseMessage ?? item.ResponseCode ?? (item.Status == ElectronicFiscalCertificationStatus.Prepared ? "El envío pudo interrumpirse antes de guardar la respuesta." : "Sin detalle"))</small></td><td>@if (CanQuery(item.Status)) { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => QueryScenarioAsync(item.Id)"><AppIcon Name="search" />Consultar</button> } else if ((item.Status is ElectronicFiscalCertificationStatus.Failed or ElectronicFiscalCertificationStatus.Prepared) && item.TrackId is null && item.DocumentType != "ACECF") { <button class="button button-secondary button-small" type="button" disabled="@_checkingStatus" @onclick="() => StartRecovery(item.Id)"><AppIcon Name="search" />Recuperar TrackId</button> }</td></tr>
@@ -128,7 +133,7 @@ else
             }
         </section>
         @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-        @if (_check is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg" role="status">@_check.Message</div> }
+        @if (_check is not null) { <div class="success-banner" role="status">@_check.Message</div> }
         <div class="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
             <button class="button button-secondary" type="button" disabled="@(_profile is null || _checking)" @onclick="CheckConnectionAsync"><AppIcon Name="check" />@(_checking ? "Validando conexión…" : "Validar autenticación DGII")</button>
             <span class="text-sm text-muted">Comprueba el certificado contra el ambiente configurado; no envía escenarios.</span>

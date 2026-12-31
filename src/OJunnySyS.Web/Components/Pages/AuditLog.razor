@@ -7,25 +7,25 @@
 @inject ILogger<AuditLog> Logger
 
 <PageTitle>Auditoría · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ADMINISTRACIÓN / CONTROL" Title="Historial de auditoría" Description="Consulta cambios y accesos a información sensible de esta empresa. El historial conserva metadatos y filtros seguros, no el contenido de documentos privados.">
+<PageHeader Compact="true" Eyebrow="ADMINISTRACIÓN / CONTROL" Title="Historial de auditoría" Description="Revisa quién hizo cada cambio y cuándo. Las horas y los filtros de fecha usan UTC.">
     <Actions><button class="button button-secondary" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />Actualizar</button></Actions>
 </PageHeader>
 
-<section class="grid min-w-0 gap-4">
+<section class="grid min-w-0 gap-3">
     @if (Actor != null)
     {
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 font-semibold text-ink">
             <span role="status" class="break-words">Actividad de @(_page?.Items.FirstOrDefault()?.ActorName ?? "usuario seleccionado")</span>
-            <a class="button button-secondary" href="/app/audit">Quitar filtro de usuario</a>
+            <a class="button button-secondary" href="/app/audit"><AppIcon Name="clear" />Quitar filtro de usuario</a>
         </div>
     }
     @if (_error is not null) { <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">@_error</div> }
-    <div class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,16rem)_auto] md:items-end">
-        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Tipo de registro
-            <InputText class="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-normal" @bind-Value="_entityType" maxlength="120" placeholder="Ej. Product, Sale, Supplier" />
+    <form aria-label="Filtros del historial" class="record-filters grid min-w-0 items-end gap-2" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault="true">
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Tipo de registro
+            <InputText class="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 px-3 text-sm font-normal" @bind-Value="_entityType" maxlength="120" placeholder="Ej. Product, Sale, Supplier" />
         </label>
-        <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Acción
-            <InputSelect class="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_action">
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-slate-700">Acción
+            <InputSelect class="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal" @bind-Value="_action">
                 <option value="">Todas las acciones</option>
                 <option value="@((int)AuditAction.Created)">Creación</option>
                 <option value="@((int)AuditAction.Updated)">Modificación</option>
@@ -33,17 +33,38 @@
                 <option value="@((int)AuditAction.SecurityEvent)">Seguridad</option>
             </InputSelect>
         </label>
-        <button class="button button-primary" @onclick="ApplyFiltersAsync" disabled="@_loading"><AppIcon Name="check" />Aplicar filtros</button>
-    </div>
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-ink">Desde (UTC)
+            <input class="min-h-11 w-full min-w-0 text-sm font-normal" type="date" @bind="_start" />
+        </label>
+        <label class="grid min-w-0 gap-1.5 text-sm font-semibold text-ink">Hasta (UTC)
+            <input class="min-h-11 w-full min-w-0 text-sm font-normal" type="date" @bind="_end" />
+        </label>
+        <div class="record-filter-actions flex min-w-0 flex-wrap gap-2">
+            <button class="button button-primary" type="submit" disabled="@_loading"><AppIcon Name="filter" />Aplicar filtros</button>
+            <button class="button button-secondary" type="button" @onclick="ClearFiltersAsync" disabled="@_loading"><AppIcon Name="clear" />Limpiar filtros</button>
+        </div>
+    </form>
+    @if (_rangeError is not null)
+    {
+        <p role="alert" class="m-0 text-sm font-semibold text-rose-800">@_rangeError</p>
+    }
+    else if (PendingFilters)
+    {
+        <p role="status" class="m-0 text-sm text-bronze">Hay filtros pendientes. Pulsa Aplicar filtros para actualizar los resultados.</p>
+    }
 
-    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <section class="min-w-0 border-y border-line bg-white">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-            <div><h2 class="m-0 font-display text-base font-bold text-ink">Cambios registrados</h2><p class="m-0 mt-1 text-xs text-slate-500">@(_page?.TotalCount ?? 0) eventos encontrados</p></div>
+            <div><h2 class="m-0 font-display text-base font-bold text-ink">Cambios registrados</h2>@if (!_loading && _page is not null) { <p role="status" class="m-0 mt-1 text-xs text-slate-600">@(_page.TotalCount == 1 ? "1 evento encontrado" : $"{_page.TotalCount} eventos encontrados")</p> }</div>
             @if (_page is not null) { <span class="text-xs font-semibold text-slate-500">Página @_page.Page de @PageCount</span> }
         </div>
         @if (_loading)
         {
             <div class="p-8 text-center text-sm text-slate-500" role="status">Cargando historial…</div>
+        }
+        else if (_error is not null)
+        {
+            <p class="p-4 text-sm">No fue posible consultar los eventos con la selección actual.</p>
         }
         else if (_page is null || _page.Items.Count == 0)
         {
@@ -51,18 +72,42 @@
         }
         else
         {
-            <div class="overflow-x-auto">
+            <div class="table-wrap ledger-responsive record-ledger" role="region" aria-label="Historial de auditoría" tabindex="0">
                 <table class="w-full border-collapse text-left text-sm">
-                    <thead class="bg-slate-50 text-xs font-bold tracking-wide text-slate-500"><tr><th class="px-4 py-3">FECHA (UTC)</th><th class="px-4 py-3">USUARIO</th><th class="px-4 py-3">ACCIÓN / RESULTADO</th><th class="px-4 py-3">MÓDULO / REGISTRO</th><th class="px-4 py-3">CAMBIOS</th><th class="px-4 py-3">IDENTIFICADOR</th><th class="px-4 py-3">TRAZA</th></tr></thead>
+                    <thead><tr><th scope="col">Acción y resultado</th><th scope="col">Usuario y fecha</th><th scope="col">Registro</th><th scope="col">Cambios</th></tr></thead>
                     <tbody>
                         @foreach (var item in _page.Items)
                         {
-                            <tr class="border-t border-slate-100 align-top"><td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">@item.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</td><td class="px-4 py-3 font-semibold text-slate-700">@item.ActorName</td><td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold @ActionClass(item.Action)">@ActionLabel(item.Action)</span><div class="mt-1 text-xs text-slate-500">@item.Result @if (item.EventCode is not null) { <span>· @item.EventCode</span> }</div></td><td class="px-4 py-3 font-medium text-ink"><span class="text-xs text-slate-500">@item.Module</span><div>@item.EntityType</div>@if (item.Screen is not null) { <div class="mt-1 text-xs text-slate-500">@item.Screen</div> }</td><td class="max-w-64 px-4 py-3 text-xs text-slate-600">@(item.ChangedFields.Count == 0 ? "—" : string.Join(", ", item.ChangedFields)) @if (item.ChangedValues.Count > 0) { <details class="mt-2"><summary class="cursor-pointer font-semibold text-brand-700">Ver detalle seguro</summary><dl class="mt-2 grid gap-1">@foreach (var change in item.ChangedValues) { <div><dt class="inline font-semibold">@change.Field:</dt><dd class="ml-1 inline">@(change.Redacted ? "valor protegido" : $"{change.Before ?? "∅"} → {change.After ?? "∅"}")</dd></div> }</dl></details> }</td><td class="px-4 py-3 font-mono text-xs text-slate-600">@item.EntityId.ToString("N")</td><td class="px-4 py-3 font-mono text-xs text-slate-500">@(item.CorrelationId ?? "—")</td></tr>
+                            <tr @key="item.Id">
+                                <td data-ledger-label="Acción y resultado">
+                                    <span class="inline-block rounded-lg px-2 py-1 text-xs font-semibold @ActionClass(item.Action)">@ActionLabel(item.Action)</span>
+                                    <div class="mt-1 text-ink">@item.Result</div>
+                                    @if (item.EventCode is not null) { <div class="text-xs text-muted">@item.EventCode</div> }
+                                </td>
+                                <td data-ledger-label="Usuario y fecha">
+                                    <strong>@item.ActorName</strong>
+                                    <div class="mt-1 text-xs tabular-nums text-muted">@item.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'")</div>
+                                </td>
+                                <td data-ledger-label="Registro">
+                                    <strong>@item.Module</strong>
+                                    <div>@item.EntityType</div>
+                                    @if (item.Screen is not null) { <div class="text-xs text-muted">@item.Screen</div> }
+                                    <details>
+                                        <summary class="cursor-pointer py-2 font-semibold text-brand-700">Identificador y traza</summary>
+                                        <dl class="m-0 grid gap-1 text-xs"><dt>Identificador</dt><dd class="m-0 font-mono">@item.EntityId.ToString("N")</dd>
+                                        <dt>Traza</dt><dd class="m-0 font-mono">@(item.CorrelationId ?? "—")</dd></dl>
+                                    </details>
+                                </td>
+                                <td data-ledger-label="Cambios">
+                                    @(item.ChangedFields.Count == 0 ? "—" : string.Join(", ", item.ChangedFields))
+                                    @if (item.ChangedValues.Count > 0) { <details class="mt-2"><summary class="cursor-pointer py-2 font-semibold text-brand-700">Ver detalle seguro</summary><dl class="mt-2 grid gap-1">@foreach (var change in item.ChangedValues) { <div><dt class="inline font-semibold">@change.Field:</dt><dd class="ml-1 inline">@(change.Redacted ? "valor protegido" : $"{change.Before ?? "∅"} → {change.After ?? "∅"}")</dd></div> }</dl></details> }
+                                </td>
+                            </tr>
                         }
                     </tbody>
                 </table>
             </div>
-            <div class="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Se muestran hasta 50 eventos por página.</span><div class="flex gap-2"><button class="button button-secondary" @onclick="PreviousAsync" disabled="@(_page.Page <= 1 || _loading)"><AppIcon Name="arrow-left" />Anterior</button><button class="button button-secondary" @onclick="NextAsync" disabled="@(_page.Page >= PageCount || _loading)"><AppIcon Name="arrow-right" />Siguiente</button></div></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3"><span class="text-xs text-slate-500">Se muestran hasta 50 eventos por página.</span><div class="flex gap-2"><PageControls Previous="PreviousAsync" Next="NextAsync" PreviousDisabled="@(_page.Page <= 1 || _loading)" NextDisabled="@(_page.Page >= PageCount || _loading)" /></div></div>
         }
     </section>
 </section>
@@ -71,6 +116,13 @@
     private AuditLogPageDto? _page;
     private string? _entityType;
     private string? _action;
+    private DateTime? _start;
+    private DateTime? _end;
+    private string? _rangeError;
+    private AuditLogFilter _applied = new(1, PageSize);
+    private AuditAction? SelectedAction => int.TryParse(_action, out var value) && Enum.IsDefined(typeof(AuditAction), value) ? (AuditAction)value : null;
+    private bool PendingFilters => (_entityType ?? "").Trim() != (_applied.EntityType ?? "")
+        || SelectedAction != _applied.Action || _start?.Date != _applied.FromUtc?.Date || _end?.Date != _applied.ToUtc?.Date;
     private string? _error;
     private bool _loading = true;
     private int _pageNumber = 1;
@@ -93,10 +145,31 @@
             }
             actorId = id;
         }
+        _pageNumber = 1;
+        return LoadAsync();
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        _entityType = _action = null;
+        _start = _end = null;
         return ApplyFiltersAsync();
     }
 
-    private async Task ApplyFiltersAsync() { _pageNumber = 1; await LoadAsync(); }
+    private Task ApplyFiltersAsync()
+    {
+        if (_start.HasValue && _end.HasValue && _start.Value > _end.Value)
+        {
+            _rangeError = "La fecha inicial no puede superar la final. Se conserva la consulta anterior.";
+            return Task.CompletedTask;
+        }
+        _rangeError = null;
+        DateTimeOffset? from = _start is { } start ? new DateTimeOffset(start.Date, TimeSpan.Zero) : null;
+        DateTimeOffset? through = _end is { } end ? new DateTimeOffset(end.Date.AddTicks(TimeSpan.TicksPerDay - 1), TimeSpan.Zero) : null;
+        _applied = new(1, PageSize, _entityType?.Trim(), SelectedAction, actorId, from, through);
+        _pageNumber = 1;
+        return LoadAsync();
+    }
     private Task PreviousAsync() { if (_pageNumber > 1) _pageNumber--; return LoadAsync(); }
     private Task NextAsync() { if (_pageNumber < PageCount) _pageNumber++; return LoadAsync(); }
 
@@ -113,9 +186,8 @@
                 _error = "Ya no tienes permiso para consultar el historial.";
                 return;
             }
-            var action = int.TryParse(_action, out var value) && Enum.IsDefined(typeof(AuditAction), value) ? (AuditAction?)value : null;
-            _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action, actorId));
-            if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Audit.GetPageAsync(new AuditLogFilter(_pageNumber, PageSize, _entityType, action, actorId)); }
+            _page = await Audit.GetPageAsync(_applied with { Page = _pageNumber, ActorUserId = actorId });
+            if (_pageNumber > PageCount) { _pageNumber = PageCount; _page = await Audit.GetPageAsync(_applied with { Page = _pageNumber, ActorUserId = actorId }); }
         }
         catch (Exception ex) { _page = null; Logger.LogError(ex, "No se pudo consultar el historial de auditoría."); _error = "No se pudo cargar el historial. Inténtalo nuevamente."; }
         finally { _loading = false; }

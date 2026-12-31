@@ -7,20 +7,23 @@
 @inject AuditLogService Audit
 
 <PageTitle>Ventas por centro de costo · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ANÁLISIS / VENTAS" Title="Ventas por centro de costo" Description="Compara ingresos, costo de ventas y utilidad bruta usando los asientos publicados de cada terminal POS.">
-    <Actions>@if (!_loading && _report is not null) { <a class="button button-secondary" href="@ExportUrl">↓ Descargar CSV</a> }<a class="button button-secondary" href="/app/accounting/cost-centers">Administrar centros</a></Actions>
-</PageHeader>
+<ReportHeader Eyebrow="ANÁLISIS / VENTAS" Title="Ventas por centro de costo" Description="Compara ingresos, costo de ventas y utilidad bruta usando los asientos publicados de cada terminal POS."
+    Ready="@(!_loading && _report is not null)" ExportUrl="@(_report is null ? null : ExportUrl)">
+    <Tools>
+        <a href="/app/accounting/cost-centers"><AppIcon Name="settings" />Administrar centros</a>
+    </Tools>
+</ReportHeader>
 
-<div class="my-4 flex flex-wrap gap-2" aria-label="Reportes relacionados">
-    <a class="button button-secondary" href="/app/reports">Ventas y caja</a>
-    <a class="button button-secondary" href="/app/reports/financial-statements">Estados financieros</a>
-    <a class="button button-secondary" href="/app/reports/cash-flow">Flujo de efectivo</a>
+<div class="my-4 flex flex-wrap gap-2 print:hidden" aria-label="Reportes relacionados">
+    <a class="button button-secondary" href="/app/reports"><AppIcon Name="report" />Ventas y caja</a>
+    <a class="button button-secondary" href="/app/reports/financial-statements"><AppIcon Name="accounting" />Estados financieros</a>
+    <a class="button button-secondary" href="/app/reports/cash-flow"><AppIcon Name="cash" />Flujo de efectivo</a>
 </div>
 
-<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
+<section aria-label="Período del informe" class="panel mb-5 grid grid-cols-1 items-end print:hidden gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
-    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Generar reporte")</button>
+    <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="report" />@(_loading ? "Generando…" : "Generar reporte")</button>
     <small class="text-xs leading-5 text-muted sm:col-span-3">Incluye ventas y devoluciones contabilizadas. Las notas de crédito reversan ingresos y costo en el centro de la venta original. El período no puede superar 366 días.</small>
     @if (_report is not null && (_from != _report.From || _to != _report.To))
     {
@@ -28,14 +31,15 @@
     }
 </section>
 
+@if (_loading) { <p class="py-3 text-sm text-slate-700" role="status">Consultando los asientos del período…</p> }
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-@if (_report is not null)
+@if (!_loading && _report is not null)
 {
-    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <MetricCard Label="INGRESOS NETOS" Value="@Money(_report.TotalRevenue)" Icon="↗" Tone="green"><span class="text-slate-400">Después de devoluciones</span></MetricCard>
-        <MetricCard Label="COSTO DE VENTAS" Value="@Money(_report.TotalCostOfGoods)" Icon="▤" Tone="amber"><span class="text-slate-400">Inventario vendido neto de devoluciones</span></MetricCard>
-        <MetricCard Label="UTILIDAD BRUTA" Value="@Money(_report.GrossProfit)" Icon="◈" Tone="blue"><span class="text-slate-400">Ingresos netos menos costo de ventas</span></MetricCard>
-    </div>
+    <dl class="mb-5 flex flex-wrap items-end gap-5 border-y border-line py-4" aria-label="Ingresos netos menos costo de ventas">
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Utilidad bruta · @_currencyCode</dt><dd class="m-0 break-words font-display text-2xl font-bold tabular-nums text-ink">@Money(_report.GrossProfit)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Ingresos netos</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_report.TotalRevenue)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Costo de ventas</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_report.TotalCostOfGoods)</dd></div>
+    </dl>
     <section class="panel mb-4 grid min-w-0 gap-4 p-4 sm:p-5" aria-labelledby="center-results-title">
         <div><span class="eyebrow">COMPARATIVO OPERATIVO</span><h2 id="center-results-title" class="mt-1 font-display text-lg font-bold text-ink">Resultado por centro</h2><p class="mt-1 text-sm text-muted">Hasta ocho centros con mayor impacto absoluto en utilidad bruta. Las pérdidas se identifican por separado.</p></div>
         @if (_report.Centers.Count == 0)
@@ -48,28 +52,35 @@
             {
                 <div class="grid min-w-0 gap-2 border-b border-slate-100 pb-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,2fr)_auto] sm:items-center">
                     <span class="break-words text-sm font-semibold">@center.Name</span>
-                    <div class="h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><div class="h-full rounded-full @(center.GrossProfit < 0 ? "bg-rose-600" : "bg-emerald-600")" style="width:@CenterWidth(center.GrossProfit)%"></div></div>
+                    <div class="grid h-3 grid-cols-2 rounded-full bg-slate-100" aria-hidden="true">
+                        <div class="flex justify-end border-r border-slate-500">
+                            @if (center.GrossProfit < 0) { <span class="rounded-l-full bg-rose-600" style="width:@CenterWidth(center.GrossProfit)%"></span> }
+                        </div>
+                        <div class="flex">
+                            @if (center.GrossProfit > 0) { <span class="rounded-r-full bg-brand-600" style="width:@CenterWidth(center.GrossProfit)%"></span> }
+                        </div>
+                    </div>
                     <span class="text-sm font-semibold tabular-nums @(center.GrossProfit < 0 ? "text-rose-700" : "text-ink")">@Money(center.GrossProfit) <small class="font-normal">@(center.GrossProfit < 0 ? "Pérdida" : center.GrossProfit == 0 ? "Sin resultado" : "Utilidad")</small></span>
                 </div>
             }
-            <p class="m-0 text-xs text-muted">Escala común según magnitud absoluta de la utilidad bruta. El detalle conserva todos los centros.</p>
+            <p class="m-0 text-xs text-muted">Cero en el centro. Las pérdidas se extienden a la izquierda y las utilidades a la derecha, en la misma escala. El detalle conserva todos los centros.</p>
         }
     </section>
     <section class="panel grid min-w-0 gap-4 p-4 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
-            <div><span class="eyebrow">PERÍODO CONTABLE</span><h2 class="mt-1 font-display text-lg font-bold text-ink">@_report.From.ToString("dd MMM yyyy") — @_report.To.ToString("dd MMM yyyy")</h2><p class="mt-1 text-sm text-muted">La utilidad bruta no incluye gastos operativos asignados manualmente.</p></div>
+            <div><span class="eyebrow">PERÍODO CONTABLE</span><h2 class="mt-1 font-display text-lg font-bold text-ink">@_report.From.ToString("dd/MM/yyyy") — @_report.To.ToString("dd/MM/yyyy")</h2><p class="mt-1 text-sm text-muted">La utilidad bruta no incluye gastos operativos asignados manualmente.</p></div>
             <span class="result-count">@_report.Centers.Count centros</span>
         </div>
         @if (_report.Centers.Count == 0)
         {
-            <EmptyState Icon="◈" Title="Sin ventas contabilizadas" Description="No hay ventas ni devoluciones publicadas en el período seleccionado." />
+            <EmptyState Icon="cost-center" Title="Sin ventas contabilizadas" Description="No hay ventas ni devoluciones publicadas en el período seleccionado." />
         }
         else
         {
-            <div class="table-wrap"><table class="min-w-[48rem]"><thead><tr><th>CÓDIGO</th><th>CENTRO DE COSTO</th><th class="text-right">VENTAS</th><th class="text-right">INGRESOS NETOS</th><th class="text-right">COSTO DE VENTAS</th><th class="text-right">UTILIDAD BRUTA</th></tr></thead><tbody>
+            <div class="table-wrap tabular-nums" role="region" tabindex="0" aria-label="Detalle de todos los centros"><table class="min-w-[48rem]"><thead><tr><th>CÓDIGO</th><th>CENTRO DE COSTO</th><th class="text-right">VENTAS</th><th class="text-right">INGRESOS NETOS</th><th class="text-right">COSTO DE VENTAS</th><th class="text-right">UTILIDAD BRUTA</th></tr></thead><tbody>
                 @foreach (var center in _report.Centers)
                 {
-                    <tr><td class="font-mono text-xs text-slate-400">@center.Code</td><td><strong>@center.Name</strong></td><td class="text-right">@center.SalesCount</td><td class="text-right">@Money(center.Revenue)</td><td class="text-right">@Money(center.CostOfGoods)</td><td class="text-right amount">@Money(center.GrossProfit)</td></tr>
+                    <tr><td class="font-mono text-xs text-slate-600">@center.Code</td><td><strong>@center.Name</strong></td><td class="text-right">@center.SalesCount</td><td class="text-right">@Money(center.Revenue)</td><td class="text-right">@Money(center.CostOfGoods)</td><td class="text-right amount">@Money(center.GrossProfit)</td></tr>
                 }
                 <tr class="font-bold"><td colspan="2">TOTALES</td><td class="text-right">@_report.Centers.Sum(x => x.SalesCount)</td><td class="text-right">@Money(_report.TotalRevenue)</td><td class="text-right">@Money(_report.TotalCostOfGoods)</td><td class="text-right amount">@Money(_report.GrossProfit)</td></tr>
             </tbody></table></div>
@@ -114,5 +125,5 @@
         return (maximum == 0 ? 0 : Math.Abs(value) / maximum * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode);
+    private string Money(decimal value) => DisplayFormat.Money(value, _currencyCode, showCents: true);
 }

@@ -9,7 +9,7 @@
 <PageTitle>Conduce de entrega · OJunnySyS</PageTitle>
 <section class="mx-auto grid min-w-0 max-w-5xl gap-4 [overflow-wrap:anywhere]">
     <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <a class="button button-secondary" href="/app/sales">Volver a ventas</a>
+        <a class="button button-secondary" href="/app/sales"><AppIcon Name="arrow-left" />Volver a ventas</a>
         @if (view?.Note != null && view.Blocked == null)
         {
             <button class="button button-primary" disabled="@busy" @onclick="Print"><AppIcon Name="print" />Imprimir conduce</button>
@@ -20,28 +20,30 @@
     @if (view is { } data)
     {
         var note = data.Note;
-        <article class="quote-printable grid grid-cols-1 min-w-0 gap-5 rounded-2xl border border-line bg-white p-4 sm:p-8 print:border-0 print:p-0">
+        <article class="quote-printable delivery-paper grid grid-cols-1 min-w-0 gap-5 rounded-2xl border border-line bg-white p-4 sm:p-8 print:border-0 print:p-0">
             <header class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
                 <div class="grid min-w-0 gap-1">
-                    <strong>@data.Company</strong>
-                    <h1 class="text-xl font-bold">Conduce de entrega</h1>
-                    <p class="text-sm">Documento interno no fiscal · No es factura ni comprobante de pago.</p>
+                    <strong class="text-sm text-brand-700">@data.Company</strong>
+                    <h1 class="m-0 font-display text-xl font-bold">Conduce de entrega</h1>
+                    <p class="m-0 text-xs text-muted">Documento interno no fiscal · No es factura ni comprobante de pago.</p>
                 </div>
-                <strong class="rounded-xl bg-slate-100 px-3 py-2">@(note == null ? "Vista previa · sin emitir" : note.ReceivedAtUtc.HasValue ? "Recibido" : "Pendiente de recepción")</strong>
+                <div class="grid min-w-0 gap-1 sm:text-right">
+                    @if (note != null) { <strong class="font-mono text-lg">@note.Number</strong> }
+                    <strong role="status" class="text-sm text-brand-700">@(data.Blocked != null ? "Entrega bloqueada" : note == null ? "Vista previa · sin emitir" : note.ReceivedAtUtc.HasValue ? "Recibido" : "Pendiente de recepción")</strong>
+                </div>
             </header>
             @if (data.Blocked != null) { <p role="alert" class="font-semibold text-red-800">@data.Blocked</p> }
-            <dl class="grid min-w-0 gap-3 sm:grid-cols-2">
-                <div><dt>Venta de origen</dt><dd class="font-semibold">@data.SaleNumber</dd></div>
-                <div><dt>Cliente</dt><dd class="font-semibold">@data.Customer</dd></div>
+            <dl class="m-0 grid min-w-0 gap-3 sm:grid-cols-3">
+                <div><dt class="text-xs text-muted">Venta de origen</dt><dd class="m-0 font-semibold">@data.SaleNumber</dd></div>
+                <div><dt class="text-xs text-muted">Cliente</dt><dd class="m-0 font-semibold">@data.Customer</dd></div>
                 @if (note != null)
                 {
-                    <div><dt>Conduce</dt><dd class="font-semibold">@note.Number</dd></div>
-                    <div><dt>Emitido</dt><dd>@Local(note.IssuedAtUtc)</dd></div>
-                    <div class="sm:col-span-2"><dt>Destino</dt><dd class="font-semibold">@note.Destination</dd></div>
+                    <div><dt class="text-xs text-muted">Emitido</dt><dd class="m-0">@Local(note.IssuedAtUtc)</dd></div>
+                    <div class="col-span-full"><dt class="text-xs text-muted">Destino</dt><dd class="m-0 font-semibold">@note.Destination</dd></div>
                 }
             </dl>
-            <table class="w-full min-w-0 table-fixed text-left text-sm">
-                <thead><tr class="border-b border-line"><th class="w-1/4 px-1 py-2">Código</th><th class="px-1">Producto</th><th class="w-1/4 px-1 text-right">Cantidad</th></tr></thead>
+            <table aria-label="Artículos del conduce" class="w-full min-w-0 table-fixed text-left text-sm tabular-nums">
+                <thead><tr class="border-b border-line"><th scope="col" class="w-1/4 px-1 py-2">Código</th><th scope="col" class="px-1">Producto</th><th scope="col" class="w-1/4 px-1 text-right">Cantidad</th></tr></thead>
                 <tbody>
                     @foreach (var item in data.Items)
                     {
@@ -49,6 +51,8 @@
                     }
                 </tbody>
             </table>
+            <footer class="grid min-w-0 gap-2 break-inside-avoid">
+            <p class="m-0 text-sm font-semibold">@(data.Items.Length == 1 ? "1 línea de entrega" : $"{data.Items.Length} líneas de entrega")</p>
             @if (note?.ReceivedAtUtc is { } time)
             {
                 <p class="break-inside-avoid"><strong>Recibido por @note.Recipient</strong> · @Local(time)</p>
@@ -60,15 +64,16 @@
                     <span class="border-t border-line pt-2">Firma de recepción</span>
                 </div>
             }
+            </footer>
         </article>
         @if (data.Blocked == null && note?.ReceivedAtUtc == null && data.CanManage)
         {
-            <div class="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 print:hidden">
+            <div class="grid min-w-0 items-end gap-3 border-t border-line py-3 sm:grid-cols-[minmax(0,1fr)_auto] print:hidden">
                 <label class="grid min-w-0 gap-2">@(note == null ? "Destino de entrega" : "Nombre de quien recibe")
-                    <input @key="note?.Id" class="min-h-11 w-full min-w-0 rounded-xl border border-line px-3" maxlength="@(note == null ? 300 : 120)" disabled="@busy" @bind="value" @bind:event="oninput" />
+                    <input @key="note?.Id" aria-describedby="delivery-help" class="min-h-11 w-full min-w-0 rounded-xl border border-line px-3" maxlength="@(note == null ? 300 : 120)" disabled="@busy" @bind="value" @bind:event="oninput" />
                 </label>
-                <p class="text-sm text-muted">Entrega completa de los artículos indicados. No modifica inventario ni registra cobros.</p>
-                <button class="button button-primary justify-self-start" disabled="@(busy || string.IsNullOrWhiteSpace(value))" @onclick="Save">@(note == null ? "Emitir conduce" : "Confirmar recepción")</button>
+                <button class="button button-primary" disabled="@(busy || string.IsNullOrWhiteSpace(value))" @onclick="Save"><AppIcon Name="@(note == null ? "delivery" : "check")" />@(note == null ? "Emitir conduce" : "Confirmar recepción")</button>
+                <p id="delivery-help" class="col-span-full m-0 text-sm text-muted">@(note == null ? "Emite un único conduce para la venta completa." : "Confirma solo si se entregaron todos los artículos.") Esta acción no cambia existencias ni registra cobros.</p>
             </div>
         }
     }
@@ -89,7 +94,8 @@
         return Run(false);
     }
 
-    private Task Save() => busy || view == null ? Task.CompletedTask : Run(true);
+    private Task Save() => busy || view is not { CanManage: true, Blocked: null } || view.Note?.ReceivedAtUtc != null || string.IsNullOrWhiteSpace(value)
+        ? Task.CompletedTask : Run(true);
 
     private async Task Run(bool save)
     {

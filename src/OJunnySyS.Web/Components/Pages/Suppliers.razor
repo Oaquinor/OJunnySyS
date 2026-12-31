@@ -2,7 +2,6 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "PurchasingWrite")]
 @implements IAsyncDisposable
-@inject StoreService Store
 @inject SupplierService SuppliersService
 @inject ILogger<Suppliers> Logger
 
@@ -10,33 +9,40 @@
 <PageHeader Eyebrow="ABASTECIMIENTO / DIRECTORIO" Title="Proveedores" Description="Mantén la información de tus proveedores y consulta su actividad sin mezclarla con la creación de órdenes.">
 </PageHeader>
 
-<div class="mb-4 grid gap-3 sm:grid-cols-2">
-    <article class="grid gap-1 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">PROVEEDORES ACTIVOS</span><strong class="text-xl font-bold text-ink">@_summary.ActiveSuppliers</strong></article>
-    <article class="grid gap-1 rounded-xl border border-line bg-white p-4"><span class="text-xs font-bold tracking-wider text-slate-500">PROVEEDORES INACTIVOS</span><strong class="text-xl font-bold text-ink">@_summary.InactiveSuppliers</strong></article>
-</div>
-
-<section class="panel min-w-0 overflow-hidden rounded-2xl">
+<nav class="atelier-procurement-journey" aria-label="Flujo de abastecimiento">
+    <span class="atelier-journey-current" aria-current="page"><AppIcon Name="people" /> Proveedores</span>
+    <span aria-hidden="true">/</span><a href="/app/purchase-requests">Solicitudes</a>
+    <span aria-hidden="true">/</span><a href="/app/purchases">Órdenes y recepción</a>
+    <span aria-hidden="true">/</span><a href="/app/purchase-invoices">Facturas</a>
+    <AuthorizeView Policy="SupplierPayments"><Authorized><span aria-hidden="true">/</span><a href="/app/payables">Pagos</a></Authorized></AuthorizeView>
+</nav>
+<section class="atelier-directory-summary" aria-label="Resumen de proveedores">
+    <div><span class="eyebrow">DIRECTORIO COMERCIAL</span><h2>Cartera de abastecimiento</h2><p>Abre una ficha para consultar el contacto o preparar una compra con ese proveedor.</p></div>
+    <div class="atelier-directory-stat"><span><i class="active-dot"></i> Activos</span><strong>@_summary.ActiveSuppliers</strong></div>
+    <div class="atelier-directory-stat"><span><i class="inactive-dot"></i> Inactivos</span><strong>@_summary.InactiveSuppliers</strong></div>
+</section>
+<section class="panel min-w-0 overflow-hidden rounded-2xl" tabindex="-1" @ref="_directoryPanel">
     <div class="grid items-center gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <SearchField @bind-Value="_search" @bind-Value:after="SearchAsync" Placeholder="Buscar por nombre, RNC, correo o teléfono…" />
         <label class="flex items-center gap-2 text-sm font-medium text-slate-600"><InputCheckbox @bind-Value="_includeInactive" @bind-Value:after="SearchAsync" /> Incluir inactivos</label>
-        <span class="text-sm text-muted">@_total proveedores</span>
+        <span class="text-sm text-muted" aria-live="polite">@(_loading ? "Buscando…" : $"{_total} proveedores")</span>
         <button type="button" class="button button-primary" @onclick="OpenCreate"><AppIcon Name="add" />Nuevo proveedor</button>
     </div>
-    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4">@_error</div> }
-    @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="m-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">✓ @_notice</div> }
-    @if (_suppliers.Count == 0)
+    @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error m-4" role="alert">@_error</div> }
+    @if (!string.IsNullOrWhiteSpace(_notice)) { <div class="m-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status"><AppIcon Name="check" CssClass="inline-block size-4 shrink-0 align-middle" /> @_notice</div> }
+    @if (_suppliers.Count == 0 && !_loading && _error is null)
     {
-        <EmptyState Icon="♧" Title="No hay proveedores que mostrar" Description="Crea un proveedor o ajusta la búsqueda para encontrarlo." />
+        <EmptyState Icon="people" Title="No hay proveedores que mostrar" Description="Crea un proveedor o ajusta la búsqueda para encontrarlo." />
     }
     else
     {
-        <div class="overflow-x-auto"><table class="w-full min-w-[48rem]">
+        <div class="overflow-x-auto" role="region" aria-label="Directorio de proveedores" tabindex="0"><table class="w-full min-w-[48rem]">
             <thead><tr><th>PROVEEDOR</th><th>IDENTIFICADOR FISCAL</th><th>CONTACTO</th><th>ESTADO</th><th class="text-right">ACCIONES</th></tr></thead>
             <tbody>
                 @foreach (var supplier in _suppliers)
                 {
-                    <tr class="@(supplier.IsActive ? "" : "opacity-70")">
-                        <td><strong class="font-semibold text-ink">@supplier.Name</strong>@if (!string.IsNullOrWhiteSpace(supplier.Notes)) { <p class="m-0 mt-1 max-w-sm truncate text-xs text-muted" title="@supplier.Notes">@supplier.Notes</p> }</td>
+                    <tr @key="supplier.Id" class="@(supplier.IsActive ? "" : "opacity-70")">
+                        <td><button type="button" class="atelier-supplier-row" @onclick="() => ShowFicha(supplier)" aria-label="Consultar ficha de @supplier.Name"><span class="atelier-supplier-letter" aria-hidden="true">@supplier.Name.Trim().FirstOrDefault()</span><span><strong class="font-semibold text-ink">@supplier.Name</strong><small>Consultar ficha <AppIcon Name="arrow-right" CssClass="inline-block size-4 shrink-0 align-middle" /></small></span></button>@if (!string.IsNullOrWhiteSpace(supplier.Notes)) { <p class="m-0 mt-1 max-w-sm truncate text-xs text-muted" title="@supplier.Notes">@supplier.Notes</p> }</td>
                         <td class="font-mono text-xs text-slate-400">@(supplier.TaxIdentifier ?? "—")</td>
                         <td><span class="block">@(string.IsNullOrWhiteSpace(supplier.Email) ? "Sin correo" : supplier.Email)</span><span class="text-xs text-muted">@(string.IsNullOrWhiteSpace(supplier.Phone) ? "Sin teléfono" : supplier.Phone)</span></td>
                         <td><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold @(supplier.IsActive ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600")">@(supplier.IsActive ? "Activo" : "Inactivo")</span></td>
@@ -52,22 +58,86 @@
     </nav>
 </section>
 
+@if (_selectedSupplier is { } selected)
+{
+    <section class="atelier-supplier-ficha" aria-labelledby="supplier-ficha-title" tabindex="-1" @ref="_fichaPanel">
+        <header><span class="atelier-supplier-letter" aria-hidden="true">@selected.Name.Trim().FirstOrDefault()</span><div><span class="eyebrow">FICHA DE PROVEEDOR</span><h2 id="supplier-ficha-title">@selected.Name</h2><span>@(selected.IsActive ? "Activo" : "Inactivo")</span></div><button type="button" class="atelier-icon-button" aria-label="Cerrar ficha" @onclick="CloseFicha"><AppIcon Name="close" /></button></header>
+        <dl>
+            <div><dt>Identificador fiscal</dt><dd>@(selected.TaxIdentifier ?? "Sin identificador")</dd></div>
+            <div><dt>Correo electrónico</dt><dd>@(string.IsNullOrWhiteSpace(selected.Email) ? "Sin correo registrado" : selected.Email)</dd></div>
+            <div><dt>Teléfono</dt><dd>@(string.IsNullOrWhiteSpace(selected.Phone) ? "Sin teléfono registrado" : selected.Phone)</dd></div>
+            <div><dt>Notas</dt><dd class="whitespace-pre-wrap [overflow-wrap:anywhere]">@(string.IsNullOrWhiteSpace(selected.Notes) ? "Sin notas" : selected.Notes)</dd></div>
+        </dl>
+        <footer>
+            @if (selected.IsActive)
+            {
+                <a class="button button-primary" href="/app/purchases?supplier=@selected.Id"><AppIcon Name="cart" />Preparar compra</a>
+            }
+            <button type="button" class="button button-secondary" @onclick="() => OpenEdit(selected)"><AppIcon Name="edit" />Editar ficha</button><button type="button" class="button button-secondary" @onclick="() => _pendingStatus = selected"><AppIcon Name="@(selected.IsActive ? "lock" : "unlock")" />@(selected.IsActive ? "Desactivar" : "Reactivar")</button></footer>
+    </section>
+}
+
 @if (_showForm)
 {
-    <div class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4" @onclick="CloseForm">
-        <section class="grid max-h-[calc(100dvh-2rem)] w-full max-w-2xl content-start gap-5 overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="supplier-form-title" @onclick:stopPropagation="true">
-            <div class="flex items-start justify-between gap-4"><div class="grid gap-1"><span class="eyebrow">DIRECTORIO DE PROVEEDORES</span><h2 id="supplier-form-title" class="m-0 font-display text-xl font-bold text-ink">@(_form.Id is null ? "Nuevo proveedor" : "Editar proveedor")</h2><p class="m-0 text-sm leading-6 text-muted">Los datos se compartirán con el flujo de órdenes y recepciones de compra.</p></div><button class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-lg text-slate-500 hover:bg-slate-50" aria-label="Cerrar" @onclick="CloseForm"><AppIcon Name="close" /></button></div>
+    <div class="atelier-drawer-backdrop">
+        <section class="atelier-supplier-drawer" role="dialog" aria-modal="true" aria-labelledby="supplier-form-title" tabindex="-1" @ref="_drawerPanel" @onkeydown="HandleDrawerKey" @onclick:stopPropagation="true">
+            <div class="flex items-start justify-between gap-4"><div class="grid gap-1"><span class="eyebrow">DIRECTORIO DE PROVEEDORES</span><h2 id="supplier-form-title" class="m-0 font-display text-xl font-bold text-ink">@(_form.Id is null ? "Nuevo proveedor" : "Editar proveedor")</h2><p class="m-0 text-sm leading-6 text-muted">Los datos se compartirán con el flujo de órdenes y recepciones de compra.</p></div><button class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-lg text-slate-500 hover:bg-slate-50" aria-label="Cerrar" disabled="@_saving" @onclick="CloseForm"><AppIcon Name="close" /></button></div>
             <EditForm Model="_form" OnValidSubmit="SaveAsync"><DataAnnotationsValidator />
-                <div class="grid gap-4 sm:grid-cols-2">
+                <fieldset disabled="@_saving" class="m-0 min-w-0 border-0 p-0" @oninput="() => _touched = true">
+                <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                    <h3 class="atelier-form-section sm:col-span-2">Identidad comercial</h3>
                     <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nombre comercial<InputText class="w-full" @bind-Value="_form.Name" maxlength="160" autocomplete="organization" /><ValidationMessage For="() => _form.Name" /></label>
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Identificador fiscal <span class="font-normal text-muted">Opcional</span><InputText class="w-full" @bind-Value="_form.TaxIdentifier" maxlength="40" /></label>
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Correo electrónico <span class="font-normal text-muted">Opcional</span><InputText class="w-full" @bind-Value="_form.Email" type="email" maxlength="254" autocomplete="email" /><ValidationMessage For="() => _form.Email" /></label>
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Teléfono <span class="font-normal text-muted">Opcional</span><InputText class="w-full" @bind-Value="_form.Phone" maxlength="40" autocomplete="tel" /></label>
-                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700 sm:col-span-2">Notas <span class="font-normal text-muted">Opcional</span><InputTextArea class="min-h-24 w-full" @bind-Value="_form.Notes" maxlength="1000" /></label>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Identificador fiscal" /><InputText class="w-full" @bind-Value="_form.TaxIdentifier" maxlength="40" spellcheck="false" autocapitalize="characters" /></label>
+                    <h3 class="atelier-form-section sm:col-span-2">Canales de contacto</h3>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Correo electrónico" /><InputText class="w-full" @bind-Value="_form.Email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" autocomplete="email" /><ValidationMessage For="() => _form.Email" /></label>
+                    <label class="grid gap-1.5 text-sm font-semibold text-slate-700"><OptionalFieldCaption Text="Teléfono" /><InputText class="w-full" @bind-Value="_form.Phone" maxlength="40" type="tel" inputmode="tel" autocomplete="tel" /></label>
+                    @if (_form.Id is null)
+                    {
+                        <details class="min-w-0 rounded-xl border border-line px-3 sm:col-span-2">
+                            <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-ink">Coordinación de entregas · opcional</summary>
+                            <div class="grid grid-cols-1 gap-3 pb-3 text-sm sm:grid-cols-2">
+                                <p class="m-0 text-muted sm:col-span-2">Estos datos se guardan como texto en Notas. Puedes editarlos allí después del alta.</p>
+                                <label class="grid gap-1.5 font-semibold">Persona de contacto
+                                    <input class="min-h-11 min-w-0 w-full" @bind="_form.DeliveryContact" @bind:event="oninput" maxlength="120" autocomplete="off" autocapitalize="words" />
+                                </label>
+                                <label class="grid gap-1.5 font-semibold">Horario de despacho
+                                    <input class="min-h-11 min-w-0 w-full" @bind="_form.DispatchHours" @bind:event="oninput" maxlength="120" />
+                                </label>
+                                <label class="grid gap-1.5 font-semibold sm:col-span-2">Dirección de recogida
+                                    <input class="min-h-11 min-w-0 w-full" @bind="_form.PickupAddress" @bind:event="oninput" maxlength="250" autocomplete="off" />
+                                </label>
+                            </div>
+                        </details>
+                    }
+                    <div class="grid min-w-0 gap-1.5 sm:col-span-2">
+                        <label class="text-sm font-semibold text-slate-700" for="supplier-notes"><OptionalFieldCaption Text="Notas" /></label>
+                        <textarea id="supplier-notes" class="min-h-24 w-full" @bind="_form.Notes" @bind:event="oninput" maxlength="1000" aria-describedby="supplier-notes-limit"></textarea>
+                        <small id="supplier-notes-limit" class="text-muted tabular-nums">@_form.CombinedNotes.Length / 1000 caracteres en total</small>
+                        @if (_form.HasDeliveryData)
+                        {
+                            <section class="grid gap-1 rounded-xl bg-slate-50 p-3 text-sm" aria-label="Vista previa de las notas">
+                                <strong>Así quedarán las notas</strong>
+                                <p class="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">@_form.CombinedNotes</p>
+                            </section>
+                        }
+                        @if (_form.CombinedNotes.Length > 1000)
+                        {
+                            <small role="alert" class="text-rose-800">Reduce las notas o los datos de entrega en @(_form.CombinedNotes.Length - 1000) caracteres. No se recortará el texto.</small>
+                        }
+                    </div>
                 </div>
+                </fieldset>
+                @if (_confirmDiscard)
+                {
+                    <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" role="alert">
+                        <strong>Hay cambios en la ficha sin guardar.</strong>
+                        <button type="button" class="button button-secondary" @onclick="() => _confirmDiscard = false"><AppIcon Name="edit" />Seguir editando</button>
+                        <button type="button" class="button button-secondary" @onclick="DiscardForm"><AppIcon Name="clear" />Descartar cambios</button>
+                    </div>
+                }
                 <ValidationSummary />
                 @if (!string.IsNullOrWhiteSpace(_formError)) { <div class="inline-error mt-3" role="alert">@_formError</div> }
-                <div class="workspace-editor-actions mt-5 flex flex-col-reverse justify-end gap-2 border-t border-line pt-4 sm:flex-row"><button type="button" class="button button-secondary" @onclick="CloseForm" disabled="@_saving"><AppIcon Name="close" />Cancelar</button><button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="check" />@(_saving ? "Guardando…" : "Guardar proveedor")</button></div>
+                <div class="workspace-editor-actions mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4"><button type="button" class="button button-secondary" @onclick="CloseForm" disabled="@_saving"><AppIcon Name="close" />Cancelar</button><button type="submit" class="button button-primary" disabled="@(_saving || _form.CombinedNotes.Length > 1000)"><AppIcon Name="save" />@(_saving ? "Guardando…" : "Guardar proveedor")</button></div>
             </EditForm>
             @if (_form.Id is { } supplierId) { <CustomFieldsEditor @key="supplierId" EntityType="CustomFieldEntityType.Supplier" EntityId="supplierId" CanEdit="true" /> }
         </section>
@@ -76,7 +146,7 @@
 
 @if (_pendingStatus is { } pending)
 {
-    <div class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" @onclick="() => _pendingStatus = null">
+    <div class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4">
         <section class="grid w-full max-w-lg gap-4 rounded-2xl border border-line bg-white p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-labelledby="supplier-status-title" @onclick:stopPropagation="true">
             <div class="grid gap-2"><span class="eyebrow">DIRECTORIO DE PROVEEDORES</span><h2 id="supplier-status-title" class="m-0 font-display text-xl font-bold text-ink">@(pending.IsActive ? "Desactivar proveedor" : "Reactivar proveedor")</h2><p class="m-0 text-sm leading-6 text-muted">@(pending.IsActive ? $"{pending.Name} dejará de estar disponible para nuevas órdenes. Su historial se conserva." : $"{pending.Name} volverá a estar disponible para nuevas órdenes.")</p></div>
             @if (!string.IsNullOrWhiteSpace(_error)) { <div class="inline-error" role="alert">@_error</div> }
@@ -89,8 +159,23 @@
     private const int PageSize = 25;
     private List<SupplierDto> _suppliers = [];
     private SupplierCatalogSummaryDto _summary = new(0, 0);
-    private SupplierForm _form = new();
-    private SupplierDto? _pendingStatus;
+    private SupplierForm _form = new(), _original = new();
+    private bool _confirmDiscard, _touched;
+    private SupplierDto? _pendingStatus, _selectedSupplier;
+    private ElementReference _drawerPanel, _fichaPanel, _directoryPanel;
+    private bool _focusDrawer, _focusFicha, _focusDirectory;
+    private void ShowFicha(SupplierDto supplier) { _selectedSupplier = supplier; _focusFicha = true; }
+    private void CloseFicha() { _selectedSupplier = null; _focusDirectory = true; }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusDrawer) { _focusDrawer = false; await _drawerPanel.FocusAsync(); }
+        else if (_focusFicha) { _focusFicha = false; await _fichaPanel.FocusAsync(); }
+        else if (_focusDirectory) { _focusDirectory = false; await _directoryPanel.FocusAsync(); }
+    }
+    private void HandleDrawerKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape" && !_saving) CloseForm();
+    }
     private string _search = "";
     private string? _error, _notice, _formError;
     private int _page = 1, _total;
@@ -114,10 +199,13 @@
         try
         {
             var page = await SuppliersService.GetPageAsync(_search, _includeInactive, _page, PageSize, currentLoad.Token);
+            var summary = await SuppliersService.GetSummaryAsync(currentLoad.Token);
+            if (currentLoad.IsCancellationRequested) return;
             _suppliers = page.Items.ToList();
+            if (_selectedSupplier is { } current) _selectedSupplier = _suppliers.FirstOrDefault(item => item.Id == current.Id);
             _page = page.Page;
             _total = page.TotalCount;
-            _summary = await SuppliersService.GetSummaryAsync(currentLoad.Token);
+            _summary = summary;
         }
         catch (OperationCanceledException) when (currentLoad.IsCancellationRequested) { }
         catch (Exception ex)
@@ -132,26 +220,50 @@
         }
     }
 
-    private void OpenCreate() { _form = new(); _formError = null; _showForm = true; }
-    private void OpenEdit(SupplierDto supplier)
+    private void OpenCreate() { if (_saving) return; _form = new(); ShowForm(); }
+    private void ShowForm()
     {
-        _form = new SupplierForm { Id = supplier.Id, ExpectedRevision = supplier.Revision, Name = supplier.Name, TaxIdentifier = supplier.TaxIdentifier, Email = supplier.Email, Phone = supplier.Phone, Notes = supplier.Notes };
+        _touched = false;
+        _original = _form with { };
+        _confirmDiscard = false;
         _formError = null;
         _showForm = true;
+        _focusDrawer = true;
     }
-    private void CloseForm() { if (!_saving) _showForm = false; }
+    private void OpenEdit(SupplierDto supplier)
+    {
+        if (_saving) return;
+        _form = new SupplierForm { Id = supplier.Id, ExpectedRevision = supplier.Revision, Name = supplier.Name, TaxIdentifier = supplier.TaxIdentifier, Email = supplier.Email, Phone = supplier.Phone, Notes = supplier.Notes };
+        ShowForm();
+    }
+    private void CloseForm()
+    {
+        if (_saving) return;
+        if (_touched || _form != _original) { _confirmDiscard = true; return; }
+        DiscardForm();
+    }
+    private void DiscardForm()
+    {
+        if (_saving) return;
+        _showForm = false;
+        _focusFicha = _selectedSupplier is not null;
+        _focusDirectory = !_focusFicha;
+    }
 
     private async Task SaveAsync()
     {
+        if (_saving || !_showForm || _form.CombinedNotes.Length > 1000) return;
         _saving = true;
+        _confirmDiscard = false;
         _formError = null;
         try
         {
             if (_form.Id is { } id)
                 await SuppliersService.UpdateAsync(id, new UpdateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email ?? "", _form.Phone, _form.Notes, _form.ExpectedRevision));
             else
-                await SuppliersService.CreateAsync(new CreateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email ?? "", _form.Phone, _form.Notes));
+                await SuppliersService.CreateAsync(new CreateSupplierRequest(_form.Name, _form.TaxIdentifier, _form.Email ?? "", _form.Phone, _form.CombinedNotes));
             _showForm = false;
+            _focusDirectory = true;
             _notice = _form.Id is null ? "Proveedor creado y disponible para compras." : "Proveedor actualizado.";
             await LoadAsync();
         }
@@ -163,7 +275,7 @@
 
     private async Task ChangeStatusAsync()
     {
-        if (_pendingStatus is not { } supplier) return;
+        if (_saving || _pendingStatus is not { } supplier) return;
         _saving = true;
         _error = null;
         try
@@ -178,14 +290,14 @@
             var message = ex.Message;
             await LoadAsync();
             _error = message;
-            _pendingStatus = _suppliers.SingleOrDefault(x => x.Id == supplier.Id) ?? supplier;
+            _pendingStatus = null;
         }
         catch (DomainException ex) { _error = ex.Message; }
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del proveedor {SupplierId}.", supplier.Id); _error = "No se pudo cambiar el estado. Inténtalo de nuevo."; }
         finally { _saving = false; }
     }
 
-    private sealed class SupplierForm
+    private sealed record SupplierForm
     {
         public Guid? Id { get; set; }
         public long ExpectedRevision { get; set; }
@@ -206,6 +318,24 @@
         public string Phone { get; set; } = "";
         [StringLength(1000, ErrorMessage = "Las notas no pueden superar 1000 caracteres.")]
         public string? Notes { get; set; }
+        public string? DeliveryContact { get; set; }
+        public string? DispatchHours { get; set; }
+        public string? PickupAddress { get; set; }
+        public bool HasDeliveryData => !string.IsNullOrWhiteSpace(DeliveryContact)
+            || !string.IsNullOrWhiteSpace(DispatchHours) || !string.IsNullOrWhiteSpace(PickupAddress);
+        public string CombinedNotes
+        {
+            get
+            {
+                if (!HasDeliveryData) return Notes?.Trim() ?? "";
+                var lines = new List<string>();
+                if (!string.IsNullOrWhiteSpace(Notes)) lines.Add(Notes.Trim());
+                if (!string.IsNullOrWhiteSpace(DeliveryContact)) lines.Add($"Contacto: {DeliveryContact.Trim()}");
+                if (!string.IsNullOrWhiteSpace(DispatchHours)) lines.Add($"Despacho: {DispatchHours.Trim()}");
+                if (!string.IsNullOrWhiteSpace(PickupAddress)) lines.Add($"Recogida: {PickupAddress.Trim()}");
+                return string.Join("\n", lines);
+            }
+        }
     }
 
     public ValueTask DisposeAsync()

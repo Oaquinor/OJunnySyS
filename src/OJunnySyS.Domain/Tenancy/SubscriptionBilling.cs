@@ -253,14 +253,25 @@ public sealed class TenantSubscriptionPayment : TenantEntity
         MarkUpdated();
     }
 
+    public const string CardNetPendingMessage =
+        "Pago pendiente de conciliación con CardNET. No vuelvas a pagar esta factura.";
+
+    public static bool CardNetLookupExpired(DateTimeOffset startedAtUtc, DateTimeOffset nowUtc) =>
+        nowUtc >= startedAtUtc.AddMinutes(30);
+
+    // Only matching, definitive declines. Partial, technical and conflicting codes are inconclusive.
+    public static bool IsCardNetDecline(string? code, string? remoteCode) =>
+        code == remoteCode && code is "04" or "05" or "07" or "22" or "23" or "34" or "35"
+            or "36" or "37" or "38" or "41" or "43" or "51" or "79";
+
     public void RejectFromCardNet(string sessionId, string orderId, string transactionId, string responseCode,
         string remoteResponseCode, DateTimeOffset rejectedAtUtc)
     {
         if (Method != SubscriptionPaymentMethod.Cardnet || Status != SubscriptionPaymentStatus.AwaitingReview
             || CardNetSessionId != sessionId || CardNetOrderId != orderId || CardNetTransactionId != transactionId)
             throw new DomainException("La sesión CardNET no coincide con el pago pendiente.");
-        if (responseCode == "00" && remoteResponseCode == "00")
-            throw new DomainException("CardNET aprobó el pago; no se puede registrar como rechazado.");
+        if (!IsCardNetDecline(responseCode, remoteResponseCode))
+            throw new DomainException(CardNetPendingMessage);
         Status = SubscriptionPaymentStatus.Rejected;
         ReviewedAtUtc = rejectedAtUtc.ToUniversalTime();
         ReviewNote = "CardNET informó que el pago no fue aprobado.";
@@ -272,10 +283,8 @@ public sealed class TenantSubscriptionPayment : TenantEntity
     public bool ExpireCardNetSession(DateTimeOffset nowUtc)
     {
         if (Method != SubscriptionPaymentMethod.Cardnet || Status != SubscriptionPaymentStatus.AwaitingReview
-            || nowUtc < SubmittedAtUtc.AddMinutes(30)) return false;
-        Status = SubscriptionPaymentStatus.Rejected;
-        ReviewedAtUtc = nowUtc.ToUniversalTime();
-        ReviewNote = "La sesión CardNET expiró sin confirmación. Inicia un nuevo intento desde la factura.";
+            || CardNetSessionKeyProtected is null || !CardNetLookupExpired(SubmittedAtUtc, nowUtc)) return false;
+        // Only the lookup credential expires. Keep the references and the unpaid invoice on hold.
         CardNetSessionKeyProtected = null;
         Revision++;
         MarkUpdated();
@@ -284,6 +293,7 @@ public sealed class TenantSubscriptionPayment : TenantEntity
 
     public void Confirm(Guid reviewerUserId, string? note, DateTimeOffset reviewedAtUtc)
     {
+        if (Method == SubscriptionPaymentMethod.Cardnet) throw new DomainException(CardNetPendingMessage);
         if (Status != SubscriptionPaymentStatus.AwaitingReview) throw new DomainException("Este pago ya fue revisado.");
         if (reviewerUserId == Guid.Empty) throw new DomainException("No se pudo identificar a la persona que concilia el pago.");
         if (note?.Trim().Length > 240) throw new DomainException("La nota de conciliación no puede superar 240 caracteres.");
@@ -298,6 +308,7 @@ public sealed class TenantSubscriptionPayment : TenantEntity
 
     public void Reject(Guid reviewerUserId, string note, DateTimeOffset reviewedAtUtc)
     {
+        if (Method == SubscriptionPaymentMethod.Cardnet) throw new DomainException(CardNetPendingMessage);
         if (Status != SubscriptionPaymentStatus.AwaitingReview) throw new DomainException("Este pago ya fue revisado.");
         if (reviewerUserId == Guid.Empty) throw new DomainException("No se pudo identificar a la persona que revisa el pago.");
         if (string.IsNullOrWhiteSpace(note) || note.Trim().Length > 240) throw new DomainException("Indica el motivo del rechazo, hasta 240 caracteres.");

@@ -17,3 +17,9 @@
     break-inside: avoid;
   }
 }
+
+/* Ctrl+P without the server recheck is a draft. Use the existing print helper's transient page style. */
+@media print {
+  html:not(:has(#ojunnysy-receipt-page-size)) #after-sale-document .after-sale-draft { display: block; }
+  html:not(:has(#ojunnysy-receipt-page-size)) #after-sale-document > :not(.after-sale-draft) { display: none; }
+}

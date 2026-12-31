@@ -3,19 +3,19 @@
 @inject IBusinessClock Clock
 @inject ILogger<WorkshopParts> Log
 
-<section class="grid min-w-0 gap-3 rounded-xl border border-line p-3" aria-label="Uso de repuestos">
+<section class="oj-workshop-parts grid min-w-0 gap-3 rounded-xl border border-line p-3" aria-label="Uso de repuestos">
     <h3 class="font-bold">Repuestos estimados y utilizados</h3>
     <p class="text-sm text-muted">Control interno sin salida de inventario ni facturación. La venta descuenta las existencias.</p>
     @{ var review = Order.Review(); }
     @foreach (var part in Order.Parts())
     {
-        <div class="grid min-w-0 gap-2 border-t border-line pt-2 [overflow-wrap:anywhere]">
+        <div class="oj-part-review grid min-w-0 gap-2 border-t border-line pt-2 [overflow-wrap:anywhere]">
             <strong>@part.Label</strong>
-            <span>Estimado @part.Units.ToString("0.####")</span>
+            <span>Estimado <b>@part.Units.ToString("0.####")</b></span>
             @if (review != null)
             {
                 var actual = review.Used[part.ProductId];
-                <span>Utilizado @actual.ToString("0.####") · Diferencia @((actual - part.Units).ToString("+0.####;-0.####;0"))</span>
+                <span>Utilizado <b>@actual.ToString("0.####")</b> · Diferencia <b>@((actual - part.Units).ToString("+0.####;-0.####;0"))</b></span>
             }
             else if (Editable)
             {
@@ -29,7 +29,10 @@
     @if (review != null)
     {
         <p class="[overflow-wrap:anywhere]">Motivo · @review.Reason</p>
-        <small class="[overflow-wrap:anywhere]">Revisión registrada · @Clock.ToBusinessTime(review.Recorded).ToString("dd/MM/yyyy HH:mm") · Usuario @review.Actor</small>
+        <details>
+            <summary class="cursor-pointer text-sm font-semibold text-brand-700">Revisión registrada · @Clock.ToBusinessTime(review.Recorded).ToString("dd/MM/yyyy HH:mm")</summary>
+            <div class="text-sm text-muted">Identificador del usuario <bdi class="select-all font-mono [overflow-wrap:anywhere]">@review.Actor</bdi></div>
+        </details>
     }
     else if (Editable)
     {
@@ -37,7 +40,7 @@
             <textarea class="min-w-0 rounded-xl border border-line p-2" maxlength="500" disabled="@busy" @bind="reason" @bind:event="oninput"></textarea>
         </label>
         <small>Revisa cada cantidad antes de confirmar. Escribe 0 si no se utilizó. La revisión queda cerrada al guardarse.</small>
-        <button type="button" class="button button-secondary" disabled="@busy" @onclick="Save">Confirmar uso de repuestos</button>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="Save"><AppIcon Name="check" />Confirmar uso de repuestos</button>
     }
     else { <p>Sin revisión registrada.</p> }
     @if (error != null) { <p role="alert" class="text-red-800">@error</p> }

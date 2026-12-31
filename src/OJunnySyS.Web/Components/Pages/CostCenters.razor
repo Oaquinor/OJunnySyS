@@ -5,33 +5,105 @@
 @inject ILogger<CostCenters> Logger
 
 <PageTitle>Centros de costo · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONTABILIDAD / CONFIGURACIÓN" Title="Centros de costo" Description="Clasifica las ventas por sucursal, área o unidad de negocio. Puedes asignar un valor predeterminado a cada terminal POS.">
-    <Actions><a class="button button-secondary" href="/app/accounting">Volver a contabilidad</a><a class="button button-secondary" href="/app/pos/registers">Configurar terminales</a></Actions>
+<PageHeader Compact="true" Eyebrow="CONTABILIDAD / CONFIGURACIÓN" Title="Centros de costo" Description="Clasifica las ventas y planifica el gasto de cada sucursal o área.">
+    <Actions>
+        <a class="button button-secondary" href="/app/accounting"><AppIcon Name="arrow-left" />Volver a contabilidad</a>
+        <AuthorizeView Policy="PosConfigure">
+            <a class="button button-secondary" href="/app/pos/registers"><AppIcon Name="settings" />Configurar terminales</a>
+        </AuthorizeView>
+    </Actions>
 </PageHeader>
 
-@if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-@if (_notice is not null) { <div class="success-banner" role="status">✓ @_notice</div> }
-<div class="grid gap-5 xl:grid-cols-[minmax(18rem,.75fr)_minmax(0,1.5fr)]">
-    <section class="panel p-4 sm:p-6">
-        <div class="mb-5"><span class="eyebrow">CATÁLOGO DE LA EMPRESA</span><h2 class="mt-1 font-display text-xl font-bold text-ink">@(_editingId is null ? "Crear centro" : "Editar centro")</h2><p class="mt-1 text-sm text-muted">Los centros usados en ventas conservan su nombre como referencia contable.</p></div>
-        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="grid gap-4">
-            <DataAnnotationsValidator />
-            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Código<InputText @bind-Value="_form.Code" maxlength="24" disabled="@(_editingId is not null)" placeholder="SUCURSAL-01" /></label>
-            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nombre<InputText @bind-Value="_form.Name" maxlength="120" placeholder="Sucursal principal" /></label>
-            <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Descripción opcional<InputText @bind-Value="_form.Description" maxlength="240" placeholder="Propósito o área" /></label>
-            <ValidationSummary />
-            <div class="flex flex-wrap gap-2"><button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Guardando…" : _editingId is null ? "Crear centro" : "Guardar cambios")</button>@if (_editingId is not null) { <button class="button button-secondary" type="button" @onclick="Reset"><AppIcon Name="close" />Cancelar</button> }</div>
-        </EditForm>
-    </section>
-    <section class="panel p-4 sm:p-6">
-        <div class="mb-5"><span class="eyebrow">CLASIFICACIÓN CONTABLE</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Centros registrados</h2><p class="mt-1 text-sm text-muted">@_centers.Count(x => x.IsActive) activos · @_centers.Count(x => !x.IsActive) inactivos</p></div>
-        @if (_centers.Count == 0) { <EmptyState Icon="▤" Title="Aún no hay centros" Description="Crea centros de costo para clasificar las operaciones de tus terminales." /> }
-        else { <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th>DESCRIPCIÓN</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>@foreach (var center in _centers) { <tr><td class="font-mono text-xs text-slate-400">@center.Code</td><td><strong>@center.Name</strong></td><td>@(center.Description ?? "—")</td><td><span class="status-pill @(center.IsActive ? "" : "status-inactive")"><i></i>@(center.IsActive ? "Activo" : "Inactivo")</span></td><td><div class="flex flex-wrap gap-2"><button class="button button-secondary button-small" @onclick="() => Edit(center)"><AppIcon Name="edit" />Editar</button><button class="button @(center.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(center)" disabled="@_saving"><AppIcon Name="clear" />@(center.IsActive ? "Desactivar" : "Activar")</button></div></td></tr> }</tbody></table></div> }
-        <p class="mt-4 text-sm text-muted">Para asignar uno, abre <a class="font-semibold text-emerald-800 underline" href="/app/pos/registers">Sucursales y terminales POS</a>. Los centros asignados a terminales activos no se pueden desactivar.</p>
-    </section>
+<div class="oj-plan">
+    @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+    @if (_notice is not null) { <div class="success-banner" role="status"><AppIcon Name="check" /> @_notice</div> }
+    <div class="oj-plan-layout">
+        <section class="oj-plan-pane" aria-labelledby="center-heading">
+            <h2 id="center-heading" tabindex="-1" @ref="_heading">@(_editingId is null ? "Crear centro" : "Editar centro")</h2>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="oj-plan-editor">
+                <DataAnnotationsValidator />
+                <label>Código<InputText @bind-Value="_form.Code" maxlength="24" disabled="@(_editingId is not null || _saving)" placeholder="SUCURSAL-01" /></label>
+                <label>Nombre<InputText @bind-Value="_form.Name" maxlength="120" placeholder="Sucursal principal" disabled="@_saving" /></label>
+                <label class="oj-plan-wide">Descripción opcional<InputText @bind-Value="_form.Description" maxlength="240" placeholder="Propósito o área" disabled="@_saving" /></label>
+                <div class="oj-plan-wide" role="alert"><ValidationSummary /></div>
+                <div class="oj-plan-actions oj-plan-wide">
+                    <button class="button button-primary" type="submit" disabled="@(_saving || _loading)"><AppIcon Name="@(_editingId is null ? "add" : "save")" />@(_saving ? "Guardando…" : _editingId is null ? "Crear centro" : "Guardar cambios")</button>
+                    @if (_editingId is not null) { <button class="button button-secondary" type="button" disabled="@_saving" @onclick="Reset"><AppIcon Name="close" />Cancelar</button> }
+                </div>
+            </EditForm>
+            <p class="oj-plan-note">@(_editingId is null ? "El código identifica al centro y no se puede cambiar después." : "Las ventas anteriores conservan el nombre que tenía el centro al registrarlas.")</p>
+        </section>
+        <section class="oj-plan-pane" aria-label="Centros de costo registrados">
+            <div class="oj-plan-tools">
+                <h2>Centros registrados</h2>
+                <a class="oj-plan-link" href="/app/accounting/budgets"><AppIcon Name="accounting" />Presupuestos</a>
+            </div>
+            @if (_loading) { <p role="status">Actualizando centros…</p> }
+            else if (!_loaded) { <button class="button button-secondary" @onclick="RetryLoadAsync"><AppIcon Name="refresh" />Reintentar</button> }
+            else if (_centers.Count == 0) { <p>Crea el primer centro para asignar presupuestos o asociar una terminal.</p> }
+            else
+            {
+                var results = FilteredCenters.ToArray();
+                var active = _centers.Count(c => c.IsActive);
+                <div class="oj-plan-tools">
+                    <label>Buscar centro<input type="search" @bind="_query" @bind:event="oninput" placeholder="Código, nombre o descripción" /></label>
+                    <label>Estado<select @bind="_status">
+                        <option value="">Todos (@_centers.Count)</option>
+                        <option value="active">Activos (@active)</option>
+                        <option value="inactive">Inactivos (@(_centers.Count - active))</option>
+                    </select></label>
+                </div>
+                <div class="oj-plan-tools oj-plan-note">
+                    <span role="status">@results.Length de @_centers.Count @(_centers.Count == 1 ? "centro" : "centros")</span>
+                    @if (!string.IsNullOrEmpty(_status) || !string.IsNullOrEmpty(_query))
+                    {
+                        <button class="oj-plan-link" @onclick="ClearFilters"><AppIcon Name="clear" />Quitar filtros</button>
+                    }
+                </div>
+                @if (results.Length == 0) { <p>Ningún centro coincide con la búsqueda y el estado.</p> }
+                <div class="oj-plan-list">
+                @foreach (var center in results)
+                {
+                    <article @key="center.Id" class="oj-center-row" data-center="@center.Code" aria-current="@(_editingId == center.Id ? "true" : null)">
+                        <div>
+                            <div class="oj-plan-tools">
+                                <span class="oj-plan-code">@center.Code</span>
+                                <span class="oj-plan-state @(center.IsActive ? "" : "oj-plan-off")">@(center.IsActive ? "Activo" : "Inactivo")</span>
+                            </div>
+                            <h3>@center.Name</h3>
+                            @if (!string.IsNullOrWhiteSpace(center.Description)) { <p class="oj-plan-note">@center.Description</p> }
+                        </div>
+                        <div class="oj-plan-actions">
+                            @if (center.IsActive)
+                            {
+                                <a class="oj-plan-link" href="@($"/app/accounting/budgets?center={center.Id:D}")" aria-label="Presupuestar @center.Name"><AppIcon Name="accounting" />Presupuestar</a>
+                            }
+                            <button class="button button-secondary button-small" disabled="@_saving" aria-label="Editar @center.Name" @onclick="() => Edit(center)"><AppIcon Name="edit" />Editar</button>
+                            <button class="button @(center.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small"
+                                aria-label="@($"{(center.IsActive ? "Desactivar" : "Activar")} {center.Name}")"
+                                @onclick="() => ToggleAsync(center)" disabled="@(_saving || _editingId == center.Id)">
+                                <AppIcon Name="@(center.IsActive ? "lock" : "unlock")" />@(center.IsActive ? "Desactivar" : "Activar")
+                            </button>
+                        </div>
+                    </article>
+                }
+                </div>
+                <p class="oj-plan-note">Antes de desactivar un centro, desvincúlalo de las terminales activas.</p>
+            }
+        </section>
+    </div>
 </div>
 
 @code {
+    private string _query = "", _status = "";
+    private bool _loading, _loaded;
+    private ElementReference _heading;
+
+    private IEnumerable<CostCenterDto> FilteredCenters => _centers.Where(c =>
+        (string.IsNullOrEmpty(_status) || c.IsActive == (_status == "active")) &&
+        $"{c.Code} {c.Name} {c.Description}".Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase));
+    private void ClearFilters() => _status = _query = "";
+
     private IReadOnlyList<CostCenterDto> _centers = [];
     private CenterForm _form = new();
     private Guid? _editingId;
@@ -40,7 +112,15 @@
     private string? _error, _notice;
 
     protected override Task OnInitializedAsync() => LoadAsync();
-    private async Task LoadAsync() => _centers = await Catalog.GetAsync(includeInactive: true);
+    private Task RetryLoadAsync() { _error = null; return LoadAsync(); }
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loaded = false;
+        try { _centers = await Catalog.GetAsync(includeInactive: true); _loaded = true; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de centros."); _error = "No se pudo actualizar el catálogo de centros. Vuelve a intentarlo."; }
+        finally { _loading = false; }
+    }
     private async Task SaveAsync()
     {
         _saving = true; _error = null; _notice = null;
@@ -48,7 +128,7 @@
         {
             if (_editingId is { } id) await Catalog.UpdateAsync(id, new UpdateCostCenterRequest(_form.Name, _form.Description, _revision));
             else await Catalog.CreateAsync(new CreateCostCenterRequest(_form.Code, _form.Name, _form.Description));
-            Reset(); _notice = "Centro de costo guardado."; await LoadAsync();
+            Reset(); ClearFilters(); _notice = "Centro de costo guardado."; await LoadAsync();
         }
         catch (DomainException ex) { _error = ex.Message; }
         catch (ConcurrencyConflictException ex) { _error = ex.Message; await LoadAsync(); }
@@ -64,13 +144,17 @@
         catch (Exception ex) { Logger.LogError(ex, "No se pudo cambiar el estado del centro {CostCenterId}.", center.Id); _error = "No se pudo cambiar el estado del centro."; }
         finally { _saving = false; }
     }
-    private void Edit(CostCenterDto center) { _editingId = center.Id; _revision = center.Revision; _form = new() { Code = center.Code, Name = center.Name, Description = center.Description }; _error = null; _notice = null; }
+    private async Task Edit(CostCenterDto center)
+    {
+        _editingId = center.Id; _revision = center.Revision; _form = new() { Code = center.Code, Name = center.Name, Description = center.Description }; _error = null; _notice = null;
+        await _heading.FocusAsync();
+    }
     private void Reset() { _editingId = null; _revision = 0; _form = new(); _error = null; }
     private sealed class CenterForm
     {
-        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(24, MinimumLength = 2), System.ComponentModel.DataAnnotations.RegularExpression("^[A-Za-z0-9][A-Za-z0-9_-]*$", ErrorMessage = "Usa letras, números, guiones y guiones bajos.")]
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Indica el código."), System.ComponentModel.DataAnnotations.StringLength(24, MinimumLength = 2, ErrorMessage = "Usa de 2 a 24 caracteres en el código."), System.ComponentModel.DataAnnotations.RegularExpression("^[A-Za-z0-9][A-Za-z0-9_-]*$", ErrorMessage = "Usa letras, números, guiones y guiones bajos.")]
         public string Code { get; set; } = "";
-        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(120, MinimumLength = 2)]
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Indica el nombre."), System.ComponentModel.DataAnnotations.StringLength(120, MinimumLength = 2, ErrorMessage = "Usa de 2 a 120 caracteres en el nombre.")]
         public string Name { get; set; } = "";
         [System.ComponentModel.DataAnnotations.StringLength(240)] public string? Description { get; set; }
     }

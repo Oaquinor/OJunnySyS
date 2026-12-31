@@ -22,7 +22,7 @@
             <p class="m-0 text-xs">No borres los datos del sitio ni cambies de usuario en este dispositivo mientras haya una orden pendiente.</p>
         </section>
         <div class="flex flex-wrap items-center gap-3">
-            <button id="retry" class="min-h-11 rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60" type="button">Comprobar conexión</button>
+            <button id="retry" type="button" aria-describedby="connection-status" class="min-h-11 rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60" type="button">Comprobar conexión</button>
             <span id="connection-status" class="text-sm text-slate-600" role="status" aria-live="polite">Esperando conexión al servidor…</span>
         </div>
         <a class="w-fit text-sm font-semibold text-emerald-800 underline underline-offset-4" href="/app/pos">Ir al punto de venta al reconectar</a>
@@ -36,6 +36,7 @@
             if (checking) return;
             checking = true;
             button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
             status.textContent = 'Comprobando el servidor…';
             try {
                 const response = await fetch('/health/live', { cache: 'no-store', credentials: 'same-origin' });
@@ -43,10 +44,11 @@
                 status.textContent = 'Conexión restablecida. Abriendo el POS…';
                 window.location.reload();
             } catch {
-                status.textContent = 'Aún no podemos conectar. Tu borrador local permanece en este dispositivo.';
+                status.textContent = 'Aún no podemos conectar. Si ya guardaste un borrador, consérvalo en este dispositivo.';
             } finally {
                 checking = false;
                 button.disabled = false;
+                button.removeAttribute('aria-busy');
             }
         }
 

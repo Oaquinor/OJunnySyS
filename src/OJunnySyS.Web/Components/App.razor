@@ -17,6 +17,7 @@
     <link rel="icon" type="image/png" href="images/branding/ojunnysy-icon.png" />
     <link rel="apple-touch-icon" href="images/branding/ojunnysy-icon.png" />
     <ImportMap />
+    @if (IsPosClientRoute) { <title>Punto de venta · OJunnySyS</title> }
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 
@@ -31,6 +32,7 @@
     }
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script type="module" src="@Assets["js/workspace-interaction.js"]"></script>
     <script src="js/report-designer.js"></script>
     <script src="js/receipt-print.js"></script>
     <script src="js/electronic-fiscal-print.js"></script>

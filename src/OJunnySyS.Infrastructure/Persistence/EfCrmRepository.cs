@@ -73,7 +73,13 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
     public async Task<IReadOnlyList<CrmActivityDto>> GetActivitiesAsync(Guid? customerId = null, bool openTasksOnly = false, CancellationToken cancellationToken = default) =>
         (await GetActivitiesPageAsync(customerId, openTasksOnly, 1, 300, cancellationToken)).Items;
 
-    public async Task<CrmActivityPageDto> GetActivitiesPageAsync(Guid? customerId, bool openTasksOnly, int page, int pageSize, CancellationToken cancellationToken = default)
+    public Task<CrmActivityPageDto> GetActivitiesPageAsync(Guid? customerId, bool openTasksOnly, int page, int pageSize, CancellationToken cancellationToken = default) =>
+        QueryActivitiesAsync(customerId, openTasksOnly, page, pageSize, null, cancellationToken);
+
+    public Task<CrmActivityPageDto> GetAgendaPageAsync(CrmAgendaFilter filter, int page, int pageSize, CancellationToken cancellationToken = default) =>
+        QueryActivitiesAsync(null, true, page, pageSize, filter, cancellationToken);
+
+    private async Task<CrmActivityPageDto> QueryActivitiesAsync(Guid? customerId, bool openTasksOnly, int page, int pageSize, CrmAgendaFilter? agenda, CancellationToken cancellationToken)
     {
         await using var db = await CreateDbContextAsync(cancellationToken);
         var query = from activity in db.CrmActivities.AsNoTracking()
@@ -81,9 +87,12 @@ public sealed class EfCrmRepository(IDbContextFactory<StoreDbContext> contextFac
                     select new { activity, customer };
         if (customerId is { } id) query = query.Where(x => x.activity.CustomerId == id);
         if (openTasksOnly) query = query.Where(x => x.activity.Kind == CrmActivityKind.Task && x.activity.CompletedAtUtc == null);
+        if (agenda?.Unscheduled == true) query = query.Where(x => x.activity.DueAtUtc == null);
+        if (agenda?.FromUtc is { } from) query = query.Where(x => x.activity.DueAtUtc >= from);
+        if (agenda?.BeforeUtc is { } before) query = query.Where(x => x.activity.DueAtUtc < before);
         pageSize = Math.Clamp(pageSize, 1, 300);
         var total = await query.CountAsync(cancellationToken);
-        var openTasks = await query.CountAsync(x => x.activity.Kind == CrmActivityKind.Task && x.activity.CompletedAtUtc == null, cancellationToken);
+        var openTasks = openTasksOnly ? total : await query.CountAsync(x => x.activity.Kind == CrmActivityKind.Task && x.activity.CompletedAtUtc == null, cancellationToken);
         page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
         var result = await query.OrderBy(x => x.activity.DueAtUtc == null).ThenBy(x => x.activity.DueAtUtc ?? x.activity.OccurredAtUtc)
             .ThenByDescending(x => x.activity.OccurredAtUtc).ThenBy(x => x.activity.Id).Skip((page - 1) * pageSize).Take(pageSize)

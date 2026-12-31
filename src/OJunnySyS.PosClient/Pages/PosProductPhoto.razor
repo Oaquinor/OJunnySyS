@@ -1,0 +1,17 @@
+@using OJunnySyS.UI.Components.Shared
+@using OJunnySyS.Application.Contracts
+@if (ProductPhotoSource.IsAllowed(Product.ImageUrl) && _failed != Product.ImageUrl)
+{
+    var url = Product.ImageUrl;
+    <img class="pos-photo" @key="url" src="@url" alt="" decoding="async" loading="lazy"
+         referrerpolicy="no-referrer" @onerror="() => _failed = url" />
+}
+else
+{
+    <span class="pos-photo-fallback" aria-hidden="true"><ProductCategoryIcon Category="@Product.Category" /></span>
+}
+
+@code {
+    [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!;
+    private string? _failed;
+}

@@ -175,7 +175,9 @@ public sealed class EfTenantUserRepository(
         var wasActive = user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         user.LockoutEnabled = true;
-        user.LockoutEnd = isActive ? null : DateTimeOffset.MaxValue;
+        // MySQL DATETIME(6) can round .NET MaxValue into year 10000.
+        // Keep an indefinite administrative lock at a whole UTC second, safely below that boundary.
+        user.LockoutEnd = isActive ? null : new DateTimeOffset(9999, 12, 30, 0, 0, 0, TimeSpan.Zero);
         var update = await users.UpdateAsync(user);
         if (!update.Succeeded) throw new InvalidOperationException(string.Join(" ", update.Errors.Select(x => x.Description)));
         var stampUpdate = await users.UpdateSecurityStampAsync(user);

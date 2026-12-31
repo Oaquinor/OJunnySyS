@@ -1,13 +1,13 @@
 @using OJunnySyS.Application.Abstractions
 @using OJunnySyS.Domain.HumanResources
 @inject IRecruitmentRepository Hiring
-<section class="my-4 grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4 text-sm" aria-label="Solicitudes de personal">
+<section id="staffing-requests" tabindex="-1" class="my-4 grid min-w-0 scroll-mt-24 gap-3 border-y border-line bg-white p-4 text-sm" aria-label="Solicitudes de personal">
     <h2 class="text-lg font-bold">Solicitudes de personal</h2>
     <p>Las nuevas solicitudes requieren autorización del responsable y aprobación de RRHH por otra persona antes de abrir la vacante.</p>
     @if (Board.CanManage)
     {
         <details>
-            <summary class="cursor-pointer font-semibold text-emerald-700">Nueva solicitud</summary>
+            <summary class="cursor-pointer font-semibold text-brand-700"><AppIcon Name="add" CssClass="mr-1 inline size-4" />Nueva solicitud</summary>
             <fieldset disabled="@busy" class="mt-3 grid min-w-0 gap-3">
                 <div class="grid gap-3 sm:grid-cols-2">
                     <label class="grid min-w-0 gap-1">Responsable de selección
@@ -24,7 +24,7 @@
                     <div @key="line" class="grid items-end gap-2 sm:grid-cols-3">
                         <label class="grid gap-1">Posición solicitada<input class="@Input" maxlength="120" @bind="line.Title" /></label>
                         <label class="grid gap-1">Cantidad de plazas<input type="number" class="@Input" min="1" max="500" @bind="line.Slots" /></label>
-                        <button type="button" class="button button-secondary" disabled="@(positions.Count == 1)" @onclick="() => positions.Remove(line)">Quitar posición</button>
+                        <button type="button" class="button button-secondary" disabled="@(positions.Count == 1)" @onclick="() => positions.Remove(line)"><AppIcon Name="minus" />Quitar posición</button>
                     </div>
                     <RecruitmentProfileFields Profile="line.Profile" />
                 }
@@ -39,10 +39,11 @@
                         <label class="flex min-h-11 items-center gap-2"><input type="checkbox" @bind="rule.Required" />Exigir PDF · @rule.Stage</label>
                     </div>
                 }
-                <button type="button" class="button button-primary" @onclick="Submit">Solicitar aprobación</button>
+                <button type="button" class="button button-primary" @onclick="Submit"><AppIcon Name="arrow-right" />Solicitar aprobación</button>
             </fieldset>
         </details>
     }
+    @if (busy) { <p role="status">Actualizando solicitudes…</p> }
     @if (notice != null) { <p role="status">@notice</p> }
     @if (error != null) { <p role="alert" class="text-rose-800">@error</p> }
     @{
@@ -60,11 +61,17 @@
         </label>
         <label class="flex min-h-11 items-center gap-2"><input type="checkbox" @bind="overdueOnly" />Solo vencidas</label>
     </div>
-    <p aria-live="polite">@matches.Count de @Board.Requests.Count solicitudes · @Board.Requests.Count(r => r.IsOverdue(today)) vencidas en total</p>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <p aria-live="polite" class="tabular-nums">@matches.Count de @Board.Requests.Count solicitudes · @Board.Requests.Count(r => r.IsOverdue(today)) vencidas en total</p>
+        @if (ownerFilter.HasValue || overdueOnly)
+        {
+            <button type="button" class="button button-secondary" @onclick="ClearFilters"><AppIcon Name="filter" />Limpiar filtros de solicitudes</button>
+        }
+    </div>
     @if (matches.Count == 0) { <p>@(Board.Requests.Count == 0 ? "Sin solicitudes registradas." : "No hay solicitudes con estos filtros.")</p> }
     @foreach (var item in matches)
     {
-        <details @key="item.Id" class="min-w-0 rounded-xl border border-line p-3 [overflow-wrap:anywhere]">
+        <details @key="item.Id" class="min-w-0 border-t border-line py-3 [overflow-wrap:anywhere]">
             <summary class="cursor-pointer font-semibold">@item.Title · @item.Slots plazas · @StatusLabel(item) · @item.OwnerName · @(item.RequiredBy?.ToString("dd/MM/yyyy") ?? "Sin fecha")
                 @if (item.IsOverdue(today)) { <span class="rounded-lg bg-red-50 px-2 py-1 text-red-800">Vencida</span> }
             </summary>
@@ -84,19 +91,19 @@
                             </label>
                             <label class="grid min-w-0 gap-1">Nueva fecha objetivo (opcional)<input class="@Input" type="date" @bind="newTarget" /></label>
                             <div class="flex flex-wrap gap-2 sm:col-span-2">
-                                <button type="button" class="button button-primary" @onclick="SaveAssignment">Guardar asignación</button>
-                                <button type="button" class="button button-secondary" @onclick="() => editing = null">Cancelar edición</button>
+                                <button type="button" class="button button-primary" @onclick="SaveAssignment"><AppIcon Name="save" />Guardar asignación</button>
+                                <button type="button" class="button button-secondary" @onclick="() => editing = null"><AppIcon Name="cancel" />Cancelar edición</button>
                             </div>
                         </fieldset>
                     }
                     else
                     {
-                        <button type="button" class="button button-secondary justify-self-start" @onclick="() => Edit(item)">Editar asignación</button>
+                        <button type="button" class="button button-secondary justify-self-start" @onclick="() => Edit(item)"><AppIcon Name="edit" />Editar asignación</button>
                     }
                 }
                 @if (item.VacancyId is Guid vacancy && Board.Vacancies.Any(v => v.Id == vacancy))
                 {
-                    <button type="button" class="button button-secondary justify-self-start" @onclick="() => OpenVacancy.InvokeAsync(vacancy)">Ver expediente de vacante</button>
+                    <button type="button" class="button button-secondary justify-self-start" @onclick="() => OpenVacancy.InvokeAsync(vacancy)"><AppIcon Name="document" />Ver expediente de vacante</button>
                 }
                 @if (!string.IsNullOrWhiteSpace(item.Objective)) { <p><strong>Objetivo del puesto:</strong> @item.Objective</p> }
                 @foreach (var competency in item.Competencies()) { <p>@competency.Name · @competency.Level</p> }
@@ -108,16 +115,20 @@
                 @if (item.Status != StaffingStatus.Pendiente) { <p>Resolución · @item.Decision</p> }
                 else if (Board.CanManage && editing?.Id != item.Id && (Board.CanHire || item.RequiresManagerApproval && item.OwnerId == Board.ActorId && !item.ManagerApprovedBy.HasValue))
                 {
+                    @if (Board.CanHire && item.RequiresManagerApproval && (!item.ManagerApprovedBy.HasValue || item.ManagerApprovedBy == Board.ActorId))
+                    {
+                        <p class="text-sm text-amber-900">@(item.ManagerApprovedBy.HasValue ? "Otra persona autorizada de RRHH debe aprobar esta solicitud." : "Falta la autorización del responsable para abrir la vacante.")</p>
+                    }
                     <label class="grid gap-1">Motivo de la decisión<input class="@Input" maxlength="500" value="@decisions.GetValueOrDefault(item.Id)" @oninput="e => decisions[item.Id] = e.Value?.ToString() ?? string.Empty" /></label>
                     <div class="flex flex-wrap gap-2">
                         @if (item.RequiresManagerApproval && !item.ManagerApprovedBy.HasValue && item.OwnerId == Board.ActorId)
                         {
-                            <button type="button" disabled="@busy" class="button button-primary" @onclick="() => ApproveManager(item.Id)">Autorizar como responsable</button>
+                            <button type="button" disabled="@busy" class="button button-primary" @onclick="() => ApproveManager(item.Id)"><AppIcon Name="check" />Autorizar como responsable</button>
                         }
                         @if (Board.CanHire)
                         {
-                            <button type="button" disabled="@(busy || item.RequiresManagerApproval && (!item.ManagerApprovedBy.HasValue || item.ManagerApprovedBy == Board.ActorId))" class="button button-primary" @onclick="() => Decide(item.Id, true)">@(item.RequiresManagerApproval ? "Aprobar en RRHH y abrir vacante" : "Aprobar y abrir vacante")</button>
-                            <button type="button" disabled="@busy" class="button button-secondary" @onclick="() => Decide(item.Id, false)">Rechazar solicitud</button>
+                            <button type="button" disabled="@(busy || item.RequiresManagerApproval && (!item.ManagerApprovedBy.HasValue || item.ManagerApprovedBy == Board.ActorId))" class="button button-primary" @onclick="() => Decide(item.Id, true)"><AppIcon Name="check" />@(item.RequiresManagerApproval ? "Aprobar en RRHH y abrir vacante" : "Aprobar y abrir vacante")</button>
+                            <button type="button" disabled="@busy" class="button button-secondary" @onclick="() => Decide(item.Id, false)"><AppIcon Name="cancel" />Rechazar solicitud</button>
                         }
                     </div>
                 }
@@ -134,6 +145,7 @@
     private Guid newOwner;
     private DateOnly? newTarget;
     private bool overdueOnly;
+    private void ClearFilters() { ownerFilter = null; overdueOnly = false; }
     private void Edit(StaffingRequest request)
     {
         editing = request;

@@ -121,15 +121,27 @@ test('identidad autenticada mantiene shell, módulos y submenús usables a 390 y
     if (viewport.width < 768 && !(await primaryNav.isVisible())) await mobileMenu.click();
     await expect(primaryNav).toBeVisible();
     await expect(primaryNav.getByRole('link', { name: 'Productos', exact: true })).toHaveAttribute('aria-current', 'page');
-    const activeLinkColor = await primaryNav.locator('a.is-current').evaluate(element => getComputedStyle(element).color);
-    expect(activeLinkColor).toBe('rgb(255, 255, 255)');
-    expect(contrastRatio([255, 255, 255], [26, 105, 75])).toBeGreaterThanOrEqual(4.5);
+    const currentProduct = primaryNav.getByRole('link', { name: 'Productos', exact: true })
+      .and(page.locator('.workspace-atelier a.is-current[aria-current="page"]'));
+    // The Atelier navigation uses dark text on a light surface. Wait for both transition endpoints.
+    await expect(currentProduct).toHaveCSS('color', 'rgb(24, 78, 60)');
+    await expect(currentProduct).toHaveCSS('background-color', 'rgb(233, 241, 236)');
+    const [foreground, surface] = await currentProduct.evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.color, style.backgroundColor].map(color => color.match(/\d+/g).map(Number));
+    });
+    expect(contrastRatio(foreground, surface)).toBeGreaterThanOrEqual(4.5);
     const sidebarOverflow = await page.locator('.workspace-sidebar').evaluate(element => ({
       x: getComputedStyle(element).overflowX,
-      y: getComputedStyle(element).overflowY
+      y: getComputedStyle(element).overflowY,
+      excess: element.scrollWidth - element.clientWidth
     }));
-    expect(sidebarOverflow.x).toBe('clip');
-    expect(sidebarOverflow.y).not.toBe('hidden');
+    // CSS Overflow §3.1 computes clip as hidden when the other axis scrolls.
+    const scrolls = ['auto', 'scroll'].includes(sidebarOverflow.y);
+    expect(sidebarOverflow.x).toBe(scrolls ? 'hidden' : 'clip');
+    expect(sidebarOverflow.excess).toBeLessThanOrEqual(1);
+    expect(['auto','scroll','visible']).toContain(sidebarOverflow.y);
+    await expect(currentProduct).toBeInViewport();
 
     await page.screenshot({
       path: testInfo.outputPath(`ojunny-${viewport.name}-products.png`),
@@ -175,3 +187,27 @@ function waitForInteractiveRender(page) {
     page.on('websocket', onWebSocket);
   });
 }
+
+// The launcher searches the real permission-aware navigation catalog and restores focus.
+test('workspace launcher searches actual routes and works with the keyboard', async ({ page }) => {
+  await page.goto('/account/login?returnUrl=%2Fapp');
+  await page.getByLabel('Correo electrónico').fill('e2e-admin@ojunny.test');
+  await page.getByLabel('Contraseña').fill('E2e-local-2026!');
+  const interactive = waitForInteractiveRender(page);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await interactive;
+  await page.waitForURL(/\/app(?:\?.*)?$/);
+  await waitForInteractiveShell(page);
+  const toggle = page.getByRole('button', { name: 'Módulos', exact: true });
+  await toggle.click();
+  const search = page.getByRole('searchbox', { name: 'Buscar pantallas' });
+  await expect(search).toBeFocused();
+  await search.fill('ordenes compra');
+  const menu = page.getByRole('navigation', { name: 'Cambiar de módulo' });
+  await expect(menu.getByRole('link', { name: /Órdenes de compra/ })).toHaveAttribute('href', '/app/purchases');
+  await search.fill('zzzzsinresultados');
+  await expect(menu.getByText('No encontramos pantallas', { exact: false })).toBeVisible();
+  await search.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+});

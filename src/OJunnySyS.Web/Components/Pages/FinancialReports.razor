@@ -1,4 +1,5 @@
 @page "/app/reports/financial-statements"
+@inject NavigationManager Navigation
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ReportsRead")]
 @inject AccountingService Accounting
@@ -7,23 +8,23 @@
 @inject AuditLogService Audit
 
 <PageTitle>Estados financieros · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="ANÁLISIS / CONTABILIDAD" Title="Estados financieros" Description="Consulta resultados por período y la situación financiera al corte desde los asientos publicados." />
+<ReportHeader Eyebrow="ANÁLISIS / CONTABILIDAD" Title="Estados financieros" Description="Consulta resultados por período y la situación financiera al corte desde los asientos publicados."
+    Ready="@(!_loading && _profit is not null && _position is not null)" ExportUrl="@(_profit is null || _position is null ? null : ExportCsvUrl)" />
 
-<div class="my-4 flex flex-wrap gap-2"><a class="button button-secondary" href="/app/reports/cash-flow">Flujo de efectivo</a><a class="button button-secondary" href="/app/reports/cost-centers">Ventas por centro de costo</a><a class="button button-secondary" href="/app/accounting#balance">Balance de comprobación</a></div>
-
-<div class="my-4 mb-5 flex flex-wrap gap-2" aria-label="Estados financieros">
-    <a class="button button-secondary" target="_top" href="/app/reports/financial-statements#resultados">Estado de resultados</a>
-    <a class="button button-secondary" target="_top" href="/app/reports/financial-statements#situacion">Estado de situación financiera</a>
-    <a class="button button-secondary" href="/app/accounting#balance">Balance de comprobación</a>
-</div>
-<section class="panel mb-5 grid grid-cols-1 items-end gap-3 p-4 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto_auto] sm:p-5">
+<nav class="my-4 flex flex-wrap gap-2 print:hidden" aria-label="Reportes relacionados">
+    <a class="button button-secondary" href="/app/reports/cash-flow"><AppIcon Name="cash" />Flujo de efectivo</a>
+    <a class="button button-secondary" href="/app/reports/cost-centers"><AppIcon Name="cost-center" />Ventas por centro de costo</a>
+    <AuthorizeView Policy="AccountingManage">
+        <a class="button button-secondary" href="/app/accounting#balance"><AppIcon Name="accounting" />Balance de comprobación</a>
+    </AuthorizeView>
+</nav>
+<section aria-label="Período del informe" class="panel mb-5 grid grid-cols-1 items-end print:hidden gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto] sm:p-5">
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
     <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta / corte<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
     <button class="button button-primary" type="button" @onclick="LoadAsync" disabled="@_loading"><AppIcon Name="refresh" />@(_loading ? "Generando…" : "Actualizar estados")</button>
     @if (!_loading && _profit is not null && _position is not null)
     {
-        <a class="button button-secondary" href="@ExportCsvUrl">Descargar CSV</a>
-        <span role="status" class="text-sm text-muted sm:col-span-4">
+        <span role="status" class="text-sm text-muted sm:col-span-full">
             Período aplicado del @_appliedFrom.ToString("dd/MM/yyyy") al @_appliedTo.ToString("dd/MM/yyyy").
             @if (_from != _appliedFrom || _to != _appliedTo)
             {
@@ -31,47 +32,52 @@
             }
         </span>
     }
-    <small class="text-xs leading-5 text-muted sm:col-span-4">Solo se incluyen asientos publicados del libro contable de esta empresa.</small>
+    <small class="text-xs leading-5 text-muted sm:col-span-full">Solo se incluyen asientos publicados del libro contable de esta empresa.</small>
 </section>
+@if (_loading) { <p class="py-3 text-sm text-slate-700" role="status">Consultando los asientos del período…</p> }
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
-@if (_profit is not null && _position is not null)
+@if (!_loading && _profit is not null && _position is not null)
 {
-    <section class="panel mb-5 scroll-mt-5 p-4 sm:p-6" id="resultados">
-        <div class="mb-4"><span class="eyebrow">@_profit.From.ToString("dd/MM/yyyy") — @_profit.To.ToString("dd/MM/yyyy")</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Estado de resultados</h2><p class="mt-1 text-sm text-muted">Ingresos y gastos netos contabilizados dentro del período.</p></div>
-        <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <MetricCard Label="INGRESOS" Value="@Money(_profit.TotalRevenue)" Icon="↗" Tone="green" />
-            <MetricCard Label="GASTOS" Value="@Money(_profit.TotalExpenses)" Icon="↘" Tone="amber" />
-            <MetricCard Label="UTILIDAD / PÉRDIDA" Value="@Money(_profit.NetIncome)" Icon="◈" Tone="blue" />
-        </div>
+    <nav class="mb-4 flex flex-wrap items-center gap-4 text-sm font-semibold text-brand-700 print:hidden" aria-label="En este informe">
+        <a href="@Navigation.SectionHref("resultados")" class="inline-flex min-h-10 items-center gap-2 underline" @onclick:preventDefault @onclick="async () => await _resultsSection.FocusAsync()"><AppIcon Name="trend" />Estado de resultados</a>
+        <a href="@Navigation.SectionHref("situacion")" class="inline-flex min-h-10 items-center gap-2 underline" @onclick:preventDefault @onclick="async () => await _positionSection.FocusAsync()"><AppIcon Name="accounting" />Estado de situación financiera</a>
+    </nav>
+    <section class="panel mb-5 scroll-mt-24 p-4 sm:p-6" id="resultados" tabindex="-1" @ref="_resultsSection" aria-label="Estado de resultados">
+        <div class="mb-4"><span class="eyebrow">@_profit.From.ToString("dd/MM/yyyy") — @_profit.To.ToString("dd/MM/yyyy")</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Estado de resultados</h2><p class="mt-1 text-sm text-muted">Ingresos y gastos netos contabilizados dentro del período. Análisis vertical sobre ingresos totales · @_currencyCode</p></div>
+    <dl class="statement-totals mb-5 flex flex-wrap items-end gap-5 border-y border-line py-4" aria-label="Resultado del período">
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Utilidad / pérdida</dt><dd class="m-0 break-words font-display text-2xl font-bold tabular-nums text-ink">@Money(_profit.NetIncome)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Ingresos</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_profit.TotalRevenue)</dd></div>
+        <div class="min-w-0 flex-1 basis-44"><dt class="text-sm font-medium text-slate-600">Gastos</dt><dd class="m-0 break-words font-display text-lg font-bold tabular-nums text-ink">@Money(_profit.TotalExpenses)</dd></div>
+    </dl>
         <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-            <StatementTable Title="Ingresos" Lines="_profit.Revenue" Total="_profit.TotalRevenue" BaseAmount="_profit.TotalRevenue" CurrencyCode="_currencyCode" />
-            <StatementTable Title="Gastos" Lines="_profit.Expenses" Total="_profit.TotalExpenses" BaseAmount="_profit.TotalRevenue" CurrencyCode="_currencyCode" />
+            <StatementTable ShareBasis="ingresos" Title="Ingresos" Lines="_profit.Revenue" Total="_profit.TotalRevenue" BaseAmount="_profit.TotalRevenue" CurrencyCode="@_currencyCode" />
+            <StatementTable ShareBasis="ingresos" Title="Gastos" Lines="_profit.Expenses" Total="_profit.TotalExpenses" BaseAmount="_profit.TotalRevenue" CurrencyCode="@_currencyCode" />
         </div>
         @if (_comparisonProfit is not null)
         {
             <section class="mt-6 border-t border-slate-200 pt-5" aria-label="Comparación de resultados con el período anterior">
-                <div class="mb-3"><span class="eyebrow">COMPARATIVO</span><h3 class="mt-1 font-display text-lg font-bold text-ink">Contra el período anterior</h3><p class="mt-1 text-sm text-muted">@_comparisonProfit.From.ToString("dd/MM/yyyy") — @_comparisonProfit.To.ToString("dd/MM/yyyy")</p></div>
+                <div class="mb-3"><span class="eyebrow">COMPARATIVO</span><h3 class="mt-1 font-display text-lg font-bold text-ink">Contra el período anterior de igual duración</h3><p class="mt-1 text-sm text-muted">@_comparisonProfit.From.ToString("dd/MM/yyyy") — @_comparisonProfit.To.ToString("dd/MM/yyyy")</p></div>
                 @foreach (var metric in ProfitComparisonMetrics())
                 {
                     <div class="grid grid-cols-1 items-center gap-3 border-b border-slate-100 py-3 sm:grid-cols-[minmax(7rem,.7fr)_minmax(7rem,2fr)_auto_auto_auto]">
                         <strong>@metric.Label</strong>
                         <div class="grid gap-1" role="img" aria-label="@metric.Label: actual @Money(metric.Current), anterior @Money(metric.Previous)">
-                            <span class="block h-2 min-w-0 rounded-full bg-emerald-600" style="width:@BarWidth(metric.Current, metric.Previous)%"></span>
-                            <span class="block h-2 min-w-0 rounded-full bg-slate-300" style="width:@BarWidth(metric.Previous, metric.Current)%"></span>
+                            <span class="block h-2 min-w-0 rounded-full bg-emerald-600" style="width:@BarWidth(metric.Current, metric.Previous).ToString(CultureInfo.InvariantCulture)%"></span>
+                            <span class="block h-2 min-w-0 rounded-full bg-slate-300" style="width:@BarWidth(metric.Previous, metric.Current).ToString(CultureInfo.InvariantCulture)%"></span>
                         </div>
                         <span class="text-right tabular-nums">@Money(metric.Current)</span><small class="text-right text-muted">Anterior: @Money(metric.Previous)</small><b class="text-right @ProfitChangeTone(metric)">@ChangeText(metric.Current, metric.Previous)</b>
                     </div>
                 }
-                <div class="mt-3 flex flex-wrap gap-4 text-xs text-muted"><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-emerald-600"></i>Período actual</span><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-slate-300"></i>Período anterior</span></div>
+                <div class="mt-3 flex flex-wrap gap-4 text-xs text-muted"><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-emerald-600"></i>Período actual</span><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-slate-300"></i>Período anterior</span><span>Longitud según importe absoluto de cada par.</span></div>
             </section>
         }
     </section>
-    <section class="panel mb-5 scroll-mt-5 p-4 sm:p-6" id="situacion">
-        <div class="mb-4"><span class="eyebrow">AL @(_position.AsOfDate.ToString("dd/MM/yyyy"))</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Estado de situación financiera</h2><p class="mt-1 text-sm text-muted">Activos = pasivos + patrimonio, incluido el resultado acumulado de las cuentas de ingreso y gasto.</p></div>
-        <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3">
-            <StatementTable Title="Activos" Lines="_position.Assets" Total="_position.TotalAssets" BaseAmount="_position.TotalAssets" CurrencyCode="_currencyCode" />
-            <StatementTable Title="Pasivos" Lines="_position.Liabilities" Total="_position.TotalLiabilities" BaseAmount="_position.TotalAssets" CurrencyCode="_currencyCode" />
-            <StatementTable Title="Patrimonio" Lines="_position.Equity" Total="_position.TotalEquity" BaseAmount="_position.TotalAssets" CurrencyCode="_currencyCode" />
+    <section class="panel mb-5 scroll-mt-24 p-4 sm:p-6" id="situacion" tabindex="-1" @ref="_positionSection" aria-label="Estado de situación financiera">
+        <div class="mb-4"><span class="eyebrow">AL @(_position.AsOfDate.ToString("dd/MM/yyyy"))</span><h2 class="mt-1 font-display text-xl font-bold text-ink">Estado de situación financiera</h2><p class="mt-1 text-sm text-muted">Activos = pasivos + patrimonio, incluido el resultado acumulado de las cuentas de ingreso y gasto. Análisis vertical sobre activos totales · @_currencyCode</p></div>
+        <div class="grid min-w-0 grid-cols-1 gap-4 2xl:grid-cols-3">
+            <StatementTable ShareBasis="activos" Title="Activos" Lines="_position.Assets" Total="_position.TotalAssets" BaseAmount="_position.TotalAssets" CurrencyCode="@_currencyCode" />
+            <StatementTable ShareBasis="activos" Title="Pasivos" Lines="_position.Liabilities" Total="_position.TotalLiabilities" BaseAmount="_position.TotalAssets" CurrencyCode="@_currencyCode" />
+            <StatementTable ShareBasis="activos" Title="Patrimonio" Lines="_position.Equity" Total="_position.TotalEquity" BaseAmount="_position.TotalAssets" CurrencyCode="@_currencyCode" />
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3.5 text-sm"><div class="grid gap-1"><strong class="text-ink">Resultado acumulado</strong><small class="text-xs text-muted">Ingresos menos gastos contabilizados al corte</small></div><strong class="tabular-nums text-ink">@Money(_position.CurrentAndAccumulatedResult)</strong></div>
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3.5 text-sm"><div class="grid gap-1"><strong class="text-ink">Pasivos + patrimonio</strong><small class="text-xs text-muted">Debe cuadrar con el total de activos</small></div><strong class="tabular-nums text-ink">@Money(_position.TotalLiabilities + _position.TotalEquity)</strong></div>
@@ -85,19 +91,20 @@
                     <div class="grid grid-cols-1 items-center gap-3 border-b border-slate-100 py-3 sm:grid-cols-[minmax(7rem,.7fr)_minmax(7rem,2fr)_auto_auto_auto]">
                         <strong>@metric.Label</strong>
                         <div class="grid gap-1" role="img" aria-label="@metric.Label: actual @Money(metric.Current), año anterior @Money(metric.Previous)">
-                            <span class="block h-2 min-w-0 rounded-full bg-emerald-600" style="width:@BarWidth(metric.Current, metric.Previous)%"></span>
-                            <span class="block h-2 min-w-0 rounded-full bg-slate-300" style="width:@BarWidth(metric.Previous, metric.Current)%"></span>
+                            <span class="block h-2 min-w-0 rounded-full bg-emerald-600" style="width:@BarWidth(metric.Current, metric.Previous).ToString(CultureInfo.InvariantCulture)%"></span>
+                            <span class="block h-2 min-w-0 rounded-full bg-slate-300" style="width:@BarWidth(metric.Previous, metric.Current).ToString(CultureInfo.InvariantCulture)%"></span>
                         </div>
                         <span class="text-right tabular-nums">@Money(metric.Current)</span><small class="text-right text-muted">Año anterior: @Money(metric.Previous)</small><b class="text-right text-slate-600">@ChangeText(metric.Current, metric.Previous)</b>
                     </div>
                 }
-                <div class="mt-3 flex flex-wrap gap-4 text-xs text-muted"><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-emerald-600"></i>Corte actual</span><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-slate-300"></i>Corte anterior</span></div>
+                <div class="mt-3 flex flex-wrap gap-4 text-xs text-muted"><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-emerald-600"></i>Corte actual</span><span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-slate-300"></i>Corte anterior</span><span>Longitud según importe absoluto de cada par.</span></div>
             </section>
         }
     </section>
 }
 
 @code {
+    private ElementReference _resultsSection, _positionSection;
     private DateOnly _from, _to, _appliedFrom, _appliedTo;
     private string _currencyCode = "DOP";
     private string? _error;

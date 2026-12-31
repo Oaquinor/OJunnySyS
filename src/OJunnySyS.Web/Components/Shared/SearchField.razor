@@ -1,6 +1,6 @@
-<div class="@CssClass">
-    <span class="text-lg leading-none" aria-hidden="true">⌕</span>
-    <input id="@InputId" class="@InputClass" value="@Value" placeholder="@Placeholder" aria-label="@Placeholder" @oninput="HandleInputAsync" />
+<div class="search-control @CssClass">
+    <AppIcon Name="search" CssClass="size-4 shrink-0" />
+    <input type="search" id="@InputId" class="@InputClass" value="@Value" placeholder="@Placeholder" aria-label="@(AccessibleLabel ?? Placeholder)" @oninput="HandleInputAsync" />
 </div>
 
 @implements IAsyncDisposable
@@ -10,9 +10,10 @@
     [Parameter] public EventCallback<string> InputStarted { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
     [Parameter] public string Placeholder { get; set; } = "Buscar…";
+    [Parameter] public string? AccessibleLabel { get; set; }
     [Parameter] public string? InputId { get; set; }
-    [Parameter] public string CssClass { get; set; } = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-500";
-    [Parameter] public string InputClass { get; set; } = "min-w-0 border-0 bg-transparent px-0 py-2 text-sm text-ink outline-none";
+    [Parameter] public string CssClass { get; set; } = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-slate-600 focus-within:border-brand-600";
+    [Parameter] public string InputClass { get; set; } = "min-h-11 min-w-0 border-0 bg-transparent px-0 py-2 text-sm text-ink outline-none";
     [Parameter] public int DebounceMilliseconds { get; set; } = 250;
 
     private CancellationTokenSource? _pendingInput;

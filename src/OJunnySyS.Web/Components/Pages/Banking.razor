@@ -8,63 +8,83 @@
 @inject IBusinessClock Clock
 
 <PageTitle>Bancos y conciliaciones · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="TESORERÍA / CONTROL FINANCIERO" Title="Bancos y conciliaciones" Description="Organiza tus cuentas bancarias y contrasta los movimientos del estado con el libro contable de tu empresa." />
+<PageHeader Eyebrow="TESORERÍA / CONTROL FINANCIERO" Title="Bancos y conciliaciones" Compact="true" Description="Continúa una conciliación o registra un estado para compararlo con el mayor." />
 
 <div class="mb-4 flex flex-wrap gap-2.5" aria-label="Secciones de bancos">
-    <a class="button button-secondary" href="#cuentas-bancarias">Cuentas bancarias</a>
-    <a class="button button-secondary" href="#nueva-conciliacion">Nueva conciliación</a>
-    <a class="button button-secondary" href="#historial-conciliaciones">Historial</a>
+    <a class="button button-secondary" href="@Navigation.SectionHref("cuentas-bancarias")"><AppIcon Name="bank" />Cuentas bancarias</a>
+    <a class="button button-secondary" href="@Navigation.SectionHref("nueva-conciliacion")"><AppIcon Name="add" />Nueva conciliación</a>
+    <a class="button button-secondary" href="@Navigation.SectionHref("historial-conciliaciones")"><AppIcon Name="clock" />Historial</a>
 </div>
 
 @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
 @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
 
-<section class="mb-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-    <MetricCard Label="CUENTAS BANCARIAS" Value="@_accounts.Count(x => x.IsActive).ToString()" Icon="⌂" Tone="blue" />
-    <MetricCard Label="ESTADOS REGISTRADOS" Value="@_statements.Count.ToString()" Icon="▤" Tone="green" />
-    <MetricCard Label="POR CONCILIAR" Value="@_statements.Count(x => x.Status == BankReconciliationStatus.Open).ToString()" Icon="◷" Tone="amber" />
+@{
+    var openCount = _statements.Count(x => x.Status == BankReconciliationStatus.Open);
+    var latestOpen = _statements.FirstOrDefault(x => x.Status == BankReconciliationStatus.Open);
+    var activeCount = _accounts.Count(x => x.IsActive);
+}
+<section class="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3 border-y border-slate-200 bg-white px-4 py-3 sm:px-6 [overflow-wrap:anywhere]" aria-label="Conciliaciones abiertas">
+    <div class="grid min-w-0 gap-1">
+        <h2 class="m-0 font-display text-lg font-bold text-ink">
+            @if (openCount == 0) { <span>Sin conciliaciones abiertas en el historial</span> }
+            else { <span class="text-bronze">@(openCount == 1 ? "1 conciliación abierta" : $"{openCount} conciliaciones abiertas")</span> }
+        </h2>
+        <p class="text-sm text-muted">
+            @(activeCount == 1 ? "1 cuenta activa" : $"{activeCount} cuentas activas") ·
+            @(_statements.Count == 1 ? "1 estado en el historial" : $"{_statements.Count} estados en el historial")
+            @if (_statements.Count == 500) { <span>· Se muestran los 500 más recientes</span> }
+        </p>
+    </div>
+    @if (latestOpen is not null)
+    {
+        <a class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 py-1 font-semibold text-brand-700 underline decoration-brand-500/50 underline-offset-4"
+           href="/app/banking/reconciliations/@latestOpen.Id">
+            <span class="min-w-0">Continuar @latestOpen.StatementNumber · @latestOpen.BankAccountName · @latestOpen.PeriodEnd.ToString("dd/MM/yyyy")</span><AppIcon Name="arrow-right" />
+        </a>
+    }
 </section>
 
-<section class="panel mb-5 p-5" id="cuentas-bancarias">
-    <div class="panel-heading"><div><span class="eyebrow">CUENTAS Y LIBRO MAYOR</span><h2>Cuentas bancarias</h2><p>Vincula cada cuenta con una cuenta contable exclusiva para conservar conciliaciones independientes.</p></div><span class="result-count">@_accounts.Count cuentas</span></div>
-    <EditForm Model="_accountForm" OnValidSubmit="CreateBankAccountAsync" class="mb-5 grid grid-cols-1 items-end gap-4 rounded-xl border border-line bg-slate-50 p-4 md:grid-cols-2 [&_.validation-summary-valid]:col-span-full [&_.validation-summary-errors]:col-span-full [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-slate-600">
+<section class="panel mb-5 min-w-0 scroll-mt-24 p-3 sm:p-5" id="cuentas-bancarias">
+    <div class="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-2 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted"><div><span class="eyebrow">CUENTAS Y LIBRO MAYOR</span><h2>Cuentas bancarias</h2><p>Vincula cada cuenta con una cuenta contable exclusiva para conservar conciliaciones independientes.</p></div><span class="text-sm text-muted tabular-nums">@(_accounts.Count == 1 ? "1 cuenta" : $"{_accounts.Count} cuentas")</span></div>
+    <EditForm Model="_accountForm" OnValidSubmit="CreateBankAccountAsync" class="mb-5 grid min-w-0 grid-cols-1 items-end gap-4 border-y border-line py-4 md:grid-cols-2 [&_input]:w-full [&_select]:w-full [&_.validation-summary-valid]:col-span-full [&_.validation-summary-errors]:col-span-full [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-slate-600">
         <DataAnnotationsValidator />
         <label>Nombre de la cuenta<InputText @bind-Value="_accountForm.Name" maxlength="80" placeholder="Cuenta corriente principal" /></label>
         <label>Banco o institución<InputText @bind-Value="_accountForm.Institution" maxlength="100" placeholder="Nombre del banco" /></label>
         <label>Últimos cuatro dígitos <span class="optional">No guardamos el número completo</span><InputText @bind-Value="_accountForm.AccountSuffix" maxlength="4" inputmode="numeric" placeholder="1234" /></label>
         <label>Cuenta contable<InputSelect @bind-Value="_accountForm.LedgerAccountId"><option value="@Guid.Empty">Selecciona una cuenta activa</option>@foreach (var account in _ledgerAccounts.Where(x => x.IsActive)) { <option value="@account.Id">@account.Code · @account.Name</option> }</InputSelect></label>
         <button type="submit" class="button button-primary" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Guardando…" : "Agregar cuenta")</button>
-        <div class="col-span-full rounded-lg bg-emerald-50 px-3.5 py-3 text-sm leading-relaxed text-slate-600">Moneda contable de esta empresa: <strong>@_currencyCode</strong>. Cada cuenta se mantiene en la moneda base hasta habilitar contabilidad multimoneda.</div>
+        <div class="col-span-full text-sm text-muted">Las cuentas se registran en <strong>@_currencyCode</strong>, la moneda contable de la empresa.</div>
         <ValidationSummary />
     </EditForm>
     @if (_accounts.Count == 0)
     {
-        <EmptyState Icon="⌂" Title="Configura tu primera cuenta" Description="Crea una cuenta contable del grupo de efectivo y bancos, y luego vincúlala aquí para conciliarla." />
+        <EmptyState Icon="bank" Title="Configura tu primera cuenta" Description="Crea una cuenta contable del grupo de efectivo y bancos, y luego vincúlala aquí para conciliarla." />
     }
     else
     {
-        <div class="table-wrap"><table><thead><tr><th>CUENTA / BANCO</th><th>CUENTA CONTABLE</th><th>MONEDA</th><th>ESTADO</th><th class="text-right">SALDO EN LIBROS</th><th></th></tr></thead><tbody>
+        <div class="table-wrap" role="region" aria-label="Cuentas bancarias y saldos" tabindex="0"><table><thead><tr><th>CUENTA / BANCO</th><th>CUENTA CONTABLE</th><th>MONEDA</th><th>ESTADO</th><th class="text-right">SALDO EN LIBROS</th><th></th></tr></thead><tbody>
             @foreach (var account in _accounts)
             {
-                <tr><td><strong>@account.Name</strong><small class="mt-1 block text-xs text-muted">@account.Institution · @(account.AccountSuffix is null ? "sin sufijo" : "•••• " + account.AccountSuffix)</small></td><td><span class="font-mono text-xs text-slate-400">@account.LedgerAccountCode</span> · @account.LedgerAccountName</td><td>@account.CurrencyCode</td><td><span class="status-pill @(account.IsActive ? "" : "status-inactive")"><i></i>@(account.IsActive ? "Activa" : "Inactiva")</span></td><td class="text-right amount">@Money(account.BookBalance, account.CurrencyCode)</td><td><button class="button button-small @(account.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleAccountAsync(account)"><AppIcon Name="clear" />@(account.IsActive ? "Desactivar" : "Activar")</button></td></tr>
+                <tr><td><strong>@account.Name</strong><small class="mt-1 block text-xs text-muted">@account.Institution · @(account.AccountSuffix is null ? "sin sufijo" : "•••• " + account.AccountSuffix)</small></td><td><span class="font-mono text-xs text-muted">@account.LedgerAccountCode</span> · @account.LedgerAccountName</td><td>@account.CurrencyCode</td><td><span class="status-pill @(account.IsActive ? "" : "status-inactive")"><i></i>@(account.IsActive ? "Activa" : "Inactiva")</span></td><td class="text-right amount">@Money(account.BookBalance, account.CurrencyCode)</td><td><button class="button button-small @(account.IsActive ? "button-secondary" : "button-primary")" @onclick="() => ToggleAccountAsync(account)"><AppIcon Name="clear" />@(account.IsActive ? "Desactivar" : "Activar")</button></td></tr>
             }
         </tbody></table></div>
     }
 </section>
 
-<section class="panel mb-5 p-5" id="nueva-conciliacion">
-    <div class="panel-heading"><div><span class="eyebrow">ESTADO BANCARIO</span><h2>Registrar conciliación</h2><p>Ingresa el saldo del estado y sus movimientos; después relaciona cada línea con el asiento correspondiente.</p></div></div>
+<section class="panel mb-5 min-w-0 scroll-mt-24 p-3 sm:p-5" id="nueva-conciliacion">
+    <div class="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-2 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted"><div><span class="eyebrow">ESTADO BANCARIO</span><h2>Registrar conciliación</h2><p>Importa un extracto o agrega movimientos y verifica el saldo antes de guardarlo.</p></div></div>
     @if (!_accounts.Any(x => x.IsActive))
     {
-        <EmptyState Icon="＋" Title="Primero agrega una cuenta bancaria" Description="La cuenta bancaria define el mayor y la moneda que se usarán en la conciliación." />
+        <EmptyState Icon="add" Title="Primero agrega una cuenta bancaria" Description="La cuenta bancaria define el mayor y la moneda que se usarán en la conciliación." />
     }
     else
     {
-        <EditForm Model="_statementForm" OnValidSubmit="CreateStatementAsync" class="grid gap-5 [&_.validation-summary-valid]:hidden [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-slate-600">
+        <EditForm Model="_statementForm" OnValidSubmit="CreateStatementAsync" class="grid min-w-0 grid-cols-1 gap-5 [&_select]:min-w-0 [&_select]:max-w-full [&_input]:min-w-0 [&_input]:max-w-full [&_.validation-summary-valid]:hidden [&_label]:grid [&_label]:min-w-0 [&_label]:gap-1.5 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-slate-600">
             <DataAnnotationsValidator />
-            <div class="mb-1 grid gap-3.5 rounded-xl border border-emerald-100 bg-linear-to-br from-emerald-50 to-slate-50 p-4 [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-1 [&_li]:text-sm">
+            <div class="grid min-w-0 grid-cols-1 gap-3 border-y border-line py-4 [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-1 [&_li]:text-sm">
                 <div><strong>Importar movimientos desde CSV</strong><p>El archivo se procesa para leer movimientos y no se conserva. Se aceptan hasta 5,000 filas y 2 MB.</p></div>
-                <InputFile OnChange="ReadCsvAsync" accept=".csv,text/csv" />
+                <InputFile aria-label="Seleccionar extracto bancario en CSV" OnChange="ReadCsvAsync" accept=".csv,text/csv" />
                 @if (_csvTable is not null)
                 {
                     <div class="grid grid-cols-1 items-end gap-3.5 sm:grid-cols-2 xl:grid-cols-3 [&_button]:justify-self-start">
@@ -74,16 +94,16 @@
                         <label>Columna de débitos <span class="optional">Opcional · salidas</span><InputSelect TValue="int?" @bind-Value="_csvMapping.DebitColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin columna</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
                         <label>Columna de créditos <span class="optional">Opcional · entradas</span><InputSelect TValue="int?" @bind-Value="_csvMapping.CreditColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin columna</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
                         <p class="m-0 text-xs leading-5 text-slate-500 xl:col-span-3">Para extractos con débito y crédito separados, selecciona ambas columnas. El crédito se registra positivo y el débito negativo; una fila que tenga ambos importes se marcará como error.</p>
-                        <label>Referencia <span class="optional">Opcional</span><InputSelect @bind-Value="_csvMapping.ReferenceColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin referencia</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
+                        <label><OptionalFieldCaption Text="Referencia" /><InputSelect @bind-Value="_csvMapping.ReferenceColumn" @bind-Value:after="InvalidateCsvImport"><option value="">Sin referencia</option>@for (var i = 0; i < _csvTable.Headers.Count; i++) { <option value="@i">@_csvTable.Headers[i]</option> }</InputSelect></label>
                         <label>Formato de fecha<InputSelect @bind-Value="_csvMapping.DateFormat" @bind-Value:after="InvalidateCsvImport"><option value="@BankCsvDateFormat.DayMonthYear">DD/MM/AAAA</option><option value="@BankCsvDateFormat.YearMonthDay">AAAA-MM-DD</option><option value="@BankCsvDateFormat.MonthDayYear">MM/DD/AAAA</option></InputSelect></label>
                         <label>Formato decimal<InputSelect @bind-Value="_csvMapping.NumberFormat" @bind-Value:after="InvalidateCsvImport"><option value="@BankCsvNumberFormat.DecimalPoint">Punto decimal · 1,234.56</option><option value="@BankCsvNumberFormat.DecimalComma">Coma decimal · 1.234,56</option></InputSelect></label>
-                        <button type="button" class="button button-secondary sm:col-span-2 xl:col-span-3" @onclick="ApplyCsv"><AppIcon Name="check" />Validar e importar @(_csvTable.Rows.Count) filas</button>
+                        <button type="button" class="button button-secondary sm:col-span-2 xl:col-span-3" @onclick="ApplyCsv"><AppIcon Name="check" />Validar e importar @(_csvTable.Rows.Count == 1 ? "1 fila" : $"{_csvTable.Rows.Count} filas")</button>
                     </div>
-                    @if (_csvErrors.Count > 0) { <div class="inline-error" role="alert"><strong>Corrige el formato antes de guardar el estado.</strong><ul>@foreach (var error in _csvErrors.Take(8)) { <li>@error</li> }</ul>@if (_csvErrors.Count > 8) { <small>Y otros @(_csvErrors.Count - 8) errores.</small> }</div> }
-                    else if (_csvImportApplied) { <div class="success-banner">@_statementForm.Lines.Count movimientos CSV validados y cargados en el formulario.</div> }
+                    @if (_csvErrors.Count > 0) { <div class="inline-error" role="alert"><strong>Corrige el formato antes de guardar el estado.</strong><ul>@foreach (var error in _csvErrors.Take(8)) { <li>@error</li> }</ul>@if (_csvErrors.Count > 8) { <small>@(_csvErrors.Count == 9 ? "Y otro error." : $"Y otros {_csvErrors.Count - 8} errores.")</small> }</div> }
+                    else if (_csvImportApplied) { <div class="success-banner">@(_statementForm.Lines.Count == 1 ? "1 movimiento CSV validado y cargado en el formulario." : $"{_statementForm.Lines.Count} movimientos CSV validados y cargados en el formulario.")</div> }
                 }
             </div>
-            <div class="grid grid-cols-1 gap-4 rounded-xl border border-line bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <label>Cuenta bancaria<InputSelect @bind-Value="_statementForm.BankAccountId"><option value="@Guid.Empty">Selecciona una cuenta</option>@foreach (var account in _accounts.Where(x => x.IsActive)) { <option value="@account.Id">@account.Name · @account.LedgerAccountCode</option> }</InputSelect></label>
                 <label>Referencia del estado<InputText @bind-Value="_statementForm.StatementNumber" maxlength="80" placeholder="Estado octubre 2026" /></label>
                 <label>Desde<InputDate @bind-Value="_statementForm.PeriodStart" /></label>
@@ -91,29 +111,51 @@
                 <label>Balance inicial<NumericInput @bind-Value="_statementForm.OpeningBalance" min="-999999999" step="0.01" /></label>
                 <label>Balance final<NumericInput @bind-Value="_statementForm.ClosingBalance" min="-999999999" step="0.01" /></label>
             </div>
-            <div class="mt-0.5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 class="mb-0 text-base font-semibold">Movimientos del estado</h3><p class="mt-1 text-sm text-muted">Depósito con importe positivo; retiro/cargo con importe negativo.</p></div><button class="button button-secondary" type="button" @onclick="AddStatementLine" disabled="@(_statementForm.Lines.Count >= 5000)"><AppIcon Name="add" />Agregar movimiento</button></div>
-            <div class="table-wrap overflow-x-auto rounded-xl border border-line [&_td]:min-w-28"><table><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>REFERENCIA</th><th class="text-right">IMPORTE (+/−)</th><th></th></tr></thead><tbody>
-                @foreach (var line in _statementForm.Lines)
-                {
-                    <tr><td><InputDate @bind-Value="line.TransactionDate" /></td><td><InputText @bind-Value="line.Description" maxlength="180" placeholder="Depósito, comisión, pago…" /></td><td><InputText @bind-Value="line.Reference" maxlength="120" placeholder="Opcional" /></td><td><NumericInput @bind-Value="line.Amount" step="0.01" /></td><td><button type="button" class="icon-button" aria-label="Quitar movimiento" disabled="@(_statementForm.Lines.Count <= 1)" @onclick="() => RemoveStatementLine(line)"><AppIcon Name="clear" /></button></td></tr>
-                }
-            </tbody></table></div>
-            <div class="grid gap-1 rounded-xl border border-emerald-100 bg-emerald-50 p-4"><span class="text-sm text-muted">Balance esperado por líneas</span><strong class="text-lg font-bold text-emerald-800">@Money(_statementForm.OpeningBalance + _statementForm.Lines.Sum(x => x.Amount), _currencyCode)</strong><small class="text-sm text-muted">Debe coincidir con el balance final del estado: @Money(_statementForm.ClosingBalance, _currencyCode)</small></div>
+            <div class="mt-0.5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 class="mb-0 text-base font-semibold">Movimientos del estado</h3><p class="mt-1 text-sm text-muted">Usa importes positivos para depósitos y negativos para retiros o cargos.</p></div><button class="button button-secondary" type="button" @onclick="AddStatementLine" disabled="@(_statementForm.Lines.Count >= 5000)"><AppIcon Name="add" />Agregar movimiento</button></div>
+            <table class="block w-full min-w-0 xl:table xl:table-fixed" aria-label="Movimientos del estado">
+                <thead class="sr-only xl:not-sr-only">
+                    <tr><th scope="col" class="w-44">FECHA</th><th scope="col">DESCRIPCIÓN</th><th scope="col">REFERENCIA</th><th scope="col" class="w-40 text-right">IMPORTE (+/−)</th><th scope="col" class="w-16"><span class="sr-only">Acción</span></th></tr>
+                </thead>
+                <tbody class="block w-full min-w-0 xl:table-row-group">
+                    @foreach (var line in _statementForm.Lines)
+                    {
+                        <tr @key="line" class="grid min-w-0 grid-cols-1 items-end gap-3 border-t border-line py-3 sm:grid-cols-2 xl:table-row [&>td]:h-auto [&>td]:min-w-0 [&>td]:border-0 [&>td]:p-0 xl:[&>td]:p-2 [&_input]:w-full">
+                            <td><label><span class="xl:sr-only">Fecha del movimiento</span><InputDate @bind-Value="line.TransactionDate" /></label></td>
+                            <td><label><span class="xl:sr-only">Descripción del movimiento</span><InputText @bind-Value="line.Description" maxlength="180" placeholder="Depósito, comisión, pago…" /></label></td>
+                            <td><label><span class="xl:sr-only">Referencia del movimiento</span><InputText @bind-Value="line.Reference" maxlength="120" placeholder="Opcional" /></label></td>
+                            <td><label><span class="xl:sr-only">Importe (+/−)</span><NumericInput class="text-right tabular-nums" @bind-Value="line.Amount" step="0.01" /></label></td>
+                            <td class="justify-self-end"><button type="button" class="button button-secondary min-h-11 xl:px-2" aria-label="Quitar movimiento" disabled="@(_statementForm.Lines.Count <= 1)" @onclick="() => RemoveStatementLine(line)"><AppIcon Name="clear" /><span class="xl:hidden">Quitar movimiento</span></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @{
+                var expected = _statementForm.OpeningBalance + _statementForm.Lines.Sum(x => x.Amount);
+                var difference = _statementForm.ClosingBalance - expected;
+            }
+            <div class="grid min-w-0 gap-2 border-y border-slate-200 py-3 text-sm tabular-nums sm:grid-cols-2 sm:gap-5 [overflow-wrap:anywhere]" role="status">
+                <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span class="text-muted">Balance esperado por líneas</span><strong>@Money(expected, _currencyCode)</strong>
+                </div>
+                <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 @(difference == 0m ? "text-ink" : "text-bronze")">
+                    <span>Balance final menos esperado</span><strong>@Money(difference, _currencyCode)</strong>
+                </div>
+            </div>
             <div class="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center"><p class="max-w-3xl text-sm leading-relaxed text-muted">La conciliación se podrá cerrar cuando todas las líneas bancarias estén vinculadas y el saldo ajustado coincida con el libro.</p><button type="submit" class="button button-primary w-full sm:w-auto" disabled="@(_saving || (_csvTable is not null && (!_csvImportApplied || _csvErrors.Count > 0)))"><AppIcon Name="check" />@(_saving ? "Registrando…" : "Guardar estado bancario")</button></div>
             <ValidationSummary />
         </EditForm>
     }
 </section>
 
-<section class="panel mb-5 p-5" id="historial-conciliaciones">
-    <div class="panel-heading"><div><span class="eyebrow">TRAZABILIDAD</span><h2>Historial de estados</h2><p>Consulta saldos, movimientos y conciliaciones abiertas o cerradas.</p></div><span class="result-count">@_statements.Count estados</span></div>
-    @if (_statements.Count == 0) { <EmptyState Icon="▤" Title="Sin estados bancarios" Description="Los estados y resultados de conciliación aparecerán aquí." /> }
+<section class="panel mb-5 min-w-0 scroll-mt-24 p-3 sm:p-5" id="historial-conciliaciones">
+    <div class="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-2 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted"><div><span class="eyebrow">TRAZABILIDAD</span><h2>Historial de estados</h2><p>Consulta saldos, movimientos y conciliaciones abiertas o cerradas.</p></div><span class="text-sm text-muted tabular-nums">@(_statements.Count == 1 ? "1 estado" : $"{_statements.Count} estados")</span></div>
+    @if (_statements.Count == 0) { <EmptyState Icon="document" Title="Sin estados bancarios" Description="Los estados y resultados de conciliación aparecerán aquí." /> }
     else
     {
-        <div class="table-wrap"><table><thead><tr><th>PERÍODO</th><th>CUENTA</th><th>REFERENCIA</th><th>ESTADO</th><th>MOVIMIENTOS</th><th class="text-right">BALANCE FINAL</th><th></th></tr></thead><tbody>
+        <div class="table-wrap" role="region" aria-label="Estados bancarios registrados" tabindex="0"><table><thead><tr><th>PERÍODO</th><th>CUENTA</th><th>REFERENCIA</th><th>ESTADO</th><th>MOVIMIENTOS</th><th class="text-right">BALANCE FINAL</th><th></th></tr></thead><tbody>
             @foreach (var statement in _statements)
             {
-                <tr><td>@statement.PeriodStart.ToString("dd/MM/yyyy") — @statement.PeriodEnd.ToString("dd/MM/yyyy")</td><td>@statement.BankAccountName</td><td>@statement.StatementNumber</td><td><span class="status-pill @(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-500" : "bg-amber-500")"></i>@(statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></td><td>@statement.MatchedLineCount / @statement.LineCount conciliados</td><td class="text-right amount">@Money(statement.ClosingBalance, _accounts.FirstOrDefault(x => x.Id == statement.BankAccountId)?.CurrencyCode ?? _currencyCode)</td><td><a class="button button-small button-secondary" href="/app/banking/reconciliations/@statement.Id">@(statement.Status == BankReconciliationStatus.Reconciled ? "Ver detalle" : "Conciliar")</a></td></tr>
+                <tr><td>@statement.PeriodStart.ToString("dd/MM/yyyy") — @statement.PeriodEnd.ToString("dd/MM/yyyy")</td><td>@statement.BankAccountName</td><td>@statement.StatementNumber</td><td><span class="status-pill @(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")"><i class="@(statement.Status == BankReconciliationStatus.Reconciled ? "bg-emerald-500" : "bg-amber-500")"></i>@(statement.Status == BankReconciliationStatus.Reconciled ? "Conciliado" : "Abierto")</span></td><td>@statement.MatchedLineCount / @statement.LineCount @(statement.LineCount == 1 ? "conciliado" : "conciliados")</td><td class="text-right amount">@Money(statement.ClosingBalance, _accounts.FirstOrDefault(x => x.Id == statement.BankAccountId)?.CurrencyCode ?? _currencyCode)</td><td><a class="button button-small button-secondary" href="/app/banking/reconciliations/@statement.Id"><AppIcon Name="bank" />@(statement.Status == BankReconciliationStatus.Reconciled ? "Ver detalle" : "Conciliar")</a></td></tr>
             }
         </tbody></table></div>
     }

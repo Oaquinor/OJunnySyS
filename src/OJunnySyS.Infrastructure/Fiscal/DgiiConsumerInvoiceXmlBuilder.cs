@@ -70,7 +70,7 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
             new XElement("Item", new XElement("NumeroLinea", index + 1),
                 new XElement("IndicadorFacturacion", (int)line.TaxIndicator!.Value),
                 new XElement("NombreItem", line.Name.Trim()), new XElement("IndicadorBienoServicio", 1),
-                new XElement("CantidadItem", Quantity(line.Quantity)),
+                new XElement("CantidadItem", DgiiQuantity.Format(line.Quantity)),
                 new XElement("PrecioUnitarioItem", UnitPrice(line.UnitPrice)),
                 Optional("DescuentoMonto", line.DiscountAmount > 0 ? Money(line.DiscountAmount) : null),
                 new XElement("MontoItem", Money(line.NetAmount)))));
@@ -203,7 +203,6 @@ public sealed class DgiiConsumerInvoiceXmlBuilder(DgiiElectronicFiscalXmlValidat
     private static string Date(DateTimeOffset value) => value.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
     private static string Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture);
     private static string UnitPrice(decimal value) => value.ToString("0.00##", CultureInfo.InvariantCulture);
-    private static string Quantity(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
     private static decimal Get(IReadOnlyDictionary<DgiiTaxIndicator, decimal> amounts, DgiiTaxIndicator type) => amounts.GetValueOrDefault(type);
     private static decimal Sum(IReadOnlyDictionary<DgiiTaxIndicator, decimal> amounts, params DgiiTaxIndicator[] types) => types.Sum(x => Get(amounts, x));
     private static XElement Optional(string name, string? value) => string.IsNullOrWhiteSpace(value) ? null! : new XElement(name, value.Trim());

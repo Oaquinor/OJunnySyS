@@ -7,7 +7,7 @@
 @inject ILogger<Training> Logger
 
 <PageTitle>Escuela e instituto · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="GESTIÓN COMERCIAL / CAPACITACIÓN" Title="Escuela e instituto" Description="Cursos para adultos e inscripciones internas de clientes. Sin pagos, correos ni matrícula externa." />
+<PageHeader Compact="true" Eyebrow="GESTIÓN COMERCIAL / CAPACITACIÓN" Title="Escuela e instituto" Description="Cursos para adultos e inscripciones internas de clientes. Sin pagos, correos ni matrícula externa." />
 <section class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-bold">Catálogo de cursos</h2>
@@ -25,10 +25,21 @@
                 </label>
                 <button class="button button-primary" disabled="@(title.Trim().Length < 2)" @onclick="CreateCourse"><AppIcon Name="add" />Crear curso</button>
                 @if (board.Courses.Count == 0) { <p>Registra el primer curso para abrir una cohorte.</p> }
-                @foreach (var course in board.Courses)
+                @if (board.Courses.Count > 0)
+                {
+                    <label class="mt-2 grid min-w-0 gap-1 border-t border-line pt-3">Buscar curso
+                        <input class="@Field" type="search" maxlength="120" @bind="courseQuery" @bind:event="oninput" />
+                    </label>
+                    @if (!board.Courses.Any(c => MatchesCourse(c.Title)))
+                    {
+                        <p role="status" class="text-sm">No hay cursos que coincidan. Prueba otro nombre.</p>
+                        <button type="button" class="button button-secondary" @onclick="ClearCourseSearch"><AppIcon Name="clear" />Limpiar búsqueda</button>
+                    }
+                }
+                @foreach (var course in board.Courses.Where(c => MatchesCourse(c.Title)))
                 {
                     <button class="grid min-w-0 gap-1 rounded-xl border border-line p-3 text-left aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50"
-                            aria-pressed="@(course.Id == courseId ? "true" : "false")" @onclick="() => Choose(course.Id)">
+                            @key="course.Id" aria-pressed="@(course.Id == courseId ? "true" : "false")" @onclick="() => Choose(course.Id)">
                         <strong>@course.Title</strong><span class="text-sm">@board.Cohorts.Count(c => c.CourseId == course.Id) cohortes</span>
                     </button>
                 }
@@ -44,10 +55,10 @@
                             <label class="grid min-w-0 gap-1">Cupo<input class="@Field" type="number" min="1" max="10000" @bind="capacity" /></label>
                             <label class="grid min-w-0 gap-1">Fecha de inicio<input class="@Field" type="date" @bind="start" /></label>
                             <label class="grid min-w-0 gap-1">Fecha de fin<input class="@Field" type="date" @bind="end" /></label>
-                            <button class="button button-primary" @onclick="CreateCohort">Abrir cohorte</button>
+                            <button class="button button-primary" @onclick="CreateCohort"><AppIcon Name="add" />Abrir cohorte</button>
                         </fieldset>
                     </details>
-                    @if (!board.Cohorts.Any(c => c.CourseId == courseId)) { <p>Este curso aún no tiene grupos.</p> }
+                    @if (!board.Cohorts.Any(c => c.CourseId == courseId)) { <p role="status">Este curso aún no tiene grupos. Usa Nueva cohorte para definir fechas y cupo.</p> }
                     @foreach (var cohort in board.Cohorts.Where(c => c.CourseId == courseId))
                     {
                         var roster = board.Enrollments.Where(e => e.CohortId == cohort.Id).ToList();
@@ -58,7 +69,10 @@
                             <header class="flex flex-wrap items-start justify-between gap-2">
                                 <div><h3 class="text-lg font-bold">@cohort.Name</h3>
                                     <span>@cohort.Start.ToString("dd/MM/yyyy") – @cohort.End.ToString("dd/MM/yyyy")</span></div>
-                                <span class="rounded-xl bg-slate-100 px-3 py-2 font-semibold">@roster.Count de @cohort.Capacity plazas ocupadas</span>
+                                <div class="grid min-w-40 gap-1 text-sm font-semibold tabular-nums">
+                                    <span>@roster.Count de @cohort.Capacity plazas ocupadas</span>
+                                    <meter min="0" max="@cohort.Capacity" value="@roster.Count" aria-label="Ocupación de @cohort.Name" class="h-4 w-full"></meter>
+                                </div>
                             </header>
                             @if (cohort.End < board.Today) { <p>Período finalizado.</p> }
                             else if (available == 0) { <p class="font-bold text-amber-800">Cupo completo</p> }
@@ -73,7 +87,7 @@
                                         </select>
                                     </label>
                                     <label class="flex items-center gap-2"><input type="checkbox" @bind="state.Adult" />Confirmo que la persona tiene 18 años o más.</label>
-                                    <button class="button button-primary justify-self-start" disabled="@(state.Person == Guid.Empty || !state.Adult)" @onclick="() => Enroll(cohort.Id, state)">Inscribir cliente</button>
+                                    <button class="button button-primary justify-self-start" disabled="@(state.Person == Guid.Empty || !state.Adult)" @onclick="() => Enroll(cohort.Id, state)"><AppIcon Name="add" />Inscribir cliente</button>
                                 </fieldset>
                             }
                             <h4 class="border-t border-line pt-3 font-semibold">Participantes</h4>
@@ -102,6 +116,10 @@
     private EnrollmentInput Input(Guid id) => forms.TryGetValue(id, out var form) ? form : forms[id] = new();
     private TrainingBoard? board;
     private Guid courseId;
+    private string courseQuery = "";
+    private bool MatchesCourse(string name) => name.Contains(courseQuery.Trim(), StringComparison.OrdinalIgnoreCase);
+    private void ClearCourseSearch() => courseQuery = "";
+
     private string title = "", group = "";
     private int capacity = 10;
     private DateOnly? start, end;

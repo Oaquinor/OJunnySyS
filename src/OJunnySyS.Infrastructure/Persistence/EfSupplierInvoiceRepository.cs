@@ -93,6 +93,8 @@ public sealed class EfSupplierInvoiceRepository(
                     {
                         var added = existing.AddAttachment(actorId, existingAttachment.FileName,
                             existingAttachment.ContentType, existingAttachment.Content);
+                        // El documento existe y el dominio ya generó el Id. Registrar el adjunto como nuevo.
+                        db.SupplierInvoiceAttachments.Add(added);
                         db.SupplierInvoiceAttachmentContents.Add(new SupplierInvoiceAttachmentContent(tenantId,
                             added.Id, existingAttachment.Content));
                         await db.SaveChangesAsync(cancellationToken);
@@ -183,6 +185,8 @@ public sealed class EfSupplierInvoiceRepository(
             if (attachment is null)
             {
                 attachment = invoice.AddAttachment(actorId, request.FileName, request.ContentType, request.Content);
+                // El documento existe y el dominio ya generó el Id. Registrar el adjunto como nuevo.
+                db.SupplierInvoiceAttachments.Add(attachment);
                 db.SupplierInvoiceAttachmentContents.Add(new SupplierInvoiceAttachmentContent(tenantId, attachment.Id, request.Content));
                 await db.SaveChangesAsync(cancellationToken);
             }

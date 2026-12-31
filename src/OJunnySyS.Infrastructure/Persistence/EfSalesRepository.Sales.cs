@@ -444,6 +444,15 @@ public sealed partial class EfSalesRepository
         var sale = await db.Sales.AsNoTracking().AsSplitQuery().Include(x => x.Lines).Include(x => x.Payments).Include(x => x.Receipts)
             .Include(x => x.Returns).ThenInclude(x => x.Lines).SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken);
         if (sale is null) return null;
+        // Customer advances are external credits. They reduce the outstanding amount, never the invoice total.
+        var balanceDue = sale.BalanceDue;
+        if (balanceDue > 0m && sale.PaymentMethod == PaymentMethod.Credit)
+        {
+            var applied = await db.CustomerAdvanceApplications.AsNoTracking()
+                .Where(x => x.TenantId == sale.TenantId && x.SaleId == sale.Id)
+                .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0m;
+            balanceDue = Math.Max(0m, decimal.Round(balanceDue - applied, 2, MidpointRounding.AwayFromZero));
+        }
         var registerCode = sale.RegisterCode;
         var register = await db.PosRegisters.AsNoTracking().SingleOrDefaultAsync(x => x.Code == registerCode, cancellationToken);
         var branch = register is null ? null : new ReceiptBranchPrintDetailsDto(register.ReceiptLegalName,
@@ -464,7 +473,7 @@ public sealed partial class EfSalesRepository
             sale.Returns.OrderBy(x => x.CreatedAtUtc).Select(x => new SaleReturnDto(x.Id, x.Number, x.Subtotal, x.TaxAmount, x.Total,
                 x.ReceivableCredit, x.RefundAmount, x.CreatedAtUtc, x.Lines.Select(line => new SaleReturnLineDto(line.SaleLineId, line.Sku,
                     line.ProductName, line.Quantity, line.UnitPrice, line.TaxRate, line.LineTotal, line.TaxAmount,
-                    line.DiscountPercent, line.DiscountAmount, line.IsDamaged)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), sale.BalanceDue, sale.DiscountAmount, sale.PriceListName, branch,
+                    line.DiscountPercent, line.DiscountAmount, line.IsDamaged)).ToArray(), x.FiscalNcf, x.ModifiedFiscalNcf)).ToArray(), balanceDue, sale.DiscountAmount, sale.PriceListName, branch,
             sale.FiscalNcfType, sale.FiscalNcf, sale.Origin, sale.DueDate,
             sale.Receipts.OrderBy(x => x.CreatedAtUtc).Select(x => new CustomerReceiptHistoryDto(x.Number, x.MethodName, x.Amount, x.Reference, x.CreatedAtUtc)).ToArray());
     }

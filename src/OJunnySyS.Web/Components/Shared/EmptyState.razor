@@ -1,7 +1,10 @@
-<div class="grid place-items-center px-5 py-12 text-center text-slate-500">
-    <div class="mb-3 grid size-11 place-items-center rounded-xl bg-brand-50 text-xl text-brand-500">@Icon</div>
-    <strong class="text-sm text-slate-700">@Title</strong>
-    <p class="mt-1.5 text-xs">@Description</p>
+<div class="grid place-items-center gap-1 px-5 py-9 text-center text-muted">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <AppIcon Name="@Icon" CssClass="mb-2 size-6 text-brand-700" />
+    }
+    <strong class="text-sm text-ink" role="status">@Title</strong>
+    <p class="max-w-prose text-sm">@Description</p>
     @if (ChildContent is not null)
     {
         <div class="mt-3 flex flex-wrap justify-center gap-2">@ChildContent</div>
@@ -9,7 +12,7 @@
 </div>
 
 @code {
-    [Parameter] public string Icon { get; set; } = "◌";
+    [Parameter] public string Icon { get; set; } = "";
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public string Description { get; set; } = "";
     [Parameter] public RenderFragment? ChildContent { get; set; }

@@ -2,13 +2,13 @@
          href="@Href"
          data-enhance-nav="@(Href == "/app/pos" ? "false" : null)"
          aria-current="@(IsCurrent ? "page" : null)">
-    <AppIcon Name="@Icon" CssClass="size-4 shrink-0" />
+    @if (!string.IsNullOrWhiteSpace(Icon)) { <AppIcon Name="@Icon" /> }
     @ChildContent
 </a>
 
 @code {
     [Parameter, EditorRequired] public string Href { get; set; } = "";
-    [Parameter] public string Icon { get; set; } = "•";
+    [Parameter] public string Icon { get; set; } = "";
     [Parameter] public bool IsCurrent { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }

@@ -173,11 +173,13 @@ public sealed class ElectronicFiscalProfileService(IElectronicFiscalProfileRepos
     }
 
     public async Task<DgiiSubmissionResponse> SubmitDocumentAsync(string signedXml, bool consumerInvoiceSummary,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, DgiiEnvironment? expectedEnvironment = null)
     {
         var profile = await repository.GetAsync(cancellationToken)
             ?? throw new DomainException("Configura primero el certificado digital de esta empresa.");
         EnsureProfileCanIssue(profile);
+        if (expectedEnvironment.HasValue && expectedEnvironment.Value != profile.Environment)
+            throw new DomainException("El ambiente de emisión cambió. No se transmitió el documento.");
         using var certificate = LoadCertificate(profile);
         return await dgiiGateway.SubmitAsync(profile.Environment, certificate, signedXml, cancellationToken, consumerInvoiceSummary);
     }

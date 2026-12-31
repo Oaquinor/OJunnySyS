@@ -5,7 +5,7 @@
 }
 
 @await Html.PartialAsync("_AccountBrand")
-<div class="mb-4 grid size-12 place-items-center rounded-full bg-brand-50 text-xl font-bold text-brand-600" aria-hidden="true">✉</div>
+<div class="mb-4 grid size-12 place-items-center [&>svg]:size-6 rounded-full bg-brand-50 text-xl font-bold text-brand-600" aria-hidden="true"><partial name="_AppIcon" model='@("envelope")' /></div>
 <h1 class="font-display text-2xl font-bold tracking-tight text-ink">Revisa tu correo</h1>
 @if (!string.IsNullOrWhiteSpace(Model.CompanyName))
 {
@@ -17,4 +17,4 @@
     <p class="mt-4 break-all text-sm"><a class="font-semibold text-brand-600 hover:underline" href="@Model.DevelopmentConfirmationUrl">Confirmar correo en este entorno local</a></p>
 }
 <p class="mt-4 text-sm leading-6 text-slate-600">Si necesitas otro enlace, puedes <a class="font-semibold text-brand-600 hover:underline" href="/account/resend-confirmation">solicitar una nueva confirmación</a>.</p>
-<a class="mt-5 inline-block text-sm font-semibold text-brand-600 hover:underline" href="/">Volver a OJunnySyS</a>
+<a class="inline-flex mt-5 text-sm font-semibold text-brand-600 hover:underline items-center gap-2" href="/"><partial name="_AppIcon" model='@("arrow-left")' />Volver a OJunnySyS</a>

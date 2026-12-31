@@ -23,7 +23,11 @@
     <Actions><AuthorizeView Policy="SalesRead"><a class="button button-secondary" href="/app/sales"><AppIcon Name="document" />Historial de ventas</a></AuthorizeView><AuthorizeView Policy="ReceivablesView"><a class="button button-secondary" href="/app/receivables"><AppIcon Name="money" />Cuentas por cobrar</a></AuthorizeView></Actions>
 </PageHeader>
 @if (_error is not null) { <div class="inline-error mb-4" role="alert">@_error</div> }
-@if (!_storageReady && !_recovering) { <button type="button" class="button button-secondary mb-4" @onclick="RecoverAsync"><AppIcon Name="refresh" />Reintentar recuperación</button> }
+@if (!_storageReady && !_recovering)
+{
+    <div class="inline-error mb-4" role="alert">No se pudo leer la operación pendiente del navegador. Habilita el almacenamiento local y reintenta la recuperación.</div>
+    <button type="button" class="button button-secondary mb-4" @onclick="RecoverAsync"><AppIcon Name="refresh" />Reintentar recuperación</button>
+}
 @if (_recovering) { <p class="mb-4 text-sm text-muted" role="status">Comprobando operaciones pendientes…</p> }
 @if (_pending is not null && _issued is null) { <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">Hay una emisión pendiente de confirmar. Reintenta la misma operación para recuperar su resultado sin duplicar la factura.</div> }
 @if (_issued is not null)
@@ -40,7 +44,7 @@
     <section class="panel min-w-0 p-4 sm:p-5">
         <h2 class="mb-4 mt-0 text-lg font-bold text-ink">Datos de la factura</h2>
         @if (_draftNotice is not null) { <p class="mb-3 text-sm text-emerald-800" role="status">@_draftNotice</p> }
-        <fieldset disabled="@Locked" class="m-0 grid min-w-0 gap-4 border-0 p-0">
+        <fieldset @key="_formVersion" disabled="@Locked" class="m-0 grid min-w-0 gap-4 border-0 p-0">
             <label class="grid gap-1.5 text-sm font-semibold text-slate-700">Nombre del borrador<InputText @bind-Value="_draftTitle" maxlength="160" /></label>
             <div class="grid min-w-0 gap-4 md:grid-cols-2">
                 <PagedSearchLookup TItem="CustomerDto" InputId="invoice-customer-search" EntityName="clientes" SelectionLabel="Cliente" LoadPageAsync="LoadCustomersAsync" GetId="@(item => item.Id)" GetLabel="@(item => item.Name)" @bind-SelectedId="_customerId" SelectedItemChanged="CustomerSelected" SelectedLabel="_customerLabel" />
@@ -53,15 +57,29 @@
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Vendedor<InputSelect @bind-Value="_sellerId"><option value="">Sin asignar</option>@foreach (var seller in _sellers) { <option value="@seller.Id">@seller.DisplayName</option> }</InputSelect></label>
                 <label class="grid content-start gap-1.5 text-sm font-semibold text-slate-700">Comprobante<InputSelect @bind-Value="_fiscalType"><option value="">Sin NCF · documento interno</option>@foreach (var type in _ncfTypes) { <option value="@type">@(type == "B01" ? "B01 · Crédito fiscal" : "B02 · Consumidor final")</option> }</InputSelect></label>
             </div>
-            <div class="grid min-w-0 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,.3fr)]">
+            <div class="grid min-w-0 grid-cols-1 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-[minmax(0,1fr)_minmax(13.5rem,.68fr)]">
                 <PagedSearchLookup TItem="ProductDto" InputId="invoice-product-search" EntityName="productos" SelectionLabel="Artículo" LoadPageAsync="LoadProductsAsync" GetId="@(item => item.Id)" GetLabel="@(item => $"{item.Name} · {item.Sku}")" @bind-SelectedId="_productId" SelectedItemChanged="ProductSelected" />
-                <div class="grid content-start gap-3"><label class="grid gap-1.5 text-sm font-semibold text-slate-700">Cantidad<NumericInput @bind-Value="_quantity" min="0.0001" step="0.0001" /></label><button type="button" class="button button-secondary" @onclick="AddLine"><AppIcon Name="add" />Agregar artículo</button></div>
+                <div class="flex min-w-0 items-center gap-2">
+                    <div class="grid min-w-0 flex-1 grid-cols-1 gap-2">
+                        <label class="grid min-w-0 gap-1 text-sm font-semibold text-slate-700">Cantidad<NumericInput class="w-full min-w-0" inputmode="decimal" @bind-Value="_quantity" min="0.0001" step="0.0001" /></label>
+                        <button type="button" class="button button-secondary min-w-0 px-2" @onclick="AddLine"><AppIcon Name="add" />Agregar artículo</button>
+                    </div>
+                    @if (_product is { } selectedProduct)
+                    {
+                        <SalesProductPhoto @key="selectedProduct.Id" ImageUrl="@selectedProduct.ImageUrl" Name="@selectedProduct.Name" Sku="@selectedProduct.Sku" />
+                    }
+                </div>
             </div>
-            <div class="grid gap-2" aria-label="Artículos de la factura">
+            <div class="invoice-lines grid min-w-0 grid-cols-1 gap-2" aria-label="Artículos de la factura">
                 @foreach (var line in _lines)
                 {
                     <div @key="line.ProductId" class="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
-                        <div class="grid min-w-0 gap-1"><strong class="break-words text-sm">@line.Name</strong><small class="text-xs text-muted">@line.Sku · Cantidad @line.Quantity</small></div>
+                        <div class="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
+                            <SalesProductPhoto ImageUrl="@line.ImageUrl" Name="@line.Name" Sku="@line.Sku" Compact />
+                            <div class="grid min-w-0 gap-1 wrap-anywhere">
+                                <strong class="text-sm">@line.Name</strong><small class="text-xs text-muted">@line.Sku · Cantidad @line.Quantity</small>
+                            </div>
+                        </div>
                         @if (_canDiscount)
                         {
                             <label class="grid max-w-40 gap-1.5 text-sm font-semibold">Descuento (%)<NumericInput TValue="decimal" Value="line.DiscountPercent" ValueChanged="@(value => SetDiscount(line, value))" min="0" max="100" step="0.01" aria-label="@($"Descuento de {line.Name}")" /></label>
@@ -69,7 +87,7 @@
                         else if (line.DiscountPercent > 0) { <span class="text-sm text-muted">Descuento @line.DiscountPercent.ToString("0.##")%</span> }
                         @if (_canManualPrice && !line.OverridePrice)
                         {
-                            <button type="button" class="button button-secondary button-small" @onclick="() => SetManual(line, true)">Usar precio manual</button>
+                            <button type="button" class="button button-secondary button-small" @onclick="() => SetManual(line, true)"><AppIcon Name="edit" />Usar precio manual</button>
                         }
                         @if (line.OverridePrice)
                         {
@@ -79,7 +97,7 @@
                                 <label class="grid gap-1 text-sm font-semibold">Motivo del precio<input type="text" maxlength="300" value="@line.ManualReason" @onchange="e => SetReason(line, e.Value?.ToString())" /></label>
                             }
                             else { <span class="text-sm text-amber-800">Precio manual guardado; requiere autorización vigente para emitir.</span> }
-                            <button type="button" class="button button-secondary button-small" @onclick="() => SetManual(line, false)">Restaurar precio de catálogo</button>
+                            <button type="button" class="button button-secondary button-small" @onclick="() => SetManual(line, false)"><AppIcon Name="return" />Restaurar precio de catálogo</button>
                         }
                         <button type="button" class="button button-secondary button-small" aria-label="Quitar @line.Name" @onclick="() => _lines.Remove(line)"><AppIcon Name="clear" />Quitar</button>
                     </div>
@@ -129,7 +147,7 @@
         }
     </aside>
 </div>
-@if (_preview is not null) { <section class="panel mt-4 min-w-0 p-4 sm:p-5" aria-label="Detalle revisado"><h2 class="mb-4 mt-0 text-lg font-bold text-ink">Detalle revisado</h2><SalesInvoiceLines Lines="_preview.Lines" CurrencyCode="_currency" ShowManualDetails="true" /></section> }
+@if (_preview is not null) { <section class="panel mt-4 min-w-0 p-4 sm:p-5" aria-label="Detalle revisado"><h2 class="mb-4 mt-0 text-lg font-bold text-ink">Detalle revisado</h2><SalesInvoiceLines Lines="_preview.Lines" CurrencyCode="@_currency" ShowManualDetails="true" /></section> }
 
 <section class="panel mt-4 grid min-w-0 gap-3 p-4 sm:p-5" aria-label="Borradores de facturación">
     <h2 class="m-0 text-lg font-bold">Borradores guardados</h2>
@@ -139,7 +157,7 @@
     {
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div class="grid gap-1"><strong class="text-sm">@draft.Title</strong><small class="text-xs text-muted">@Clock.ToBusinessTime(draft.CreatedAtUtc).ToString("dd/MM/yyyy") · Versión @draft.Revision</small></div>@if (draft.Status == SalesInvoiceDraftStatus.Draft) { <button type="button" class="button button-secondary button-small" disabled="@(_saving || _pending is not null)" @onclick="() => OpenDraftAsync(draft.Id)"><AppIcon Name="edit" />Abrir borrador</button><button type="button" class="button button-quiet-danger button-small" disabled="@(_saving || _pending is not null)" @onclick="() => _cancelDraft = draft"><AppIcon Name="cancel" />Cancelar borrador</button> } else if (draft.IssuedSaleId is { } saleId) { <a class="button button-secondary button-small" href="/app/sales/invoices/@saleId/print"><AppIcon Name="document" />Ver factura</a> } else { <span class="text-sm font-semibold text-slate-600">Cancelado</span> }</div>
     }
-    <nav class="flex flex-wrap items-center justify-between gap-2" aria-label="Paginación de borradores"><span class="text-xs text-muted">@_draftTotal borradores · página @_draftPage</span><div class="flex gap-2"><button type="button" class="button button-secondary button-small" disabled="@(_draftPage <= 1 || _saving)" @onclick="PreviousDraftsAsync">Anterior</button><button type="button" class="button button-secondary button-small" disabled="@(_draftPage * 25 >= _draftTotal || _saving)" @onclick="NextDraftsAsync">Siguiente</button></div></nav>
+    <nav class="flex flex-wrap items-center justify-between gap-2" aria-label="Paginación de borradores"><span class="text-xs text-muted">@_draftTotal borradores · página @_draftPage</span><div class="flex gap-2"><PageControls Previous="PreviousDraftsAsync" Next="NextDraftsAsync" PreviousDisabled="@(_draftPage <= 1 || _saving)" NextDisabled="@(_draftPage * 25 >= _draftTotal || _saving)" /></div></nav>
 </section>
 
 @if (_cancelDraft is not null)
@@ -147,7 +165,7 @@
     <div class="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cancel-invoice-draft-title">
         <h2 id="cancel-invoice-draft-title" class="m-0 text-lg font-bold">Cancelar borrador</h2>
         <p class="text-sm text-muted">¿Deseas cancelar «@_cancelDraft.Title»? Se conservará su historial y ya no podrá emitirse.</p>
-        <div class="modal-actions"><button type="button" class="button button-secondary" disabled="@_saving" @onclick="() => _cancelDraft = null">Volver</button><button type="button" class="button button-quiet-danger" disabled="@_saving" @onclick="CancelDraftAsync"><AppIcon Name="cancel" />Confirmar cancelación</button></div>
+        <div class="modal-actions"><button type="button" class="button button-secondary" disabled="@_saving" data-dialog-dismiss="true" @onclick="() => _cancelDraft = null"><AppIcon Name="arrow-left" />Volver</button><button type="button" class="button button-danger" disabled="@_saving" @onclick="CancelDraftAsync"><AppIcon Name="cancel" />Confirmar cancelación</button></div>
     </section></div>
 }
 
@@ -245,7 +263,7 @@
                 _lines = _preview.Lines.Select(x => RestoreManual(new InvoiceLine(x.ProductId, x.Sku, x.Name, x.Quantity, x.DiscountPercent), pending.Request.Invoice)).ToList();
             }
         }
-        catch (Exception ex) { _storageReady = false; Logger.LogWarning(ex, "No se pudo recuperar la emisión administrativa pendiente."); _error = "No se pudo leer la operación pendiente del navegador. Habilita el almacenamiento local y reintenta la recuperación."; }
+        catch (Exception ex) { _storageReady = false; Logger.LogWarning(ex, "No se pudo recuperar la emisión administrativa pendiente."); }
         finally { _recovering = false; }
     }
     private Task<PagedResult<CustomerDto>> LoadCustomersAsync(string? search, int page, int size, CancellationToken ct) => Customers.GetPageAsync(search, page, size, ct);
@@ -259,8 +277,8 @@
         var existing = _lines.FindIndex(x => x.ProductId == _product.Id);
         try
         {
-            if (existing >= 0) _lines[existing] = _lines[existing] with { Quantity = checked(_lines[existing].Quantity + _quantity) };
-            else if (_lines.Count < 200) _lines.Add(new(_product.Id, _product.Sku, _product.Name, _quantity));
+            if (existing >= 0) _lines[existing] = _lines[existing] with { Quantity = checked(_lines[existing].Quantity + _quantity), ImageUrl = _product.ImageUrl };
+            else if (_lines.Count < 200) _lines.Add(new(_product.Id, _product.Sku, _product.Name, _quantity) { ImageUrl = _product.ImageUrl });
             else throw new DomainException("Una factura admite hasta 200 artículos diferentes.");
             _productId = Guid.Empty; _product = null; _quantity = 1; _error = null;
         }
@@ -338,11 +356,21 @@
         _preview = null; _reviewed = null;
     }
     private void EditAgain() { if (_saving || _pending is not null) return; _preview = null; _reviewed = null; _error = null; }
+    private int _formVersion;
+    private void ResetInvoiceInputs()
+    {
+        // Los filtros de búsqueda y los abonos sin registrar pertenecen a un solo documento.
+        _formVersion++;
+        _productId = Guid.Empty; _product = null; _quantity = 1;
+        _collectInitial = false; _initialAmount = 0m; _initialMethodId = null; _initialReference = null;
+        _extraCollections.Clear();
+    }
     private void NewInvoice()
     {
         if (_pending is not null) { _error = "Confirma la recuperación del documento emitido antes de iniciar otra factura."; return; }
-        _collectInitial = false; _initialAmount = 0m; _initialMethodId = null; _initialReference = null;
-        _extraCollections.Clear();
+        ResetInvoiceInputs();
+        _dueDate = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime).AddDays(30);
+        RegisterChanged();
         _draftId = null; _draftRevision = null; _draftTitle = "Factura en preparación"; _draftNotice = null;
         _issued = null; _preview = null; _reviewed = null; _lines = []; _customerId = Guid.Empty; _customerLabel = null; _fiscalType = null; _error = null;
     }
@@ -405,9 +433,8 @@
         {
             var draft = await Invoices.GetDraftAsync(id, Actor) ?? throw new DomainException("El borrador no está disponible.");
             if (draft.Status != SalesInvoiceDraftStatus.Draft) throw new DomainException("Este borrador ya no está pendiente.");
-            _collectInitial = false; _initialAmount = 0m; _initialMethodId = null; _initialReference = null;
+            ResetInvoiceInputs();
             _issued = null; _preview = null; _reviewed = null;
-            _productId = Guid.Empty; _product = null; _quantity = 1;
             _draftId = draft.Id; _draftRevision = draft.Revision; _draftTitle = draft.Title;
             _customerId = draft.Invoice.CustomerId; _customerLabel = draft.CustomerName;
             _registerCode = draft.Invoice.RegisterCode; _dueDate = draft.Invoice.DueDate;
@@ -458,6 +485,10 @@
         if (index >= 0 && _lines[index].OverridePrice) _lines[index] = _lines[index] with { ManualReason = value ?? "" };
     }
     public sealed record InvoiceLine(Guid ProductId, string Sku, string Name, decimal Quantity, decimal DiscountPercent = 0m,
-        bool OverridePrice = false, decimal? ManualUnitPrice = null, string ManualReason = "", string? ManualCurrency = null);
+        bool OverridePrice = false, decimal? ManualUnitPrice = null, string ManualReason = "", string? ManualCurrency = null)
+    {
+        // UI-only. Invoice previews and recovered drafts do not include a product photo.
+        internal string? ImageUrl { get; init; }
+    }
     public sealed record PendingInvoiceSubmission(IssueSalesInvoiceRequest Request, SalesInvoicePreview Preview);
 }

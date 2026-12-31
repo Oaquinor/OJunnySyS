@@ -1,9 +1,9 @@
 @using OJunnySyS.Domain.Accounting
 @inject FixedAssetService AssetManager
 @inject AccountingService Accounting
-<section class="panel mt-4 grid gap-3 p-4" aria-label="Aprobación de base contable">
+<section class="oj-assets-pane oj-assets-approval" aria-label="Aprobación de base contable">
     <h2 class="font-display text-lg font-bold">Base contable · @Asset.Code</h2>
-    <p class="text-sm text-amber-800">Esta autorización documenta la base y bloquea la edición de la ficha. No contabiliza depreciación ni valida una política fiscal.</p>
+    <p class="text-sm text-amber-800">La autorización bloquea la edición de la ficha. No contabiliza depreciación ni valida una política fiscal.</p>
     @if (_error is not null) { <p role="alert" class="inline-error">@_error</p> }
     @if (_approval is { } approval)
     {
@@ -12,20 +12,22 @@
         <p>Adquisición: @NameOfAccount(approval.AcquisitionAccountId) · Acumulada: @NameOfAccount(approval.AccumulatedAccountId) · Gasto: @NameOfAccount(approval.ExpenseAccountId)</p>
         <p>Costo @approval.Cost.ToString("N2") · residual @approval.Residual.ToString("N2") · @approval.LifeMonths meses. Método lineal por mes completo.</p>
     }
-    else if (!_loaded) { <p role="status">Cargando base contable…</p> }
+    else if (!_loaded) { @if (_error is null) { <p role="status">Cargando base contable…</p> } }
     else if (!Asset.IsActive) { <p>El activo debe estar vigente para autorizar.</p> }
     else
     {
-        <fieldset disabled="@_busy" class="grid gap-3 sm:grid-cols-2">
+        <p class="oj-assets-note">Adquisición @Asset.AcquiredOn.ToString("dd/MM/yyyy") · Costo @Asset.AcquisitionCost.ToString("N2") · Vida útil @Asset.UsefulLifeMonths meses</p>
+        @if (_journals.Count == 0) { <p class="oj-assets-warning">No hay asientos del día de adquisición. Verifica la fecha y el asiento de respaldo en contabilidad.</p> }
+        <fieldset disabled="@_busy" class="oj-assets-fields">
             <label class="grid gap-1">Asiento de adquisición<select @bind="_journal"><option value="@Guid.Empty">Seleccionar asiento</option>@foreach (var j in _journals) { <option value="@j.Id">@j.Number · @j.Description</option> }</select></label>
             <label class="grid gap-1">Cuenta del activo<select @bind="_asset"><option value="@Guid.Empty">Seleccionar</option>@foreach (var a in _accounts.Where(x => x.Type == AccountType.Asset && x.IsActive)) { <option value="@a.Id">@a.Code · @a.Name</option> }</select></label>
             <label class="grid gap-1">Cuenta contra-activo<select @bind="_accumulated"><option value="@Guid.Empty">Seleccionar</option>@foreach (var a in _accounts.Where(x => x.Type == AccountType.Asset && x.IsActive)) { <option value="@a.Id">@a.Code · @a.Name</option> }</select></label>
             <label class="grid gap-1">Cuenta de gasto<select @bind="_expense"><option value="@Guid.Empty">Seleccionar</option>@foreach (var a in _accounts.Where(x => x.Type == AccountType.Expense && x.IsActive)) { <option value="@a.Id">@a.Code · @a.Name</option> }</select></label>
             <label class="grid gap-1">Primer día del mes de inicio<input type="date" @bind="_start" /></label>
-            <label class="flex items-center gap-2"><input type="checkbox" @bind="_straight" />Confirmo el método lineal por mes completo.</label>
-            <label class="flex items-center gap-2 sm:col-span-2"><input type="checkbox" @bind="_contra" />Confirmo la naturaleza contra-activo de la cuenta acumulada.</label>
+            <label class="oj-assets-check"><input type="checkbox" @bind="_straight" />Confirmo el método lineal por mes completo.</label>
+            <label class="oj-assets-check"><input type="checkbox" @bind="_contra" />Confirmo la naturaleza contra-activo de la cuenta acumulada.</label>
         </fieldset>
-        <button type="button" class="button button-primary justify-self-start" disabled="@(_busy || !_straight || !_contra || _journal == Guid.Empty || _asset == Guid.Empty || _accumulated == Guid.Empty || _expense == Guid.Empty)" @onclick="Approve">Autorizar base sin contabilizar</button>
+        <button type="button" class="button button-primary justify-self-start" disabled="@(_busy || !_straight || !_contra || _journal == Guid.Empty || _asset == Guid.Empty || _accumulated == Guid.Empty || _expense == Guid.Empty)" @onclick="Approve"><AppIcon Name="check" />Autorizar base sin contabilizar</button>
     }
 </section>
 @code {

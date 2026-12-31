@@ -6,19 +6,19 @@
 @using OJunnySyS.Domain.Fiscal
 
 <PageTitle>Impuestos · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="CONFIGURACIÓN FISCAL" Title="Perfiles de impuesto" Description="Guarda tasas reutilizables y asígnalas a productos. Las ventas conservan la tasa y la clasificación DGII vigentes al facturar." />
+<PageHeader Compact="true" Eyebrow="CONFIGURACIÓN FISCAL" Title="Perfiles de impuesto" Description="Define las tasas para los productos de la empresa. Las ventas anteriores conservan la tasa y la clasificación aplicadas al facturar." />
 
-<div class="grid items-start gap-6 lg:grid-cols-[minmax(18rem,.8fr)_minmax(0,1.2fr)]">
-    <section class="panel list-panel min-w-0 p-6 max-sm:p-4">
-        <div class="modal-heading"><div><span class="eyebrow">CATÁLOGO DE LA EMPRESA</span><h2>@(_editingId is null ? "Nuevo perfil" : "Editar perfil")</h2><p>El código debe ser único dentro de esta empresa.</p></div></div>
-        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="grid gap-5 pb-0 [&_.validation-summary-errors]:text-xs [&_.validation-summary-errors]:text-rose-700">
+<div class="oj-assets"><div class="oj-assets-work">
+    <section class="oj-assets-pane" aria-label="Ficha del perfil">
+        <h2 @ref="_editorHeading" tabindex="-1">@(_editingId is null ? "Nuevo perfil" : "Editar perfil")</h2>
+        <p class="oj-assets-note">@(_editingId is null ? "Usa un código único y permanente." : "El código no cambia. Verifica la clasificación y la tasa antes de guardar.")</p>
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="oj-tax-editor">
             <DataAnnotationsValidator />
-            <div class="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1 [&>label]:col-span-1 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-2 [&>label]:text-[0.8125rem] [&>label]:font-semibold [&>label]:leading-6 [&>label>input]:min-h-12 [&>label>input]:w-full [&>label>input]:min-w-0 [&>label>input]:rounded-2xl [&>label>input]:px-4 [&>label>select]:min-h-12 [&>label>select]:w-full [&>label>select]:min-w-0 [&>label>select]:rounded-2xl [&>label>select]:px-4 [&>label:last-child]:col-span-full max-sm:[&>label:last-child]:col-span-1">
+            <fieldset class="oj-assets-fields oj-tax-fields" disabled="@_saving">
                 <label>Código interno<InputText @bind-Value="_form.Code" maxlength="24" placeholder="Ej. TASA-GENERAL" disabled="@(_editingId is not null)" /></label>
                 <label>Nombre visible<InputText @bind-Value="_form.Name" maxlength="80" placeholder="Ej. Impuesto general" /></label>
-                <label>Tasa (%)<NumericInput @bind-Value="_form.RatePercent" min="0" max="100" step="0.01" /></label>
                 <label>Clasificación DGII
-                    <InputSelect TValue="DgiiTaxIndicator?" @bind-Value="_form.DgiiTaxIndicator" @bind-Value:after="ApplyIndicatorRate" class="min-h-12 w-full min-w-0 rounded-2xl px-4">
+                    <InputSelect TValue="int?" @bind-Value="_form.IndicatorCode" @bind-Value:after="ApplyIndicatorRate" class="min-h-12 w-full min-w-0 rounded-2xl px-4">
                         <option value="">Sin clasificar</option>
                         <option value="0">No facturable</option>
                         <option value="1">ITBIS 18 %</option>
@@ -27,37 +27,96 @@
                         <option value="4">Exento</option>
                     </InputSelect>
                 </label>
-            </div>
-            <small class="report-filter-note">La clasificación queda como snapshot en cada línea de venta. Confirma la tasa con tu configuración fiscal antes de usarla para e-CF.</small>
-            <ValidationSummary />
-            @if (_error is not null) { <div class="inline-error">@_error</div> }
-            <div class="flex flex-wrap gap-3">
-                <button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="add" />@(_saving ? "Guardando…" : _editingId is null ? "Crear perfil" : "Guardar cambios")</button>
+                <label>Tasa (%)<NumericInput @bind-Value="_form.RatePercent" required min="0" max="100" step="0.01" /></label>
+            </fieldset>
+            <p class="oj-assets-note">
+                @if (_form.DgiiTaxIndicator is { } selected)
+                {
+                    <span>Clasificación seleccionada · @IndicatorLabel(selected). Comprueba que la tasa corresponda antes de guardar.</span>
+                }
+                else
+                {
+                    <span>Selecciona una clasificación para completar la tasa o introduce un porcentaje sin clasificar.</span>
+                }
+            </p>
+            <div role="alert"><ValidationSummary /></div>
+            @if (_error is not null) { <div class="inline-error" role="alert">@_error</div> }
+            <div class="oj-assets-actions">
+                <button class="button button-primary" type="submit" disabled="@_saving"><AppIcon Name="@(_editingId is null ? "add" : "save")" />@(_saving ? "Guardando…" : _editingId is null ? "Crear perfil" : "Guardar cambios")</button>
                 @if (_editingId is not null) { <button class="button button-secondary" type="button" @onclick="ResetForm" disabled="@_saving"><AppIcon Name="close" />Cancelar edición</button> }
             </div>
         </EditForm>
     </section>
 
-    <section class="panel list-panel">
-        <div class="modal-heading"><div><span class="eyebrow">PERFILES GUARDADOS</span><h2>Impuestos de esta empresa</h2><p>@_profiles.Count(x => x.IsActive) activos · @(_profiles.Count - _profiles.Count(x => x.IsActive)) inactivos</p></div></div>
-        @if (_profiles.Count == 0)
-        {
-            <div class="empty-state"><strong>Aún no hay perfiles guardados</strong><p>Agrega aquí tasas que puedas reutilizar en varios productos.</p></div>
-        }
+    <section class="oj-assets-pane" aria-label="Perfiles de impuesto">
+        <h2>Impuestos de esta empresa</h2>
+        @if (_loading) { <div role="status">Consultando perfiles de impuesto…</div> }
+        else if (_loadFailed) { <button class="button button-secondary" @onclick="Reload"><AppIcon Name="refresh" />Reintentar</button> }
+        else if (_profiles.Count == 0) { <p>Aún no hay perfiles. Guarda la primera tasa para utilizarla en el catálogo.</p> }
         else
         {
-            <div class="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>NOMBRE</th><th class="text-right">TASA</th><th>CLASIFICACIÓN DGII</th><th>ESTADO</th><th class="text-right">ACCIONES</th></tr></thead><tbody>
-                @foreach (var profile in _profiles)
+            var matches = Profiles.ToArray();
+            <div class="oj-assets-tools">
+                <label>Buscar perfil<input type="search" placeholder="Código, nombre o clasificación" @bind="_query" @bind:event="oninput" /></label>
+                <label>Estado<select @bind="_state">
+                    <option value="">Todos (@_profiles.Count)</option>
+                    <option value="active">Activos (@_profiles.Count(x => x.IsActive))</option>
+                    <option value="inactive">Inactivos (@_profiles.Count(x => !x.IsActive))</option>
+                </select></label>
+            </div>
+            <div class="oj-assets-tools">
+                <small aria-live="polite">@matches.Length de @_profiles.Count @(_profiles.Count == 1 ? "perfil" : "perfiles")</small>
+                @if (!string.IsNullOrEmpty(_state) || !string.IsNullOrEmpty(_query))
                 {
-                    <tr class="@(!profile.IsActive ? "product-inactive-row" : "")"><td class="font-mono text-xs text-slate-400">@profile.Code</td><td><strong>@profile.Name</strong></td><td class="text-right amount">@($"{profile.Rate * 100m:0.####}%")</td><td>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</td><td><span class="@(profile.IsActive ? "status-pill" : "status-pill status-inactive")"><i></i>@(profile.IsActive ? "Activo" : "Inactivo")</span></td><td class="text-right"><div class="product-row-actions"><button class="button button-secondary button-small" @onclick="() => Edit(profile)"><AppIcon Name="edit" />Editar</button><button class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" @onclick="() => ToggleAsync(profile)" disabled="@_saving"><AppIcon Name="clear" />@(profile.IsActive ? "Desactivar" : "Activar")</button></div></td></tr>
+                    <button type="button" class="button button-secondary button-small" @onclick="ResetFilters"><AppIcon Name="clear" />Quitar filtros</button>
                 }
-            </tbody></table></div>
+            </div>
+            @if (matches.Length == 0) { <p>Ningún perfil coincide con la búsqueda y el estado.</p> }
+            <div class="oj-tax-records">
+            @foreach (var profile in matches)
+            {
+                <article @key="profile.Id" data-profile="@profile.Code" aria-current="@(_editingId == profile.Id ? "true" : null)">
+                    <div class="oj-assets-tools">
+                        <div><small>@profile.Code</small><h3>@profile.Name</h3></div>
+                        <strong class="oj-tax-rate">@($"{profile.Rate * 100m:0.####} %")</strong>
+                    </div>
+                    <div class="oj-assets-tools">
+                        <span>@(profile.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")</span>
+                        <span class="status-pill @(profile.IsActive ? "" : "status-inactive")">@(profile.IsActive ? "Activo" : "Inactivo")</span>
+                    </div>
+                    <div class="oj-assets-actions">
+                        <button type="button" class="button button-secondary button-small" disabled="@_saving" aria-label="Editar @profile.Name" @onclick="() => Edit(profile)"><AppIcon Name="edit" />Editar</button>
+                        <button type="button" class="button @(profile.IsActive ? "button-quiet-danger" : "button-quiet-success") button-small" disabled="@(_saving || _editingId == profile.Id)" @onclick="() => ToggleAsync(profile)">
+                            <AppIcon Name="@(profile.IsActive ? "lock" : "unlock")" />@(profile.IsActive ? "Desactivar" : "Activar")
+                        </button>
+                    </div>
+                </article>
+            }
+            </div>
         }
-        @if (_notice is not null) { <div class="fixed right-6 bottom-6 z-50 rounded-lg bg-emerald-800 px-4 py-3 text-[0.8125rem] text-white shadow-lg">✓ @_notice</div> }
+        @if (_notice is not null) { <div class="success-banner" role="status">@_notice</div> }
     </section>
+</div>
 </div>
 
 @code {
+    private string _query = "", _state = "";
+    private bool _loadFailed;
+    private IEnumerable<TaxProfileDto> Profiles => _profiles.Where(p =>
+        (string.IsNullOrEmpty(_state) || p.IsActive == (_state == "active")) &&
+        $"{p.Code} {p.Name} {(p.DgiiTaxIndicator is { } indicator ? IndicatorLabel(indicator) : "Sin clasificar")}"
+            .Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase));
+    private void ResetFilters() => _query = _state = "";
+    private ElementReference _editorHeading;
+    private bool _focusEditor;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusEditor) return;
+        _focusEditor = false;
+        await _editorHeading.FocusAsync();
+    }
+
     private IReadOnlyList<TaxProfileDto> _profiles = [];
     private TaxProfileForm _form = new();
     private Guid? _editingId;
@@ -65,7 +124,16 @@
     private bool _saving;
     private string? _error, _notice;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    private bool _loading = true;
+    protected override Task OnInitializedAsync() => Reload();
+    private async Task Reload()
+    {
+        _loading = true;
+        _error = null;
+        try { await LoadAsync(); _loadFailed = false; }
+        catch (Exception ex) { Logger.LogError(ex, "No se pudo cargar el catálogo de impuestos."); _error = "No se pudieron cargar los perfiles."; _loadFailed = true; }
+        finally { _loading = false; }
+    }
     private async Task LoadAsync() => _profiles = await TaxProfileCatalog.GetAsync(includeInactive: true);
 
     private void ApplyIndicatorRate()
@@ -99,6 +167,7 @@
             else
                 await TaxProfileCatalog.CreateAsync(new CreateTaxProfileRequest(_form.Code, _form.Name, _form.RatePercent / 100m, _form.DgiiTaxIndicator));
             ResetForm();
+            ResetFilters();
             _notice = "El perfil de impuesto se guardó correctamente.";
             await LoadAsync();
         }
@@ -125,6 +194,7 @@
 
     private void Edit(TaxProfileDto profile)
     {
+        _focusEditor = true;
         _editingId = profile.Id; _expectedRevision = profile.Revision;
         _form = new TaxProfileForm { Code = profile.Code, Name = profile.Name, RatePercent = profile.Rate * 100m, DgiiTaxIndicator = profile.DgiiTaxIndicator };
         _error = null; _notice = null;
@@ -139,5 +209,11 @@
         [Required, StringLength(80, MinimumLength = 2)] public string Name { get; set; } = string.Empty;
         [Range(typeof(decimal), "0", "100", ErrorMessage = "La tasa debe estar entre 0 y 100 por ciento.")] public decimal RatePercent { get; set; }
         public DgiiTaxIndicator? DgiiTaxIndicator { get; set; }
+        // El selector usa códigos numéricos, incluido 0. El valor vacío es distinto de No facturable.
+        public int? IndicatorCode
+        {
+            get => (int?)DgiiTaxIndicator;
+            set => DgiiTaxIndicator = (DgiiTaxIndicator?)value;
+        }
     }
 }

@@ -9,37 +9,60 @@
 @inject DashboardWidgetPreferenceService DashboardPreferences
 
 <PageTitle>Resumen · OJunnySyS</PageTitle>
-<PageHeader Eyebrow="INICIO / RESUMEN" Title="Resumen del negocio" Description="Consulta las ventas de hoy y revisa qué productos necesitan reposición.">
+<PageHeader PairActions="true" Compact="true" Eyebrow="INICIO / RESUMEN" Title="Resumen del negocio" Description="Revisa las ventas, los saldos pendientes y las prioridades de hoy.">
     <Actions>
-        <button class="button button-secondary" @onclick="ToggleLayoutEditor"><AppIcon Name="@(_isEditingLayout ? "close" : "modules")" />@(_isEditingLayout ? "Cerrar organización" : "Organizar tablero")</button>
-        <AuthorizeView Policy="PosAccess"><a class="button button-primary" href="/app/pos" target="_top" data-enhance-nav="false"><span aria-hidden="true">＋</span> Nueva venta</a></AuthorizeView>
+        <AuthorizeView Policy="PosAccess"><a class="button button-primary" href="/app/pos" target="_top" data-enhance-nav="false"><AppIcon Name="add" />Nueva venta</a></AuthorizeView>
+        <button type="button" class="button button-secondary" aria-expanded="@(_isEditingLayout ? "true" : "false")" aria-controls="dashboard-organizer" disabled="@(_summary is null || _savingLayout)" @onclick="ToggleLayoutEditor"><AppIcon Name="@(_isEditingLayout ? "close" : "modules")" />@(_isEditingLayout ? "Cerrar organización" : "Organizar tablero")</button>
     </Actions>
 </PageHeader>
 @if (_summary is null)
 {
-    <div class="loading-panel">Preparando el resumen de tu negocio…</div>
+    <div class="loading-panel" role="status">Preparando el resumen de tu negocio…</div>
 }
 else
 {
-    @if (_workspace is not null)
-    {
-        <AuthorizeView Roles="Administrator"><Authorized><a class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 text-ink no-underline sm:gap-5 sm:px-5" href="/app/workspace"><span class="grid min-w-0 gap-1"><strong class="text-sm">@_workspace.CompanyName</strong><small class="text-sm text-muted">@(_workspace.Status == TenantStatus.Trial ? "Prueba gratuita" : $"Plan {_workspace.PlanCode}") · @_completedSteps de 4 pasos de puesta en marcha</small></span><span class="flex items-center gap-2 font-semibold text-brand-600">Mi empresa <b class="font-display text-lg">→</b></span></a></Authorized></AuthorizeView>
-    }
-
+    <div class="home-tools mb-2 flex min-w-0 flex-wrap items-center justify-between gap-x-4">
+        @if (_workspace is not null)
+        {
+            <AuthorizeView Roles="Administrator">
+                <Authorized>
+                    <a href="/app/workspace" class="dashboard-setup inline-flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 text-sm text-ink">
+                        <span class="font-semibold">Mi empresa <AppIcon Name="arrow-right" /></span>
+                        <span class="hidden min-w-0 wrap-anywhere text-muted sm:block">@(_workspace.Status == TenantStatus.Trial ? "Prueba gratuita" : $"Plan {_workspace.PlanCode}")</span>
+                        <span class="inline-flex items-center gap-2 text-muted">
+                            <span aria-hidden="true" class="hidden gap-0.5 sm:inline-flex">
+                                @for (var step = 0; step < 4; step++)
+                                {
+                                    <span class="@(step < _completedSteps ? "bg-brand-700" : "bg-slate-300") h-1.5 w-3 rounded-sm"></span>
+                                }
+                            </span>
+                            Configuración · @_completedSteps de 4
+                        </span>
+                    </a>
+                </Authorized>
+            </AuthorizeView>
+        }
+        @if (IsWidgetVisible(DashboardWidgetKeys.RecentActivity))
+        {
+            <button type="button" class="ml-auto inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-700" @onclick="FocusShortcutsAsync">
+                Atajos <AppIcon Name="arrow-down" />
+            </button>
+        }
+    </div>
     @if (_isEditingLayout)
     {
-        <section class="mb-4 grid gap-4 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="dashboard-layout-title">
-            <div class="flex flex-wrap items-start justify-between gap-3"><div><span class="text-xs font-bold tracking-[0.12em] text-brand-700">PERSONALIZACIÓN</span><h2 id="dashboard-layout-title" class="mb-1 mt-1 font-display text-lg text-ink">Organiza tu tablero</h2><p class="m-0 text-sm text-muted">Muestra u oculta secciones y ajusta su orden. La preferencia se guarda para tu usuario en esta empresa.</p></div><span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">@_widgetSettings.Count secciones</span></div>
-            <ol class="grid list-none gap-2 p-0">
+        <section id="dashboard-organizer" class="mb-4 grid gap-4 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="dashboard-layout-title">
+            <div class="flex flex-wrap items-start justify-between gap-3"><div><span class="text-xs font-bold tracking-[0.12em] text-brand-700">PERSONALIZACIÓN</span><h2 id="dashboard-layout-title" class="mb-1 mt-1 font-display text-lg text-ink">Organiza tu tablero</h2><p class="m-0 text-sm text-muted">Marca las secciones que quieras ver y ajusta su orden. Solo cambia tu vista en esta empresa.</p></div><span class="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">@_widgetSettings.Count secciones</span></div>
+            <ol class="m-0 grid list-none divide-y divide-line p-0">
                 @foreach (var widget in _widgetSettings.OrderBy(x => x.SortOrder))
                 {
                     var widgetIndex = _widgetSettings.OrderBy(x => x.SortOrder).ToList().FindIndex(x => x.WidgetKey == widget.WidgetKey);
-                    <li @key="widget.WidgetKey" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                        <label class="flex min-w-0 items-center gap-3 text-sm font-semibold text-slate-700"><InputCheckbox class="size-4 accent-emerald-600" @bind-Value="widget.IsVisible" />@widget.Label</label>
-                        <span class="text-xs text-muted">Posición @(widgetIndex + 1)</span>
-                        <div class="flex gap-1">
-                            <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Subir @widget.Label" title="Subir" @onclick="() => MoveWidget(widget.WidgetKey, -1)" disabled="@(widgetIndex == 0)"><AppIcon Name="arrow-up" /></button>
-                            <button type="button" class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Bajar @widget.Label" title="Bajar" @onclick="() => MoveWidget(widget.WidgetKey, 1)" disabled="@(widgetIndex == _widgetSettings.Count - 1)"><AppIcon Name="arrow-down" /></button>
+                    <li @key="widget.WidgetKey" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                        <label class="flex min-h-11 min-w-0 items-center gap-3 text-sm font-semibold text-slate-700"><InputCheckbox disabled="@_savingLayout" class="size-5 shrink-0 accent-emerald-700" @bind-Value="widget.IsVisible" />@widget.Label</label>
+                        <span class="text-xs text-muted max-sm:col-start-1 max-sm:row-start-2">Posición @(widgetIndex + 1)</span>
+                        <div class="flex gap-1 max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
+                            <button type="button" class="grid size-11 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Subir @widget.Label" title="Subir" @onclick="() => MoveWidget(widget.WidgetKey, -1)" disabled="@(_savingLayout || widgetIndex == 0)"><AppIcon Name="arrow-up" /></button>
+                            <button type="button" class="grid size-11 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40" aria-label="Bajar @widget.Label" title="Bajar" @onclick="() => MoveWidget(widget.WidgetKey, 1)" disabled="@(_savingLayout || widgetIndex == _widgetSettings.Count - 1)"><AppIcon Name="arrow-down" /></button>
                         </div>
                     </li>
                 }
@@ -49,82 +72,197 @@ else
             <div class="flex flex-wrap justify-between gap-2"><button class="button button-secondary" @onclick="RestoreLayoutAsync" disabled="@_savingLayout"><AppIcon Name="refresh" />Restaurar valores iniciales</button><div class="flex flex-wrap gap-2"><button class="button button-secondary" @onclick="CancelLayoutAsync" disabled="@_savingLayout"><AppIcon Name="close" />Cancelar</button><button class="button button-primary" @onclick="SaveLayoutAsync" disabled="@_savingLayout"><AppIcon Name="check" />@(_savingLayout ? "Guardando…" : "Guardar tablero")</button></div></div>
         </section>
     }
-
-    <section class="dashboard-period mb-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:items-end sm:p-5" aria-label="Período del resumen">
-        <div class="grid gap-1"><span class="text-xs font-bold tracking-[0.12em] text-slate-500">RESUMEN DEL NEGOCIO</span><h2 class="m-0 font-display text-lg text-ink">Actividad y resultados</h2><p class="m-0 text-sm text-muted">Ventas, devoluciones e impuestos del período elegido. Las carteras muestran saldos pendientes vigentes.</p></div>
-        <div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[repeat(2,minmax(9rem,1fr))_auto] sm:gap-3">
-            <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" /></label>
-            <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" /></label>
-            <button class="button button-primary min-h-10 col-span-2 sm:col-span-1" @onclick="LoadPeriodAsync" disabled="@_loadingPeriod"><AppIcon Name="check" />@(_loadingPeriod ? "Actualizando…" : "Aplicar período")</button>
+    <section aria-busy="@(_loadingPeriod ? "true" : "false")" class="dashboard-period home-period mb-3 grid min-w-0 items-center gap-3 border-y border-line py-3" aria-label="Período del resumen">
+        <div class="grid min-w-0 gap-2">
+        <div class="grid gap-1"><h2 class="m-0 font-display text-lg font-bold text-ink">Actividad y resultados</h2><p class="m-0 text-sm text-muted">@if (_salesReport is null) { <span>Elige el período que quieres consultar.</span> }
+            else { <span data-applied-period aria-live="polite">Ventas del @_salesReport.From.ToString("dd/MM/yyyy") al @_salesReport.To.ToString("dd/MM/yyyy")</span> }</p></div>
+        <div class="flex flex-wrap gap-1" role="group" aria-label="Períodos rápidos">
+            <button class="@PeriodChoiceClass" disabled="@_loadingPeriod" aria-pressed="@(Matches(Period.Today) ? "true" : "false")" @onclick="() => SetPeriodAsync(Period.Today)">Hoy</button>
+            <button class="@PeriodChoiceClass" disabled="@_loadingPeriod" aria-pressed="@(Matches(Period.LastSevenDays) ? "true" : "false")" @onclick="() => SetPeriodAsync(Period.LastSevenDays)">Últimos 7 días</button>
+            <button class="@PeriodChoiceClass" disabled="@_loadingPeriod" aria-pressed="@(Matches(Period.ThisMonth) ? "true" : "false")" @onclick="() => SetPeriodAsync(Period.ThisMonth)">Este mes</button>
         </div>
-        <div class="flex flex-wrap gap-2 sm:col-span-2" aria-label="Períodos rápidos">
-            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.Today)"><AppIcon Name="calendar" />Hoy</button>
-            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.LastSevenDays)"><AppIcon Name="calendar" />Últimos 7 días</button>
-            <button class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" @onclick="() => SetPeriodAsync(Period.ThisMonth)"><AppIcon Name="calendar" />Este mes</button>
+        </div>
+        <div class="home-custom-dates grid grid-cols-2 items-end gap-2 sm:grid-cols-[repeat(2,minmax(9rem,1fr))_auto] sm:gap-3">
+            <label class="grid min-w-0 gap-1 text-xs font-semibold text-slate-600">Desde<InputDate class="min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_from" @bind-Value:after="ClearPeriodError" disabled="@_loadingPeriod" /></label>
+            <label class="grid min-w-0 gap-1 text-xs font-semibold text-slate-600">Hasta<InputDate class="min-h-11 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm" @bind-Value="_to" @bind-Value:after="ClearPeriodError" disabled="@_loadingPeriod" /></label>
+            <button class="button button-primary min-h-10 col-span-2 sm:col-span-1" @onclick="LoadPeriodAsync" disabled="@_loadingPeriod" title="Aplicar período"><AppIcon Name="filter" /><span>@(_loadingPeriod ? "Actualizando…" : "Aplicar período")</span></button>
         </div>
     </section>
     @if (!string.IsNullOrWhiteSpace(_periodError)) { <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">@_periodError</div> }
 
+    @if (PeriodPending && !_loadingPeriod)
+    {
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border-l-4 border-amber-600 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            <span role="status">Fechas sin aplicar. El resumen y sus enlaces conservan el último período consultado.</span>
+            <button type="button" class="button button-secondary" @onclick="RestorePeriod"><AppIcon Name="return" />Recuperar fechas</button>
+        </div>
+    }
     <div class="dashboard-widgets grid grid-cols-1 items-start gap-4 xl:grid-cols-2" aria-label="Componentes del tablero">
-        @if (IsWidgetVisible(DashboardWidgetKeys.PeriodSummary) && _salesReport is not null)
+        @foreach (var item in _widgetSettings.Where(x => x.IsVisible).OrderBy(x => x.SortOrder))
         {
-            var grossSales = (_salesReport.Documents ?? []).Where(x => x.Type == "Venta").Sum(x => x.Total);
-            var returns = (_salesReport.Documents ?? []).Where(x => x.Type == "Nota de crédito").Sum(x => Math.Abs(x.Total));
-            var returnedCount = (_salesReport.Documents ?? []).Count(x => x.Type == "Nota de crédito");
-            <section class="@WidgetOrderClass(DashboardWidgetKeys.PeriodSummary) grid min-w-0 gap-3" data-dashboard-widget="@DashboardWidgetKeys.PeriodSummary" aria-label="Ventas y cartera del período">
-                <div class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
-                    <MetricCard Label="VENTAS BRUTAS" Value="@DisplayFormat.Money(grossSales)" Icon="trend" Tone="green"><span>@_salesReport.SalesCount ventas registradas</span></MetricCard>
-                    <MetricCard Label="DEVOLUCIONES" Value="@DisplayFormat.Money(returns)" Icon="return" Tone="amber"><span>@returnedCount notas de crédito emitidas</span></MetricCard>
-                    <MetricCard Label="VENTAS NETAS" Value="@DisplayFormat.Money(_salesReport.Total)" Icon="quote" Tone="lilac"><span>Después de devoluciones</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="@SalesPeriodReportHref">Ver detalle de ventas →</a></MetricCard>
-                    <MetricCard Label="IMPUESTOS DE VENTA" Value="@DisplayFormat.Money(_salesReport.TaxAmount)" Icon="percent" Tone="blue"><span>Neto de notas de crédito</span></MetricCard>
-                    <MetricCard Label="PRODUCTOS VENDIDOS" Value="@((_profitability?.UnitsSold ?? 0).ToString())" Icon="catalog" Tone="blue"><span>@(_profitability?.UnitsReturned ?? 0) unidades devueltas · neto @(_profitability?.UnitsSold - _profitability?.UnitsReturned ?? 0)</span></MetricCard>
-                    <MetricCard Label="CLIENTES CON VENTAS" Value="@((_salesReport.Customers?.Count(x => x.Sales > 0) ?? 0).ToString())" Icon="people" Tone="green"><span>En el período seleccionado</span></MetricCard>
-                    <MetricCard Label="CUENTAS POR COBRAR" Value="@DisplayFormat.Money(_receivableBalance)" Icon="audit" Tone="amber"><span>@_openReceivables facturas pendientes vigentes</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/receivables">Ver cartera <span>→</span></a></MetricCard>
-                    <MetricCard Label="CUENTAS POR PAGAR" Value="@DisplayFormat.Money(_payableBalance)" Icon="arrow-down" Tone="amber"><span>@_openPayables facturas pendientes vigentes</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/payables">Ver proveedores <span>→</span></a></MetricCard>
-                    <MetricCard Label="RECIBIDO SIN FACTURA" Value="@DisplayFormat.Money(_receivedNotInvoicedBalance)" Icon="document" Tone="lilac"><span>Mercancía recibida aún no facturada</span><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/purchases">Revisar compras <span>→</span></a></MetricCard>
-                </div>
-            </section>
-        }
-        @if (IsWidgetVisible(DashboardWidgetKeys.DailySales) && _salesReport is not null)
-        {
-            <section class="@WidgetOrderClass(DashboardWidgetKeys.DailySales) panel min-w-0" data-dashboard-widget="@DashboardWidgetKeys.DailySales" aria-label="Tendencia diaria de ventas">
-                <div class="panel-heading"><div><h2>Ventas netas por día</h2><p>@_from.ToString("dd/MM/yyyy") – @_to.ToString("dd/MM/yyyy") · Las notas de crédito reducen el día en que fueron emitidas.</p></div><a class="text-link" href="@SalesPeriodReportHref">Abrir detalle de ventas <span>→</span></a></div>
-                @if (_salesReport.DailySales.Count == 0) { <div class="px-4 pb-4"><EmptyState Icon="⌁" Title="Sin movimientos en este período" Description="Cuando registres ventas o devoluciones aparecerán resumidas por día." /></div> }
-                else
-                {
-                    var maxDaily = Math.Max(1m, _salesReport.DailySales.Max(x => Math.Abs(x.Total)));
-                    <div class="grid gap-2 px-4 pb-4" role="list" aria-label="Totales netos por fecha">
-                        @foreach (var day in _salesReport.DailySales)
-                        {
-                            var width = (int)Math.Clamp(Math.Abs(day.Total) / maxDaily * 100m, 2m, 100m);
-                            <div class="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 text-xs" role="listitem"><time class="font-medium text-slate-600" datetime="@day.Date.ToString("yyyy-MM-dd")">@day.Date.ToString("dd MMM")</time><div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full @(day.Total < 0 ? "bg-amber-500" : "bg-emerald-500")" style="width:@(width)%" aria-hidden="true"></div></div><strong class="text-right text-slate-700">@DisplayFormat.Money(day.Total)</strong></div>
-                        }
+            if (item.WidgetKey == DashboardWidgetKeys.PeriodSummary && _salesReport is not null)
+            {
+                var grossSales = (_salesReport.Documents ?? []).Where(x => x.Type == "Venta").Sum(x => x.Total);
+                var returns = (_salesReport.Documents ?? []).Where(x => x.Type == "Nota de crédito").Sum(x => Math.Abs(x.Total));
+                var returnedCount = (_salesReport.Documents ?? []).Count(x => x.Type == "Nota de crédito");
+                <section class="@WidgetOrderClass(DashboardWidgetKeys.PeriodSummary) grid min-w-0 gap-3" data-dashboard-widget="@DashboardWidgetKeys.PeriodSummary" aria-label="Ventas y cartera del período">
+                <div class="home-ledger grid min-w-0 overflow-hidden rounded-2xl border border-line bg-white xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                    <div class="min-w-0">
+                        <div class="home-net flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+                            <div class="grid min-w-0 gap-1">
+                                <span class="text-xs font-bold tracking-widest text-[#ded0aa]">VENTAS NETAS</span>
+                                <strong class="wrap-anywhere font-display text-3xl font-bold tabular-nums tracking-tight sm:text-4xl">@Money(_salesReport.Total)</strong>
+                                    <span class="text-xs text-[#d8e4e1]">@_salesReport.SalesCount @(_salesReport.SalesCount == 1 ? "venta" : "ventas") · @returnedCount @(returnedCount == 1 ? "nota de crédito" : "notas de crédito") · @Currency</span>
+                            </div>
+                            <AuthorizeView Policy="ReportsRead">
+                                <a class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4" href="@SalesPeriodReportHref"><AppIcon Name="report" />Ver detalle de ventas</a>
+                            </AuthorizeView>
+                        </div>
+                        <div class="min-w-0 px-4 pb-3 sm:px-5">
+                            <dl class="home-figures m-0">
+                                <StatementFigure Label="VENTAS BRUTAS" Value="@Money(grossSales)" Note="Antes de devoluciones, con impuestos" />
+                                <StatementFigure Label="DEVOLUCIONES" Value="@Money(returns)" Note="Se restan de las ventas brutas" />
+                                <StatementFigure Label="IMPUESTOS DE VENTA" Value="@Money(_salesReport.TaxAmount)" Note="Netos de notas de crédito" />
+                            </dl>
+                            <div class="mt-2 grid min-w-0 grid-cols-2 gap-3 border-t border-line pt-3 text-sm">
+                                <div class="min-w-0"><span class="block text-xs font-semibold text-slate-600">PRODUCTOS VENDIDOS</span>
+                                    <strong class="text-lg tabular-nums wrap-anywhere">@DisplayFormat.Quantity(_profitability?.UnitsSold ?? 0)</strong>
+                                    <span class="block text-xs text-muted">@DisplayFormat.Quantity(_profitability?.UnitsReturned ?? 0) devueltos · neto @DisplayFormat.Quantity((_profitability?.UnitsSold ?? 0) - (_profitability?.UnitsReturned ?? 0))</span>
+                                </div>
+                                <div class="min-w-0"><span class="block text-xs font-semibold text-slate-600">CLIENTES CON VENTAS</span>
+                                    <strong class="text-lg tabular-nums wrap-anywhere">@(_salesReport.Customers?.Count(x => x.Sales > 0) ?? 0)</strong>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+                    <div class="min-w-0 border-t border-line p-4 sm:p-5 xl:border-l xl:border-t-0">
+                        <div class="mb-2">
+                            <span class="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[#855d2b]"><AppIcon Name="clock" />Al momento de la consulta</span>
+                            <h2 class="m-0 font-display text-xl font-bold text-ink">Saldos pendientes</h2>
+                            <p class="mt-1 mb-0 text-sm text-muted">El período de ventas no modifica estos saldos.</p>
+                        </div>
+                        <dl class="home-figures home-balances m-0" style="@BalanceBars">
+                                <StatementFigure Label="CUENTAS POR COBRAR" Value="@Money(_receivableBalance)" Note="@(_openReceivables == 1 ? "1 factura abierta" : $"{_openReceivables} facturas abiertas")" />
+                                <StatementFigure Label="CUENTAS POR PAGAR" Value="@Money(_payableBalance)" Note="@(_openPayables == 1 ? "1 partida abierta" : $"{_openPayables} partidas abiertas")" />
+                                <StatementFigure Label="RECIBIDO SIN FACTURA" Value="@Money(_receivedNotInvoicedBalance)" />
+                        </dl>
+                            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 pt-2">
+                                <AuthorizeView Policy="ReceivablesView"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/receivables">Ver cartera <AppIcon Name="arrow-right" /></a></AuthorizeView>
+                                <AuthorizeView Policy="SupplierPayments"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/payables">Ver proveedores <AppIcon Name="arrow-right" /></a></AuthorizeView>
+                                <AuthorizeView Policy="PurchasingWrite"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/purchases">Revisar compras <AppIcon Name="arrow-right" /></a></AuthorizeView>
+                            </div>
+                        </div>
                     </div>
-                }
-            </section>
-        }
-        @if (IsWidgetVisible(DashboardWidgetKeys.TodayOperations))
-        {
-            <section class="@WidgetOrderClass(DashboardWidgetKeys.TodayOperations)" data-dashboard-widget="@DashboardWidgetKeys.TodayOperations" aria-label="Indicadores de hoy e inventario">
-                <div class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-                    <MetricCard Label="VENTAS DE HOY" Value="@DisplayFormat.Money(_summary.SalesToday)" Icon="trend" Tone="green"><span class="font-bold text-emerald-700">En el día</span><AuthorizeView Policy="ReportsRead"><a class="font-semibold text-brand-600 hover:underline" href="/app/reports">Ver reportes →</a></AuthorizeView></MetricCard>
-                    <MetricCard Label="ÓRDENES" Value="@_summary.OrdersToday.ToString("00")" Icon="pos" Tone="lilac"><span>Completadas hoy</span><AuthorizeView Policy="CashManagement"><a class="font-semibold text-brand-600 hover:underline" href="/app/cash">Revisar caja →</a></AuthorizeView></MetricCard>
-                    <MetricCard Label="CLIENTES ACTIVOS" Value="@_summary.ActiveCustomers.ToString("00")" Icon="people" Tone="blue"><span>En tu cartera</span><AuthorizeView Policy="CustomerManage"><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/customers">Ver clientes <span>→</span></a></AuthorizeView></MetricCard>
-                    <MetricCard Label="STOCK POR REPONER" Value="@_summary.LowStockProducts.ToString("00")" Icon="warning" Tone="amber"><span class="text-amber-700">Necesitan atención</span><AuthorizeView Policy="CatalogWrite"><a class="font-semibold text-brand-600 no-underline hover:underline" href="/app/products">Ver inventario <span>→</span></a></AuthorizeView></MetricCard>
-                </div>
-            </section>
-        }
-        @if (IsWidgetVisible(DashboardWidgetKeys.RecentActivity))
-        {
-            <section class="@WidgetOrderClass(DashboardWidgetKeys.RecentActivity)" data-dashboard-widget="@DashboardWidgetKeys.RecentActivity" aria-label="Ventas recientes y accesos rápidos">
-                <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(16.25rem,.9fr)]">
-                    <div class="panel min-w-0"><div class="panel-heading"><div><h2>Ventas recientes</h2><p>Las últimas transacciones de tu negocio</p></div><AuthorizeView Policy="PosAccess"><a class="text-link" href="/app/pos" target="_top" data-enhance-nav="false">Ver punto de venta <span>→</span></a></AuthorizeView></div>
-                        @if (_summary.RecentSales.Count == 0) { <EmptyState Icon="↗" Title="Aún no hay ventas" Description="Cuando registres tu primera venta, aparecerá aquí."><ChildContent><AuthorizeView Policy="PosAccess"><a class="button button-secondary" href="/app/pos" target="_top" data-enhance-nav="false">Ir al punto de venta</a></AuthorizeView></ChildContent></EmptyState> }
-                        else { <div class="table-wrap"><table><thead><tr><th>CLIENTE</th><th>REFERENCIA</th><th>FECHA</th><th>MÉTODO</th><th class="text-right">TOTAL</th></tr></thead><tbody>@foreach (var sale in _summary.RecentSales) { <tr><td><span class="flex items-center gap-2"><span class="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-800">@Initials(sale.CustomerName)</span><strong>@sale.CustomerName</strong></span></td><td class="font-mono text-xs text-slate-400">@sale.Number</td><td>@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd MMM, HH:mm")</td><td><span class="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">@(sale.PaymentSummary ?? Payment(sale.PaymentMethod))</span></td><td class="text-right font-bold text-slate-700">@Money(sale.Total)</td></tr> }</tbody></table></div> }
+                </section>
+            }
+            else if (item.WidgetKey == DashboardWidgetKeys.DailySales && _salesReport is not null)
+            {
+                <section class="@WidgetOrderClass(DashboardWidgetKeys.DailySales) panel min-w-0" data-dashboard-widget="@DashboardWidgetKeys.DailySales" aria-label="Tendencia diaria de ventas">
+                    <div class="panel-heading"><div><h2>Ventas netas por día</h2><p>@_salesReport.From.ToString("dd/MM/yyyy") – @_salesReport.To.ToString("dd/MM/yyyy") · Las notas de crédito reducen el día en que fueron emitidas.</p></div><AuthorizeView Policy="ReportsRead"><a class="text-link inline-flex min-h-11 items-center" href="@SalesPeriodReportHref"><AppIcon Name="report" />Abrir detalle de ventas</a></AuthorizeView></div>
+                    @if (_salesReport.DailySales.Count == 0) { <div class="px-4 pb-4"><EmptyState Icon="trend" Title="Sin movimientos en este período" Description="Elige otro período o revisa las ventas recientes." /></div> }
+                    else
+                    {
+                        var maxDaily = _salesReport.DailySales.Max(x => Math.Abs(x.Total));
+                        var signed = _salesReport.DailySales.Any(x => x.Total < 0m);
+                        <div class="home-days mx-4 mb-4 grid min-w-0 gap-1 overflow-y-auto" role="list" tabindex="0" aria-label="Totales netos por fecha">
+                            @foreach (var day in _salesReport.DailySales)
+                            {
+                                var width = maxDaily == 0m ? "0" : (Math.Abs(day.Total) / maxDaily * 100m).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+                                <div class="home-day grid min-w-0 items-center gap-x-2 gap-y-1 border-b border-line py-1.5 text-sm last:border-0" role="listitem">
+                                    <time class="text-slate-700" datetime="@day.Date.ToString("yyyy-MM-dd")">@day.Date.ToString("dd MMM yy", CultureInfo.GetCultureInfo("es-DO"))</time>
+                                    <div class="home-scale flex min-w-0 overflow-hidden rounded-sm bg-slate-100" aria-hidden="true">
+                                        @if (signed)
+                                        {
+                                            <div class="flex w-1/2 justify-end border-r border-slate-500">
+                                                @if (day.Total < 0m) { <div class="bg-amber-700" style="width:@(width)%"></div> }
+                                            </div>
+                                        }
+                                        <div class="@(signed ? "w-1/2" : "w-full")">
+                                            @if (day.Total > 0m) { <div class="h-full bg-brand-700 motion-safe:transition-[width]" style="width:@(width)%"></div> }
+                                        </div>
+                                    </div>
+                                    <strong class="wrap-anywhere text-right tabular-nums text-ink">@Money(day.Total)</strong>
+                                    <AuthorizeView Policy="ReportsRead">
+                                        <a class="home-drill inline-grid size-11 place-items-center rounded-lg text-brand-700 hover:bg-brand-50" href="@DashboardReportLinks.SalesPeriod(day.Date, day.Date)"
+                                           aria-label="@($"Consultar ventas del {day.Date:dd/MM/yyyy}")" title="Ver ventas del día"><AppIcon Name="arrow-right" /></a>
+                                    </AuthorizeView>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+            else if (item.WidgetKey == DashboardWidgetKeys.TodayOperations)
+            {
+                <section class="@WidgetOrderClass(DashboardWidgetKeys.TodayOperations)" data-dashboard-widget="@DashboardWidgetKeys.TodayOperations" aria-label="Indicadores de hoy e inventario">
+                    <h2 class="mb-2 mt-0 text-base font-bold text-ink">Hoy e inventario</h2>
+                    <div class="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4 home-operations border-y border-line py-3">
+                        <div class="grid min-w-0 content-start gap-1">
+                            <span class="inline-flex items-start gap-1.5 text-xs font-semibold text-muted"><AppIcon Name="trend" CssClass="size-4 shrink-0" />VENTAS NETAS DE HOY</span>
+                            <strong class="wrap-anywhere text-xl font-bold tabular-nums text-ink">@Money(_summary.SalesToday)</strong>
+                            <AuthorizeView Policy="ReportsRead"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/reports">Ver reportes<AppIcon Name="arrow-right" /></a></AuthorizeView>
+                        </div>
+                        <div class="grid min-w-0 content-start gap-1">
+                            <span class="inline-flex items-start gap-1.5 text-xs font-semibold text-muted"><AppIcon Name="pos" CssClass="size-4 shrink-0" />VENTAS COMPLETADAS</span>
+                            <strong class="wrap-anywhere text-xl font-bold tabular-nums text-ink">@_summary.OrdersToday.ToString("00")</strong>
+                            <AuthorizeView Policy="CashManagement"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/cash">Revisar caja<AppIcon Name="arrow-right" /></a></AuthorizeView>
+                        </div>
+                        <div class="grid min-w-0 content-start gap-1">
+                            <span class="inline-flex items-start gap-1.5 text-xs font-semibold text-muted"><AppIcon Name="people" CssClass="size-4 shrink-0" />CLIENTES ACTIVOS</span>
+                            <strong class="wrap-anywhere text-xl font-bold tabular-nums text-ink">@_summary.ActiveCustomers.ToString("00")</strong>
+                            <AuthorizeView Policy="CustomerManage"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/customers">Ver clientes<AppIcon Name="arrow-right" /></a></AuthorizeView>
+                        </div>
+                        <div class="grid min-w-0 content-start gap-1">
+                            <span class="inline-flex items-start gap-1.5 text-xs font-semibold text-muted"><AppIcon Name="warning" CssClass="size-4 shrink-0" />STOCK POR REPONER</span>
+                            <strong class="wrap-anywhere text-xl font-bold tabular-nums text-ink">@_summary.LowStockProducts.ToString("00")</strong>
+                            <AuthorizeView Policy="CatalogWrite"><a class="text-link inline-flex min-h-11 items-center gap-1" href="/app/products">Ver inventario<AppIcon Name="arrow-right" /></a></AuthorizeView>
+                        </div>
                     </div>
-                    <aside class="panel min-w-0 pb-2"><div class="panel-heading"><div><h2>Accesos rápidos</h2><p>Acciones disponibles para tu perfil</p></div></div><AuthorizeView Policy="PosAccess"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="/app/pos" target="_top" data-enhance-nav="false"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><AppIcon Name="pos" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Registrar una venta</strong><small class="text-xs text-slate-400">Abre el punto de venta</small></span><AppIcon Name="checkout" CssClass="size-4 text-slate-400" /></a></AuthorizeView><AuthorizeView Policy="CustomerManage"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="/app/customers"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700"><AppIcon Name="people" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Agregar un cliente</strong><small class="text-xs text-slate-400">Crea o consulta contactos</small></span><AppIcon Name="checkout" CssClass="size-4 text-slate-400" /></a></AuthorizeView><AuthorizeView Policy="CatalogWrite"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="/app/products"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-orange-50 text-orange-700"><AppIcon Name="catalog" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Revisar productos</strong><small class="text-xs text-slate-400">Stock, precios y catálogo</small></span><AppIcon Name="checkout" CssClass="size-4 text-slate-400" /></a></AuthorizeView><AuthorizeView Policy="ReportsRead"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="@SalesPeriodReportHref"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-violet-50 text-violet-700"><AppIcon Name="trend" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Ver ventas y caja</strong><small class="text-xs text-slate-400">Mismo período seleccionado</small></span><AppIcon Name="checkout" CssClass="size-4 text-slate-400" /></a></AuthorizeView></aside>
-                </div>
-            </section>
+                </section>
+            }
+            else if (item.WidgetKey == DashboardWidgetKeys.RecentActivity)
+            {
+                <section class="@WidgetOrderClass(DashboardWidgetKeys.RecentActivity)" data-dashboard-widget="@DashboardWidgetKeys.RecentActivity" aria-label="Ventas recientes y accesos rápidos">
+                    <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(16.25rem,.9fr)]">
+                        <div class="panel min-w-0"><div class="panel-heading"><div><h2>Ventas recientes</h2><p>Últimas transacciones del negocio, sin filtro de fechas</p></div><AuthorizeView Policy="PosAccess"><a class="text-link" href="/app/pos" target="_top" data-enhance-nav="false">Ver punto de venta <AppIcon Name="arrow-right" /></a></AuthorizeView></div>
+                            @if (_summary.RecentSales.Count == 0) { <EmptyState Icon="pos" Title="Aún no hay ventas" Description="Cuando registres tu primera venta, aparecerá aquí."><ChildContent><AuthorizeView Policy="PosAccess"><a class="button button-secondary" href="/app/pos" target="_top" data-enhance-nav="false"><AppIcon Name="pos" />Ir al punto de venta</a></AuthorizeView></ChildContent></EmptyState> }
+                            else
+                            {
+                                <ol class="m-0 grid min-w-0 list-none divide-y divide-line px-4 pb-2">
+                                    @foreach (var sale in _summary.RecentSales)
+                                    {
+                                        <li @key="sale.Id" class="home-sale grid min-w-0 items-center gap-x-3 gap-y-1 py-3 text-sm">
+                                            <div class="grid min-w-0 gap-1 wrap-anywhere">
+                                                <strong class="text-ink">@sale.CustomerName</strong>
+                                                <AuthorizeView Policy="SalesRead">
+                                                    <Authorized>
+                                                        <a class="font-mono text-xs font-semibold text-brand-700 underline underline-offset-4" href="/app/receipts/@sale.Id">@sale.Number</a>
+                                                    </Authorized>
+                                                    <NotAuthorized><span class="font-mono text-xs text-muted">@sale.Number</span></NotAuthorized>
+                                                </AuthorizeView>
+                                            </div>
+                                            <div class="home-method grid min-w-0 gap-1 wrap-anywhere text-xs text-muted">
+                                                <time>@Clock.ToBusinessTime(sale.CreatedAtUtc).ToString("dd/MM/yyyy · HH:mm")</time>
+                                                <span>@(sale.PaymentSummary ?? Payment(sale.PaymentMethod))</span>
+                                            </div>
+                                            <div class="home-ticket grid min-w-0 gap-1 wrap-anywhere text-right">
+                                                <strong class="tabular-nums text-ink">@Money(sale.Total)</strong>
+                                                @if (sale.Status == SaleStatus.Voided) { <span class="text-xs font-semibold text-rose-800">Anulada</span> }
+                                            </div>
+                                        </li>
+                                    }
+                                </ol>
+                            }
+                        </div>
+                        <aside @ref="_shortcuts" tabindex="-1" class="panel home-shortcuts min-w-0 pb-2" aria-label="Accesos rápidos"><div class="panel-heading"><div><h2>Accesos rápidos</h2><p>Acciones disponibles para tu perfil</p></div></div>
+                            <AuthorizeView Policy="PosAccess"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="/app/pos" target="_top" data-enhance-nav="false"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-50 text-brand-700"><AppIcon Name="pos" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Registrar una venta</strong><small class="text-xs text-muted">Abre el punto de venta</small></span><AppIcon Name="arrow-right" CssClass="size-4 text-muted" /></a></AuthorizeView>
+                            <AuthorizeView Policy="CustomerManage"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="/app/customers"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-50 text-brand-700"><AppIcon Name="people" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Agregar un cliente</strong><small class="text-xs text-muted">Crea o consulta contactos</small></span><AppIcon Name="arrow-right" CssClass="size-4 text-muted" /></a></AuthorizeView>
+                            <AuthorizeView Policy="CatalogWrite"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="/app/products"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-50 text-brand-700"><AppIcon Name="catalog" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Revisar productos</strong><small class="text-xs text-muted">Stock, precios y catálogo</small></span><AppIcon Name="arrow-right" CssClass="size-4 text-muted" /></a></AuthorizeView>
+                            @if (_salesReport is not null) { <AuthorizeView Policy="ReportsRead"><a class="flex min-h-12 items-center gap-2.5 border-t border-slate-100 px-3 text-inherit no-underline sm:px-4" href="@SalesPeriodReportHref"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-50 text-brand-700"><AppIcon Name="trend" CssClass="size-4" /></span><span class="grid min-w-0 flex-1 gap-1"><strong class="text-[0.8125rem] text-slate-700">Ver ventas y caja</strong><small class="text-xs text-muted">Mismo período seleccionado</small></span><AppIcon Name="arrow-right" CssClass="size-4 text-muted" /></a></AuthorizeView> }
+                        </aside>
+                    </div>
+                </section>
+            }
         }
     </div>
 }
@@ -141,7 +279,25 @@ else
     private int _openReceivables;
     private decimal _payableBalance, _receivedNotInvoicedBalance;
     private int _openPayables;
-    private string SalesPeriodReportHref => DashboardReportLinks.SalesPeriod(_from, _to);
+    private string SalesPeriodReportHref => DashboardReportLinks.SalesPeriod(_salesReport!.From, _salesReport.To);
+    private bool PeriodPending => _salesReport is not null && (_from != _salesReport.From || _to != _salesReport.To);
+    private void ClearPeriodError() => _periodError = null;
+    private void RestorePeriod()
+    {
+        if (_salesReport is null) return;
+        (_from, _to) = (_salesReport.From, _salesReport.To);
+        ClearPeriodError();
+    }
+    private const string PeriodChoiceClass = "inline-flex min-h-11 items-center rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-brand-300 aria-pressed:border-brand-700 aria-pressed:bg-brand-50 aria-pressed:text-brand-800 lg:min-h-9";
+    private bool Matches(Period period)
+    {
+        var today = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
+        return !PeriodPending && _salesReport is not null && _to == today && _from == StartDate(period, today);
+    }
+    private static DateOnly StartDate(Period period, DateOnly end) => period switch
+    {
+        Period.Today => end, Period.LastSevenDays => end.AddDays(-6), _ => new DateOnly(end.Year, end.Month, 1)
+    };
     private bool _loadingPeriod, _savingLayout, _isEditingLayout;
     private string? _periodError, _layoutError, _layoutNotice;
     private int _completedSteps => _workspace is null ? 0 : (_workspace.BusinessIdentityComplete ? 1 : 0) + (_workspace.ActiveProductCount > 0 ? 1 : 0) + (_workspace.ActiveCustomerCount > 0 ? 1 : 0) + (_workspace.SaleCount > 0 ? 1 : 0);
@@ -158,21 +314,34 @@ else
 
     private async Task SetPeriodAsync(Period period)
     {
+        if (_loadingPeriod) return;
         _to = DateOnly.FromDateTime(Clock.ToBusinessTime(Clock.UtcNow).DateTime);
-        _from = period switch { Period.Today => _to, Period.LastSevenDays => _to.AddDays(-6), _ => new DateOnly(_to.Year, _to.Month, 1) };
+        _from = StartDate(period, _to);
         await LoadPeriodAsync();
     }
 
     private async Task LoadPeriodAsync()
     {
-        _loadingPeriod = true; _periodError = null;
+        if (_loadingPeriod) return;
+        var from = _from;
+        var to = _to;
+        if (from > to || to.DayNumber - from.DayNumber >= 366)
+        {
+            _periodError = from > to ? "Desde no puede ser posterior a Hasta." : "Consulta un máximo de 366 días.";
+            return;
+        }
+        _loadingPeriod = true;
+        _periodError = null;
         try
         {
-            _salesReport = await Store.GetSalesReportAsync(_from, _to);
-            _profitability = await Store.GetProductProfitabilityReportAsync(_from, _to);
+            // Publicar un solo corte cuando las cuatro consultas hayan terminado.
+            var sales = await Store.GetSalesReportAsync(from, to);
+            var products = await Store.GetProductProfitabilityReportAsync(from, to);
             var receivables = await Receivables.GetAgingPageAsync(null, 1, 1);
-            _receivableBalance = receivables.TotalBalance; _openReceivables = receivables.OpenInvoices;
             var payables = await PayablesData.GetAgingPageAsync(null, 1, 1);
+            _salesReport = sales;
+            _profitability = products;
+            _receivableBalance = receivables.TotalBalance; _openReceivables = receivables.OpenInvoices;
             _payableBalance = payables.TotalBalance; _openPayables = payables.OpenItems;
             _receivedNotInvoicedBalance = payables.GoodsReceivedNotInvoicedBalance;
         }
@@ -240,8 +409,22 @@ else
         _widgetSettings.AddRange(saved.Select(x => new WidgetEditorItem(x.WidgetKey, x.Label, x.SortOrder, x.IsVisible)));
     }
 
-    private static string Money(decimal amount) => DisplayFormat.Money(amount);
-    private static string Initials(string value) => DisplayFormat.Initials(value);
+    // Misma escala para los tres saldos monetarios al corte. No mostrar barras si hay saldos negativos.
+    private string? BalanceBars
+    {
+        get
+        {
+            var scale = Math.Max(_receivableBalance, Math.Max(_payableBalance, _receivedNotInvoicedBalance));
+            if (scale <= 0 || _receivableBalance < 0 || _payableBalance < 0 || _receivedNotInvoicedBalance < 0) return null;
+            string Width(decimal value) => (value / scale * 100m).ToString("0.####", CultureInfo.InvariantCulture);
+            return $"--collect:{Width(_receivableBalance)}%;--pay:{Width(_payableBalance)}%;--unbilled:{Width(_receivedNotInvoicedBalance)}%";
+        }
+    }
+
+    private string Currency => _workspace?.CurrencyCode ?? "DOP";
+    private string Money(decimal amount) => DisplayFormat.Money(amount, Currency, showCents: true);
+    private ElementReference _shortcuts;
+    private Task FocusShortcutsAsync() => _shortcuts.FocusAsync().AsTask();
     private static string Payment(PaymentMethod method) => DisplayFormat.PaymentLabel(method);
 
     private sealed class WidgetEditorItem(string widgetKey, string label, int sortOrder, bool isVisible)

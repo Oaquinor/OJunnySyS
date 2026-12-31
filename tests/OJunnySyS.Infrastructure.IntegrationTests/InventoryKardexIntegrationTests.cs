@@ -75,6 +75,35 @@ public sealed class InventoryKardexIntegrationTests
         Assert.AreEqual(13m, empty.ClosingBalance);
         await Assert.ThrowsAsync<OJunnySyS.Domain.Common.DomainException>(() =>
             repository.GetKardexPageAsync(otherProduct.Id, otherWarehouse.Id, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 10), 1, 50));
+
+        // Two tied groups. A page boundary crosses each one. The second group's net is zero.
+        var tiedDay = new DateOnly(2026, 12, 12);
+        var stamp = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        await using (var db = new StoreDbContext(options) { CurrentTenantId = tenant.Id })
+        {
+            void Add(string reference, decimal from, decimal to, int secondOffset)
+            {
+                var movement = new InventoryMovement(tenant.Id, product.Id, InventoryMovementType.StockAdjustment,
+                    to - from, to, reference, warehouse.Id);
+                db.InventoryMovements.Add(movement);
+                db.Entry(movement).Property(x => x.CreatedAtUtc).CurrentValue = stamp.AddSeconds(secondOffset);
+            }
+            Add("D", 11m, 10m, 1);
+            Add("B", 9m, 10m, 0);
+            Add("A", 13m, 9m, 0);
+            Add("C", 10m, 11m, 1);
+            await db.SaveChangesAsync();
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            var slice = await repository.GetKardexPageAsync(product.Id, warehouse.Id, tiedDay, tiedDay, i + 1, 1);
+            Assert.AreEqual(13m, slice.OpeningBalance);
+            Assert.AreEqual(10m, slice.ClosingBalance);
+            Assert.AreEqual("ABCD"[i].ToString(), slice.Entries.Single().Reference);
+        }
+        var nextDay = await repository.GetKardexPageAsync(product.Id, warehouse.Id, tiedDay.AddDays(1), tiedDay.AddDays(1), 1, 1);
+        Assert.AreEqual(10m, nextDay.OpeningBalance);
+        Assert.AreEqual(10m, nextDay.ClosingBalance);
     }
 
     private sealed class TestFactory(DbContextOptions<StoreDbContext> options) : IDbContextFactory<StoreDbContext>
